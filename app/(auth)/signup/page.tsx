@@ -167,6 +167,12 @@ export default function SignupPage() {
                         >
                             {isLoading ? 'Creating Account...' : 'Sign Up'} <ArrowRight className="ml-2 h-4 w-4" />
                         </button>
+                        <p className="text-center text-sm text-muted-foreground">
+                            By creating an account you agree to the{' '}
+                            <Link href="/terms" className="text-foreground underline underline-offset-4">Terms</Link>
+                            {' and '}
+                            <Link href="/privacy" className="text-foreground underline underline-offset-4">Privacy Policy</Link>.
+                        </p>
                     </form>
 
                     <div className="relative my-6">

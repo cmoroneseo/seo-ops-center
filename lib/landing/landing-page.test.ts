@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 
 import { pricingTiers, pricingTrialLine } from './pricing.ts';
+import { isPublicRoute, isSessionIndependentPublicRoute } from '../security/public-routes.ts';
 
 const root = new URL('../..', import.meta.url);
 
@@ -97,8 +98,9 @@ test('signed-out auth links go to login and trial links go to signup', () => {
 });
 
 test('signed-in visitors on / still redirect to the dashboard', () => {
-    assert.match(middleware, /pathname === '\/'/);
-    assert.match(middleware, /Redirect them to \/dashboard/);
+    assert.equal(isPublicRoute('/'), true);
+    assert.equal(isSessionIndependentPublicRoute('/'), false);
+    assert.match(middleware, /if \(user && isPublicRoute\(pathname\)\)/);
     assert.match(middleware, /new URL\('\/dashboard', request\.url\)/);
 });
 
