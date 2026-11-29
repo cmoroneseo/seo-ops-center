@@ -4,6 +4,7 @@ import { BOT_CLIENTS_PATH, BOT_INTERNAL_REVIEW_PATH, botRequestDecision } from '
 import { PUBLIC_REVIEW_HEADERS } from '@/lib/gbp-approvals/public-headers'
 import { publicInternalReviewPath } from '@/lib/internal-review/model'
 import { classifyActor, clientPortalAllowedPath, contactErrorKind, isPortalLoginPath } from '@/lib/portal/access-policy'
+import { isPublicRoute, isSessionIndependentPublicRoute } from '@/lib/security/public-routes'
 
 export async function middleware(request: NextRequest) {
     // Bot handlers verify their own bearer keys.
@@ -21,6 +22,8 @@ export async function middleware(request: NextRequest) {
     if (botDecision === 'allow') return NextResponse.next()
 
     const { pathname } = request.nextUrl
+    if (isSessionIndependentPublicRoute(pathname)) return NextResponse.next()
+
     // Let the lookup handler return its API-key error for missing or malformed credentials.
     if (request.method === 'GET' && pathname === BOT_CLIENTS_PATH) return NextResponse.next()
 
@@ -125,13 +128,6 @@ export async function middleware(request: NextRequest) {
 
     const { data: { user } } = await supabase.auth.getUser()
 
-    // Public routes that anyone can access
-    const isPublicRoute = pathname === '/' ||
-        pathname === '/login' ||
-        pathname === '/signup' ||
-        pathname.startsWith('/tools') ||
-        pathname.startsWith('/vs')
-
     // Client content-approval portal. Authorization is the share token itself, verified
     // server-side against a stored sha-256 hash — clients have no account here, so any
     // session check would lock out exactly the people the link is for.
@@ -148,7 +144,7 @@ export async function middleware(request: NextRequest) {
     const isPortalEntry = isPortalLoginPath(pathname)
 
     // If user is not signed in and tries to access a protected route, redirect to /login
-    if (!user && !isPublicRoute && !isReviewPortal && !isWebhookRoute && !isPortalEntry && !pathname.startsWith('/auth')) {
+    if (!user && !isPublicRoute(pathname) && !isReviewPortal && !isWebhookRoute && !isPortalEntry && !pathname.startsWith('/auth')) {
         if (/^\/api\/approval-requests\/[^/]+\/internal-links$/.test(pathname)) {
             return NextResponse.json({ error: 'Unauthorized', code: 'unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
         }
@@ -196,9 +192,8 @@ export async function middleware(request: NextRequest) {
         }
     }
 
-    // If user is signed in and tries to access /login, /signup, or / (landing)
-    // Redirect them to /dashboard
-    if (user && isPublicRoute) {
+    // Redirect signed-in staff and other non-portal users from marketing and sign-in pages.
+    if (user && isPublicRoute(pathname)) {
         const redirect = NextResponse.redirect(new URL('/dashboard', request.url))
         response.cookies.getAll().forEach(cookie => redirect.cookies.set(cookie))
         return redirect
