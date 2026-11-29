@@ -128,6 +128,9 @@ export async function middleware(request: NextRequest) {
 
     const { data: { user } } = await supabase.auth.getUser()
 
+    // The update page can explain an expired link while requiring recovery claims for its form.
+    if (pathname === '/forgot-password' || pathname === '/update-password') return response
+
     // Client content-approval portal. Authorization is the share token itself, verified
     // server-side against a stored sha-256 hash — clients have no account here, so any
     // session check would lock out exactly the people the link is for.

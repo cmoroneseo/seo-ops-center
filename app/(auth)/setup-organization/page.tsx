@@ -1,67 +1,56 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Building2 } from 'lucide-react';
-import { createOrganizationWithOwner } from '@/lib/security/organization-bootstrap';
+import { setupOrganization } from '@/lib/security/organization-bootstrap';
+import { createDemoSeeder } from '@/lib/supabase/seed-demo';
 
 export default function SetupOrganizationPage() {
     const [name, setName] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [shouldSeedDemo, setShouldSeedDemo] = useState(true);
+    const [createdAgency, setCreatedAgency] = useState<Awaited<ReturnType<typeof setupOrganization>>['organization']>();
+    const demoSeeder = useRef<ReturnType<typeof createDemoSeeder> | null>(null);
     const { organization, isLoading: isOrgLoading, setOrganization } = useOrganization();
     const router = useRouter();
     const supabase = createClient();
 
-    // Import seeding utility
-    const { seedOrganization } = require('@/lib/supabase/seed-demo');
-
-    // Redirect if already has organization
     useEffect(() => {
-        if (!isOrgLoading && organization) {
+        if (!isOrgLoading && organization && !isLoading && !createdAgency) {
             router.push('/dashboard');
         }
-    }, [organization, isOrgLoading, router]);
+    }, [organization, isOrgLoading, isLoading, createdAgency, router]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!supabase) return;
+        if (!supabase || isLoading) return;
 
         setIsLoading(true);
         setError(null);
 
         try {
-            const slug = name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-            const org = await createOrganizationWithOwner({ name, slug }, {
-                async createOrganization(input) {
-                    const { data, error: orgError } = await supabase
-                        .from('organizations')
-                        .insert([input])
-                        .select()
-                        .single();
-                    if (orgError || !data) {
-                        throw orgError ?? new Error('Organization creation failed');
-                    }
-                    return data;
-                },
-                async bootstrapCurrentUserAsOwner(organizationId) {
-                    const { error: membershipError } = await supabase.rpc(
-                        'bootstrap_organization_owner',
-                        { p_organization_id: organizationId },
-                    );
-                    if (membershipError) throw membershipError;
+            const { organization: org, seedError } = await setupOrganization({
+                name,
+                organization: createdAgency,
+                seedDemo: shouldSeedDemo,
+            }, {
+                rpc: (fn, args) => supabase.rpc(fn, args),
+                seedOrganization(organizationId) {
+                    demoSeeder.current ??= createDemoSeeder(supabase, organizationId);
+                    return demoSeeder.current();
                 },
             });
 
-            // Seed Demo Data if requested
-            if (shouldSeedDemo) {
-                await seedOrganization(org.id);
+            setCreatedAgency(org);
+            if (seedError) {
+                setError(seedError);
+                return;
             }
 
-            // Update local state and redirect
             setOrganization({
                 id: org.id,
                 name: org.name,
@@ -71,9 +60,9 @@ export default function SetupOrganizationPage() {
                 createdAt: org.created_at
             });
 
-            router.push('/');
-        } catch (err: any) {
-            setError(err.message);
+            router.push('/dashboard');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Organization creation failed. Please try again.');
         } finally {
             setIsLoading(false);
         }
@@ -94,7 +83,7 @@ export default function SetupOrganizationPage() {
 
                 <div className="rounded-xl border border-border bg-card p-8 shadow-lg backdrop-blur-sm">
                     {error && (
-                        <div className="mb-4 bg-red-500/10 border border-red-500/50 text-red-500 p-3 rounded-md text-sm">
+                        <div role="alert" className="mb-4 bg-red-500/10 border border-red-500/50 text-red-500 p-3 rounded-md text-sm">
                             {error}
                         </div>
                     )}
@@ -110,6 +99,7 @@ export default function SetupOrganizationPage() {
                                     placeholder="Blue Horizon SEO"
                                     type="text"
                                     required
+                                    disabled={isLoading || Boolean(createdAgency)}
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
                                 />
@@ -120,6 +110,7 @@ export default function SetupOrganizationPage() {
                                     type="checkbox"
                                     id="seedDemo"
                                     checked={shouldSeedDemo}
+                                    disabled={isLoading}
                                     onChange={(e) => setShouldSeedDemo(e.target.checked)}
                                     className="h-4 w-4 mt-1 rounded border-primary text-primary focus:ring-primary"
                                 />
@@ -138,7 +129,8 @@ export default function SetupOrganizationPage() {
                             type="submit"
                             disabled={isLoading}
                         >
-                            {isLoading ? 'Setting up...' : 'Start Managing'} <ArrowRight className="ml-2 h-4 w-4" />
+                            {isLoading ? 'Setting up...' : createdAgency && shouldSeedDemo ? 'Retry Demo Setup' : 'Start Managing'}
+                            <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
                         </button>
                     </form>
                 </div>
