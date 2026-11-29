@@ -4,7 +4,7 @@ import { User, Bell, Shield, Users, Plus, Loader2, MessageSquarePlus, Bug, Light
 import { useState, useEffect } from 'react';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
-import { getOrganizationMembers, addMemberByEmail, updateMemberBasecampPersonId } from '@/lib/supabase/organizations';
+import { getOrganizationMembers, updateMemberBasecampPersonId } from '@/lib/supabase/organizations';
 import { createClient } from '@/lib/supabase/client';
 import { User as UserType, OrganizationMember } from '@/lib/types';
 import { cn } from '@/lib/utils';

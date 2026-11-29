@@ -165,6 +165,7 @@ export function WebsiteAnalysisSection({ plan, expanded, onToggle, onRefresh }: 
                             {/* Screenshot area */}
                             <div className="px-4 pb-4">
                                 <ScreenshotUpload
+                                    organizationId={plan.organizationId}
                                     screenshots={finding.screenshot ? [finding.screenshot] : []}
                                     onUpdate={(shots) => updateFindingScreenshot(finding.id, shots)}
                                     label=""

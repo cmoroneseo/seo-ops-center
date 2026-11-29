@@ -4,6 +4,7 @@ import { useState, useRef } from 'react';
 import { Upload, X, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
+import { campaignScreenshotPath } from '@/lib/supabase/storage-paths';
 
 interface Screenshot {
     url: string;
@@ -12,13 +13,14 @@ interface Screenshot {
 }
 
 interface ScreenshotUploadProps {
+    organizationId: string;
     screenshots: Screenshot[];
     onUpdate: (screenshots: Screenshot[]) => void;
     label?: string;
     single?: boolean;
 }
 
-export function ScreenshotUpload({ screenshots, onUpdate, label = 'Screenshots', single = false }: ScreenshotUploadProps) {
+export function ScreenshotUpload({ organizationId, screenshots, onUpdate, label = 'Screenshots', single = false }: ScreenshotUploadProps) {
     const [uploading, setUploading] = useState(false);
     const [uploadError, setUploadError] = useState('');
     const [editingCaption, setEditingCaption] = useState<number | null>(null);
@@ -37,8 +39,7 @@ export function ScreenshotUpload({ screenshots, onUpdate, label = 'Screenshots',
 
         for (const file of Array.from(files)) {
             if (!file.type.startsWith('image/')) continue;
-            const ext = file.name.split('.').pop() ?? 'png';
-            const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+            const path = campaignScreenshotPath(organizationId, file.name);
 
             const { error } = await supabase.storage
                 .from('campaign-screenshots')

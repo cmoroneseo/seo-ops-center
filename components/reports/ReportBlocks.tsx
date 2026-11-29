@@ -24,6 +24,7 @@ import { TrackedKeywordsReportBlock } from './TrackedKeywordsReportBlock';
 import type { TrackedKeywordReportSnapshot } from '@/lib/keyword-tracking/report-snapshot';
 import { MoMDelta } from './MoMDelta';
 import { createClient } from '@/lib/supabase/client';
+import { campaignScreenshotPath } from '@/lib/supabase/storage-paths';
 
 const ACCENT = '#ef4444';
 const CHART_COLORS = ['#ef4444', '#3b82f6', '#f59e0b', '#10b981'];
@@ -392,12 +393,13 @@ export function GridComparisonBlock({ block, ctx }: { block: Block; ctx: ReportC
     const justify = position === 'left' ? 'flex-start' : position === 'right' ? 'flex-end' : 'center';
 
     async function upload(slot: 'before' | 'after', file: File) {
+        const organizationId = ctx.client?.organizationId;
+        if (!organizationId) return;
         setUploadingSlot(slot);
         try {
             const supabase = createClient();
             if (!supabase) return;
-            const ext = file.name.split('.').pop() ?? 'png';
-            const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+            const path = campaignScreenshotPath(organizationId, file.name);
             const { error } = await supabase.storage.from('campaign-screenshots').upload(path, file, { contentType: file.type, upsert: true });
             if (error) return;
             const { data } = supabase.storage.from('campaign-screenshots').getPublicUrl(path);
