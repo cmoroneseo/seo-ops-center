@@ -5,6 +5,7 @@ import { X, Upload, Loader2, Check, Trash2 } from 'lucide-react';
 import { ClientProject, ProjectStatus } from '@/lib/types';
 import { updateClientProject } from '@/lib/supabase/clients';
 import { createClient } from '@/lib/supabase/client';
+import { clientLogoPath } from '@/lib/supabase/storage-paths';
 import { createCommitment, getCommitments } from '@/lib/supabase/commitments';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { cn } from '@/lib/utils';
@@ -75,8 +76,7 @@ export function EditClientPanel({ client, onClose, onSaved }: Props) {
         const localUrl = URL.createObjectURL(file);
         setLogoPreview(localUrl);
 
-        const ext = file.name.split('.').pop() ?? 'jpg';
-        const path = `${client.id}/logo.${ext}`;
+        const path = clientLogoPath(client.organizationId, client.id, file.name);
 
         const { error: uploadError } = await supabase.storage
             .from('client-logos')
@@ -95,7 +95,7 @@ export function EditClientPanel({ client, onClose, onSaved }: Props) {
         setLogoUrl(publicUrl);
         setLogoPreview(publicUrl);
         setUploadingLogo(false);
-    }, [client.id, logoUrl]);
+    }, [client.organizationId, client.id, logoUrl]);
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];

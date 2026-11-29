@@ -254,6 +254,7 @@ export function KeywordSnapshotSection({ plan, expanded, onToggle, onRefresh, cl
             </div>
 
             <ScreenshotUpload
+                organizationId={plan.organizationId}
                 screenshots={screenshots}
                 onUpdate={(updated) => saveAll(keywords, updated)}
                 label="Keyword Research Screenshots"
