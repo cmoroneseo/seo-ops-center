@@ -74,10 +74,6 @@ export function syncCronGate(env: NodeJS.ProcessEnv): { ok: true } | { ok: false
     return { ok: true };
 }
 
-export function cronAuthorized(authorization: string | null, secret: string | undefined): boolean {
-    return Boolean(secret) && authorization === `Bearer ${secret}`;
-}
-
 function plus(now: Date, seconds: number): string {
     return new Date(now.getTime() + seconds * 1000).toISOString();
 }

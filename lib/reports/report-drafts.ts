@@ -392,12 +392,9 @@ export async function runReportDrafts(now: Date): Promise<
     }
 }
 
-export function reportDraftHandler() {
+export function reportDraftHandler(authorize: DraftHandlerDeps['authorize']) {
     return createReportDraftHandler({
-        authorize(request) {
-            const secret = process.env.CRON_SECRET;
-            return Boolean(secret) && request.headers.get('authorization') === `Bearer ${secret}`;
-        },
+        authorize,
         enabled: reportAutodraftEnabled,
         now: () => new Date(),
         run: runReportDrafts,

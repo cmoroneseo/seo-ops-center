@@ -136,12 +136,9 @@ function text(value: unknown): string | null {
     return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
-export function reportSendHandler() {
+export function reportSendHandler(authorize: SendHandlerDeps['authorize']) {
     return createReportSendHandler({
-        authorize(request) {
-            const secret = process.env.CRON_SECRET;
-            return Boolean(secret) && request.headers.get('authorization') === `Bearer ${secret}`;
-        },
+        authorize,
         enabled: reportSendEnabled,
         now: () => new Date(),
         windowOpen: now => sendWindowOpen(now),

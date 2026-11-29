@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { backfillWorkRemains } from '@/lib/gsc/backfill';
 import { backfillClientSummary, continueBackfill, runBackfillBatch } from '@/lib/gsc/backfill-session';
 import { gscHistoryV2BackfillEnabled } from '@/lib/gsc/flags';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 import {
     closeStaleGscBackfillLocks, enqueueConnectedGscJobs, finishGscBackfillLock,
     firstConnectedGscOrganizationId, gscBackfillLockIsHeld, listGscV2BackfillProgress, openGscBackfillLock,
@@ -36,13 +37,8 @@ export const dynamic = 'force-dynamic';
  * The same snapshot is written to sync_runs.source_outcomes where service = 'gsc_v2_backfill'.
  */
 
-function authorized(req: NextRequest): boolean {
-    const secret = process.env.CRON_SECRET;
-    return Boolean(secret) && req.headers.get('authorization') === `Bearer ${secret}`;
-}
-
 export async function GET(req: NextRequest) {
-    if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!cronAuthorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (process.env.GSC_HISTORY_ENABLED !== 'true' || !gscHistoryV2BackfillEnabled()) {
         return NextResponse.json({ skipped: true, reason: 'backfill_disabled' });
     }

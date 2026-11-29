@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    Package, PackageCheck, ChevronLeft, ChevronRight, RefreshCw,
+    Package, PackageCheck, ChevronLeft, ChevronRight,
     Factory, AlertTriangle, Percent, X, Calendar, User as UserIcon,
 } from 'lucide-react';
 import { deliverableTypeLabel } from '@/lib/copy/labels';
@@ -40,7 +40,6 @@ export default function DeliverablesPage() {
     const [lens, setLens] = useState<Lens | null>(null);
     const [selected, setSelected] = useState<Deliverable | null>(null);
     const [cellFilter, setCellFilter] = useState<{ clientId: string; type: DeliverableType } | null>(null);
-    const [isGenerating, setIsGenerating] = useState(false);
 
     const [recordError, setRecordError] = useState('');
     const recordOrganizationId = organization?.id;
@@ -84,19 +83,6 @@ export default function DeliverablesPage() {
         () => new Map(clients.map((c) => [c.id, c.domain ?? null])),
         [clients],
     );
-
-    const handleGenerate = async () => {
-        setIsGenerating(true);
-        try {
-            const response=await fetch('/api/cron/generate-deliverables', { method: 'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId:organization?.id}) });
-            if(!response.ok)throw new Error('Deliverables could not be generated. Try again.');
-            refetch();
-        } catch(error) {
-            setRecordError(error instanceof Error ? error.message : 'Deliverables could not be generated.');
-        } finally {
-            setIsGenerating(false);
-        }
-    };
 
     const activeLens: Lens = lens ?? 'agency';
 
@@ -187,15 +173,7 @@ export default function DeliverablesPage() {
                             <ChevronRight className="h-4 w-4" />
                         </button>
                     </div>
-                    <button
-                        onClick={handleGenerate}
-                        disabled={isGenerating}
-                        title="Generate this month's deliverables from commitments now"
-                        className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all disabled:opacity-50"
-                    >
-                        <RefreshCw className={cn('h-4 w-4', isGenerating && 'animate-spin')} />
-                        {isGenerating ? 'Generating…' : 'Generate now'}
-                    </button>
+                    <p className="text-xs text-muted-foreground">Deliverables are generated daily.</p>
                 </div>
             </div>
 

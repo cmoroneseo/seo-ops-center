@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { capOverdueBotTimers } from '@/lib/bots/handle';
 import { liveBotDeps } from '@/lib/bots/live';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -24,13 +25,8 @@ export const maxDuration = 60;
  *
  * Auth: Bearer CRON_SECRET only.
  */
-function isAuthorized(req: NextRequest): boolean {
-    const secret = process.env.CRON_SECRET;
-    return Boolean(secret) && req.headers.get('authorization') === `Bearer ${secret}`;
-}
-
 async function run(req: NextRequest) {
-    if (!isAuthorized(req)) {
+    if (!cronAuthorized(req)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     try {

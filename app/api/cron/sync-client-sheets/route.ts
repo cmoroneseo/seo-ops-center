@@ -1,11 +1,11 @@
-import { cronAuthorized } from '@/lib/bing/run';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 import { handleMirrorCron } from '@/lib/sheets-mirror/live';
 
 export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-    if (!cronAuthorized(request.headers.get('authorization'), process.env.CRON_SECRET)) {
+    if (!cronAuthorized(request)) {
         return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
     try {

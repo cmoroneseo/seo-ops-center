@@ -238,12 +238,9 @@ export function createWeeklyDigestHandler(deps: DigestHandlerDeps) {
     };
 }
 
-export function weeklyDigestHandler() {
+export function weeklyDigestHandler(authorize: DigestHandlerDeps['authorize']) {
     return createWeeklyDigestHandler({
-        authorize(request) {
-            const secret = process.env.CRON_SECRET;
-            return Boolean(secret) && request.headers.get('authorization') === `Bearer ${secret}`;
-        },
+        authorize,
         enabled: weeklyDigestEnabled,
         now: () => new Date(),
         run: now => runWeeklyDigests(now),
