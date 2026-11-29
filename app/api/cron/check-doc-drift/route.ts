@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { fetchRevisionId } from '@/lib/google/docs';
 import { loadServiceAccountFromEnv } from '@/lib/google/service-account';
 import { notifyApproval } from '@/lib/approvals/notify';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -25,16 +26,11 @@ export const maxDuration = 300;
  *
  * Auth: Bearer CRON_SECRET only — this runs with no user session.
  */
-function isAuthorized(req: NextRequest): boolean {
-    const secret = process.env.CRON_SECRET;
-    return Boolean(secret) && req.headers.get('authorization') === `Bearer ${secret}`;
-}
-
 /** Bound the sweep so a Doc that was archived long ago is not polled forever. */
 const LOOKBACK_DAYS = 120;
 
 async function run(req: NextRequest) {
-    if (!isAuthorized(req)) {
+    if (!cronAuthorized(req)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -94,7 +90,13 @@ async function run(req: NextRequest) {
 }
 
 async function frozenLegacyGET(req: NextRequest) { return run(req); }
-export const POST = frozenDocDrift;
 
-export const GET = frozenDocDrift;
+export async function GET(req: NextRequest) {
+    if (!cronAuthorized(req)) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    return frozenDocDrift();
+}
+
+export const POST = GET;
 void frozenLegacyGET;

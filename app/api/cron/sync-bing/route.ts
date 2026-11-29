@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleBingCron } from '@/lib/bing/live';
 import { logBingSyncSummary, summarizeBingCron } from '@/lib/bing/log';
-import { cronAuthorized } from '@/lib/bing/run';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 
 export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
@@ -23,7 +23,7 @@ export const dynamic = 'force-dynamic';
  * without calling Bing or writing snapshots.
  */
 export async function GET(req: NextRequest) {
-    if (!cronAuthorized(req.headers.get('authorization'), process.env.CRON_SECRET)) {
+    if (!cronAuthorized(req)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const result = await handleBingCron();

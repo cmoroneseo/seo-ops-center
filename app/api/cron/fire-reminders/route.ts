@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { createServerClient, type CookieOptions } from '@supabase/ssr';
-import { cookies } from 'next/headers';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 import { notifyAtMs } from '@/lib/reminders-logic';
 
 export const maxDuration = 60;
@@ -19,28 +18,8 @@ export const maxDuration = 60;
  * at completion time (completeReminder), not here.
  */
 
-async function isAuthorized(req: NextRequest): Promise<boolean> {
-    const secret = process.env.CRON_SECRET;
-    if (secret && req.headers.get('authorization') === `Bearer ${secret}`) return true;
-
-    const cookieStore = await cookies();
-    const supabase = createServerClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        {
-            cookies: {
-                get(name: string) { return cookieStore.get(name)?.value; },
-                set(name: string, value: string, options: CookieOptions) { cookieStore.set({ name, value, ...options }); },
-                remove(name: string, options: CookieOptions) { cookieStore.set({ name, value: '', ...options }); },
-            },
-        },
-    );
-    const { data: { user } } = await supabase.auth.getUser();
-    return !!user;
-}
-
 export async function POST(req: NextRequest) {
-    if (!(await isAuthorized(req))) {
+    if (!cronAuthorized(req)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

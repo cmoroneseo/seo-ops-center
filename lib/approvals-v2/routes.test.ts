@@ -110,7 +110,7 @@ test('draft patches reject release fields and non-object bodies', async () => {
     body: JSON.stringify(body)
   }), context)).status, 400);
 });
-test('057 writes are frozen and both cron methods are no-ops', async () => {
+test('057 writes are frozen and both cron methods use the guarded frozen response', async () => {
   const response = await frozenApprovalWrite();
   assert.equal(response.status, 410);
   assert.equal((await response.json()).code, 'frozen');
@@ -119,5 +119,6 @@ test('057 writes are frozen and both cron methods are no-ops', async () => {
     skipped: 'frozen'
   });
   const cron = readFileSync(new URL('../../app/api/cron/check-doc-drift/route.ts', import.meta.url), 'utf8');
-  for (const method of ['GET', 'POST']) assert.ok(cron.includes(`export const ${method} = frozenDocDrift`));
+  assert.match(cron, /export async function GET[\s\S]*return frozenDocDrift\(\);/);
+  assert.match(cron, /export const POST = GET/);
 });

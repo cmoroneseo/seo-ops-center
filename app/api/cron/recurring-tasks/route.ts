@@ -1,44 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { createServerClient, type CookieOptions } from '@supabase/ssr';
-import { cookies } from 'next/headers';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 import { getNextDueDate } from '@/lib/utils/recurrence';
 
 export const maxDuration = 300;
 
 /**
- * POST /api/cron/recurring-tasks
+ * GET|POST /api/cron/recurring-tasks
  *
  * Triggered daily at 9am UTC (3am CT) by Vercel Cron.
  * Safety net: finds recurring tasks that are done but have no future successor,
  * and spawns the next instance.
  *
- * Also triggered manually from UI with same auth pattern.
  * Headers: { Authorization: 'Bearer <CRON_SECRET>' }
  */
 
-async function isAuthorized(req: NextRequest): Promise<boolean> {
-    const secret = process.env.CRON_SECRET;
-    if (secret && req.headers.get('authorization') === `Bearer ${secret}`) return true;
-
-    const cookieStore = await cookies();
-    const supabase = createServerClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        {
-            cookies: {
-                get(name: string) { return cookieStore.get(name)?.value; },
-                set(name: string, value: string, options: CookieOptions) { cookieStore.set({ name, value, ...options }); },
-                remove(name: string, options: CookieOptions) { cookieStore.set({ name, value: '', ...options }); },
-            },
-        },
-    );
-    const { data: { user } } = await supabase.auth.getUser();
-    return !!user;
-}
-
 export async function POST(req: NextRequest) {
-    if (!(await isAuthorized(req))) {
+    if (!cronAuthorized(req)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -128,5 +106,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, results });
 }
 
-// Support GET for manual trigger from browser (authenticated)
 export const GET = POST;

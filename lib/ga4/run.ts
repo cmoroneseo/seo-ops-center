@@ -122,10 +122,6 @@ export type Ga4CronResult =
     | { error: string }
     | { daily: boolean; backfill: boolean };
 
-export function cronAuthorized(authorization: string | null, secret: string | undefined): boolean {
-    return Boolean(secret) && authorization === `Bearer ${secret}`;
-}
-
 function plus(now: Date, seconds: number): string {
     return new Date(now.getTime() + seconds * 1000).toISOString();
 }

@@ -1,4 +1,5 @@
 import { reportSendHandler } from '@/lib/reports/report-sends';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -10,12 +11,7 @@ export const maxDuration = 300;
  * the Pacific hour is 9 and the day is a business day.
  * REPORT_SEND_ENABLED must be the string true. Anything else queues nothing.
  */
-const handle = reportSendHandler();
+const handle = reportSendHandler(cronAuthorized);
 
-export function GET(request: Request) {
-    return handle(request);
-}
-
-export function POST(request: Request) {
-    return handle(request);
-}
+export const GET = handle;
+export const POST = handle;

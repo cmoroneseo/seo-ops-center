@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 import { retryFailedPlanBasecampPushes } from '@/lib/seo-plan/basecamp-push-server';
 import { enqueueConnectedGscJobs, runGscSyncWorker } from '@/lib/supabase/gsc-background';
 
@@ -6,7 +7,7 @@ export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-    if (!process.env.CRON_SECRET || req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
+    if (!cronAuthorized(req)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     // Failed SEO Plan pushes retry on this existing daily schedule (10:00 UTC).

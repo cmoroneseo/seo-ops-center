@@ -1,4 +1,5 @@
 import { weeklyDigestHandler } from '@/lib/reports/weekly-digest-run';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -11,12 +12,7 @@ export const maxDuration = 300;
  * WEEKLY_DIGEST_ENABLED must be the string true. Anything else queues
  * nothing and emails nothing.
  */
-const handle = weeklyDigestHandler();
+const handle = weeklyDigestHandler(cronAuthorized);
 
-export function GET(request: Request) {
-    return handle(request);
-}
-
-export function POST(request: Request) {
-    return handle(request);
-}
+export const GET = handle;
+export const POST = handle;

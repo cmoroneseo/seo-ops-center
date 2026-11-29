@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleGa4Cron } from '@/lib/ga4/live';
-import { cronAuthorized } from '@/lib/ga4/run';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 
 export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
  * publishes the next. This deployment does not call its own URL.
  */
 export async function GET(req: NextRequest) {
-    if (!cronAuthorized(req.headers.get('authorization'), process.env.CRON_SECRET)) {
+    if (!cronAuthorized(req)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const result = await handleGa4Cron();

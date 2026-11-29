@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { planBingAutoMap, type BingClientRow, type BingIntegrationRow, type BingMapAction } from './match.ts';
 import {
-    cronAuthorized, runBingCron, runBingQueueMessage,
+    runBingCron, runBingQueueMessage,
     type BingJob, type BingRelease, type BingRunDeps, type BingStore,
 } from './run.ts';
 import {
@@ -489,10 +489,6 @@ test('an older snapshot is still a successful release', async () => {
 });
 
 test('cron auth, the noon schedule, and the queue path are wired once', () => {
-    assert.equal(cronAuthorized('Bearer secret', 'secret'), true);
-    assert.equal(cronAuthorized('Bearer other', 'secret'), false);
-    assert.equal(cronAuthorized('Bearer secret', ''), false);
-    assert.equal(cronAuthorized(null, 'secret'), false);
     const vercel = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')) as {
         crons: { path: string; schedule: string }[];
         functions: Record<string, { maxDuration: number; experimentalTriggers: { type: string; topic: string }[] }>;

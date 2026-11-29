@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import {requireOrganizationMember} from '@/lib/security/tenant-authz';
+import { cronAuthorized } from '@/lib/security/cron-auth';
 import { proratedQuantity } from '@/lib/seo-ops-logic';
 
 export const maxDuration = 300;
 
 /**
- * POST /api/cron/generate-deliverables
+ * GET|POST /api/cron/generate-deliverables
  *
  * Triggered daily at 7am UTC by Vercel Cron (daily schedule, monthly
  * semantics): for every active commitment, ensure the current month has the
@@ -16,7 +16,6 @@ export const maxDuration = 300;
  *
  * Also emits overdue / at-risk notifications for the month's deliverables.
  *
- * Manually triggerable from the UI with the same auth pattern.
  * Headers: { Authorization: 'Bearer <CRON_SECRET>' }
  */
 
@@ -58,14 +57,8 @@ function monthLabel(month: string): string {
 }
 
 export async function POST(req: NextRequest) {
-    const isCron=!!process.env.CRON_SECRET && req.headers.get('authorization')===`Bearer ${process.env.CRON_SECRET}`;
-    let organizationId:string|null=null;
-    if(!isCron) {
-        const body=req.method==='GET' ? {organizationId:req.nextUrl.searchParams.get('organizationId')} : await req.json().catch(()=>null);
-        const member=await requireOrganizationMember(body?.organizationId);
-        if(!member.ok)return NextResponse.json({error:member.error},{status:member.status});
-        if(member.role==='viewer')return NextResponse.json({error:'Read-only members cannot generate work.'},{status:403});
-        organizationId=member.organizationId;
+    if (!cronAuthorized(req)) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const admin = createAdminClient();
@@ -77,12 +70,10 @@ export async function POST(req: NextRequest) {
     };
 
     try {
-        let orgQuery = admin
+        const { data: orgs, error: orgsErr } = await admin
             .from('organizations')
             .select('id')
             .order('id');
-        if(organizationId)orgQuery=orgQuery.eq('id',organizationId);
-        const {data:orgs,error:orgsErr}=await orgQuery;
         if (orgsErr) throw orgsErr;
 
         for (const org of orgs ?? []) {
@@ -235,5 +226,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, month, results });
 }
 
-// Support GET for manual trigger from browser (authenticated)
 export const GET = POST;
