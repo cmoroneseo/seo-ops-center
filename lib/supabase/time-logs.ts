@@ -7,7 +7,7 @@ import {
     sumInternalHours,
 } from '../time-budget-logic';
 import { noteTimeLogSaved } from '../dashboard/my-time';
-import { deleteTimeLogAcrossSystems } from '../time-log-deletion';
+import { deleteTimeLogAcrossSystems, TIME_LOG_NOT_WRITABLE } from '../time-log-deletion';
 import {
     requestTimeLogBasecampSync,
     type ClientBasecampSyncResult,
@@ -507,8 +507,10 @@ export async function updateTimeLog(
         const { sessionNotes, ...rest } = patch;
         const dbPatch: Record<string, unknown> = { ...rest };
         if (sessionNotes !== undefined) dbPatch.session_notes = sessionNotes;
-        const { error } = await supabase.from('time_logs').update(dbPatch).eq('id', id);
+        const { data, error } = await supabase.from('time_logs').update(dbPatch).eq('id', id).select('id');
         if (error) throw error;
+        // RLS filters a refused update to zero rows instead of raising an error.
+        if (!data?.length) return { success: false, error: TIME_LOG_NOT_WRITABLE };
         // Keep an already-synced Basecamp entry in step (no-op otherwise)
         pushTimeLogToBasecamp(id, false);
         return noteTimeLogSaved({ success: true });
@@ -525,13 +527,26 @@ export async function deleteTimeLog(id: string): Promise<{ success: boolean; err
         // Grab the Basecamp entry ID before the row disappears
         const { data: existing, error: lookupError } = await supabase
             .from('time_logs')
-            .select('basecamp_entry_id')
+            .select('basecamp_entry_id, organization_id, user_id, bot_key_id')
             .eq('id', id)
             .maybeSingle();
         if (lookupError) throw lookupError;
 
         return noteTimeLogSaved(await deleteTimeLogAcrossSystems({
             basecampEntryId: existing?.basecamp_entry_id,
+            canRemoveLocalEntry: async () => {
+                if (!existing) return true;
+                const { data, error } = await supabase.rpc('time_log_write_allowed', {
+                    p_organization_id: existing.organization_id,
+                    p_user_id: existing.user_id,
+                    p_bot_key_id: existing.bot_key_id,
+                });
+                // Before migration 152 is applied the function does not exist;
+                // the old organization-wide policy then allows the delete.
+                if (error && (error.code === 'PGRST202' || error.code === '42883')) return true;
+                if (error) throw error;
+                return data === true;
+            },
             removeBasecampEntry: () => fetch('/api/integrations/basecamp/timesheet', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -542,8 +557,9 @@ export async function deleteTimeLog(id: string): Promise<{ success: boolean; err
                 }),
             }),
             removeLocalEntry: async () => {
-                const { error } = await supabase.from('time_logs').delete().eq('id', id);
+                const { data, error } = await supabase.from('time_logs').delete().eq('id', id).select('id');
                 if (error) throw error;
+                if (!data?.length && existing) throw new Error(TIME_LOG_NOT_WRITABLE);
             },
         }));
     } catch (err: any) {

@@ -168,7 +168,7 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
     const [plan, setPlan] = useState<MonthlyPlan | null>(null);
     const [timeLogs, setTimeLogs] = useState<TimeLog[]>([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [deleteError, setDeleteError] = useState<string | null>(null);
+    const [entryError, setEntryError] = useState<string | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [expandedWeeks, setExpandedWeeks] = useState<Set<number>>(new Set());
     const [editingWeek, setEditingWeek] = useState<number | null>(null);
@@ -192,7 +192,7 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
     const load = useCallback(async () => {
         if (!organization) return;
         setIsLoading(true);
-        setDeleteError(null);
+        setEntryError(null);
         setLoadError(null);
         try {
         const [plans, logs, historicalHours] = await Promise.all([
@@ -293,15 +293,18 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
     };
 
     const handleUpdateEntry = async (id: string, hours: number, description: string) => {
-        await updateTimeLog(id, { hours, description });
+        setEntryError(null);
+        const result = await updateTimeLog(id, { hours, description });
+        // load() clears the banner, so report a refused save after reloading.
         await load();
+        if (!result.success) setEntryError(result.error || 'Could not save the time entry. Try again.');
     };
 
     const handleDeleteEntry = async (id: string) => {
-        setDeleteError(null);
+        setEntryError(null);
         const result = await deleteTimeLog(id);
         if (!result.success) {
-            setDeleteError(result.error || 'Could not delete the time entry. Try again.');
+            setEntryError(`${result.error || 'Could not delete the time entry. Try again.'} The SEO PM entry was kept so you can retry.`);
             return;
         }
         await load();
@@ -385,13 +388,13 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
                 </div>
             )}
 
-            {deleteError && (
+            {entryError && (
                 <div role="alert" className="flex items-start justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-500">
-                    <span>{deleteError} The SEO PM entry was kept so you can retry.</span>
+                    <span>{entryError}</span>
                     <button
                         type="button"
-                        onClick={() => setDeleteError(null)}
-                        aria-label="Dismiss deletion error"
+                        onClick={() => setEntryError(null)}
+                        aria-label="Dismiss time entry error"
                         className="rounded p-0.5 hover:bg-red-500/10"
                     >
                         <X className="h-3.5 w-3.5" />
