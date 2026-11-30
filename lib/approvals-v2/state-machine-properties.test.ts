@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fc from 'fast-check';
-import { approvalDatabase, createDraft, editDraft, postVersion, send, type ApprovalDb } from '../test-support/approval-database';
+import { approvalDatabase, createDraft, editDraft, postVersion, send, staleDecisions, type ApprovalDb } from '../test-support/approval-database';
 import { parsePagePayload } from './page-body';
 import { call, hash, now, org, owner } from './test-database';
 
@@ -82,8 +82,10 @@ function assertState(state: Snapshot, requestId: string, at: string, previous?: 
             for (const row of previous[table]) assert.deepEqual(after.get(row.id), row, `${table} row changed or disappeared`);
         }
     }
-    // A8 / S1 is exercised by the known failures in return-to-draft-invariants.test.ts.
-    // In particular, a version pointer can advance while a stale decision remains.
+    // A8: a decision lock only ever sits on a decided item.
+    for (const item of state.approval_items) {
+        if (item.decision_locked_at !== null) assert.notEqual(item.status, 'pending', 'locked pending item');
+    }
 }
 
 async function step(db: ApprovalDb, state: Snapshot, action: Action, index: number) {
@@ -196,6 +198,8 @@ test('approval RPC sequences preserve stage, live links, version ownership and i
                 else if (action === 'unarchive') assert.equal(newRequest.archived_at, null);
                 else assert.equal(newRequest.archived_at, oldRequest.archived_at);
                 assertState(after, requestId, atDay(index), before);
+                // A8 / S1: every decided item's decision was made on copy identical to what the client is shown.
+                assert.deepEqual(await staleDecisions(db, requestId), [], `${action} left a stale decision`);
                 before = after;
             }
         } finally {

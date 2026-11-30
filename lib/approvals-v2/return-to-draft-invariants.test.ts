@@ -1,4 +1,4 @@
-import assert, { AssertionError } from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import { approvalDatabase, createDraft, editDraft, postVersion, send, submitGbp, type ApprovalDb } from '../test-support/approval-database';
 import { knownFailure } from '../test-support/known-failure';
@@ -50,13 +50,8 @@ async function editAndResend(db: ApprovalDb, requestId: string, itemId: string) 
     return released;
 }
 
-// Invariant A8 / S1, see the step-one invariants report (INVARIANTS.md) summarized in the PR description.
-knownFailure('a changed returned draft is pending when resent to the client', {
-    invariant: 'A8 / S1',
-    reason: 'resend advances the released version but carries the original approved status',
-    matches: error => error instanceof AssertionError && error.message.split('\n', 1)[0] === 'new version decision'
-        && error.actual === 'approved' && error.expected === 'pending',
-}, async t => {
+// Invariant A8 / S1 (fixed in migration 153).
+test('a changed returned draft is pending when resent to the client', async t => {
     const db = await approvalDatabase(t);
     const requestId = await createDraft(db);
     const approved = await approveFirstItem(db, requestId);
@@ -74,13 +69,8 @@ knownFailure('a changed returned draft is pending when resent to the client', {
     assert.equal(item.status, 'pending', 'new version decision');
 });
 
-// Invariant A8 / S1, see the step-one invariants report (INVARIANTS.md) summarized in the PR description.
-knownFailure('a client can decide on changed content after returning a locked item to draft', {
-    invariant: 'A8 / S1',
-    reason: 'the agency_version lock survives a draft edit and resend, so submit returns decision_locked',
-    matches: error => error instanceof AssertionError && error.message.split('\n', 1)[0] === 'new version can be decided'
-        && error.actual === 'decision_locked' && error.expected === true,
-}, async t => {
+// Invariant A8 / S1 (fixed in migration 153).
+test('a client can decide on changed content after returning a locked item to draft', async t => {
     const db = await approvalDatabase(t);
     const requestId = await createDraft(db);
     const approved = await approveFirstItem(db, requestId);

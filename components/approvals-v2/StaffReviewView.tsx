@@ -708,7 +708,7 @@ export function StaffReviewView({ data, initialSelection, initialMobileScreen = 
       <RequestEditForm data={data} busy={busy} act={act} onClose={closeDialog} />
     </ReviewDialog>}
     {dialog === 'returnToDraft' && <ReviewDialog title="Move back to draft?" onClose={closeDialog}
-      description="Active client review links will stop working immediately. Existing items, versions, the current round, and feedback are kept. The client will receive no notification.">
+      description="Active client review links will stop working immediately. Existing items, versions and feedback are kept. When you resend, any item you changed goes back to pending for the client. The client will receive no notification.">
       {error && <p role="alert" className="ar-error">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <button className="ar-button" type="button" onClick={closeDialog}>Cancel</button>
