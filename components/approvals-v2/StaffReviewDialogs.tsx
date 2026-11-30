@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { RevisionEditor } from '@/components/gbp-approvals/TaskApprovalsPanel';
 import { PageEditor } from './PageEditor';
+import { draftDetailsPatch } from '@/lib/approvals-v2/draft-details';
 import type { GbpPostPayload } from '@/lib/gbp-approvals/registry';
 import type { StaffReviewData, StaffReviewItem, ReviewAction } from './StaffReviewTypes';
 
@@ -42,12 +43,9 @@ export function RequestEditForm({ data, busy, act, onClose }: { data: StaffRevie
   return <form className="ar-form" onSubmit={async event => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const date = form.get('dueAt');
-    if (await act('', {
-      title: form.get('title'),
-      dueAt: date ? new Date(String(date)).toISOString() : null,
-      questions: String(form.get('questions')).split('\n').filter(Boolean).map(prompt => ({ prompt })),
-    }, 'PATCH')) onClose();
+    if (await act('', draftDetailsPatch({
+      title: form.get('title'), dueAt: form.get('dueAt'), questions: form.get('questions'),
+    }, data.questions), 'PATCH')) onClose();
   }}>
     <label>Title<input name="title" required maxLength={200} defaultValue={data.request.title} /></label>
     <label>Due date<input type="date" name="dueAt" defaultValue={data.request.due_at?.slice(0, 10)} /></label>

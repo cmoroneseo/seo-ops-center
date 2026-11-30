@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAgencyActor } from '../gbp-approvals/agency-auth';
-import { mutation, sqlStatus, listRequests } from './staff';
+import { CLIENT_FEEDBACK_MESSAGE, mutation, sqlStatus, listRequests } from './staff';
 import { GET as detail } from './detail';
 import type { createAdminClient } from '../supabase/admin';
 import { frozenApprovalWrite, frozenDocDrift } from './frozen';
@@ -109,6 +109,32 @@ test('draft patches reject release fields and non-object bodies', async () => {
     method: 'PATCH',
     body: JSON.stringify(body)
   }), context)).status, 400);
+});
+test('draft saves blocked by client feedback return a clear 409, with or without migration 154', async () => {
+  const outcomes = [
+    { data: { ok: false, code: 'has_client_feedback' }, error: null },
+    { data: null, error: { code: '42501', message: 'approval answers are immutable' } },
+    { data: null, error: { code: '23503', message: 'update or delete on table "approval_items" violates foreign key constraint' } },
+  ];
+  for (const outcome of outcomes) {
+    const handler = mutation('draft', {
+      agencyActor: async () => 'actor',
+      createAdminClient: () => ({ rpc: async () => outcome }) as never
+    });
+    const response = await handler(new Request('https://local.test', {
+      method: 'PATCH',
+      body: JSON.stringify({ title: 'x', questions: [{ prompt: 'Is the date right?' }] })
+    }), context);
+    assert.equal(response.status, 409);
+    const body = await response.json();
+    assert.deepEqual(body, { error: CLIENT_FEEDBACK_MESSAGE, code: 'has_client_feedback' });
+    assert.doesNotMatch(JSON.stringify(body), /42501|23503|immutable|foreign key/);
+  }
+  const other = mutation('send', {
+    agencyActor: async () => 'actor',
+    createAdminClient: () => ({ rpc: async () => ({ data: null, error: { code: '42501', message: 'x' } }) }) as never
+  });
+  assert.equal((await (await other(new Request('https://local.test', { method: 'POST', body: '{}' }), context)).json()).code, 'invalid_request');
 });
 test('057 writes are frozen and both cron methods use the guarded frozen response', async () => {
   const response = await frozenApprovalWrite();

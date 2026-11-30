@@ -11,6 +11,7 @@ const migrations = [
     '148_approval_return_to_draft.sql',
     '149_gbp_approval_video.sql',
     '153_approval_release_resets_changed_items.sql',
+    '154_approval_draft_save_keeps_client_feedback.sql',
 ];
 
 export type ApprovalDb = Awaited<ReturnType<typeof database>>;
