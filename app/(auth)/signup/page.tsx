@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { MIN_PASSWORD_LENGTH } from '@/lib/security/password-recovery';
 import { useRouter } from 'next/navigation';
 
 export default function SignupPage() {
@@ -138,6 +139,8 @@ export default function SignupPage() {
                                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                 id="password"
                                 type="password"
+                                autoComplete="new-password"
+                                minLength={MIN_PASSWORD_LENGTH}
                                 required
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}

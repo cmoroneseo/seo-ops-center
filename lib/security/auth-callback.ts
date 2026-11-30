@@ -1,4 +1,5 @@
 import { isUuid, safePortalNext } from '@/lib/portal/access-policy';
+import { UPDATE_PASSWORD_PATH } from './password-recovery';
 
 interface AuthenticatedUser {
     id: string;
@@ -14,7 +15,7 @@ interface Dependencies {
 }
 
 function safeNext(value: string | null) {
-    return value && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\')
+    return value && value.startsWith('/') && !value.startsWith('//') && !/[\\\t\r\n]/.test(value)
         ? value
         : '/dashboard';
 }
@@ -27,8 +28,18 @@ function errorRedirect(origin: string, loginPath = '/login') {
 
 export function createAuthCallbackGet(dependencies: Dependencies) {
     return async function getAuthCallback(req: Request): Promise<Response> {
-        const params = new URL(req.url).searchParams;
+        const requestUrl = new URL(req.url);
+        const params = requestUrl.searchParams;
         const code = params.get('code');
+        const next = safeNext(params.get('next'));
+
+        if (next === UPDATE_PASSWORD_PATH && !params.has('invite') && !params.has('portal_invite')) {
+            if (code) await dependencies.exchangeCode(code).catch(() => null);
+            // The form verifies the recovery session, or offers a new link if
+            // exchange failed. Keep it on the origin that holds the PKCE cookies.
+            return Response.redirect(new URL(next, requestUrl.origin));
+        }
+
         if (!code) return errorRedirect(dependencies.appOrigin);
 
         const user = await dependencies.exchangeCode(code);
@@ -53,11 +64,10 @@ export function createAuthCallbackGet(dependencies: Dependencies) {
             return errorRedirect(dependencies.appOrigin);
         }
 
-        const next = params.get('next');
-        if (next?.startsWith('/portal') && !await selectClient()) return errorRedirect(dependencies.appOrigin, '/portal/login');
-        const destination = next?.startsWith('/portal')
+        if (next.startsWith('/portal') && !await selectClient()) return errorRedirect(dependencies.appOrigin, '/portal/login');
+        const destination = next.startsWith('/portal')
             ? safePortalNext(next)
-            : safeNext(next);
+            : next;
         return Response.redirect(new URL(destination, dependencies.appOrigin));
     };
 }

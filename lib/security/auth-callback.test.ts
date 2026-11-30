@@ -1,6 +1,46 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+test('auth callback allows an app-relative next path and rejects external destinations', async () => {
+    const { createAuthCallbackGet } = await import('./auth-callback.ts');
+    const get = createAuthCallbackGet({
+        exchangeCode: async () => ({ id: 'user-1', email: 'user@example.com' }),
+        consumeInvite: async () => true,
+        appOrigin: 'https://seo-ops.test',
+    });
+    const redirect = async (next: string) => {
+        const url = new URL('https://seo-ops.test/auth/callback?code=valid');
+        url.searchParams.set('next', next);
+        return (await get(new Request(url))).headers.get('location');
+    };
+
+    assert.equal(await redirect('/reports?month=2026-08'), 'https://seo-ops.test/reports?month=2026-08');
+    for (const value of [
+        'https://elsewhere.test', 'https://seo-ops.test/reports', '//elsewhere.test',
+        '/\\elsewhere.test', '/\t/elsewhere.test', '/\r\n/elsewhere.test',
+    ]) {
+        assert.equal(await redirect(value), 'https://seo-ops.test/dashboard', JSON.stringify(value));
+    }
+});
+
+test('a recovery callback exchanges its code and keeps the browser on the origin that requested the link', async () => {
+    const { createAuthCallbackGet } = await import('./auth-callback.ts');
+    const codes: string[] = [];
+    const get = createAuthCallbackGet({
+        exchangeCode: async code => {
+            codes.push(code);
+            return code === 'valid' ? { id: 'user-1', email: 'user@example.com' } : null;
+        },
+        consumeInvite: async () => assert.fail('Recovery must not consume an invite'),
+        appOrigin: 'https://seo-ops.test',
+    });
+    for (const query of ['code=valid&', 'code=expired&', '']) {
+        const response = await get(new Request(`https://preview.test/auth/callback?${query}next=/update-password`));
+        assert.equal(response.headers.get('location'), 'https://preview.test/update-password');
+    }
+    assert.deepEqual(codes, ['valid', 'expired']);
+});
+
 test('auth callback ignores attacker-selected org query and never creates membership from it', async () => {
     const { createAuthCallbackGet } = await import('./auth-callback.ts');
     const get = createAuthCallbackGet({

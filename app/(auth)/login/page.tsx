@@ -151,7 +151,7 @@ export default function LoginPage() {
                     </button>
 
                     <div className="mt-6 text-center text-sm text-muted-foreground space-y-4">
-                        <Link href="#" className="block hover:text-primary underline underline-offset-4">
+                        <Link href="/forgot-password" className="block hover:text-primary underline underline-offset-4">
                             Forgot your password?
                         </Link>
                         <p>
