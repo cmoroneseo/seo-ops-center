@@ -10,6 +10,7 @@ const migrations = [
     '147_approval_staff_reviews.sql',
     '148_approval_return_to_draft.sql',
     '149_gbp_approval_video.sql',
+    '153_approval_release_resets_changed_items.sql',
 ];
 
 export type ApprovalDb = Awaited<ReturnType<typeof database>>;
@@ -66,4 +67,20 @@ export function submitGbp(db: ApprovalDb, token: string, key: string, versions: 
         decisions: options.decisions ?? [],
         answers: options.answers ?? [],
     }), at]);
+}
+
+/**
+ * Invariant A8: ids of items whose decided status is not backed by a client decision
+ * (same decision) on a version that looks identical to the one the client is shown.
+ */
+export async function staleDecisions(db: ApprovalDb, requestId: string) {
+    const { rows } = await db.query<{ id: string }>(`select i.id from approval_items i
+        join approval_item_versions shown on shown.id=i.released_version_id
+        where i.request_id=$1 and i.status<>'pending' and not exists (
+            select 1 from approval_responses response
+            join approval_item_versions decided on decided.id=response.version_id
+            where response.item_id=i.id and response.decision=i.status
+              and public.approval_visible_with_media(i.item_type,decided.payload,decided.photo_path,decided.photo_paths,decided.video_path,decided.video_poster_path)
+                = public.approval_visible_with_media(i.item_type,shown.payload,shown.photo_path,shown.photo_paths,shown.video_path,shown.video_poster_path))`, [requestId]);
+    return rows.map(row => row.id);
 }
