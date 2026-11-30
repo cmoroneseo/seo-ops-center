@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { approvalDatabase, createDraft, editDraft, postVersion, send, submitGbp, type ApprovalDb } from '../test-support/approval-database';
-import { knownFailure } from '../test-support/known-failure';
 import { call, hash, later, now, owner, post } from './test-database';
 
 const firstToken = hash('original review');
@@ -90,22 +89,13 @@ test('a client can decide on changed content after returning a locked item to dr
     assert.equal(released.decision_lock_reason, null);
 });
 
-function immutable(error: unknown, rowType: RegExp) {
-    return error instanceof Error && 'code' in error && error.code === '42501'
-        && /immutable/i.test(error.message) && rowType.test(error.message);
-}
-
 function assertCleanDraftResult(result: Record<string, unknown>) {
     assert.ok(result.ok === true || (result.ok === false && typeof result.code === 'string' && result.code.length > 0),
         JSON.stringify(result));
 }
 
-// Invariant A10 / S2, see the step-one invariants report (INVARIANTS.md) summarized in the PR description.
-knownFailure('resaving identical questions on a returned draft gives a clean RPC result', {
-    invariant: 'A10 / S2',
-    reason: 'replacing the questions cascades into an immutable approval answer',
-    matches: error => immutable(error, /answer/i),
-}, async t => {
+// Invariant A10 / S2 (fixed in migration 154).
+test('resaving identical questions on a returned draft gives a clean RPC result', async t => {
     const db = await approvalDatabase(t);
     const requestId = await createDraft(db, { questions });
     assert.equal((await send(db, requestId, firstToken)).ok, true);
@@ -119,22 +109,27 @@ knownFailure('resaving identical questions on a returned draft gives a clean RPC
     await returnToDraft(db, requestId);
 
     // StaffReviewDialogs sends the prompt array even when only the title changes.
-    assertCleanDraftResult(await editDraft(db, requestId, { title: 'x', questions }, later));
+    const saved = await editDraft(db, requestId, { title: 'x', questions }, later);
+    assertCleanDraftResult(saved);
+    assert.deepEqual(saved, { ok: true });
+    const { rows } = await db.query(`select r.title, q.id question_id, q.prompt, count(a.id)::int answers
+        from approval_requests r join approval_questions q on q.request_id=r.id
+        left join approval_question_answers a on a.question_id=q.id where r.id=$1 group by r.title, q.id, q.prompt`, [requestId]);
+    assert.deepEqual(rows, [{ title: 'x', question_id: question.id, prompt: questions[0].prompt, answers: 1 }]);
 });
 
-// Invariant A10 / S2, see the step-one invariants report (INVARIANTS.md) summarized in the PR description.
-knownFailure('removing a reviewed item from a returned draft gives a clean RPC result', {
-    invariant: 'A10 / S2',
-    reason: 'removing the item cascades into an immutable approval response',
-    matches: error => immutable(error, /^approval responses are immutable$/i),
-}, async t => {
+// Invariant A10 / S2 (fixed in migration 154).
+test('removing a reviewed item from a returned draft gives a clean RPC result', async t => {
     const db = await approvalDatabase(t);
     const requestId = await createDraft(db, { items: [post('First'), { ...post('Second'), position: 2 }] });
     const item = await approveFirstItem(db, requestId);
     assert.equal((await db.query('select id from approval_responses where item_id=$1', [item.id])).rows.length, 1);
     await returnToDraft(db, requestId);
 
-    assertCleanDraftResult(await editDraft(db, requestId, { removeItemIds: [item.id] }, later));
+    const removed = await editDraft(db, requestId, { removeItemIds: [item.id] }, later);
+    assertCleanDraftResult(removed);
+    assert.deepEqual(removed, { ok: false, code: 'has_client_feedback' });
+    assert.equal((await readItems(db, requestId)).rows.length, 2);
 });
 
 test('returning and resending without edits preserves the approved version and response', async t => {

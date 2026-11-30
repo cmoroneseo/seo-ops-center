@@ -13,7 +13,18 @@ export const json = (body: unknown, status = 200) => Response.json(body, {
   }
 });
 export function sqlStatus(code?: string) {
-  return code === 'forbidden' ? 403 : code === 'not_found' ? 404 : ['already_sent', 'not_sent', 'not_draft', 'archived', 'link_exists', 'refresh_required', 'idempotency_conflict', 'conflict'].includes(code ?? '') ? 409 : 400;
+  return code === 'forbidden' ? 403 : code === 'not_found' ? 404 : ['already_sent', 'not_sent', 'not_draft', 'archived', 'link_exists', 'refresh_required', 'idempotency_conflict', 'conflict', 'has_client_feedback'].includes(code ?? '') ? 409 : 400;
+}
+/** Shown when a draft save would delete or rewrite something the client already answered or reviewed (A10 / S2). */
+export const CLIENT_FEEDBACK_MESSAGE = 'The client already gave feedback on this. Changes that would remove or reword their answers or responses can’t be saved. Add a new question or item instead.';
+/**
+ * Migration 154 returns has_client_feedback itself. Before it is applied, the same
+ * save fails inside Postgres with 42501 (immutable client row) or 23503 (a row still
+ * references the removed item); map those to the same clear code.
+ */
+export function draftSaveCode(action: string, error: { code?: string } | null, code?: string) {
+  if (action === 'draft' && (error?.code === '42501' || error?.code === '23503')) return 'has_client_feedback';
+  return code ?? 'invalid_request';
 }
 export async function staffContext(request: Request, dependencies = {
   agencyActor,
@@ -237,10 +248,13 @@ export function mutation(action: string, dependencies = {
       ok?: boolean;
       code?: string;
     } | null;
-    if (result.error || !value || value.ok === false) return json({
-      error: 'The change could not be saved.',
-      code: value?.code ?? 'invalid_request'
-    }, sqlStatus(value?.code));
+    if (result.error || !value || value.ok === false) {
+      const code = draftSaveCode(action, result.error, value?.code);
+      return json({
+        error: code === 'has_client_feedback' ? CLIENT_FEEDBACK_MESSAGE : 'The change could not be saved.',
+        code
+      }, sqlStatus(code));
+    }
     return json({
       ...value,
       ...(token ? {
