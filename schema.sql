@@ -24557,3 +24557,55 @@ grant execute on function
   public.get_gbp_approval_by_token(text, timestamptz),
   public.get_approval_internal_review(text, timestamptz),
   public.accept_approval_suggestion(uuid, uuid, jsonb, text, timestamptz, jsonb, uuid) to service_role;
+
+-- Migration 152: Restrict time_logs writes to the entry owner.
+
+-- One definition shared by the UPDATE and DELETE policies and by the app's
+-- pre-check before it removes a synced Basecamp entry. Plain SQL, STABLE and
+-- SECURITY INVOKER, so the planner can inline it into the policies.
+CREATE OR REPLACE FUNCTION public.time_log_write_allowed(
+  p_organization_id uuid,
+  p_user_id uuid,
+  p_bot_key_id uuid
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = pg_catalog, public
+AS $$
+  SELECT p_organization_id IN (SELECT public.get_user_org_ids())
+    AND (
+      (p_user_id = (SELECT auth.uid()) AND p_bot_key_id IS NULL)
+      OR p_organization_id IN (SELECT public.get_user_admin_org_ids())
+    );
+$$;
+
+REVOKE ALL ON FUNCTION public.time_log_write_allowed(uuid, uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.time_log_write_allowed(uuid, uuid, uuid) TO authenticated;
+
+DROP POLICY IF EXISTS "Org members can manage time_logs" ON public.time_logs;
+DROP POLICY IF EXISTS "Org members can view time_logs" ON public.time_logs;
+DROP POLICY IF EXISTS "Users can insert their own time_logs" ON public.time_logs;
+DROP POLICY IF EXISTS "Entry owners or org admins can update time_logs" ON public.time_logs;
+DROP POLICY IF EXISTS "Entry owners or org admins can delete time_logs" ON public.time_logs;
+
+CREATE POLICY "Org members can view time_logs"
+  ON public.time_logs FOR SELECT TO authenticated
+  USING ( organization_id IN (SELECT public.get_user_org_ids()) );
+
+CREATE POLICY "Users can insert their own time_logs"
+  ON public.time_logs FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = (SELECT auth.uid())
+    AND organization_id IN (SELECT public.get_user_org_ids())
+  );
+
+CREATE POLICY "Entry owners or org admins can update time_logs"
+  ON public.time_logs FOR UPDATE TO authenticated
+  USING ( public.time_log_write_allowed(organization_id, user_id, bot_key_id) )
+  WITH CHECK ( public.time_log_write_allowed(organization_id, user_id, bot_key_id) );
+
+CREATE POLICY "Entry owners or org admins can delete time_logs"
+  ON public.time_logs FOR DELETE TO authenticated
+  USING ( public.time_log_write_allowed(organization_id, user_id, bot_key_id) );
