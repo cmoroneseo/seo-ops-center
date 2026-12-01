@@ -7,6 +7,8 @@ import { TaskListView } from '@/components/tasks/TaskListView';
 import { TaskCalendarView } from '@/components/tasks/TaskCalendarView';
 import { TaskDetailModal } from '@/components/tasks/TaskDetailModal';
 import { CreateTaskModal } from '@/components/tasks/CreateTaskModal';
+import { useClients } from '@/lib/hooks/use-clients';
+import { useSelectedClient } from '@/components/dashboard/use-selected-client';
 import { TaskTemplateLibrary } from '@/components/tasks/TaskTemplateLibrary';
 import { Task, TaskTemplate } from '@/lib/types';
 import { mergeSavedTask } from '@/lib/tasks/merge-saved-task';
@@ -34,6 +36,9 @@ export default function TasksPage() {
     const clearClientParams = new URLSearchParams(searchParams.toString());
     clearClientParams.delete('client');
     const { organization, isLoading: organizationLoading } = useOrganization();
+    const { clients } = useClients({ statuses: ['Active'] });
+    const { clientId: selectedClientId } = useSelectedClient();
+    const selectedClient = clients.find(client => client.id === selectedClientId);
     const { userId, isLoading: memberLoading } = useCurrentMember();
     const [view, setView] = useState<'kanban' | 'list' | 'calendar'>('list');
     const [calendarCreateDate, setCalendarCreateDate] = useState<string | undefined>(undefined);
@@ -295,6 +300,9 @@ export default function TasksPage() {
                 currentUserId={userId}
                 defaultDueDate={calendarCreateDate}
                 templatePrefill={templatePrefill}
+                clients={clients}
+                defaultClientId={selectedClient?.id}
+                defaultClientName={selectedClient?.clientName}
             />
 
             <TaskTemplateLibrary

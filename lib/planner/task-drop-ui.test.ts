@@ -170,3 +170,15 @@ test('an event exposes a labelled actions menu for task creation and deletion', 
     assert.match(html, /aria-label="Event actions"/);
     assert.doesNotMatch(html, /mx-4 mb-4 mt-auto/);
 });
+
+test('a task with a client can log time without choosing a client', () => {
+    const html = renderToStaticMarkup(createElement(EventDetailPanel, {
+        item: taskToDetailItem(task({ clientId: 'client-1', clientName: 'Maya' })),
+        members: [],
+        onClose: () => undefined,
+        onChanged: () => undefined,
+        onDeleted: () => undefined,
+    }));
+    assert.match(html, />Log time</);
+    assert.doesNotMatch(html, /id="task-block-client"/);
+});

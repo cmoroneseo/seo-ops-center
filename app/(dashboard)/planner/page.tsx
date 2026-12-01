@@ -42,6 +42,7 @@ import { WeekGrid, PlannerDragHandles } from '@/components/planner/WeekGrid';
 import { QuickCreatePopover, FullTaskDraft } from '@/components/planner/QuickCreatePopover';
 import { CreateTaskModal } from '@/components/tasks/CreateTaskModal';
 import { useClients } from '@/lib/hooks/use-clients';
+import { useSelectedClient } from '@/components/dashboard/use-selected-client';
 import { PlannerSidebar } from '@/components/planner/PlannerSidebar';
 import { TeamMember } from '@/components/planner/MeetWithFilter';
 import { EventDetailPanel } from '@/components/planner/EventDetailPanel';
@@ -108,6 +109,8 @@ export default function PlannerPage() {
     const [fullTaskDraft, setFullTaskDraft] = useState<FullTaskDraft | null>(null);
     const [eventTaskDraft, setEventTaskDraft] = useState<EventTaskDraft | null>(null);
     const { clients } = useClients({ statuses: ['Active'] });
+    const { clientId: selectedClientId } = useSelectedClient();
+    const selectedClient = clients.find(client => client.id === selectedClientId);
     // Read on mount rather than in useState so server and client render alike.
     const [prefs, setPrefs] = useState<PlannerPreferences>(DEFAULT_PREFERENCES);
     useEffect(() => { setPrefs(loadPreferences()); }, []);
@@ -692,6 +695,8 @@ export default function PlannerPage() {
                 <EventDetailPanel
                     key={`${organization?.id ?? 'missing-organization'}:${selectedItem.id}`}
                     item={selectedItem}
+                    clients={clients}
+                    onTaskClientAssigned={() => void reloadAll()}
                     members={members}
                     organizationId={organization?.id}
                     userId={userId}
@@ -780,8 +785,9 @@ export default function PlannerPage() {
                     organizationId={organization.id}
                     currentUserId={userId}
                     defaultTitle={fullTaskDraft.title}
-                    defaultClientId={fullTaskDraft.clientId}
-                    defaultClientName={fullTaskDraft.clientName}
+                    clients={clients}
+                    defaultClientId={fullTaskDraft.clientId ?? selectedClient?.id}
+                    defaultClientName={fullTaskDraft.clientId ? fullTaskDraft.clientName : selectedClient?.clientName}
                     defaultDueDate={localDateForInstant(fullTaskDraft.startsAt)}
                     defaultStartDate={fullTaskDraft.startsAt}
                     defaultScheduledMinutes={durationMinutes(

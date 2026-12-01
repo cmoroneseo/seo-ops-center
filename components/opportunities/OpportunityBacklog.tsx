@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { TrackQueryButton } from '@/components/keyword-tracking/TrackQueryButton';
 import { CreateTaskModal } from '@/components/tasks/CreateTaskModal';
+import type { ClientProject } from '@/lib/types';
 import { SearchInvestigationActions } from '@/components/workspace/SearchInvestigationActions';
 import { investigationTaskHandoff, mapInvestigationsByIdentity } from '@/components/workspace/SearchInsightsTab';
 import { insightsRange, loadHistory, loadSearchInsights, type HistoryRow } from '@/lib/gsc/insights';
@@ -253,11 +254,13 @@ export function OpportunityBacklog({
     organizationId,
     clientId,
     clientName,
+    clients,
     onConnections,
 }: {
     organizationId: string;
     clientId: string;
     clientName: string;
+    clients?: Pick<ClientProject, 'id' | 'clientName'>[];
     onConnections: () => void;
 }) {
     const [queue, setQueue] = useState<OpportunityQueue>('active');
@@ -508,6 +511,7 @@ export function OpportunityBacklog({
                     organizationId={organizationId}
                     defaultClientId={clientId}
                     defaultClientName={clientName}
+                    clients={clients}
                     {...investigationTaskHandoff(taskTarget, clientName)}
                     onClose={() => setTaskTarget(undefined)}
                     onCreated={() => {
