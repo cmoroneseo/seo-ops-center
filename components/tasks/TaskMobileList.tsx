@@ -46,7 +46,7 @@ export function TaskMobileList({
                             className="flex w-full min-w-0 flex-col gap-2 rounded-xl border border-border/50 bg-card p-3 text-left"
                         >
                             <span className={cn(
-                                'font-medium text-foreground',
+                                'min-w-0 max-w-full break-words font-medium text-foreground',
                                 task.status === 'done' && 'text-muted-foreground line-through',
                             )}>
                                 {task.title}

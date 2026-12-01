@@ -105,15 +105,15 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
                 </div>
             )}
             <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
+                <table className="w-full table-fixed text-sm text-left">
                     <thead className="bg-muted/50 text-[10px] font-bold uppercase tracking-wider text-muted-foreground border-b border-border">
                         <tr>
-                            <th className="px-4 py-3 min-w-[300px]">Task</th>
+                            <th className="min-w-0 px-4 py-3 xl:w-1/3">Task</th>
                             <th className="px-4 py-3">Tags</th>
                             <th className="px-4 py-3">Status</th>
                             <th className="px-4 py-3">Due Date</th>
                             <th className="px-4 py-3 text-center">Assignees</th>
-                            <th className="px-4 py-3 w-10"></th>
+                            <th className="px-2 py-3 w-28"></th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-border/50">
@@ -149,7 +149,7 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
                                             )}
                                             onClick={() => onTaskClick(task)}
                                         >
-                                            <td className="px-4 py-4">
+                                            <td className="min-w-0 px-4 py-4">
                                                 <div className="flex items-center gap-4">
                                                     <input
                                                         type="checkbox"
@@ -158,9 +158,9 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
                                                         onClick={(e) => e.stopPropagation()}
                                                         readOnly
                                                     />
-                                                    <div className="flex flex-col">
-                                                        <span className={cn(
-                                                            "font-medium text-foreground",
+                                                    <div className="flex min-w-0 flex-col">
+                                                        <span title={task.title} className={cn(
+                                                            "min-w-0 truncate font-medium text-foreground",
                                                             task.status === 'done' && "line-through text-muted-foreground"
                                                         )}>
                                                             {task.title}
@@ -215,7 +215,7 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
                                                     const valid = !isNaN(d.getTime());
                                                     return valid ? (
                                                         <div className={cn(
-                                                            "flex items-center gap-2 text-xs",
+                                                            "flex flex-wrap items-center gap-x-2 gap-y-1 text-xs",
                                                             isOverdue ? "text-red-500 font-medium" : "text-muted-foreground"
                                                         )}>
                                                             <Calendar className="h-3 w-3" />
@@ -255,7 +255,7 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-4">
+                                            <td className="px-2 py-4">
                                                 <div className="flex items-center gap-2">
                                                     {canTimer && (
                                                         <button
