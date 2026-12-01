@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import { GlobalTaskProgress, GlobalNeedsAttention, AgencyQuickStats, GlobalUpcomingTasks, GlobalDeliverablesStats, MyTimeWidget } from '@/components/dashboard/AgencyWidgets';
 import { useOrganization } from '@/components/providers/organization-provider';
+import { getGreetingName } from '@/lib/dashboard/greeting-name';
+import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
 import { getDeliverables } from '@/lib/supabase/deliverables';
 import { getOrganizationMembers } from '@/lib/supabase/organizations';
 import { getTasks } from '@/lib/supabase/tasks';
@@ -10,6 +12,7 @@ import { Deliverable, Task } from '@/lib/types';
 
 export default function DashboardPage() {
     const { organization } = useOrganization();
+    const firstName = getGreetingName(useCurrentMember());
     const organizationId = organization?.id;
     const [tasks, setTasks] = useState<Task[] | null>(null);
     const [teamMemberCount, setTeamMemberCount] = useState(0);
@@ -45,7 +48,7 @@ export default function DashboardPage() {
                 <div>
                     <h2 className="text-4xl font-black tracking-tight text-foreground underline decoration-red-600 decoration-4 underline-offset-8 mb-2">Dashboard</h2>
                     <p className="text-muted-foreground font-medium italic">
-                        Welcome back, {organization?.name ?? 'Agency'}.
+                        {firstName ? `Welcome back, ${firstName}.` : 'Welcome back.'}
                     </p>
                 </div>
             </div>
