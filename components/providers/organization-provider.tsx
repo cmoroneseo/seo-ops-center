@@ -91,8 +91,6 @@ export function OrganizationProvider({
                     return;
                 }
 
-                console.log('OrganizationProvider: Authenticated user:', session.user.email);
-
                 // 2. Fetch memberships with organization details
                 const { data: members, error } = await supabase
                     .from('organization_members')
