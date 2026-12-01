@@ -87,11 +87,11 @@ export function CompletionDatePrompt({
             data-completion-date-prompt
             data-completion-selected={selected.kind}
             className={cn(
-                'rounded-lg border border-border bg-popover p-2.5 text-popover-foreground shadow-lg',
+                'rounded-lg border border-border border-l-4 border-l-primary bg-popover p-3 text-popover-foreground shadow-lg',
                 className,
             )}
         >
-            <p id={titleId} className="text-xs font-medium">When was this finished?</p>
+            <p id={titleId} className="text-sm font-medium">When was this finished?</p>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <button
                     type="button"
