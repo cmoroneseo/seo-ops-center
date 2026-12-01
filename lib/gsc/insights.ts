@@ -69,8 +69,9 @@ export async function loadSearchInsights(clientId: string, range: {start: string
     const params = new URLSearchParams({ clientId, ...range });
     const response = await request(`/api/integrations/google/gsc/insights?${params}`, { signal, cache: 'no-store' });
     if (response.redirected || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Your session has expired. Sign in again to view Search Insights.');
-    const payload = await response.json();
-    if (!response.ok || isMissingGscProperty(payload)) throw new Error(payload.error || 'Unable to load Search Insights. Try again.');
+    const payload = await response.json().catch(() => null);
+    if (isMissingGscProperty(payload)) throw new Error(GSC_PROPERTY_REQUIRED);
+    if (!response.ok || !payload) throw new Error('Unable to load Search Insights. Try again.');
     return payload as SearchInsightsResponse;
 }
 

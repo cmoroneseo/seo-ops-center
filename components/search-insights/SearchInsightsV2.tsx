@@ -62,16 +62,16 @@ export function SearchInsightsV2({
         setLoading(true);
         fetch(`/api/integrations/google/gsc/insights?${params}`, { signal: controller.signal })
             .then(async (result) => {
-                const body = await result.json().catch(() => ({}));
-                if (!result.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Unable to load Search Insights');
+                if (!result.ok) throw new Error('Unable to load Search Insights');
+                const body = await result.json();
                 if (!controller.signal.aborted) {
                     setResponse(body as SearchReportingResponse);
                     setError('');
                 }
             })
-            .catch((reason: unknown) => {
+            .catch(() => {
                 if (controller.signal.aborted) return;
-                setError(reason instanceof Error ? reason.message : 'Unable to load Search Insights');
+                setError('Unable to load Search Insights. Try again.');
             })
             .finally(() => {
                 if (!controller.signal.aborted) setLoading(false);

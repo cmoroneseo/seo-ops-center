@@ -89,6 +89,15 @@ test('GSC plots both series and keeps Queries under the chart', () => {
     assert.match(html, />Pages</);
 });
 
+test('GSC empty tables explain when there are no opportunities', () => {
+    const queries = view({ queries: [] });
+    assert.match(queries, /No opportunity queries\./);
+    assert.doesNotMatch(queries, /No queries in this window\./);
+    const pages = view({ section: 'pages', pages: [] });
+    assert.match(pages, /No opportunity pages\./);
+    assert.doesNotMatch(pages, /No pages in this window\./);
+});
+
 test('GA omits users and can draw organic sessions with key events', () => {
     const html = view({ source: 'ga' });
     assert.equal(/\bUsers\b/.test(html), false);

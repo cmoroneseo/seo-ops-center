@@ -234,7 +234,7 @@ function GscBody(props: {
                     <InsightTable
                         label="Queries"
                         head={['Query', 'Top page', 'Pos', 'Clicks', 'Impr.', ...(props.showTrack ? ['Action'] : [])]}
-                        empty="No queries in this window."
+                        empty="No opportunity queries."
                         hidden={props.hiddenQueries}
                     >
                         {props.queries.map(row => (
@@ -249,7 +249,7 @@ function GscBody(props: {
                         ))}
                     </InsightTable>
                 ) : (
-                    <InsightTable label="Pages" head={['Page', 'Pos', 'Clicks', 'Impr.']} empty="No pages in this window." hidden={props.hiddenPages}>
+                    <InsightTable label="Pages" head={['Page', 'Pos', 'Clicks', 'Impr.']} empty="No opportunity pages." hidden={props.hiddenPages}>
                         {props.pages.map(row => (
                             <tr key={row.page} className="border-b border-border">
                                 <th scope="row" className="px-3 py-2 font-medium">{row.page}</th>

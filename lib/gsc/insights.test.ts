@@ -52,7 +52,7 @@ test('loader marks bounded reads partial and rejects repeated rows', async () =>
 test('Search Insights loader gets the complete server aggregate in one request', async () => {
     const urls: string[] = [];
     const payload = {
-        property: 'sc-domain:example.com', start: '2026-09-01', end: '2026-09-07',
+        property: 'sc-domain:example.com', start: '2026-08-31', end: '2026-11-28',
         days: [], missingDates: [], propertyRows: [], queryPageRollups: [], pageRollups: [], visibilityRollups: [], overlapRollups: [],
         expandedEvidenceAvailable: true,
         coverageNote: 'Observed top rows only.',
@@ -62,13 +62,15 @@ test('Search Insights loader gets the complete server aggregate in one request',
         return Response.json(payload);
     });
     assert.deepEqual(result, payload);
-    assert.deepEqual(urls, ['/api/integrations/google/gsc/insights?clientId=client&start=2026-09-01&end=2026-09-07']);
+    assert.deepEqual(urls, ['/api/integrations/google/gsc/insights?clientId=client&start=2026-08-31&end=2026-11-28']);
 });
 
-test('Search Insights loader preserves session and API failure states', async () => {
+test('Search Insights loader preserves session and setup guidance and hides generic API errors', async () => {
     const signal = new AbortController().signal;
     await assert.rejects(loadSearchInsights('client', { start: '', end: '' }, signal, async () => new Response('<html>login</html>')), /session has expired/);
-    await assert.rejects(loadSearchInsights('client', { start: '', end: '' }, signal, async () => Response.json({ error: 'Unable to aggregate evidence' }, { status: 500 })), /Unable to aggregate evidence/);
+    const friendlyError = { message: 'Unable to load Search Insights. Try again.' };
+    await assert.rejects(loadSearchInsights('client', { start: '', end: '' }, signal, async () => Response.json({ error: 'Unable to aggregate evidence' }, { status: 500 })), friendlyError);
+    await assert.rejects(loadSearchInsights('client', { start: '', end: '' }, signal, async () => Response.json({ error: 'Invalid date range (maximum 31 days)' }, { status: 400 })), friendlyError);
     await assert.rejects(loadSearchInsights('client', { start: '', end: '' }, signal, async () => Response.json({ connected: false, error: 'Select a GSC property first' })), /Select a GSC property first/);
 });
 
