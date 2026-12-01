@@ -13,6 +13,7 @@ export interface ResolvedAddress {
 interface TransportResponse {
     status: number;
     headers: Record<string, string>;
+    xRobotsTagHeaders?: string[];
     body: Buffer;
     remoteAddress: string;
 }
@@ -107,7 +108,10 @@ async function nodeRequest(
                     if (value === undefined) return [];
                     return [[key.toLowerCase(), Array.isArray(value) ? value.join(', ') : String(value)]];
                 }));
-                resolve({ status: response.statusCode ?? 0, headers, body: Buffer.concat(chunks), remoteAddress });
+                resolve({
+                    status: response.statusCode ?? 0, headers, body: Buffer.concat(chunks), remoteAddress,
+                    xRobotsTagHeaders: response.headersDistinct['x-robots-tag'],
+                });
             });
         });
         req.setTimeout(options.timeoutMs, () => req.destroy(new Error('Request timed out')));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { extractHtmlEvidence, extractSitemapLocations } from './extract.ts';
+import { extractHtmlEvidence, extractSitemapLocations, parseXRobotsTag } from './extract.ts';
 
 test('extracts page evidence and resolves links without inventing fields', () => {
     const result = extractHtmlEvidence(`<!doctype html><html><head>
@@ -46,4 +46,30 @@ test('sitemap extraction supports urlsets and sitemap indexes', () => {
 test('empty or invalid link targets are omitted', () => {
     const result = extractHtmlEvidence('<a href="#section">Jump</a><a href="javascript:alert(1)">Bad</a><a>No href</a>', 'https://example.com/a');
     assert.deepEqual(result.links, []);
+});
+
+test('extracts bounded heading outlines, description length, and missing alt attributes', () => {
+    const evidence = extractHtmlEvidence(
+        '<meta name="description" content=" Hello   world "><h2> One   two </h2>'
+        + '<h2> </h2>' + '<h2>' + 'x'.repeat(320) + '</h2>'
+        + '<h3>Subheading</h3>'.repeat(55) + '<img src="/a"><img alt=""><img alt="A">',
+        'https://example.com/',
+    );
+    assert.equal(evidence.metaDescriptionLength, 11);
+    assert.deepEqual(evidence.h2s, ['One two', 'x'.repeat(300)]);
+    assert.deepEqual(evidence.h3s, Array(50).fill('Subheading'));
+    assert.equal(evidence.imageCount, 3);
+    assert.equal(evidence.imagesMissingAlt, 1);
+    assert.equal(extractHtmlEvidence('', 'https://example.com/').metaDescriptionLength, 0);
+});
+
+test('parses general and crawler-specific X-Robots-Tag directives', () => {
+    assert.deepEqual(parseXRobotsTag('NoIndex, otherbot: nofollow, NOINDEX, googlebot: max-snippet: 0'), [
+        'noindex', 'otherbot: nofollow', 'otherbot: noindex', 'googlebot: max-snippet: 0',
+    ]);
+    assert.deepEqual(parseXRobotsTag('unavailable_after: Wed, 03 Dec 2025 13:00:00 GMT, noindex'), [
+        'unavailable_after: wed, 03 dec 2025 13:00:00 gmt', 'noindex',
+    ]);
+    assert.deepEqual(parseXRobotsTag(['otherbot: nofollow', 'noindex']), ['otherbot: nofollow', 'noindex']);
+    assert.deepEqual(parseXRobotsTag(undefined), []);
 });

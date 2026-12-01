@@ -36,13 +36,43 @@ export function rowsToSitePageObservations(input: {
 }): SitePageObservation[] {
     const urls = new Map(input.urls.map(row => [String(row.id), row]));
     const inbound = new Map<string, number>();
+    const byUrl = new Map<string, Record<string, unknown>>();
+    const byPage = new Map<string, Record<string, unknown>>();
+    for (const row of input.snapshots) {
+        // Snapshots arrive oldest first, so later entries win.
+        byUrl.set(String(row.requested_url), row);
+        if (row.site_page_id) byPage.set(String(row.site_page_id), row);
+    }
+    const outgoing = new Map<string, {
+        checkedOccurrences: number;
+        brokenCount: number;
+        broken: NonNullable<SitePageObservation['brokenInternalLinks']>;
+    }>();
     for (const link of input.links) {
         const destination = String(link.destination_normalized_url);
         inbound.set(destination, (inbound.get(destination) ?? 0) + 1);
+        const source = String(link.source_snapshot_id);
+        const target = byUrl.get(destination) ?? byPage.get(String(link.destination_page_id));
+        if (!target) continue;
+        const statusCode = typeof target.status_code === 'number' ? target.status_code : undefined;
+        const broken = target.fetch_status === 'failed' || (statusCode !== undefined && statusCode >= 400);
+        if (!broken && statusCode === undefined) continue;
+        const result = outgoing.get(source) ?? { checkedOccurrences: 0, brokenCount: 0, broken: [] };
+        result.checkedOccurrences += Number(link.occurrence_count ?? 1);
+        if (broken) {
+            result.brokenCount += 1;
+            if (result.broken.length < 50) result.broken.push({
+                destinationUrl: String(link.destination_raw_url ?? destination),
+                ...(statusCode !== undefined ? { statusCode } : {}),
+                anchorText: String(link.anchor_text ?? ''),
+            });
+        }
+        outgoing.set(source, result);
     }
     return input.snapshots.map(row => {
         const url = urls.get(String(row.site_page_url_id)) ?? {};
         const normalizedUrl = String(url.normalized_url ?? row.requested_url);
+        const linkCheck = outgoing.get(String(row.id));
         return {
             snapshotId: String(row.id),
             pageId: String(row.site_page_id),
@@ -65,12 +95,39 @@ export function rowsToSitePageObservations(input: {
             ...(row.title ? { title: String(row.title) } : {}),
             ...(row.meta_description ? { metaDescription: String(row.meta_description) } : {}),
             h1s: (row.h1s ?? []) as string[],
+            ...(Array.isArray(row.h2s) ? { h2s: row.h2s.map(String) } : {}),
+            ...(Array.isArray(row.h3s) ? { h3s: row.h3s.map(String) } : {}),
+            ...(Array.isArray(row.x_robots_directives) ? { xRobotsDirectives: row.x_robots_directives.map(String) } : {}),
+            ...(typeof row.image_count === 'number' ? { imageCount: row.image_count } : {}),
+            ...(typeof row.images_missing_alt === 'number' ? { imagesMissingAlt: row.images_missing_alt } : {}),
+            ...(typeof row.meta_description_length === 'number' ? {
+                metaDescriptionLength: row.meta_description_length,
+                brokenInternalLinks: linkCheck?.broken ?? [],
+                brokenInternalLinkCount: linkCheck?.brokenCount ?? 0,
+                internalLinkCheckComplete: typeof row.outbound_internal_links === 'number'
+                    && (linkCheck?.checkedOccurrences ?? 0) >= row.outbound_internal_links,
+            } : {}),
             ...(row.word_count !== null && row.word_count !== undefined ? { wordCount: Number(row.word_count) } : {}),
             inboundInternalLinks: inbound.get(normalizedUrl) ?? 0,
             outboundInternalLinks: Number(row.outbound_internal_links ?? 0),
             limitationFlags: (row.limitation_flags ?? []) as string[],
         };
     });
+}
+
+async function loadRunLinks(admin: SupabaseClient, organizationId: string, clientId: string, runId: string) {
+    const links: Array<Record<string, unknown>> = [];
+    const pageSize = 1000;
+    for (let offset = 0; offset < 5000; offset += pageSize) {
+        const { data, error } = await admin.from('site_link_observations')
+            .select('source_snapshot_id,destination_page_id,destination_raw_url,destination_normalized_url,anchor_text,occurrence_count')
+            .eq('organization_id', organizationId).eq('client_id', clientId).eq('run_id', runId)
+            .order('id').range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        links.push(...(data ?? []));
+        if (!data || data.length < pageSize) break;
+    }
+    return links;
 }
 
 export async function getSiteInventory(
@@ -110,17 +167,17 @@ export async function getSiteInventory(
         };
     }
 
-    const [snapshotsResult, urlsResult, linksResult] = await Promise.all([
+    const [snapshotsResult, urlsResult, links] = await Promise.all([
         admin.from('site_page_snapshots').select('*').eq('organization_id', organizationId).eq('client_id', clientId).eq('run_id', observedRun.id).order('observed_at'),
         admin.from('site_page_urls').select('*').eq('organization_id', organizationId).eq('client_id', clientId),
-        admin.from('site_link_observations').select('destination_normalized_url').eq('organization_id', organizationId).eq('client_id', clientId).eq('run_id', observedRun.id),
+        loadRunLinks(admin, organizationId, clientId, observedRun.id),
     ]);
-    if (snapshotsResult.error || urlsResult.error || linksResult.error) throw snapshotsResult.error ?? urlsResult.error ?? linksResult.error;
+    if (snapshotsResult.error || urlsResult.error) throw snapshotsResult.error ?? urlsResult.error;
     let pages = rowsToSitePageObservations({
         seedUrl: observedRun.seedUrl,
         snapshots: snapshotsResult.data ?? [],
         urls: urlsResult.data ?? [],
-        links: linksResult.data ?? [],
+        links,
     });
     const pageIds = pages.map(page => page.pageId);
     if (pageIds.length > 0) {

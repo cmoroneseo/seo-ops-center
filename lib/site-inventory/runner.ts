@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { canonicalDuplicateOf, discoverSitemapPages, isHtmlContentType } from './discovery';
-import { extractHtmlEvidence } from './extract';
+import { extractHtmlEvidence, parseXRobotsTag } from './extract';
 import { parseRobots, robotsAllows, type ParsedRobots } from './robots';
 import { safeSiteFetch } from './safe-fetch';
 import { configuredSiteScope, isKnownNonPageAssetUrl, isUrlInSiteScope, normalizeSiteUrl, type SiteScope } from './url';
@@ -216,6 +216,11 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
                         content_type: contentType, response_bytes: response.body.length, redirect_hops: response.redirects, robots_allowed: true,
                         robots_directives: evidence.robotsDirectives, canonical_url: evidence.canonicalUrl, canonical_issue: canonicalIssue,
                         title: evidence.title, meta_description: evidence.metaDescription, h1s: evidence.h1s, word_count: evidence.wordCount,
+                        ...(response.status >= 200 && response.status < 300 ? {
+                            meta_description_length: evidence.metaDescriptionLength, h2s: evidence.h2s, h3s: evidence.h3s,
+                            x_robots_directives: parseXRobotsTag(response.xRobotsTagHeaders ?? response.headers['x-robots-tag']),
+                            image_count: evidence.imageCount, images_missing_alt: evidence.imagesMissingAlt,
+                        } : {}),
                         outbound_internal_links: internalLinks.length, limitation_flags: jsUnresolved ? ['javascript_may_be_required'] : [],
                     });
                     const grouped = new Map<string, { raw: string; normalized: string; anchor: string; nofollow: boolean; count: number }>();
