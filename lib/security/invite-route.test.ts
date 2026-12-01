@@ -105,3 +105,48 @@ test('invite binds a one-time ledger record and link to canonical inviter organi
         });
     }
 });
+
+test('invite revokes its ledger record when link generation or email delivery fails', async (t) => {
+    const { createInvitePost } = await import('./invite-route.ts');
+
+    for (const step of ['generateAuthLink', 'sendInviteEmail'] as const) {
+        for (const failure of ['times out', 'throws']) {
+            await t.test(`${step} ${failure}`, { timeout: 500 }, async () => {
+                const created: string[] = [];
+                const revoked: string[] = [];
+                const fail = async () => {
+                    if (failure === 'throws') throw new Error('Provider error');
+                    return new Promise<never>(() => {});
+                };
+                const post = createInvitePost({
+                    authorizeInviter: async () => ({
+                        ok: true,
+                        userId: 'admin-1',
+                        actorName: 'Canonical Admin',
+                        organizationId: 'org-a',
+                        organizationName: 'Canonical Org',
+                        role: 'admin',
+                    }),
+                    randomToken: () => 'opaque-token',
+                    hashToken: value => `hash:${value}`,
+                    createInvite: async input => { created.push(input.tokenHash); },
+                    revokeInvite: async tokenHash => { revoked.push(tokenHash); },
+                    generateAuthLink: step === 'generateAuthLink' ? fail : async () => 'https://auth.test/action',
+                    sendInviteEmail: step === 'sendInviteEmail' ? fail : async () => {},
+                    siteUrl: 'https://seo-ops.test',
+                    now: () => new Date('2026-08-20T00:00:00.000Z'),
+                    timeoutMs: 20,
+                });
+
+                const response = await post(request({ email: 'new@example.com', organizationId: 'org-a' }));
+
+                assert.equal(response.status, 502);
+                assert.deepEqual(await response.json(), {
+                    error: "We couldn't send the invite email right now. Try again, or ask an admin.",
+                });
+                assert.deepEqual(created, ['hash:opaque-token']);
+                assert.deepEqual(revoked, created);
+            });
+        }
+    }
+});
