@@ -1,9 +1,10 @@
+import { scheduleSiteCrawlSlice } from '@/lib/site-inventory/drain';
 import { requireClientOrgMember } from '@/lib/security/tenant-authz';
 import { startSiteCrawl } from '@/lib/site-inventory/runner';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export const runtime = 'nodejs';
-export const maxDuration = 30;
+export const maxDuration = 300;
 
 export async function POST(request: Request) {
     let body: { clientId?: unknown; urlLimit?: unknown };
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
     if (!site) return Response.json({ error: 'Add a client website or select a primary GSC property before starting a crawl' }, { status: 400 });
     try {
         const run = await startSiteCrawl(admin, { ...auth, domain: site, urlLimit });
+        scheduleSiteCrawlSlice(admin, { runId: run.id, orgId: auth.organizationId, clientId: auth.clientId }, request.url);
         return Response.json({ run });
     } catch {
         console.error('[site-crawl] start failed');
