@@ -6,13 +6,15 @@ export const labels: Record<Group, string> = {
   ready_to_send: 'Ready to send',
   waiting: 'Waiting on client',
   changes_requested: 'Changes requested',
-  approved: 'Approved'
+  approved: 'Approved',
+  internal_review: 'Internal review'
 };
 const icons = {
   ready_to_send: Send,
   waiting: Clock,
   changes_requested: Pencil,
-  approved: Check
+  approved: Check,
+  internal_review: PanelsTopLeft
 };
 export function StatusChip({
   group
@@ -30,7 +32,7 @@ export function TypeChip({
 }: {
   row: Pick<ApprovalRow, 'itemType' | 'pageKinds'>;
 }) {
-  const Icon = row.itemType === 'gbp_post' ? Store : row.pageKinds.length !== 1 ? Files : row.pageKinds[0] === 'city' ? MapPin : row.pageKinds[0] === 'service' ? PanelsTopLeft : FileText;
+  const Icon = row.itemType === 'mockup' ? PanelsTopLeft : row.itemType === 'gbp_post' ? Store : row.pageKinds.length !== 1 ? Files : row.pageKinds[0] === 'city' ? MapPin : row.pageKinds[0] === 'service' ? PanelsTopLeft : FileText;
   return <span title={row.pageKinds.map(k => typeLabel({
     itemType: 'page',
     pageKinds: [k]

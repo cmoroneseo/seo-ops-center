@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { mockupPayloadSchema, type MockupPayload } from './mockup.ts';
 import { gbpPostPayloadSchema, GBP_CLIENT_VISIBLE_FIELDS, visibleSnapshot, applySuggestion, isCalendarDate } from '../gbp-approvals/registry.ts';
 
 export interface ApprovalType<P> {
-    type: 'gbp_post' | 'page';
+    type: 'gbp_post' | 'page' | 'mockup';
     schemaVersion: 1;
     schema: z.ZodType<P>;
     clientVisibleFields: readonly string[];
@@ -60,4 +61,10 @@ export const pageType: ApprovalType<PagePayload> = {
             .filter(([key]) => pageType.suggestionFields.includes(key))) });
     },
 };
-export const approvalTypes = { gbp_post: gbpPostType, page: pageType } as const;
+export const mockupType: ApprovalType<MockupPayload> = {
+    type: 'mockup', schemaVersion: 1, schema: mockupPayloadSchema,
+    clientVisibleFields: [], suggestionFields: [], maxPayloadBytes: 8192,
+    visibleSnapshot: () => ({}),
+    applySuggestion: payload => payload,
+};
+export const approvalTypes = { gbp_post: gbpPostType, page: pageType, mockup: mockupType } as const;

@@ -8,6 +8,7 @@ import { GBP_VIDEO_ACCEPT, GBP_VIDEO_HINT, prepareGbpVideo, uploadGbpVideo } fro
 import { VideoPreview } from './VideoPreview';
 import { MAX_GBP_PHOTOS, versionPhotoPaths } from '@/lib/gbp-approvals/photos';
 import { PhotoGallery } from './PhotoGallery';
+import { MockupUploadButton } from '@/components/approvals-v2/MockupUploadButton';
 import { CreateDraftButton } from '@/components/approvals-v2/CreateDraftButton';
 import { StatusChip, LinkStatus } from '@/components/approvals-v2/Shared';
 import type { ApprovalRow } from '@/lib/approvals-v2/list';
@@ -43,10 +44,16 @@ interface ApprovalItem {
 }
 export function TaskApprovalsPanel({
   taskId,
-  taskTitle
+  taskTitle,
+  clientId,
+  clientName,
+  organizationId
 }: {
   taskId: string;
   taskTitle: string;
+  clientId: string;
+  clientName?: string;
+  organizationId: string;
 }) {
   const [rows, setRows] = useState<ApprovalRow[] | null>(null);
   const [error, setError] = useState('');
@@ -81,7 +88,7 @@ export function TaskApprovalsPanel({
   return <section className="space-y-3 rounded-lg border border-border bg-card p-3" aria-label="Approvals">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">Approvals</h3>
-      <CreateDraftButton taskId={taskId} taskTitle={taskTitle} />
+      <div className="flex flex-wrap gap-2"><MockupUploadButton task={{ id: taskId, title: taskTitle, clientId, clientName, organizationId }} /><CreateDraftButton taskId={taskId} taskTitle={taskTitle} /></div>
     </div>
     {error && <p role="alert">
       {error}
@@ -95,10 +102,10 @@ export function TaskApprovalsPanel({
         </p>
         <p className="text-sm text-muted-foreground">
           <StatusChip group={row.group} />
-          <LinkStatus row={row} />
+          {row.itemType !== 'mockup' && <LinkStatus row={row} />}
         </p>
       </div>
-      <Link className="inline-flex min-h-11 items-center underline" href={`/approvals/${row.id}`}>Open</Link>
+      <Link className="inline-flex min-h-11 items-center underline" href={`/approvals/${row.id}`}>{row.itemType === 'mockup' ? 'Review mockup' : 'Open'}</Link>
     </div>)}
   </section>;
 }

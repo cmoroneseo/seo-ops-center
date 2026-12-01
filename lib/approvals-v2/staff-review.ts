@@ -1,3 +1,5 @@
+import { mockupPayloadSchema } from './mockup.ts';
+
 export const staffReviewTags = ['copy', 'photo', 'dates', 'cta', 'other'] as const;
 export type StaffReviewTag = typeof staffReviewTags[number];
 export type StaffDecision = 'approved' | 'changes_requested';
@@ -55,6 +57,9 @@ export function staffReviewBlockers(itemType: string, pageKind: string | null, p
   const fields = payload as Record<string, unknown>;
   const get = (key: string) => typeof fields[key] === 'string' ? fields[key].trim() : '';
   const blockers: ReviewBlocker[] = [];
+  if (itemType === 'mockup' && !mockupPayloadSchema.safeParse(payload).success) {
+    blockers.push({ label: 'HTML needed', reason: 'Upload a valid HTML file before approving.' });
+  }
   if (itemType === 'gbp_post') {
     if (!photoPaths.length && !videoPath) blockers.push({ label: 'Photo needed', reason: 'Add a photo or video before approving.' });
     const length = typeof fields.body === 'string' ? characterCount(fields.body) : 0;
