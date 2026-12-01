@@ -5,6 +5,8 @@ import { AlertTriangle, CheckCircle2, ChevronRight, CircleGauge, ExternalLink, F
 
 import { SiteIdentityReview } from '@/components/workspace/SiteIdentityReview';
 import { SiteIdentityActiveClaims } from '@/components/workspace/SiteIdentityActiveClaims';
+import { pageListState } from '@/lib/site-inventory/page-list';
+import { runLabel } from '@/lib/site-inventory/run-label';
 import type { HealthCategoryKey } from '@/lib/site-inventory/health';
 import type { SiteCrawlRun, SiteInventoryPayload, SitePageObservation } from '@/lib/types';
 
@@ -35,13 +37,6 @@ function ScoreRing({ score, provisional }: { score: number; provisional: boolean
             <div><div className="text-4xl font-semibold tabular-nums">{score}</div><div className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">{provisional ? 'Provisional' : 'Crawl health'}</div></div>
         </div>
     </div>;
-}
-
-function runLabel(run?: SiteCrawlRun) {
-    if (!run) return 'Run first crawl';
-    if (run.status === 'queued') return 'Begin crawl';
-    if (run.status === 'running' || run.status === 'paused') return 'Resume crawl';
-    return 'Run new crawl';
 }
 
 export function SiteInventoryTab({ clientId, clientName }: { clientId: string; clientName: string }) {
@@ -86,6 +81,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
             const run = active ?? (await responseJson<{ run: SiteCrawlRun }>(await fetch('/api/site-crawl/runs', {
                 method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clientId, urlLimit: 200 }),
             }))).run;
+            if (!active) await load();
             await continueRun(run);
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : 'Unable to continue site crawl');
@@ -102,6 +98,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
         return !needle || `${page.title ?? ''} ${page.normalizedUrl} ${page.h1s.join(' ')}`.toLowerCase().includes(needle);
     }), [inventory, statusFilter, deductionUrls, filter]);
     const selected = pages.find(page => page.snapshotId === selectedId) ?? pages[0];
+    const listState = pageListState(inventory);
     const completed = inventory?.latestCompletedRun;
     const score = inventory?.health.score;
 
@@ -115,7 +112,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
             <div className="flex gap-2">
                 <button onClick={() => void load()} disabled={loading || working} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Refresh</button>
                 <button onClick={() => void handleCrawl()} disabled={working || loading} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">
-                    {working ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}{working ? 'Crawling…' : runLabel(inventory?.activeRun)}
+                    {working ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}{working ? 'Crawling…' : inventory ? runLabel(inventory.activeRun, inventory.previousRuns) : 'Run crawl'}
                 </button>
             </div>
         </header>
@@ -130,7 +127,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
             {inventory.activeRun.errorSummary && <p className="mt-2 text-xs text-amber-600">Evidence limitation: {inventory.activeRun.errorSummary}</p>}
         </div>}
 
-        {!loading && !completed && !inventory?.activeRun && <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center"><FileSearch className="mx-auto h-8 w-8 text-primary" /><h3 className="mt-3 font-semibold">No site crawl yet</h3><p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">Run a bounded crawl to establish observed page identities, metadata, indexability signals, canonical signals, and internal-link evidence.</p></div>}
+        {!loading && !completed && !inventory?.activeRun && <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center"><FileSearch className="mx-auto h-8 w-8 text-primary" /><h3 className="mt-3 font-semibold">{inventory?.previousRuns.length ? 'No completed crawl yet' : 'No site crawl yet'}</h3><p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">Run a bounded crawl to establish observed page identities, metadata, indexability signals, canonical signals, and internal-link evidence.</p></div>}
 
         {completed && score !== null && score !== undefined && <div className="rounded-2xl border border-border bg-card p-5 md:p-6">
             <div className="flex flex-col gap-6 lg:flex-row lg:items-center">
@@ -141,7 +138,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
                     <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
                         {inventory!.health.categories.map(item => <button key={item.key} onClick={() => setCategory(current => current === item.key ? undefined : item.key)} aria-pressed={category === item.key} className={`rounded-xl border p-3 text-left transition-colors ${category === item.key ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'}`}>
                             <div className="flex items-center justify-between gap-2"><span className="text-xs text-muted-foreground">{item.label}</span><ChevronRight className="h-3.5 w-3.5" /></div>
-                            <p className="mt-2 text-lg font-semibold tabular-nums">{item.points === null ? '—' : `${item.points}/${item.maxPoints}`}</p>
+                            <p className="mt-2 text-lg font-semibold tabular-nums">{item.points === null ? 'Not checked' : `${item.points}/${item.maxPoints}`}</p>
                             <p className="text-[11px] text-muted-foreground">{item.deductions.length} affected URL{item.deductions.length === 1 ? '' : 's'}</p>
                         </button>)}
                     </div>
@@ -150,7 +147,9 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
             </div>
         </div>}
 
-        {completed && <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,.65fr)]">
+        {listState === 'waiting' && <p className="rounded-xl border border-border p-4 text-sm text-muted-foreground">Pages will appear here as they&apos;re crawled.</p>}
+
+        {listState === 'list' && <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,.65fr)]">
             <div className="overflow-hidden rounded-2xl border border-border bg-card">
                 <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row">
                     <label className="relative flex-1"><span className="sr-only">Search pages</span><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><input value={filter} onChange={event => setFilter(event.target.value)} placeholder="Search URL, title, or H1" className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-sm outline-none focus:border-primary" /></label>

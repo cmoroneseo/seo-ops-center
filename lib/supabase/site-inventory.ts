@@ -96,29 +96,28 @@ export async function getSiteInventory(
     const runs = (runRows ?? []).map(row => rowToSiteCrawlRun(row, excludedByRun.get(String(row.id)) ?? 0));
     const activeRun = runs.find(run => ['queued', 'running', 'paused'].includes(run.status));
     const latestCompletedRun = runs.find(run => run.status === 'completed');
-    if (!latestCompletedRun) {
+    // Keep showing the last finished crawl during a re-crawl; only a first crawl shows partial pages.
+    const observedRun = latestCompletedRun ?? activeRun;
+    if (!observedRun) {
         return {
-            ...(activeRun ? { activeRun } : {}),
             previousRuns: runs,
             pages: [],
             health: calculateCrawlHealth({
-                status: activeRun?.status ?? 'queued',
+                status: 'queued',
                 capped: false,
-                excludedAssetCount: activeRun?.excludedAssetCount,
-                assetExclusionCapReached: activeRun?.assetExclusionCapReached,
                 observations: [],
             }),
         };
     }
 
     const [snapshotsResult, urlsResult, linksResult] = await Promise.all([
-        admin.from('site_page_snapshots').select('*').eq('organization_id', organizationId).eq('client_id', clientId).eq('run_id', latestCompletedRun.id).order('observed_at'),
+        admin.from('site_page_snapshots').select('*').eq('organization_id', organizationId).eq('client_id', clientId).eq('run_id', observedRun.id).order('observed_at'),
         admin.from('site_page_urls').select('*').eq('organization_id', organizationId).eq('client_id', clientId),
-        admin.from('site_link_observations').select('destination_normalized_url').eq('organization_id', organizationId).eq('client_id', clientId).eq('run_id', latestCompletedRun.id),
+        admin.from('site_link_observations').select('destination_normalized_url').eq('organization_id', organizationId).eq('client_id', clientId).eq('run_id', observedRun.id),
     ]);
     if (snapshotsResult.error || urlsResult.error || linksResult.error) throw snapshotsResult.error ?? urlsResult.error ?? linksResult.error;
     let pages = rowsToSitePageObservations({
-        seedUrl: latestCompletedRun.seedUrl,
+        seedUrl: observedRun.seedUrl,
         snapshots: snapshotsResult.data ?? [],
         urls: urlsResult.data ?? [],
         links: linksResult.data ?? [],
@@ -142,10 +141,10 @@ export async function getSiteInventory(
         }));
     }
     const health = calculateCrawlHealth({
-        status: 'completed',
-        capped: latestCompletedRun.capReached,
-        excludedAssetCount: latestCompletedRun.excludedAssetCount,
-        assetExclusionCapReached: latestCompletedRun.assetExclusionCapReached,
+        status: observedRun.status,
+        capped: observedRun.capReached,
+        excludedAssetCount: observedRun.excludedAssetCount,
+        assetExclusionCapReached: observedRun.assetExclusionCapReached,
         observations: pages.map(page => ({
             pageId: page.pageId,
             url: page.normalizedUrl,
@@ -163,5 +162,5 @@ export async function getSiteInventory(
             inboundInternalLinks: page.inboundInternalLinks,
         })),
     });
-    return { ...(activeRun ? { activeRun } : {}), latestCompletedRun, previousRuns: runs, pages, health };
+    return { ...(activeRun ? { activeRun } : {}), ...(latestCompletedRun ? { latestCompletedRun } : {}), previousRuns: runs, pages, health };
 }
