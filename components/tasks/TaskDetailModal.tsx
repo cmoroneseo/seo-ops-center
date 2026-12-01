@@ -71,6 +71,8 @@ interface TaskDetailModalProps {
         getTaskTimeLogs?: typeof getTaskTimeLogs;
         getClientBasecampConfig?: typeof getClientBasecampConfig;
     };
+    /** Tests pass the writer. The modal otherwise uses updateTask. */
+    saveTask?: typeof updateTask;
 }
 
 const STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
@@ -208,7 +210,7 @@ function TaskTimeLogRow({
     );
 }
 
-export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, currentUserId, initialCompletion = false, embedded = false, hideBasecampSend = false, saveTimeLog = createTimeLog, taskReaders }: TaskDetailModalProps) {
+export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, currentUserId, initialCompletion = false, embedded = false, hideBasecampSend = false, saveTimeLog = createTimeLog, taskReaders, saveTask = updateTask }: TaskDetailModalProps) {
     const { organization, memberships } = useOrganization();
     const { runningTimer, pausedTimers, startTask, pause, resume, beginStop } = useTimer();
     const [timerPending, setTimerPending] = useState(false);
@@ -245,26 +247,28 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
     const onUpdateRef = useRef(onUpdate);
     taskRef.current = task;
     onUpdateRef.current = onUpdate;
+    const savedDescriptionRef = useRef(task?.description);
     const descriptionSave = useDescriptionAutosave({
         savedText: taskDescriptionText(task?.description),
         resetKey: task?.id ?? '',
         persist: async text => {
             const current = taskRef.current;
             if (!current) return false;
-            if (!taskDescriptionChanged(current.description, text)) return true;
-            onUpdateRef.current?.(mergeSavedTask(current, { ...current, description: text }));
-            const result = await updateTask(current.id, { description: text, updatedBy: currentUserId });
-            if (!result.success || !result.data) {
-                onUpdateRef.current?.(current);
-                return false;
-            }
+            // Compare with the last saved notes, not the draft the field is showing.
+            if (!taskDescriptionChanged(savedDescriptionRef.current, text)) return true;
+            const result = await saveTask(current.id, { description: text, updatedBy: currentUserId });
+            if (!result.success || !result.data) return false;
+            savedDescriptionRef.current = result.data.description ?? text;
             const latest = taskRef.current ?? current;
             onUpdateRef.current?.(mergeSavedTask({ ...latest, description: text }, result.data));
+            window.dispatchEvent(new window.Event('planner:data-changed'));
             if (hideBasecampSend) queuePlanBasecampPush(result.data.id);
             return true;
         },
     });
+    const commitTitleRef = useRef<() => void>(() => undefined);
     const closePanel = () => {
+        commitTitleRef.current();
         descriptionSave.flush();
         onClose();
     };
@@ -273,6 +277,8 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
 
     // Local editable state
     const [title, setTitle] = useState('');
+    const titleRef = useRef('');
+    const savedTitleRef = useRef('');
     const [liveUrl, setLiveUrl] = useState<string | undefined>();
     const [status, setStatus] = useState<TaskStatus>('todo');
     const [blockedReason, setBlockedReason] = useState<string | null>(null);
@@ -320,6 +326,9 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
     // Reset state when task changes
     useEffect(() => {
         if (!task) return;
+        savedDescriptionRef.current = task.description;
+        savedTitleRef.current = task.title ?? '';
+        titleRef.current = task.title ?? '';
         setTitle(task.title ?? '');
         setLiveUrl(task.publishedUrl);
         setStatus(task.status ?? 'todo');
@@ -562,7 +571,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
         setSaving(true);
         setSaveError(null);
         try {
-            const result = await updateTask(current.id, { ...patch, updatedBy: currentUserId });
+            const result = await saveTask(current.id, { ...patch, updatedBy: currentUserId });
             if (result.success && result.data) {
                 const latest = taskRef.current ?? optimistic;
                 onUpdateRef.current?.(mergeSavedTask(latest, result.data));
@@ -577,7 +586,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
             setSaveError('Could not confirm the save. Refresh the task before retrying.');
             return false;
         } finally { setSaving(false); }
-    }, [currentUserId, hideBasecampSend]);
+    }, [currentUserId, hideBasecampSend, saveTask]);
 
     const handleStatusChange = async (newStatus: TaskStatus) => {
         if (newStatus === 'done' && status !== 'done') {
@@ -758,9 +767,23 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
         await save({ priority: newPriority });
     };
 
-    const handleTitleBlur = async () => {
-        if (title !== task?.title) await save({ title });
-    };
+    const commitTitle = useCallback(async () => {
+        const current = taskRef.current;
+        if (!current) return;
+        const next = titleRef.current.trim();
+        if (next === savedTitleRef.current.trim()) return;
+        if (!next) {
+            titleRef.current = savedTitleRef.current;
+            setTitle(savedTitleRef.current);
+            setSaveError('Add a title before saving.');
+            return;
+        }
+        if (await save({ title: next })) {
+            savedTitleRef.current = next;
+            window.dispatchEvent(new window.Event('planner:data-changed'));
+        }
+    }, [save]);
+    commitTitleRef.current = () => { void commitTitle(); };
 
     const handleDueDateChange = async (date: string) => {
         const error = scheduleDateError(startDate, date);
@@ -1020,12 +1043,15 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                 disabled={saving}
                                 value={title}
                                 onChange={e => {
-                                    const next = e.target.value;
-                                    setTitle(next);
-                                    const current = taskRef.current;
-                                    if (current) onUpdateRef.current?.(mergeSavedTask(current, { ...current, title: next }));
+                                    titleRef.current = e.target.value;
+                                    setTitle(e.target.value);
                                 }}
-                                onBlur={handleTitleBlur}
+                                onBlur={() => { void commitTitle(); }}
+                                onKeyDown={event => {
+                                    if (event.key !== 'Enter') return;
+                                    event.preventDefault();
+                                    void commitTitle();
+                                }}
                                 className="w-full bg-transparent border-none text-xl font-bold p-0 focus:ring-0 placeholder:text-muted-foreground"
                                 placeholder="Task title…"
                             />
@@ -1056,12 +1082,12 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                 id={`${fieldId}-description`}
                                 value={descriptionSave.text}
                                 onChange={e => {
-                                    const next = e.target.value;
-                                    descriptionSave.edit(next);
-                                    const current = taskRef.current;
-                                    if (current) onUpdateRef.current?.(mergeSavedTask(current, { ...current, description: next }));
+                                    descriptionSave.edit(e.target.value);
                                 }}
                                 onBlur={() => descriptionSave.flush()}
+                                onKeyDown={event => {
+                                    if (event.key === 'Enter' && !event.shiftKey) descriptionSave.flush();
+                                }}
                                 className="w-full bg-transparent border-none text-sm p-0 mt-1 focus:ring-0 resize-none min-h-[80px] placeholder:text-muted-foreground"
                                 placeholder="Add details…"
                             />
