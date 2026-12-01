@@ -20,6 +20,14 @@ test('ranking candidates require repeated evidence and suppress brand and utilit
 test('seven-day range includes the current Pacific date', () => {
     assert.deepEqual(insightsRange(7, new Date('2026-09-11T00:00:00Z')), { start: '2026-09-04', end: '2026-09-10' });
 });
+test('a missing property is reported without treating an empty 200 as history', async () => {
+    let calls = 0;
+    await assert.rejects(loadHistory('client', { start: '2026-09-01', end: '2026-09-07' }, 'property', new AbortController().signal, async () => {
+        calls += 1;
+        return Response.json({ connected: false, error: 'Select a GSC property first', property: null, days: [], rows: [], nextOffset: null });
+    }), /Select a GSC property first/);
+    assert.equal(calls, 1);
+});
 test('loader follows pagination and pins exact property', async () => {
     const urls: string[] = [];
     const result = await loadHistory('client', { start: '2026-09-04', end: '2026-09-10' }, 'query_page', new AbortController().signal, async url => {
@@ -61,6 +69,7 @@ test('Search Insights loader preserves session and API failure states', async ()
     const signal = new AbortController().signal;
     await assert.rejects(loadSearchInsights('client', { start: '', end: '' }, signal, async () => new Response('<html>login</html>')), /session has expired/);
     await assert.rejects(loadSearchInsights('client', { start: '', end: '' }, signal, async () => Response.json({ error: 'Unable to aggregate evidence' }, { status: 500 })), /Unable to aggregate evidence/);
+    await assert.rejects(loadSearchInsights('client', { start: '', end: '' }, signal, async () => Response.json({ connected: false, error: 'Select a GSC property first' })), /Select a GSC property first/);
 });
 
 test('server rollups still receive client-specific brand and utility filtering', () => {

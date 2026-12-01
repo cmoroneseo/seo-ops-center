@@ -5,6 +5,7 @@
  */
 
 import { loadHistory, loadSearchInsights, type HistoryDay, type HistoryRow } from '@/lib/gsc/insights';
+import { GSC_PROPERTY_REQUIRED } from '@/lib/gsc/property-gate';
 import { ptToday } from '@/lib/sync/months';
 import { createClient } from '@/lib/supabase/client';
 import type { BingLinkInput } from '@/lib/agency-dashboard/bing';
@@ -208,12 +209,17 @@ export async function loadSearchDashboard(input: {
     const windowDays = input.windowDays === 7 || input.windowDays === 90 ? input.windowDays : 28;
     const chunks = historyChunks(today, windowDays);
     const lookback = { start: chunks[chunks.length - 1].start, end: chunks[0].end };
-    const [connections, historyParts, gaResult, bing] = await Promise.all([
-        loadIntegrationFlags(input.organizationId, input.clientId, input.signal),
-        Promise.all(chunks.map(span => loadChunk(input.clientId, span, input.signal))),
-        loadGa4Rows(input.organizationId, input.clientId, lookback.start, lookback.end),
-        loadBing(input.organizationId, input.clientId, lookback.start, lookback.end, input.signal),
-    ]);
+    const connectionsPromise = loadIntegrationFlags(input.organizationId, input.clientId, input.signal);
+    const gaResultPromise = loadGa4Rows(input.organizationId, input.clientId, lookback.start, lookback.end);
+    const bingPromise = loadBing(input.organizationId, input.clientId, lookback.start, lookback.end, input.signal);
+    const connections = await connectionsPromise;
+    throwIfAborted(input.signal);
+    // A missing property is a known empty state. Asking history for it only returns
+    // "Select a GSC property first" and logs a failed request in the browser.
+    const historyParts = !connections.gsc && !connections.failed
+        ? chunks.map(() => ({ days: [] as HistoryDay[], rows: [] as HistoryRow[], error: GSC_PROPERTY_REQUIRED }))
+        : await Promise.all(chunks.map(span => loadChunk(input.clientId, span, input.signal)));
+    const [gaResult, bing] = await Promise.all([gaResultPromise, bingPromise]);
     throwIfAborted(input.signal);
 
     const historyErrors = historyParts.map(part => part.error).filter(Boolean);

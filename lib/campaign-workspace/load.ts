@@ -10,6 +10,7 @@
  */
 
 import { loadHistory, type HistoryDay, type HistoryRow } from '@/lib/gsc/insights';
+import { GSC_PROPERTY_REQUIRED } from '@/lib/gsc/property-gate';
 import { ptToday } from '@/lib/sync/months';
 import { historyChunks, sourceConnections } from '@/lib/search-dashboard/model';
 import { createClient } from '@/lib/supabase/client';
@@ -117,15 +118,17 @@ export async function loadCampaignMeasurement(input: {
     const now = input.now ?? new Date();
     const today = ptToday(now);
     const chunks = historyChunks(today);
-    const [recent, older, pageRecent, pageOlder, connections, gbpRows, awaitingApproval] = await Promise.all([
-        loadChunk(deps.loadHistory, input.clientId, chunks[0], 'property', input.signal),
-        loadChunk(deps.loadHistory, input.clientId, chunks[1], 'property', input.signal),
-        loadChunk(deps.loadHistory, input.clientId, chunks[0], 'page', input.signal),
-        loadChunk(deps.loadHistory, input.clientId, chunks[1], 'page', input.signal),
-        deps.fetchIntegrations(input.organizationId, input.clientId, input.signal).catch(error => {
-            if (aborted(error, input.signal)) throw error;
-            return { gsc: false, failed: true };
-        }),
+    const connections = await deps.fetchIntegrations(input.organizationId, input.clientId, input.signal).catch(error => {
+        if (aborted(error, input.signal)) throw error;
+        return { gsc: false, failed: true };
+    });
+    const skipHistory = !connections.gsc && !connections.failed;
+    const disconnectedChunk = async () => ({ days: [] as HistoryDay[], rows: [] as HistoryRow[], error: GSC_PROPERTY_REQUIRED, truncated: false });
+    const [recent, older, pageRecent, pageOlder, gbpRows, awaitingApproval] = await Promise.all([
+        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[0], 'property', input.signal),
+        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[1], 'property', input.signal),
+        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[0], 'page', input.signal),
+        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[1], 'page', input.signal),
         deps.readGbp(input.organizationId, input.clientId).catch(error => {
             if (aborted(error, input.signal)) throw error;
             return null;

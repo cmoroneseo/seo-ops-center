@@ -1,4 +1,5 @@
 import { dateOffset, historyWindow } from './history';
+import { GSC_PROPERTY_REQUIRED, isMissingGscProperty } from './property-gate';
 
 export interface HistoryDay { id: string; date: string; importedAt: string; pageLimited: boolean; queryLimited: boolean; isIncomplete?: boolean }
 export interface HistoryRow { id: number; dayId: string; page: string; query: string; clicks: number; impressions: number; position: number }
@@ -69,7 +70,7 @@ export async function loadSearchInsights(clientId: string, range: {start: string
     const response = await request(`/api/integrations/google/gsc/insights?${params}`, { signal, cache: 'no-store' });
     if (response.redirected || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Your session has expired. Sign in again to view Search Insights.');
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || 'Unable to load Search Insights. Try again.');
+    if (!response.ok || isMissingGscProperty(payload)) throw new Error(payload.error || 'Unable to load Search Insights. Try again.');
     return payload as SearchInsightsResponse;
 }
 
@@ -164,7 +165,10 @@ export async function loadHistory(clientId: string, range: {start: string; end: 
         const response = await request(`/api/integrations/google/gsc/history?${params}`, { signal, cache: 'no-store' });
         if (response.redirected || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Your session has expired. Sign in again to view Search Insights.');
         const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || 'Unable to load Search Insights. Try again.');
+        if (!response.ok || isMissingGscProperty(payload)) {
+            const fallback = isMissingGscProperty(payload) ? GSC_PROPERTY_REQUIRED : 'Unable to load Search Insights. Try again.';
+            throw new Error(payload?.error || fallback);
+        }
         const page = payload as HistoryResponse;
         if (result && (result.property !== page.property || JSON.stringify(result.days) !== JSON.stringify(page.days))) throw new Error('History changed while loading. Refresh to get a consistent view.');
         for (const row of page.rows) {

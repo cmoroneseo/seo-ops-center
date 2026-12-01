@@ -166,6 +166,7 @@ test('page-grain clicks are loaded beside sitewide clicks and are not added in',
 
 test('a missing property and a failed Business Profile read stay unmeasured', async () => {
     const signal = new AbortController().signal;
+    let historyCalls = 0;
     const loaded = await loadCampaignMeasurement({
         organizationId: 'org',
         clientId: 'client',
@@ -173,6 +174,7 @@ test('a missing property and a failed Business Profile read stay unmeasured', as
         now: NOW,
     }, {
         async loadHistory() {
+            historyCalls += 1;
             throw new Error('Select a GSC property first');
         },
         async fetchIntegrations() {
@@ -185,6 +187,7 @@ test('a missing property and a failed Business Profile read stay unmeasured', as
             throw new Error('unavailable');
         },
     });
+    assert.equal(historyCalls, 0);
     assert.equal(loaded.gsc.clicks, null);
     assert.equal(loaded.gsc.status, 'not_measurable');
     assert.equal(loaded.gbp.value, null);
