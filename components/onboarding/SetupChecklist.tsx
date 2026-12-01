@@ -131,7 +131,7 @@ export function SetupChecklistView({
             <div className="flex flex-wrap items-center gap-5 border-b border-[#e4e4e7] px-[22px] py-[18px]">
                 <div className="min-w-0">
                     <h2 id="setup-checklist-title" className="text-[17px] font-bold">Finish setting up {name}</h2>
-                    <p className="mt-0.5 text-[13px] text-[#52525b]">This checklist stays at the top of the Overview until every step is done.</p>
+                    <p className="mt-0.5 text-[13px] text-[#52525b]">This checklist stays at the top of the Summary until every step is done.</p>
                 </div>
                 <div className="ml-auto flex items-center gap-3">
                     {panel === 'list' && (

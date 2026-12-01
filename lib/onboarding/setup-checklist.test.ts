@@ -177,6 +177,7 @@ test('the list hides when every step is done or when it is dismissed, and a fail
         onDismiss: () => {},
     }));
     assert.match(list, /Finish setting up Northside Plumbing/);
+    assert.match(list, /This checklist stays at the top of the Summary until every step is done\./);
     assert.match(list, /6 of 9 done/);
     assert.match(list, /3 to go/);
     assert.match(list, /role="progressbar"[^>]*aria-valuemax="9"[^>]*aria-valuenow="6"/);
