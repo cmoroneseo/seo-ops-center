@@ -108,6 +108,48 @@ test('a new task has no stage field and submits a draft without stage', async ()
     assert.equal(created[0]?.title, 'Write the brief');
     assert.ok(created[0]);
     assert.equal(Object.hasOwn(created[0], 'stage'), false);
+    assert.equal(created[0].clientId, undefined);
+
+    act(() => root.unmount());
+    container.remove();
+});
+
+test('a new task submits the default client or a different client selected in the form', async () => {
+    const clients = [
+        { id: 'client-1', clientName: 'Maya' },
+        { id: 'client-2', clientName: 'Ada' },
+    ];
+    const created: TaskInsert[] = [];
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+        root.render(createElement(CreateTaskModal, {
+            isOpen: true,
+            onClose: () => undefined,
+            onCreated: () => undefined,
+            organizationId: 'org-1',
+            defaultTitle: 'Write the brief',
+            defaultClientId: 'client-1',
+            clients,
+            createTask: async draft => {
+                created.push(draft);
+                return { success: false, error: 'stopped' };
+            },
+        }));
+    });
+
+    const picker = container.querySelector<HTMLSelectElement>('#create-task-client');
+    const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]');
+    assert.ok(picker && submit);
+    assert.equal(picker.labels?.[0]?.textContent, 'Client');
+    assert.equal(picker.value, 'client-1');
+    await act(async () => submit.click());
+    await act(async () => setValue(picker, 'client-2'));
+    await act(async () => submit.click());
+    await act(async () => setValue(picker, ''));
+    await act(async () => submit.click());
+    assert.deepEqual(created.map(draft => draft.clientId), ['client-1', 'client-2', undefined]);
 
     act(() => root.unmount());
     container.remove();

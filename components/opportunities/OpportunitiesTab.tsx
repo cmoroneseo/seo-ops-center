@@ -1,6 +1,7 @@
 'use client';
 
 import type { KeyboardEvent } from 'react';
+import type { ClientProject } from '@/lib/types';
 import { OpportunityBacklog } from '@/components/opportunities/OpportunityBacklog';
 import { PerformanceFreshness } from '@/components/opportunities/PerformanceFreshness';
 import { SearchDashboard } from '@/components/search-dashboard/SearchDashboard';
@@ -18,6 +19,7 @@ export function OpportunitiesTab({
     organizationId,
     clientId,
     clientName,
+    clients,
     view,
     range,
     showFreshness,
@@ -28,6 +30,7 @@ export function OpportunitiesTab({
     organizationId: string;
     clientId: string;
     clientName: string;
+    clients?: Pick<ClientProject, 'id' | 'clientName'>[];
     view: OpportunityView;
     range: OpportunityRange;
     showFreshness: boolean;
@@ -128,6 +131,7 @@ export function OpportunitiesTab({
                         organizationId={organizationId}
                         clientId={clientId}
                         clientName={clientName}
+                        clients={clients}
                         onConnections={onConnections}
                     />
                 ) : null}

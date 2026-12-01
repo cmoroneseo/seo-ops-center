@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
     X, Plus, LayoutTemplate, UserCircle2, Bell, ListChecks, Trash2,
     CheckCircle2, AlertCircle, RotateCcw,
@@ -250,16 +250,32 @@ export function CreateTaskModal({
         return () => { cancelled = true; };
     }, [hasEventConversion, selectedClientId]);
 
+    const todolistRequest = useRef<AbortController | null>(null);
+
+    function changeClient(clientId: string) {
+        todolistRequest.current?.abort();
+        setBcLoadingLists(false);
+        setBcTodolists([]);
+        setBcTodolistId('');
+        setBcDefaultTodolistId('');
+        setBcProjectId('');
+        setClientHasBasecamp(false);
+        setSyncToBasecamp(false);
+        setSelectedClientId(clientId);
+    }
+
     function handleSyncToggle() {
         const next = !syncToBasecamp;
         setSyncToBasecamp(next);
         if (next && bcProjectId && bcTodolists.length === 0 && !bcLoadingLists) {
+            const request = new AbortController();
+            todolistRequest.current = request;
             setBcLoadingLists(true);
-            fetch(`/api/integrations/basecamp/todolists?organizationId=${encodeURIComponent(organizationId)}&projectId=${bcProjectId}`)
+            fetch(`/api/integrations/basecamp/todolists?organizationId=${encodeURIComponent(organizationId)}&projectId=${bcProjectId}`, { signal: request.signal })
                 .then(r => r.json())
-                .then(d => { if (d.todolists) setBcTodolists(d.todolists); })
+                .then(d => { if (!request.signal.aborted && d.todolists) setBcTodolists(d.todolists); })
                 .catch(() => {})
-                .finally(() => setBcLoadingLists(false));
+                .finally(() => { if (!request.signal.aborted) setBcLoadingLists(false); });
         }
     }
 
@@ -434,9 +450,6 @@ export function CreateTaskModal({
                                     {templatePrefill.name}
                                 </span>
                             )}
-                            {selectedClientName && (
-                                <span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded-full">{selectedClientName}</span>
-                            )}
                         </div>
                         <button onClick={onClose} className="p-1.5 hover:bg-muted rounded-lg text-muted-foreground">
                             <X className="h-4 w-4" />
@@ -527,7 +540,7 @@ export function CreateTaskModal({
                             />
                         </div>
 
-                        {eventConversion && (
+                        {eventConversion ? (
                             <EventConversionFields
                                 clients={clients}
                                 clientSearch={clientSearch}
@@ -541,6 +554,22 @@ export function CreateTaskModal({
                                 onCountsTowardBudgetChange={setCountsTowardBudget}
                                 onSyncTimeToBasecampChange={setSyncTimeToBasecamp}
                             />
+                        ) : (
+                            <div>
+                                <label htmlFor="create-task-client" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client</label>
+                                <select
+                                    id="create-task-client"
+                                    value={selectedClientId}
+                                    onChange={e => changeClient(e.target.value)}
+                                    className="w-full mt-1 p-2 rounded-lg border border-border bg-muted/30 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                                >
+                                    <option value="">No client</option>
+                                    {defaultClientId && !clients.some(client => client.id === defaultClientId) && (
+                                        <option value={defaultClientId}>{defaultClientName ?? 'Current client'}</option>
+                                    )}
+                                    {clients.map(client => <option key={client.id} value={client.id}>{client.clientName}</option>)}
+                                </select>
+                            </div>
                         )}
 
                         {/* Priority + Category row */}

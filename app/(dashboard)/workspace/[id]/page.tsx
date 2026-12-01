@@ -37,6 +37,7 @@ import { Pencil, Play, Pause } from 'lucide-react';
 import { TaskListView } from '@/components/tasks/TaskListView';
 import { TaskDetailModal } from '@/components/tasks/TaskDetailModal';
 import { CreateTaskModal } from '@/components/tasks/CreateTaskModal';
+import { useClients } from '@/lib/hooks/use-clients';
 import { getTask, getTasksByClient } from '@/lib/supabase/tasks';
 import { getLoggedHoursByClient } from '@/lib/supabase/time-logs';
 import { Task } from '@/lib/types';
@@ -93,6 +94,7 @@ export default function ClientDetailPage() {
     const searchParams = useSearchParams();
     const id = params.id as string;
     const { organization, memberships } = useOrganization();
+    const { clients } = useClients();
     const { isOwner, displayName, isLoading: memberLoading, userId, role } = useCurrentMember();
     const membership = memberships.find((member) => member.userId === userId);
     const vaultEnabled = useVaultEnabled(organization?.id);
@@ -680,6 +682,7 @@ export default function ClientDetailPage() {
                     organizationId={organization.id}
                     clientId={client.id}
                     clientName={client.clientName}
+                    clients={clients}
                     view={opportunityView}
                     range={opportunityRange}
                     showFreshness={v2On && searchReportingEnabled()}
@@ -903,13 +906,14 @@ export default function ClientDetailPage() {
                 isOpen={isCreateTaskOpen}
                 onClose={() => { setIsCreateTaskOpen(false); setCalendarDueDate(undefined); }}
                 onCreated={(created) => {
-                    setClientTasks(prev => [created, ...prev]);
+                    if (created.clientId === client.id) setClientTasks(prev => [created, ...prev]);
                     setActivityRefreshKey(key => key + 1);
                 }}
                 organizationId={organization?.id ?? ''}
                 defaultDueDate={calendarDueDate}
                 defaultClientId={client.id}
                 defaultClientName={client.clientName}
+                clients={clients}
             />
 
             {/* Reassign Modal */}
