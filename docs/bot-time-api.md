@@ -400,3 +400,7 @@ Send exactly one of `requestId` for a GBP draft batch or `clientId` for that cli
 The first successful call returns **201** with `url` and `expiresAt`. Save the URL when you receive it. A retry with the same key and parameters returns **200** with `expiresAt` and `idempotent: true`. Reusing the same key for different parameters returns **409**. Staff can revoke links from the approval detail page.
 
 The URL opens an internal review without sign-in. Feedback stays in the internal review record. Client links are issued separately through the staff send flow.
+
+## Upload a design mockup
+
+Bots can upload HTML and optional PNG screenshots to create a staff-only design approval draft or add a version. See the [bot design mockup API](bot-mockups-api.md).

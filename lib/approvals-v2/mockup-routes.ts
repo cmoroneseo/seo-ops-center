@@ -5,7 +5,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { staffContext, json, sqlStatus } from './staff';
 import { canWriteApproval } from './permissions';
 import { uuid } from './list';
-import { isMockupKey, mockupBucket, mockupFileKeys, mockupFiles, mockupPayloadSchema, validMockupFile } from './mockup';
+import { isMockupKey, mockupFileKeys, mockupFiles, mockupPayloadSchema, validMockupFile } from './mockup';
+import { mockupStorage, newMockupObjectKey, signMockupUpload, verifyMockupUpload } from './mockup-storage';
 
 const id = z.string().regex(uuid);
 const target = z.union([
@@ -69,7 +70,7 @@ export function createMockupUpload(deps = dependencies) {
       orgId = taskOrg;
     }
 
-    const storage = ctx.admin.storage.from(mockupBucket);
+    const storage = mockupStorage(ctx.admin);
     if (input.action === 'reserve') {
       for (const slot of mockupFileKeys) {
         const details = input.files[slot];
@@ -80,9 +81,8 @@ export function createMockupUpload(deps = dependencies) {
       const uploadId = randomUUID();
       const signed = await Promise.all(mockupFileKeys.map(async slot => {
         if (!input.files[slot]) return null;
-        const objectKey = `${orgId}/${uploadId}/${randomUUID()}.${mockupFiles[slot].extension}`;
-        const result = await storage.createSignedUploadUrl(objectKey, { upsert: false });
-        return { slot, objectKey, signedUrl: result.data?.signedUrl };
+        const objectKey = newMockupObjectKey(orgId, uploadId, slot);
+        return { slot, objectKey, signedUrl: await signMockupUpload(storage, objectKey) };
       }));
       if (signed.some(entry => entry && !entry.signedUrl)) return json({ error: 'Upload could not be reserved.' }, 503);
       return json({ uploads: signed.filter(entry => entry !== null) });
@@ -93,11 +93,7 @@ export function createMockupUpload(deps = dependencies) {
     if (keys.some(({ slot, key }) => !isMockupKey(key, orgId, mockupFiles[slot].extension))) {
       return json({ error: 'Upload is outside this organization.' }, 400);
     }
-    const valid = await Promise.all(keys.map(async ({ slot, key }) => {
-      const { data, error } = await storage.info(key);
-      const mime = data?.contentType ?? data?.metadata?.mimetype;
-      return !error && data && validMockupFile(slot, typeof mime === 'string' ? mime.split(';')[0] : mime, data.size ?? data.metadata?.size);
-    }));
+    const valid = await Promise.all(keys.map(({ slot, key }) => verifyMockupUpload(storage, orgId, slot, key)));
     if (valid.some(value => !value)) return json({ error: 'An upload is missing or has an invalid file type or size.' }, 400);
 
     let requestId: string;
