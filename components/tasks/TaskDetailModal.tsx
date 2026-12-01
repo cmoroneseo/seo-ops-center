@@ -41,6 +41,8 @@ import { queuePlanBasecampPush } from '@/lib/seo-plan/basecamp-push-queue';
 import { LiveUrlControl } from './LiveUrlControl';
 import { StopConfirmSheet } from '@/components/timer/StopConfirmSheet';
 import { localTimeZone, workedWindowForEdit } from '@/lib/timer/manual-segment';
+import { localDateKey } from '@/lib/tasks/my-tasks';
+import { formatLoggedTotal } from '@/lib/tasks/logged-total';
 import { basecampSendHint, manualTimeDefaults, manualTimeWrite } from '@/lib/timer/manual-entry';
 import { ReviewToggle } from '@/components/timer/ReviewToggle';
 import { TaskApprovalsPanel } from '@/components/gbp-approvals/TaskApprovalsPanel';
@@ -301,7 +303,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [showLogForm, setShowLogForm] = useState(false);
     const [logHours, setLogHours] = useState('');
-    const [logDate, setLogDate] = useState(new Date().toISOString().slice(0, 10));
+    const [logDate, setLogDate] = useState(() => localDateKey());
     const [logStart, setLogStart] = useState('');
     const [logFinish, setLogFinish] = useState('');
     const [logNote, setLogNote] = useState('');
@@ -1448,7 +1450,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                         setLogBillable(defaults.billable);
                                         setLogCountsTowardBudget(defaults.countsTowardBudget);
                                         setLogSendOverride(undefined);
-                                        setLogDate(new Date().toISOString().slice(0, 10));
+                                        setLogDate(localDateKey());
                                     }}
                                     className="flex items-center gap-1 text-[10px] text-primary hover:underline"
                                 >
@@ -1465,7 +1467,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                     {loggedHours > 0 && (
                                         <div className="flex items-center gap-3 p-3 rounded-xl bg-muted/30 border border-border">
                                             <Clock className="h-5 w-5 text-muted-foreground" />
-                                            <p className="text-sm font-semibold">{loggedHours.toFixed(1)}h logged</p>
+                                            <p className="text-sm font-semibold">{formatLoggedTotal(loggedHours)}</p>
                                         </div>
                                     )}
                                     {timeLogs.slice(0, 5).map(log => (
