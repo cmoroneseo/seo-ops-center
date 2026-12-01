@@ -1,10 +1,43 @@
 import { agencyActor } from '@/lib/gbp-approvals/agency-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { bearerToken, isBotKeyToken } from '@/lib/bots/scope';
-import { staffContext, json, sqlStatus } from './staff';
+import { staffContext, json, sqlStatus, staffLink } from './staff';
 import { uuid } from './list';
 import { applyCommentSuggestion } from './apply-comment';
 import { rowAnchor } from './comment-row';
+import { mockupRequest } from './mockup-routes';
+
+export function createStaffComment(dependencies = { agencyActor, createAdminClient }) {
+  return staffLink(async (request, { params }) => {
+    const ctx = await staffContext(request, dependencies);
+    if (!ctx) return json({ error: 'Unauthorized' }, 401);
+    if (ctx.unavailable) return json({ error: 'Memberships unavailable.' }, 503);
+    const { id } = await params;
+    const target = await mockupRequest(ctx, id, true);
+    if (!target) return json({ error: 'Mockup not found.' }, 404);
+    if (target.archived_at) return json({ error: 'This mockup is archived.' }, 409);
+    const input = await request.json().catch(() => null);
+    if (typeof input?.versionId !== 'string' || !uuid.test(input.versionId)
+      || typeof input.body !== 'string' || !input.body.trim() || input.body.length > 4000 || input.body.includes('\0')) {
+      return json({ error: 'Enter a comment of up to 4,000 characters.' }, 400);
+    }
+    const { admin, actor } = ctx;
+    const [version, profile, bot] = await Promise.all([
+      admin.from('approval_item_versions').select('item_id').eq('id', input.versionId)
+        .eq('request_id', id).eq('organization_id', target.organization_id).maybeSingle(),
+      admin.from('users').select('full_name').eq('id', actor).maybeSingle(),
+      admin.from('approval_bot_actors').select('user_id').eq('user_id', actor).maybeSingle(),
+    ]);
+    if (bot.error || bot.data) return json({ error: 'Forbidden' }, 403);
+    if (!version.data || version.error) return json({ error: 'Mockup version not found.' }, 404);
+    const added = await admin.from('approval_comments').insert({
+      organization_id: target.organization_id, request_id: id, item_id: version.data.item_id, version_id: input.versionId,
+      author_kind: 'staff', author_user_id: actor, author_name: profile.data?.full_name?.trim().slice(0, 120) || 'Staff reviewer',
+      anchor_kind: 'page', body: input.body.trim(),
+    });
+    return added.error ? json({ error: 'Comment could not be saved.' }, 400) : json({ ok: true }, 201);
+  });
+}
 export function createCommentAction(dependencies = { agencyActor, createAdminClient }) {
   return async (request: Request, context: {
     params: Promise<{

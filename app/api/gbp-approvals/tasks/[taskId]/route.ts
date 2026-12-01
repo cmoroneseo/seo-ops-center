@@ -14,7 +14,7 @@ export async function GET(httpRequest: Request, context: { params: Promise<{ tas
     if (task.error || !task.data) return Response.json({ error: 'Not found' }, { status: 404 });
     const member = await admin.from('organization_members').select('role').eq('organization_id', task.data.organization_id).eq('user_id', actor).maybeSingle();
     if (member.error || !member.data) return Response.json({ error: 'Forbidden' }, { status: 403 });
-    const request = await admin.from('approval_requests').select('id, title, round, due_at').eq('task_id', taskId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    const request = await admin.from('approval_requests').select('id, title, round, due_at').eq('task_id', taskId).neq('item_type', 'mockup').order('created_at', { ascending: false }).limit(1).maybeSingle();
     if (request.error) return Response.json({ error: 'Approvals are not available yet.' }, { status: 503 });
     if (!request.data) return Response.json({ request: null, role: member.data.role });
     const requestId = request.data.id;

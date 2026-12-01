@@ -52,6 +52,9 @@ export interface StaffReviewData {
     due_at: string | null;
     created_via: string;
     created_at: string;
+    task?: { id: string; title: string } | null;
+    task_id?: string;
+    client_id?: string;
     clients: { name: string; domain?: string; logo_url?: string | null } | null;
     item_type: string;
   };

@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Archive, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
+import { MockupUploadButton } from '@/components/approvals-v2/MockupUploadButton';
 import { CreateDraftButton } from '@/components/approvals-v2/CreateDraftButton';
 import { groups, type ApprovalRow } from '@/lib/approvals-v2/list';
 import { labels, StatusChip, TypeChip, LinkStatus, Owner } from '@/components/approvals-v2/Shared';
@@ -25,6 +26,7 @@ const control = 'min-h-11 rounded-lg border border-zinc-500 bg-card px-3 text-sm
 const typeLabels: Record<string, string> = {
   gbp_post: 'GBP posts',
   page: 'Pages',
+  mockup: 'Design mockups',
   blog: 'Blog',
   service: 'Service page',
   city: 'City page'
@@ -64,9 +66,9 @@ function Approvals() {
         <h1 className="text-2xl font-bold">Approvals</h1>
         <p className="mt-1 text-sm text-muted-foreground">Every approval request across clients. Nothing reaches a client until someone presses Send.</p>
       </div>
-      <CreateDraftButton />
+      <div className="flex flex-wrap gap-2"><MockupUploadButton /><CreateDraftButton /></div>
     </div>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       {groups.map(g => <button
         key={g}
         className="rounded-xl border border-border bg-card p-4 text-left"
@@ -122,7 +124,7 @@ function Approvals() {
               </option>)}
             </> : key === 'status' ? groups.map(g => <option key={g} value={g}>
               {labels[g]}
-            </option>) : [['gbp_post', 'GBP posts'], ['page', 'Pages'], ['blog', 'Blog'], ['service', 'Service page'], ['city', 'City page']].map(([v, l]) => <option key={v} value={v}>
+            </option>) : [['gbp_post', 'GBP posts'], ['mockup', 'Design mockups'], ['page', 'Pages'], ['blog', 'Blog'], ['service', 'Service page'], ['city', 'City page']].map(([v, l]) => <option key={v} value={v}>
               {l}
             </option>)}
           </select>
@@ -180,7 +182,7 @@ function Approvals() {
             {data?.counts[g]}
           </span>
           <p className="text-sm text-muted-foreground">
-            {g === 'ready_to_send' ? "Internal drafts. The client can’t see these until someone presses Send." : g === 'waiting' ? 'Link shared. No response yet.' : g === 'changes_requested' ? 'The client asked for changes. Post a new version or reply.' : 'Signed off on the version the client saw.'}
+            {g === 'ready_to_send' ? "Internal drafts. The client can’t see these until someone presses Send." : g === 'waiting' ? 'Link shared. No response yet.' : g === 'changes_requested' ? 'The client asked for changes. Post a new version or reply.' : g === 'internal_review' ? 'Design mockups for staff review.' : 'Signed off on the version the client saw.'}
           </p>
         </header>
         <div className="hidden grid-cols-[3fr_1fr_1fr_1fr_2fr_1fr_24px] gap-3 border-b px-4 py-3 text-xs uppercase text-muted-foreground lg:grid">
@@ -211,7 +213,7 @@ function Approvals() {
           </span>
           <span className="text-sm text-muted-foreground">Created {Math.max(0, Math.floor((Date.now() - Date.parse(r.createdAt)) / 86400000))}d ago</span>
           <div className="col-span-2 lg:col-span-1">
-            <LinkStatus row={r} />
+            {r.itemType === 'mockup' ? <span className="text-sm text-muted-foreground">Staff only</span> : <LinkStatus row={r} />}
           </div>
           <Owner row={r} />
           <ChevronRight size={18} className="absolute right-4 top-5 lg:static" />

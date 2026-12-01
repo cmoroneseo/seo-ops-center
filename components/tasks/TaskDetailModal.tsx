@@ -1303,7 +1303,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                             </div>
                         </div>
 
-                        {task.clientId && <TaskApprovalsPanel taskId={task.id} taskTitle={task.title} />}
+                        {task.clientId && <TaskApprovalsPanel taskId={task.id} taskTitle={task.title} clientId={task.clientId} clientName={task.clientName} organizationId={task.organizationId} />}
 
                         {/* Subtasks */}
                         <div className="space-y-2">

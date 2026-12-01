@@ -27,7 +27,7 @@ export async function approvalDatabase(t: TestContext) {
 }
 
 interface DraftFixture {
-    itemType?: 'gbp_post' | 'page';
+    itemType?: 'gbp_post' | 'page' | 'mockup';
     items?: readonly object[];
     questions?: readonly { prompt: string }[];
 }

@@ -1,4 +1,4 @@
-export const groups = ['ready_to_send', 'waiting', 'changes_requested', 'approved'] as const;
+export const groups = ['ready_to_send', 'waiting', 'changes_requested', 'approved', 'internal_review'] as const;
 export type Group = typeof groups[number];
 export type LinkState = 'none' | 'active' | 'expiring' | 'expired' | 'revoked';
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,7 +28,8 @@ export interface ApprovalRow {
 }
 export function approvalGroup(stage: string, items: {
   status: string;
-}[]): Group {
+}[], itemType?: string): Group {
+  if (itemType === 'mockup') return 'internal_review';
   if (stage === 'draft') return 'ready_to_send';
   if (items.some(item => item.status === 'changes_requested')) return 'changes_requested';
   return items.length && items.every(item => item.status === 'approved') ? 'approved' : 'waiting';
@@ -61,7 +62,7 @@ export function parseListQuery(params: URLSearchParams) {
   };
   if (
     (value.client && !uuid.test(value.client)) ||
-    (value.type && !['gbp_post', 'page', 'blog', 'service', 'city'].includes(value.type)) ||
+    (value.type && !['gbp_post', 'page', 'blog', 'service', 'city', 'mockup'].includes(value.type)) ||
     (value.status && !groups.includes(value.status as Group)) ||
     (value.owner && !['me', 'bot'].includes(value.owner) && !uuid.test(value.owner)) ||
     !['true', 'false'].includes(value.archived) ||
@@ -124,6 +125,7 @@ export function summarizeRows(rows: ApprovalRow[], filters: ReturnType<typeof pa
   };
 }
 export function typeLabel(row: Pick<ApprovalRow, 'itemType' | 'pageKinds'>) {
+  if (row.itemType === 'mockup') return 'Design mockup';
   if (row.itemType === 'gbp_post') return 'GBP posts';
   return row.pageKinds.length !== 1 ? 'Pages' : {
     blog: 'Blog',

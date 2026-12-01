@@ -4,6 +4,7 @@ import '@/components/approvals-v2/page-review.css';
 import '@/components/approvals-v2/staff-review.css';
 
 import { use, useCallback, useEffect, useRef, useState } from 'react';
+import { MockupReview } from '@/components/approvals-v2/MockupReview';
 import { StaffReviewView } from '@/components/approvals-v2/StaffReviewView';
 import { StaffReviewSections } from '@/components/approvals-v2/StaffReviewSections';
 import type { SaveStaffReview, StaffReviewData } from '@/components/approvals-v2/StaffReviewTypes';
@@ -103,6 +104,8 @@ function RequestReview({ id }: { id: string }) {
       </>}
     </div>
   </div>;
+
+  if (data.request.item_type === 'mockup') return <MockupReview data={data} refresh={load} saveReview={saveReview} />;
 
   const draft = data.request.stage === 'draft';
   return <StaffReviewView data={data} act={act} saveReview={saveReview} refresh={load}

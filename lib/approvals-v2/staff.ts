@@ -13,7 +13,7 @@ export const json = (body: unknown, status = 200) => Response.json(body, {
   }
 });
 export function sqlStatus(code?: string) {
-  return code === 'forbidden' ? 403 : code === 'not_found' ? 404 : ['already_sent', 'not_sent', 'not_draft', 'archived', 'link_exists', 'refresh_required', 'idempotency_conflict', 'conflict', 'has_client_feedback'].includes(code ?? '') ? 409 : 400;
+  return ['forbidden', 'internal_only'].includes(code ?? '') ? 403 : code === 'not_found' ? 404 : ['already_sent', 'not_sent', 'not_draft', 'archived', 'link_exists', 'refresh_required', 'idempotency_conflict', 'conflict', 'has_client_feedback'].includes(code ?? '') ? 409 : 400;
 }
 /** Shown when a draft save would delete or rewrite something the client already answered or reviewed (A10 / S2). */
 export const CLIENT_FEEDBACK_MESSAGE = 'The client already gave feedback on this. Changes that would remove or reword their answers or responses can’t be saved. Add a new question or item instead.';
@@ -119,7 +119,7 @@ export async function listRequests(request: Request, taskId?: string, dependenci
       itemType: r.item_type,
       pageKinds: [...new Set(r.approval_items.map(i => i.page_kind).filter(Boolean))] as string[],
       itemCount: r.approval_items.length,
-      group: approvalGroup(r.stage, r.approval_items),
+      group: approvalGroup(r.stage, r.approval_items, r.item_type),
       linkState: linkState(link),
       linkExpiresAt: link?.expires_at ?? null,
       createdAt: r.created_at,

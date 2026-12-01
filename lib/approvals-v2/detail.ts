@@ -64,7 +64,7 @@ export function createStaffDetail(dependencies = {
       actor,
       members
     } = ctx;
-    const result = await admin.from('approval_requests').select('*,clients!approval_requests_client_id_fkey(id,name,domain,logo_url,account_manager_id),owner:users!approval_requests_owner_id_fkey(id,full_name),bot_api_keys!approval_requests_bot_key_id_fkey(name)').eq('id', id).in('organization_id', members.map(m => m.organization_id)).maybeSingle();
+    const result = await admin.from('approval_requests').select('*,clients!approval_requests_client_id_fkey(id,name,domain,logo_url,account_manager_id),owner:users!approval_requests_owner_id_fkey(id,full_name),bot_api_keys!approval_requests_bot_key_id_fkey(name),task:tasks!approval_requests_task_id_fkey(id,title)').eq('id', id).in('organization_id', members.map(m => m.organization_id)).maybeSingle();
     if (result.error) return json({
       error: 'Approvals could not be loaded.'
     }, 503);
@@ -122,7 +122,7 @@ export function createStaffDetail(dependencies = {
       account_manager_id?: string;
     } | null;
     const botActor = await admin.from('approval_bot_actors').select('user_id').eq('user_id', actor).maybeSingle();
-    const canSend = canSendApproval(role, actor, client?.account_manager_id, !!botActor.error || !!botActor.data);
+    const canSend = r.item_type !== 'mockup' && canSendApproval(role, actor, client?.account_manager_id, !!botActor.error || !!botActor.data);
     const latest = new Map<string, StaffReview>();
     for (const { item_id, ...entry } of staffReviews.history) {
       const { decision, note, tags, reviewer_id, reviewer_name, created_at, version_id } = entry;
@@ -183,8 +183,8 @@ export function createStaffDetail(dependencies = {
         name: string;
       } | null)?.name ?? null,
       canSend,
-      canWrite: canWriteApproval(role),
-      sendReason: canSend ? null : sendPermissionReason,
+      canWrite: canWriteApproval(role) && (r.item_type !== 'mockup' || !botActor.error && !botActor.data),
+      sendReason: canSend || r.item_type === 'mockup' ? null : sendPermissionReason,
       actorId: actor
     });
   };
