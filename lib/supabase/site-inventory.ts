@@ -116,7 +116,7 @@ export function rowsToSitePageObservations(input: {
     });
 }
 
-async function loadRunLinks(admin: SupabaseClient, organizationId: string, clientId: string, runId: string) {
+export async function loadRunLinks(admin: SupabaseClient, organizationId: string, clientId: string, runId: string) {
     const links: Array<Record<string, unknown>> = [];
     const pageSize = 1000;
     for (let offset = 0; offset < 5000; offset += pageSize) {

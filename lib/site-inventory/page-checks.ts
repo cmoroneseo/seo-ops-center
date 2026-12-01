@@ -40,7 +40,7 @@ export function redirectPath(page: SitePageObservation) {
     return path;
 }
 
-function noindexSources(page: SitePageObservation) {
+export function noindexSources(page: SitePageObservation) {
     const noindex = /^(?:noindex|none)$/i;
     return [...new Set([
         ...(page.robotsDirectives.some(value => noindex.test(value)) ? ['Meta robots'] : []),
