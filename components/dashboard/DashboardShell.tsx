@@ -66,15 +66,16 @@ export function DashboardShell({
                             isSetupPage
                                 ? "flex flex-col items-center justify-center"
                                 // The planner manages its own scrolling and rails, so it opts out
-                                // of the page padding entirely.
+                                // of the page padding. Mobile still keeps a bottom gap for the floating buttons.
                                 : isApprovalReview
                                     ? "p-0 ar-shell-scroll"
                                 : isPlanner || isCloseBoard
-                                    ? "overflow-hidden p-0 pt-14 lg:pt-0"
+                                    // pb-[14rem] clears the stacked feedback button (bottom 10.5rem, 2.75rem tall).
+                                    ? "overflow-hidden p-0 pt-14 pb-[14rem] lg:pt-0 lg:pb-0"
                                     : isTraining
-                                        ? "overflow-y-auto p-0 pb-20 pt-14 lg:pb-0 lg:pt-0 xl:overflow-hidden"
-                                    // Base padding, then mobile top/bottom offsets to clear the fixed bars.
-                                    : "p-4 sm:p-6 lg:p-8 pt-[calc(3.5rem+1rem)] pb-20 lg:pt-8 lg:pb-8"
+                                        ? "overflow-y-auto p-0 pb-[14rem] pt-14 lg:pb-0 lg:pt-0 xl:overflow-hidden"
+                                    // Base padding, then mobile top/bottom offsets to clear the fixed bars and floating actions.
+                                    : "p-4 sm:p-6 lg:p-8 pt-[calc(3.5rem+1rem)] pb-[14rem] lg:pt-8 lg:pb-8"
                         )}>
                             {children}
                         </main>
