@@ -9,6 +9,7 @@ import { createSearchReportingHandler } from '@/lib/search-reporting/route';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export const maxDuration = 90;
+const MAX_INSIGHTS_DAYS = 93;
 
 const searchReportingV2 = createSearchReportingHandler({
     authorize: requireClientOrgMember,
@@ -30,9 +31,9 @@ export async function GET(req: Request) {
     };
     let dates: string[];
     try {
-        dates = historyDates(range.start, range.end);
+        dates = historyDates(range.start, range.end, MAX_INSIGHTS_DAYS);
     } catch {
-        return Response.json({ error: 'Invalid date range (maximum 31 days)' }, { status: 400 });
+        return Response.json({ error: `Choose a valid date range of ${MAX_INSIGHTS_DAYS} days or fewer.` }, { status: 400 });
     }
 
     const admin = createAdminClient();
