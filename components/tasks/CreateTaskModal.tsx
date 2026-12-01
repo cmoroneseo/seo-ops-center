@@ -438,10 +438,10 @@ export function CreateTaskModal({
     return (
         <>
             <div className="fixed inset-0 z-[130] bg-background/80 backdrop-blur-sm" onClick={onClose} />
-            <div className="fixed z-[140] inset-0 flex items-center justify-center p-4">
-                <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+            <div className="fixed inset-0 z-[140] flex items-center justify-center px-4 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-4">
+                <div className="flex max-h-full min-h-0 w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
                     {/* Header */}
-                    <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+                    <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
                         <h3 className="font-bold text-foreground flex items-center gap-2">
                             <Plus className="h-4 w-4" /> New Task
                         </h3>
@@ -459,7 +459,7 @@ export function CreateTaskModal({
                     </div>
 
                     {conversionResult && conversionResult.status !== 'failed' ? (
-                        <div className="space-y-4 overflow-y-auto p-5">
+                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
                             <div className={cn(
                                 'rounded-xl border p-4',
                                 conversionResult.status === 'complete'
@@ -518,7 +518,8 @@ export function CreateTaskModal({
                             </div>
                         </div>
                     ) : (
-                    <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto p-5">
+                    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
                         {/* Title */}
                         <div>
                             <input
@@ -792,9 +793,9 @@ export function CreateTaskModal({
                         )}
 
                         {error && <p className="text-xs text-red-500">{error}</p>}
+                        </div>
 
-                        {/* Actions */}
-                        <div className="flex justify-end gap-3 pt-2">
+                        <div className="flex shrink-0 justify-end gap-3 border-t border-border px-5 py-3">
                             <button
                                 type="button"
                                 onClick={onClose}

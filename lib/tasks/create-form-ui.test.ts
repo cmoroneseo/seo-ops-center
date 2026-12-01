@@ -317,3 +317,40 @@ test('manual log forms default billable and SEO hours on, and save the toggles',
     act(() => detailRoot.unmount());
     detail.remove();
 });
+
+test('the new task footer stays in the card and the phone dialog clears the bottom nav', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+        root.render(createElement(CreateTaskModal, {
+            isOpen: true,
+            onClose: () => undefined,
+            onCreated: () => undefined,
+            organizationId: 'org-1',
+        }));
+    });
+
+    const cancel = [...container.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Cancel');
+    assert.ok(cancel);
+    const footer = cancel.parentElement;
+    assert.ok(footer);
+    assert.match(footer.className, /shrink-0/);
+    assert.equal(footer.className.includes('overflow-y-auto'), false);
+    const scroller = footer.previousElementSibling;
+    assert.ok(scroller instanceof HTMLElement);
+    assert.match(scroller.className, /overflow-y-auto/);
+    assert.equal(footer.parentElement, scroller.parentElement);
+
+    const shell = container.querySelector('.fixed.inset-0.z-\\[140\\]');
+    assert.ok(shell instanceof HTMLElement);
+    assert.match(shell.className, /pb-\[calc\(4\.5rem\+env\(safe-area-inset-bottom\)\)\]/);
+    assert.match(shell.className, /lg:pb-4/);
+    const card = shell.firstElementChild;
+    assert.ok(card instanceof HTMLElement);
+    assert.match(card.className, /max-h-full/);
+    assert.match(card.className, /overflow-hidden/);
+
+    act(() => root.unmount());
+    container.remove();
+});
