@@ -7,6 +7,8 @@ import { useOrganization } from '@/components/providers/organization-provider';
 export interface CurrentMember {
     userId: string;
     email: string;
+    /** Auth metadata name only. Empty when the session has no full_name or name. */
+    fullName: string;
     displayName: string;   // full name from metadata, or email prefix
     role: 'owner' | 'admin' | 'member' | 'viewer';
     isOwner: boolean;
@@ -17,6 +19,7 @@ export function useCurrentMember(): CurrentMember {
     const { organization, memberships } = useOrganization();
     const [userId, setUserId] = useState('');
     const [email, setEmail] = useState('');
+    const [fullName, setFullName] = useState('');
     const [displayName, setDisplayName] = useState('');
     const [isLoading, setIsLoading] = useState(true);
 
@@ -26,16 +29,26 @@ export function useCurrentMember(): CurrentMember {
 
         supabase.auth.getSession().then((result: { data: { session: any } }) => {
             const session = result.data.session;
-            if (!session?.user) { setIsLoading(false); return; }
+            if (!session?.user) {
+                setUserId('');
+                setEmail('');
+                setFullName('');
+                setDisplayName('');
+                setIsLoading(false);
+                return;
+            }
             const user = session.user;
+            const metadata = user.user_metadata ?? {};
+            const metadataName = [metadata.full_name, metadata.name].find(
+                (value: unknown) => typeof value === 'string' && value.trim(),
+            );
             setUserId(user.id);
             setEmail(user.email ?? '');
+            setFullName(typeof metadataName === 'string' ? metadataName.trim() : '');
             // Prefer full_name from metadata, fall back to email prefix
-            const name =
-                user.user_metadata?.full_name ||
-                user.user_metadata?.name ||
-                (user.email ? user.email.split('@')[0] : 'Team');
-            setDisplayName(name);
+            setDisplayName(typeof metadataName === 'string' && metadataName.trim()
+                ? metadataName.trim()
+                : (user.email ? user.email.split('@')[0] : 'Team'));
             setIsLoading(false);
         });
     }, []);
@@ -47,6 +60,7 @@ export function useCurrentMember(): CurrentMember {
     return {
         userId,
         email,
+        fullName,
         displayName,
         role,
         isOwner: role === 'owner',

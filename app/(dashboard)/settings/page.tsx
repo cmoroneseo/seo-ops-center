@@ -1,7 +1,7 @@
 'use client';
 
-import { User, Bell, Shield, Users, Plus, Loader2, MessageSquarePlus, Bug, Lightbulb, MessageSquare, ExternalLink, ChevronDown, Palette } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { Bell, Shield, Users, Plus, Loader2, MessageSquarePlus, Bug, Lightbulb, MessageSquare, ExternalLink, ChevronDown, Palette } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
 import { getOrganizationMembers, updateMemberBasecampPersonId } from '@/lib/supabase/organizations';
@@ -9,8 +9,10 @@ import { createClient } from '@/lib/supabase/client';
 import { User as UserType, OrganizationMember } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { AppearanceTab } from '@/components/settings/AppearanceTab';
+import { ProfileInformationCard } from '@/components/settings/ProfileInformationCard';
 import { SyncBingButton } from '@/components/settings/SyncBingButton';
 import { ForecastClientMap } from '@/components/forecast/ForecastClientMap';
+import { mergeProfilePrefill, resolveProfilePrefill, type ProfileFieldValues } from '@/lib/settings/profile-prefill';
 
 interface MemberWithUser extends OrganizationMember {
     user: UserType;
@@ -56,11 +58,14 @@ const TAB_IDS: SettingsTab[] = ['general', 'appearance', 'feedback', 'forecast']
 
 export default function SettingsPage() {
     const { organization } = useOrganization();
-    const { displayName, isOwner, role } = useCurrentMember();
+    const { userId, email, fullName: authFullName, displayName, isOwner, role, isLoading: memberLoading } = useCurrentMember();
     const canSyncBing = role === 'owner' || role === 'admin';
     const canMapForecast = role === 'owner' || role === 'admin';
     const [activeTab, setActiveTab] = useState<SettingsTab>('general');
     const [members, setMembers] = useState<MemberWithUser[]>([]);
+    const [membersLoaded, setMembersLoaded] = useState(false);
+    const [profile, setProfile] = useState<ProfileFieldValues>({ fullName: '', email: '' });
+    const [nameDirty, setNameDirty] = useState(false);
     const [isInviteLoading, setIsInviteLoading] = useState(false);
     const [inviteEmail, setInviteEmail] = useState('');
     const [inviteError, setInviteError] = useState<string | null>(null);
@@ -89,22 +94,45 @@ export default function SettingsPage() {
         }
     }, []);
 
-    useEffect(() => {
-        if (organization) fetchMembers();
-    }, [organization]);
-
-    useEffect(() => {
-        if (organization && activeTab === 'feedback') fetchFeedback();
-    }, [organization, isOwner, activeTab]);
-
-    const fetchMembers = async () => {
+    const fetchMembers = useCallback(async () => {
         if (!organization) return;
         const data = await getOrganizationMembers(organization.id);
         setMembers(data);
         const initial: Record<string, string> = {};
         data.forEach(m => { initial[m.userId] = m.basecampPersonId ?? ''; });
         setBcPersonIds(initial);
-    };
+    }, [organization]);
+
+    useEffect(() => {
+        if (!organization) {
+            setMembers([]);
+            setMembersLoaded(false);
+            return;
+        }
+        let cancelled = false;
+        setMembersLoaded(false);
+        fetchMembers().finally(() => {
+            if (!cancelled) setMembersLoaded(true);
+        });
+        return () => { cancelled = true; };
+    }, [organization, fetchMembers]);
+
+    const profileMember = members.find(member => member.userId === userId)?.user ?? null;
+    useEffect(() => {
+        const next = resolveProfilePrefill({
+            sessionReady: !memberLoading,
+            membersLoaded,
+            member: profileMember
+                ? { fullName: profileMember.fullName, email: profileMember.email }
+                : null,
+            auth: { email, fullName: authFullName },
+        });
+        setProfile(current => mergeProfilePrefill(current, next, { fullName: nameDirty }));
+    }, [memberLoading, membersLoaded, profileMember, email, authFullName, nameDirty]);
+
+    useEffect(() => {
+        if (organization && activeTab === 'feedback') fetchFeedback();
+    }, [organization, isOwner, activeTab]);
 
     const fetchFeedback = async () => {
         if (!organization) return;
@@ -235,28 +263,14 @@ export default function SettingsPage() {
             {activeTab === 'general' && (
                 <div className="grid gap-6">
                     {canSyncBing && <SyncBingButton variant="settings" />}
-                    {/* Profile */}
-                    <div className="rounded-xl border border-border bg-card p-6">
-                        <div className="flex items-center gap-4 mb-6">
-                            <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                                <User className="h-5 w-5 text-primary" />
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-medium">Profile Information</h3>
-                                <p className="text-sm text-muted-foreground">Update your personal details.</p>
-                            </div>
-                        </div>
-                        <div className="grid gap-4 md:grid-cols-2">
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium">Full Name</label>
-                                <input type="text" placeholder="Your full name" className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium">Email</label>
-                                <input type="email" placeholder="name@example.com" disabled className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm disabled:opacity-50" />
-                            </div>
-                        </div>
-                    </div>
+                    <ProfileInformationCard
+                        fullName={profile.fullName}
+                        email={profile.email}
+                        onFullNameChange={(value) => {
+                            setNameDirty(true);
+                            setProfile(current => ({ ...current, fullName: value }));
+                        }}
+                    />
 
                     {/* Team */}
                     <div className="rounded-xl border border-border bg-card p-6">
