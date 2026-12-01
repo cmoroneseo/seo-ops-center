@@ -81,6 +81,37 @@ function task(): Task {
     };
 }
 
+test('Escape only calls onClose while the new task dialog is open', async (t) => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    t.after(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    const onClose = t.mock.fn();
+    const renderModal = (isOpen: boolean) => act(async () => {
+        root.render(createElement(CreateTaskModal, {
+            isOpen,
+            onClose,
+            onCreated: () => undefined,
+            organizationId: 'org-1',
+        }));
+    });
+    const pressEscape = () => act(() => {
+        window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+
+    await renderModal(true);
+    pressEscape();
+    assert.equal(onClose.mock.callCount(), 1);
+
+    await renderModal(false);
+    pressEscape();
+    assert.equal(onClose.mock.callCount(), 1);
+});
+
 test('a new task has no stage field and submits a draft without stage', async () => {
     const created: TaskInsert[] = [];
     const container = document.createElement('div');
