@@ -10,7 +10,7 @@ import {
     CalendarMinus, MoreHorizontal, ListPlus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { PlannerEvent, Task, TimeLog, TimerAttempt } from '@/lib/types';
+import { ClientProject, PlannerEvent, Task, TimeLog, TimerAttempt } from '@/lib/types';
 import {
     PlannerItem, plannerSourceLabel, plannerTimeLabel,
 } from '@/lib/planner/items';
@@ -40,7 +40,12 @@ import { usePlannerDialogFocus } from './usePlannerDialogFocus';
 import { usePlannerSurfaceBehavior } from './usePlannerSurfaceBehavior';
 import { CompletionDatePrompt } from '@/components/tasks/CompletionDatePrompt';
 
+type ClientOption = Pick<ClientProject, 'id' | 'clientName'>;
+
 interface EventDetailPanelProps {
+    clients?: ClientOption[];
+    saveTask?: typeof updateTask;
+    onTaskClientAssigned?: () => void;
     item: PlannerItem;
     members: TeamMember[];
     organizationId?: string;
@@ -64,6 +69,7 @@ interface EventDetailPanelProps {
 }
 
 export function EventDetailPanel({
+    clients = [], saveTask = updateTask, onTaskClientAssigned,
     item, members, organizationId, userId, recentProjects = [], onProjectUsed,
     onClose, onChanged, onDeleted, restoreFocusRef, onTimerAction,
     canControlTimer = false, canStartEarlier = true, onUnscheduleTask, onCreateTaskFromEvent,
@@ -80,8 +86,13 @@ export function EventDetailPanel({
     const event = isEvent ? (item.raw as PlannerEvent) : null;
     const task = isTask ? (item.raw as Task) : null;
     const attempt = isActual ? (item.raw as TimerAttempt) : null;
-    const clientName = item.clientName ?? task?.clientName;
-    const clientId = task?.clientId ?? attempt?.clientId ?? event?.clientId;
+    const [assignedClient, setAssignedClient] = useState<ClientOption | null>(null);
+    const [pendingClientId, setPendingClientId] = useState('');
+    const [clientError, setClientError] = useState('');
+    const taskClientId = task?.clientId ?? assignedClient?.id;
+    const clientName = (assignedClient?.id === taskClientId ? assignedClient?.clientName : undefined)
+        ?? item.clientName ?? task?.clientName;
+    const clientId = taskClientId ?? attempt?.clientId ?? event?.clientId;
     const timerActions = canControlTimer ? timerActionsForItem(item) : [];
 
     const [title, setTitle] = useState(task?.title ?? item.title);
@@ -241,7 +252,7 @@ export function EventDetailPanel({
     // Covers tasks as well as events. When this only looked at events, a task
     // block logged real hours and never attempted a Basecamp push at all —
     // not a failed sync, an unattempted one, which left no error to retry.
-    const syncClientId = event?.clientId ?? task?.clientId;
+    const syncClientId = event?.clientId ?? taskClientId;
     useEffect(() => {
         if (!syncClientId) { setBcAvailable(false); return; }
         let cancelled = false;
@@ -255,6 +266,26 @@ export function EventDetailPanel({
         ? Math.max(1, durationMinutes(item.startsAt, item.endsAt))
         : 0;
     const isPast = new Date(item.endsAt).getTime() <= Date.now();
+
+    const assignClient = async (id: string) => {
+        const client = clients.find(option => option.id === id);
+        if (!task || !client || pendingClientId) return;
+        setPendingClientId(id);
+        setClientError('');
+        try {
+            const result = await saveTask(task.id, { clientId: id, updatedBy: userId });
+            if (result.success) {
+                setAssignedClient(client);
+                onTaskClientAssigned?.();
+            } else {
+                setClientError('Could not save the client. Try again.');
+            }
+        } catch {
+            setClientError('Could not save the client. Try again.');
+        } finally {
+            setPendingClientId('');
+        }
+    };
 
     /**
      * Turn the block into a time log. A client meeting is tracked but must not
@@ -311,7 +342,7 @@ export function EventDetailPanel({
      * panel was already showing them.
      */
     const logTaskBlock = async () => {
-        if (!task || !organizationId || !task.clientId || isLoggingTaskBlock) return;
+        if (!task || !organizationId || !taskClientId || isLoggingTaskBlock) return;
         const minutes = parseDurationInput(taskLogDuration);
         if (!minutes) {
             setTaskLogError('Enter a duration like 2h 45m, 2:45, or 2.75.');
@@ -324,7 +355,7 @@ export function EventDetailPanel({
                 organizationId,
                 userId,
                 taskId: task.id,
-                clientId: task.clientId,
+                clientId: taskClientId,
                 taskTitle: task.title,
                 // The block's own date. Logging after the fact is the norm here,
                 // so defaulting to today would silently misdate the work.
@@ -750,10 +781,26 @@ export function EventDetailPanel({
                                     Log more time
                                 </button>
                             </div>
-                        ) : !task.clientId ? (
-                            <p className="text-[11px] leading-relaxed text-muted-foreground">
-                                Give this task a client to log time against it.
-                            </p>
+                        ) : !taskClientId ? (
+                            <div className="space-y-2">
+                                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                    Give this task a client to log time against it.
+                                </p>
+                                <div className="grid grid-cols-[5rem_1fr] items-center gap-x-3">
+                                    <label htmlFor="task-block-client" className="text-[11px] text-muted-foreground">Client</label>
+                                    <select
+                                        id="task-block-client"
+                                        value={pendingClientId}
+                                        disabled={Boolean(pendingClientId)}
+                                        onChange={e => void assignClient(e.target.value)}
+                                        className="min-h-9 w-full rounded-lg bg-background/60 px-2.5 py-1.5 text-xs outline-none ring-1 ring-inset ring-border focus:ring-primary"
+                                    >
+                                        <option value="" disabled>Choose a client</option>
+                                        {clients.map(client => <option key={client.id} value={client.id}>{client.clientName}</option>)}
+                                    </select>
+                                </div>
+                                {clientError && <p role="alert" className="text-xs text-destructive">{clientError}</p>}
+                            </div>
                         ) : (
                             <div className="space-y-3">
                                 <div className="flex items-baseline justify-between">

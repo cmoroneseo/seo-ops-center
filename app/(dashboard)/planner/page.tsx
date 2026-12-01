@@ -695,6 +695,8 @@ export default function PlannerPage() {
                 <EventDetailPanel
                     key={`${organization?.id ?? 'missing-organization'}:${selectedItem.id}`}
                     item={selectedItem}
+                    clients={clients}
+                    onTaskClientAssigned={() => void reloadAll()}
                     members={members}
                     organizationId={organization?.id}
                     userId={userId}

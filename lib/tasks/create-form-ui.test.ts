@@ -4,6 +4,8 @@ import React, { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 
+import { EventDetailPanel } from '../../components/planner/EventDetailPanel.tsx';
+import { taskToDetailItem } from '../planner/items.ts';
 import { CreateTaskModal } from '../../components/tasks/CreateTaskModal.tsx';
 import { TimeLogModal } from '../../components/workspace/TimeLogModal.tsx';
 import { TaskDetailModal } from '../../components/tasks/TaskDetailModal.tsx';
@@ -20,6 +22,7 @@ delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
 globalThis.window = dom.window as unknown as Window & typeof globalThis;
+globalThis.self = globalThis.window;
 globalThis.document = dom.window.document;
 globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.Element = dom.window.Element;
@@ -150,6 +153,47 @@ test('a new task submits the default client or a different client selected in th
     await act(async () => setValue(picker, ''));
     await act(async () => submit.click());
     assert.deepEqual(created.map(draft => draft.clientId), ['client-1', 'client-2', undefined]);
+
+    act(() => root.unmount());
+    container.remove();
+});
+
+test('the planner saves a task client and opens the time form without closing the panel', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const writes: unknown[] = [];
+    let changed = false;
+    await act(async () => {
+        root.render(createElement(EventDetailPanel, {
+            item: taskToDetailItem({ ...task(), clientId: undefined, clientName: undefined }),
+            clients: [{ id: 'client-1', clientName: 'Maya' }],
+            members: [],
+            organizationId: 'org-1',
+            userId: 'user-1',
+            onClose: () => undefined,
+            onChanged: () => { changed = true; },
+            onDeleted: () => undefined,
+            saveTask: async (id, patch) => {
+                writes.push([id, patch]);
+                return { success: writes.length > 1 };
+            },
+        }));
+    });
+
+    const picker = container.querySelector<HTMLSelectElement>('#task-block-client');
+    assert.ok(picker);
+    assert.equal(picker.labels?.[0]?.textContent, 'Client');
+    assert.equal(container.querySelector('#task-block-duration'), null);
+    await act(async () => setValue(picker, 'client-1'));
+    assert.match(container.querySelector('[role="alert"]')?.textContent ?? '', /Could not save the client/);
+    assert.equal(picker.value, '');
+    await act(async () => setValue(picker, 'client-1'));
+    assert.deepEqual(writes, Array(2).fill(['task-1', { clientId: 'client-1', updatedBy: 'user-1' }]));
+    assert.equal(changed, false);
+    assert.equal(container.querySelector('#task-block-client'), null);
+    assert.ok(container.querySelector('#task-block-duration'));
+    assert.equal(container.querySelector('a[href="/workspace/client-1"]')?.textContent, 'Maya');
 
     act(() => root.unmount());
     container.remove();

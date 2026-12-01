@@ -576,6 +576,7 @@ export async function updateTask(
     try {
         // Build row, stripping undefined values
         const candidate: Record<string, unknown> = {
+            ...(patch.clientId !== undefined && { client_id: patch.clientId }),
             ...(patch.title !== undefined && { title: patch.title }),
             ...(patch.description !== undefined && { description: patch.description }),
             ...(patch.assigneeIds !== undefined && { assignee_ids: patch.assigneeIds }),
@@ -594,6 +595,23 @@ export async function updateTask(
             ...(patch.recurrence !== undefined && { recurrence: patch.recurrence }),
             ...(patch.completedAt !== undefined && { completed_at: patch.completedAt }),
         };
+
+        if (patch.clientId !== undefined) {
+            const { data: task, error: taskError } = await supabase
+                .from('tasks')
+                .select('organization_id')
+                .eq('id', taskId)
+                .maybeSingle();
+            if (taskError || !task?.organization_id) return { success: false, error: 'Could not find this task.' };
+
+            const { data: client, error: clientError } = await supabase
+                .from('clients')
+                .select('id')
+                .eq('id', patch.clientId)
+                .eq('organization_id', task.organization_id)
+                .maybeSingle();
+            if (clientError || !client) return { success: false, error: 'Choose a client from this organization.' };
+        }
 
         if (patch.blockedReason !== undefined && patch.status !== 'done') {
             if (patch.blockedReason == null || patch.blockedReason.trim() === '') {
@@ -631,7 +649,7 @@ export async function updateTask(
                 const decision = partOfWrite(
                     {
                         parentTaskId: typeof owned.data.parent_task_id === 'string' ? owned.data.parent_task_id : null,
-                        clientId: typeof owned.data.client_id === 'string' ? owned.data.client_id : null,
+                        clientId: patch.clientId ?? (typeof owned.data.client_id === 'string' ? owned.data.client_id : null),
                         organizationId: typeof owned.data.organization_id === 'string' ? owned.data.organization_id : null,
                     },
                     goalRow && typeof goalRow.id === 'string' && typeof goalRow.client_id === 'string' && typeof goalRow.organization_id === 'string'
