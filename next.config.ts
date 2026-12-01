@@ -2,6 +2,14 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["heic-convert"],
+  // The isolated viewer sends these files as nonce-protected browser source.
+  outputFileTracingIncludes: {
+    "/approvals/*/mockup": [
+      "./lib/approvals-v2/mockup-anchors.mjs",
+      "./lib/approvals-v2/mockup-viewer-client.js",
+      "./lib/approvals-v2/mockup-viewer.css",
+    ],
+  },
   // Isolate local previews from other running Next.js sessions.
   distDir: process.env.NEXT_BUILD_DIR || ".next",
   images: {

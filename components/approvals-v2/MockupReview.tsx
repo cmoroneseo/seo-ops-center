@@ -2,10 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Check, ChevronLeft, ClipboardList, LockKeyhole, MessageSquare, PanelsTopLeft } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronLeft, ClipboardList, LockKeyhole, PanelsTopLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { mockupPayloadSchema } from '@/lib/approvals-v2/mockup';
-import { AgencyComments } from './AgencyComments';
 import { ReviewDialog } from './StaffReviewDialogs';
 import { MockupUploadButton } from './MockupUploadButton';
 import type { SaveStaffReview, StaffReviewData } from './StaffReviewTypes';
@@ -19,9 +18,6 @@ export function MockupReview({ data, refresh, saveReview }: {
   const [noteOpen, setNoteOpen] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewError, setReviewError] = useState('');
-  const [comment, setComment] = useState('');
-  const [commentError, setCommentError] = useState('');
-  const [commentBusy, setCommentBusy] = useState(false);
   const { request } = data;
   const item = data.items[0];
   const latest = item?.version;
@@ -34,7 +30,6 @@ export function MockupReview({ data, refresh, saveReview }: {
   const canReview = canWrite && !!version && version.id === latest?.id && !data.staffReviewUnavailable;
   const review = version?.id === latest?.id ? item?.staffReview
     : data.staffReviewHistory?.find(entry => entry.item_id === item?.id && entry.version_id === version?.id);
-  const comments = data.comments?.filter(entry => entry.version_id === version?.id) ?? [];
   const viewerUrl = version ? `/approvals/${request.id}/mockup?version=${version.id}` : null;
 
   async function decide(decision: 'approved' | 'changes_requested', note?: string) {
@@ -48,25 +43,6 @@ export function MockupReview({ data, refresh, saveReview }: {
       setReviewError(cause instanceof Error ? cause.message : 'Review could not be saved.');
     } finally {
       setReviewBusy(false);
-    }
-  }
-
-  async function addComment() {
-    if (!version || !comment.trim()) return;
-    setCommentBusy(true);
-    setCommentError('');
-    try {
-      const result = await fetch(`/api/approval-requests/${request.id}/comments`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ versionId: version.id, body: comment }),
-      });
-      if (!result.ok) throw new Error((await result.json()).error || 'Comment could not be saved.');
-      setComment('');
-      await refresh();
-    } catch (cause) {
-      setCommentError(cause instanceof Error ? cause.message : 'Comment could not be saved.');
-    } finally {
-      setCommentBusy(false);
     }
   }
 
@@ -91,7 +67,7 @@ export function MockupReview({ data, refresh, saveReview }: {
           onUploaded={async () => { setSelectedId(null); await refresh(); }}
         />}
       </header>
-      <div className="ar-grid mt-4">
+      <div className="ar-grid mt-4 min-[1081px]:grid-cols-[220px_minmax(0,1fr)]">
         <aside className="min-w-0 space-y-4">
           <section className="ar-card p-4">
             <h2 className="mb-3 text-sm font-semibold">Versions</h2>
@@ -101,8 +77,6 @@ export function MockupReview({ data, refresh, saveReview }: {
                   aria-pressed={entry.id === version?.id} onClick={() => {
                     setSelectedId(entry.id === latest?.id ? null : entry.id);
                     setReviewError('');
-                    setCommentError('');
-                    setComment('');
                   }}>
                   <span className="font-semibold">Version {entry.version_no}</span>
                   <span className="text-xs text-muted-foreground">{entry.id === latest?.id ? 'Latest' : new Date(entry.created_at).toLocaleDateString()}</span>
@@ -126,16 +100,6 @@ export function MockupReview({ data, refresh, saveReview }: {
               <Button size="sm" variant="outline" disabled={reviewBusy} onClick={() => { setReviewError(''); setNoteOpen(true); }}>Request changes</Button>
             </div>}
           </section>
-          {version && <div className="ar-card space-y-3 p-3">
-            <AgencyComments key={version.id} requestId={request.id} comments={comments} currentImages={{}} canWrite={canWrite} refresh={() => void refresh().catch(() => setCommentError('Comments could not be refreshed.'))} staff />
-            {canWrite && <form className="space-y-2 p-1" onSubmit={event => { event.preventDefault(); void addComment(); }}>
-              <label className="block text-sm font-semibold">Add a comment
-                <textarea rows={3} maxLength={4000} required className="mt-1 block w-full rounded-lg border border-input bg-background p-2 font-normal" value={comment} onChange={event => setComment(event.target.value)} />
-              </label>
-              <Button size="sm" variant="outline" disabled={commentBusy || !comment.trim()}><MessageSquare size={14} />Post comment</Button>
-            </form>}
-            {commentError && <p className="ar-error" role="alert">{commentError}</p>}
-          </div>}
         </aside>
         <section className="ar-card -order-1 overflow-hidden min-[1081px]:order-none" aria-label="Design preview">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
@@ -145,7 +109,7 @@ export function MockupReview({ data, refresh, saveReview }: {
               {viewerUrl && <Button size="sm" variant="ghost" asChild><a href={viewerUrl} target="_blank" rel="noopener noreferrer">Open viewer<ArrowUpRight size={14} /></a></Button>}
             </div>
           </div>
-          {viewerUrl ? <iframe key={viewerUrl} src={viewerUrl} title="Mockup viewer" className="block h-[70dvh] min-h-[420px] w-full border-0" />
+          {viewerUrl ? <iframe key={viewerUrl} src={viewerUrl} title="Mockup viewer" className="block h-[76dvh] min-h-[480px] w-full border-0" />
             : <p className="p-6 text-sm text-muted-foreground">No version is available.</p>}
         </section>
       </div>
