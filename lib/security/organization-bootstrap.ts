@@ -11,7 +11,15 @@ interface SetupDependencies {
     rpc(name: 'create_organization_with_owner', args: { p_name: string }): {
         single(): PromiseLike<{ data: OrganizationRecord | null; error: { message: string } | null }>;
     };
-    seedOrganization(organizationId: string): Promise<{ success: boolean }>;
+    seedOrganization(organizationId: string): Promise<{ success: boolean; error?: string }>;
+}
+
+const DEMO_SEED_FAILURE = 'Your agency was created, but we couldn’t finish adding demo data. You can retry or continue without adding more demo data.';
+
+function demoSeedFailure(detail: unknown) {
+    const message = detail instanceof Error ? detail.message : typeof detail === 'string' ? detail : '';
+    const trimmed = message.trim();
+    return trimmed ? `${DEMO_SEED_FAILURE} ${trimmed}` : DEMO_SEED_FAILURE;
 }
 
 export async function setupOrganization(
@@ -29,10 +37,12 @@ export async function setupOrganization(
         try {
             const result = await dependencies.seedOrganization(organization.id);
             if (result.success) return { organization, seedError: null };
-        } catch {
-            // Both failure modes leave the organization ready for a seed retry.
+            // The organization already exists, so the page can retry the seed.
+            // The write's own message stays visible instead of being replaced.
+            return { organization, seedError: demoSeedFailure(result.error) };
+        } catch (error) {
+            return { organization, seedError: demoSeedFailure(error) };
         }
-        return { organization, seedError: 'Your agency was created, but we couldn’t finish adding demo data. You can retry or continue without adding more demo data.' };
     }
 
     return { organization, seedError: null };

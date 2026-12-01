@@ -45,6 +45,7 @@ for (const mode of ['returned', 'thrown'] as const) {
         const first = await setupOrganization({ name: 'Agency', seedDemo: true }, dependencies);
         assert.deepEqual(first.organization, organization);
         assert.match(first.seedError ?? '', /agency was created.*demo data/i);
+        assert.match(first.seedError ?? '', /Seed failed/);
 
         const retry = await setupOrganization({
             name: 'Agency',
