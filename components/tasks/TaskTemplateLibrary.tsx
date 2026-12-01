@@ -116,7 +116,7 @@ export function TaskTemplateLibrary({ isOpen, onClose, onUseTemplate, currentUse
                     <div className="flex items-center gap-2">
                         <button
                             onClick={openCreate}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors"
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors"
                         >
                             <Plus className="h-3.5 w-3.5" />
                             New Template
@@ -140,7 +140,7 @@ export function TaskTemplateLibrary({ isOpen, onClose, onUseTemplate, currentUse
                             <p className="text-sm text-muted-foreground mb-6">Create reusable task blueprints for your most common SEO work.</p>
                             <button
                                 onClick={openCreate}
-                                className="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-bold hover:bg-red-700 transition-colors"
+                                className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 transition-colors"
                             >
                                 Create First Template
                             </button>
@@ -207,7 +207,7 @@ export function TaskTemplateLibrary({ isOpen, onClose, onUseTemplate, currentUse
                                                         <button
                                                             onClick={() => handleDelete(template.id)}
                                                             disabled={deletingId === template.id}
-                                                            className="p-1.5 hover:bg-red-500/10 rounded-lg text-muted-foreground hover:text-red-500 transition-colors"
+                                                            className="p-1.5 hover:bg-destructive/10 rounded-lg text-muted-foreground hover:text-destructive transition-colors"
                                                             title="Delete"
                                                         >
                                                             <Trash2 className="h-3.5 w-3.5" />

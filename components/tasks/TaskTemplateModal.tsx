@@ -224,7 +224,7 @@ export function TaskTemplateModal({ isOpen, onClose, onSaved, template, currentU
                                     {tags.map(t => (
                                         <span key={t} className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs">
                                             {t}
-                                            <button type="button" onClick={() => setTags(prev => prev.filter(x => x !== t))} className="hover:text-red-500">×</button>
+                                            <button type="button" onClick={() => setTags(prev => prev.filter(x => x !== t))} className="hover:text-destructive">×</button>
                                         </span>
                                     ))}
                                 </div>
@@ -262,7 +262,7 @@ export function TaskTemplateModal({ isOpen, onClose, onSaved, template, currentU
                                                 />
                                                 Required
                                             </label>
-                                            <button type="button" onClick={() => removeChecklist(i)} className="p-1 hover:text-red-500 text-muted-foreground transition-colors">
+                                            <button type="button" onClick={() => removeChecklist(i)} className="p-1 hover:text-destructive text-muted-foreground transition-colors">
                                                 <Trash2 className="h-3.5 w-3.5" />
                                             </button>
                                         </div>
@@ -292,7 +292,7 @@ export function TaskTemplateModal({ isOpen, onClose, onSaved, template, currentU
                         <button
                             onClick={handleSubmit}
                             disabled={!name.trim() || saving}
-                            className="px-4 py-2 text-sm font-bold rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
+                            className="px-4 py-2 text-sm font-bold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
                         >
                             {saving ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Template'}
                         </button>

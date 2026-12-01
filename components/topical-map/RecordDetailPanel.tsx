@@ -725,7 +725,7 @@ export function RecordDetailPanel({
                         disabled={productionLocked || isDeclining || isApproving || draft.status === 'declined'}
                         className={cn(
                             'inline-flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
-                            'border-red-500/30 text-red-500 hover:bg-red-500/10',
+                            'border-destructive/30 text-destructive hover:bg-destructive/10',
                         )}
                     >
                         {isDeclining ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}

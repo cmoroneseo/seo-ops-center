@@ -753,7 +753,7 @@ function MenuItem({
             type="button"
             role="menuitem"
             tabIndex={-1}
-            className={cn('block w-full rounded-sm px-3 py-2 text-left text-sm hover:bg-muted', destructive && 'font-medium text-red-700')}
+            className={cn('block w-full rounded-sm px-3 py-2 text-left text-sm hover:bg-muted', destructive && 'font-medium text-destructive')}
             onClick={onClick}
         >
             {children}

@@ -188,7 +188,7 @@ export default function TasksPage() {
                     {/* New Task */}
                     <button
                         onClick={() => setIsCreateOpen(true)}
-                        className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-red-600 px-3 py-2 text-sm font-bold text-white shadow-lg shadow-red-600/20 transition-colors hover:bg-red-700 sm:px-4"
+                        className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-primary px-3 py-2 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-colors hover:bg-primary/90 sm:px-4"
                     >
                         <Plus className="h-4 w-4 shrink-0" />
                         New Task

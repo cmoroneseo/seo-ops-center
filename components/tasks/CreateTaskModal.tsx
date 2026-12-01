@@ -806,7 +806,7 @@ export function CreateTaskModal({
                             <button
                                 type="submit"
                                 disabled={!title.trim() || saving || Boolean(eventConversion && !selectedClientId)}
-                                className="px-4 py-2 text-sm font-bold rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
+                                className="px-4 py-2 text-sm font-bold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
                             >
                                 {saving
                                     ? 'Creating and syncing…'

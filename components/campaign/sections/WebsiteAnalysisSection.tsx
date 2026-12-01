@@ -144,7 +144,7 @@ export function WebsiteAnalysisSection({ plan, expanded, onToggle, onRefresh }: 
                                 />
                                 <button
                                     onClick={() => deleteFinding(finding.id)}
-                                    className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500 transition-all p-1 shrink-0"
+                                    className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1 shrink-0"
                                 >
                                     <Trash2 className="h-3.5 w-3.5" />
                                 </button>
@@ -214,7 +214,7 @@ export function WebsiteAnalysisSection({ plan, expanded, onToggle, onRefresh }: 
                             <button onClick={() => save(findings, competitors)} className="text-[10px] text-primary hover:text-primary/80 px-1.5">Save</button>
                             <button
                                 onClick={() => removeCompetitor(idx)}
-                                className="opacity-0 group-hover/comp:opacity-100 text-muted-foreground hover:text-red-500 transition-all p-1"
+                                className="opacity-0 group-hover/comp:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
                             >
                                 <Trash2 className="h-3 w-3" />
                             </button>

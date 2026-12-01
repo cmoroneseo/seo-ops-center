@@ -134,7 +134,7 @@ export function WorkstreamsSection({ plan, organizationId, clientId, expanded, o
                                 <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-100 text-muted-foreground transition-all" />
                                 <button
                                     onClick={(e) => { e.stopPropagation(); handleDelete(ws.id); }}
-                                    className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500 transition-all p-1"
+                                    className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
                                 >
                                     <Trash2 className="h-3 w-3" />
                                 </button>

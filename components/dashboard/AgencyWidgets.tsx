@@ -29,7 +29,7 @@ export function GlobalDeliverablesStats({ deliverables = [] }: AgencyWidgetProps
         <div className="rounded-xl border border-border bg-card p-6 h-full flex flex-col">
             <div className="mb-6 flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Deliverables</h3>
-                <Link href="/deliverables" className="flex items-center gap-1 whitespace-nowrap text-xs font-bold text-muted-foreground hover:text-red-500">
+                <Link href="/deliverables" className="flex items-center gap-1 whitespace-nowrap text-xs font-bold text-muted-foreground hover:text-primary">
                     View all <ArrowUpRight className="h-3 w-3" />
                 </Link>
             </div>
@@ -220,7 +220,7 @@ function UpcomingTaskList({ tasks, userId, isLoading = false }: { tasks: Task[];
         <div className="rounded-xl border border-border bg-card flex flex-col overflow-hidden shadow-sm">
             <div className="bg-red-950/20 px-6 py-4 flex items-center justify-between border-b border-border">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Upcoming Tasks</h3>
-                <Link href="/tasks?filter=mine" className="text-xs font-bold text-muted-foreground hover:text-red-500 flex items-center gap-1 transition-colors">
+                <Link href="/tasks?filter=mine" className="text-xs font-bold text-muted-foreground hover:text-primary flex items-center gap-1 transition-colors">
                     View all <ArrowUpRight className="h-3 w-3" />
                 </Link>
             </div>
@@ -236,7 +236,7 @@ function UpcomingTaskList({ tasks, userId, isLoading = false }: { tasks: Task[];
                                     task.priority === 'high' ? 'bg-red-500' : task.priority === 'medium' ? 'bg-yellow-500' : 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]'
                                 )} />
                                 <div>
-                                    <h4 className="text-sm font-bold text-foreground group-hover:text-red-500 transition-colors">{task.title}</h4>
+                                    <h4 className="text-sm font-bold text-foreground group-hover:text-primary transition-colors">{task.title}</h4>
                                     <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight">{task.clientName}</p>
                                 </div>
                             </div>

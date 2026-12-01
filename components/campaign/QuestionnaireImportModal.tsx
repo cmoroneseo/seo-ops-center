@@ -266,7 +266,7 @@ export function QuestionnaireImportModal({ onClose, onConfirm }: QuestionnaireIm
                                 <button
                                     onClick={() => handleExtract(pasteText)}
                                     disabled={pasteText.trim().length < 50}
-                                    className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                    className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     <Sparkles className="h-4 w-4" />
                                     Extract Campaign Data
@@ -448,7 +448,7 @@ export function QuestionnaireImportModal({ onClose, onConfirm }: QuestionnaireIm
                         </button>
                         <button
                             onClick={() => onConfirm(data)}
-                            className="flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2 text-sm font-bold text-white hover:bg-red-700 transition-colors"
+                            className="flex items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-bold text-primary-foreground hover:bg-primary/90 transition-colors"
                         >
                             <Check className="h-4 w-4" />
                             Create Campaign Plan
