@@ -12,6 +12,7 @@ import { useClients } from '@/lib/hooks/use-clients';
 import { useRouter, usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { cn } from '@/lib/utils';
+import { isClientWorkspacePath } from '@/lib/nav/staff-shell';
 import { OnboardingChecklist } from '@/components/dashboard/OnboardingChecklist';
 import { FeedbackWidget } from '@/components/feedback/FeedbackWidget';
 import { NotepadPanel } from '@/components/notepad/NotepadPanel';
@@ -60,7 +61,7 @@ export function DashboardShell({
                         <main data-approval-scroll={isApprovalReview ? "" : undefined} className={cn(
                             "flex-1 min-w-0 overflow-y-auto",
                             // Classic scrollbars are ~15px. Without a stable gutter, opening
-                            // Roadmap or Overview shows the bar and shifts the right-aligned
+                            // Roadmap or Summary shows the bar and shifts the right-aligned
                             // agreement actions. Overlay scrollbars ignore the gutter.
                             isWorkspace && "[scrollbar-gutter:stable]",
                             isSetupPage
@@ -75,7 +76,8 @@ export function DashboardShell({
                                     : isTraining
                                         ? "overflow-y-auto p-0 pb-[14rem] pt-14 lg:pb-0 lg:pt-0 xl:overflow-hidden"
                                     // Base padding, then mobile top/bottom offsets to clear the fixed bars and floating actions.
-                                    : "p-4 sm:p-6 lg:p-8 pt-[calc(3.5rem+1rem)] pb-[14rem] lg:pt-8 lg:pb-8"
+                                    : "p-4 sm:p-6 lg:p-8 pt-[calc(3.5rem+1rem)] pb-[14rem] lg:pt-8 lg:pb-8",
+                            isClientWorkspacePath(pathname) && "max-lg:pt-[calc(3.5rem+2.75rem+1rem+env(safe-area-inset-top))]"
                         )}>
                             {children}
                         </main>

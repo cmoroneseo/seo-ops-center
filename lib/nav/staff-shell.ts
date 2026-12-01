@@ -17,7 +17,7 @@ import { reportsNavHref } from '@/lib/reports/close-nav';
 export const AGENCY_HOME_HREF = '/dashboard';
 export const ALL_CLIENTS_HREF = '/workspace';
 export const STAFF_NAV_EVENT = 'staff-nav:url';
-export const UNAVAILABLE_MODULE_NOTICE = "That section isn't available, so this opened Overview.";
+export const UNAVAILABLE_MODULE_NOTICE = "That section isn't available, so this opened Summary.";
 
 export interface StaffLink {
     id: string;
@@ -158,7 +158,7 @@ export function clientSections(
     ];
     if (options.vault) overflow.push(link('vault', 'Vault', 'vault'));
 
-    const workspace: StaffLink[] = [link('overview', 'Overview', 'overview')];
+    const workspace: StaffLink[] = [link('overview', 'Summary', 'overview')];
     if (options.campaignWorkspace) {
         workspace.push(link('campaign-workspace', 'Roadmap', 'campaign-workspace'));
     } else {
@@ -222,7 +222,7 @@ function pipelineClientSections(
     if (options.vault) overflow.push(link('vault', 'Vault', 'vault'));
 
     return [
-        { id: 'client', label: '', links: [link('overview', 'Overview', 'overview')] },
+        { id: 'client', label: '', links: [link('overview', 'Summary', 'overview')] },
         {
             id: 'pipeline',
             label: 'Planning',
@@ -275,6 +275,10 @@ export function isAgencyLinkActive(pathname: string, href: string): boolean {
         return pathname === '/reports' || pathname.startsWith('/reports/');
     }
     return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+export function isClientWorkspacePath(pathname: string): boolean {
+    return /^\/workspace\/[^/]+\/?$/.test(pathname);
 }
 
 export function isClientLinkActive(
