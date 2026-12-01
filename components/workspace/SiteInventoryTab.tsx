@@ -2,6 +2,7 @@
 
 import { SiteIssuesPanel, SitePageDetailsExtra } from './SiteIssuesPanel';
 import { SiteExportMenu } from './SiteExportMenu';
+import { SiteSearchJoinPanel } from './SiteSearchJoinPanel';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronRight, CircleGauge, ExternalLink, FileSearch, Loader2, Play, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 
@@ -195,6 +196,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
             </aside>
             <SiteExportMenu clientId={clientId} />
             <SiteIssuesPanel pages={inventory!.pages} />
+            {completed && <SiteSearchJoinPanel key={`${clientId}:${completed.id}`} clientId={clientId} />}
         </div>}
         {loading && !inventory && <div role="status" className="flex items-center justify-center gap-2 rounded-xl border border-border p-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading site inventory…</div>}
         {completed?.capReached && <p className="flex items-center gap-2 text-xs text-muted-foreground"><AlertTriangle className="h-3.5 w-3.5 text-amber-500" />The crawl reached its {completed.urlLimit}-URL cap. The inventory must not be treated as complete.</p>}
