@@ -78,6 +78,19 @@ function input(overrides: Partial<ScoreOpportunitiesInput> = {}): ScoreOpportuni
     };
 }
 
+test('an empty Search Console window can finish scoring with no opportunities', () => {
+    assert.deepEqual(scoreOpportunities(input({
+        days: [],
+        missingDates: ['2026-09-01'],
+        gscRowsTruncated: true,
+    })), []);
+});
+
+test('a malformed evidence payload can make scoring throw before loading is cleared', () => {
+    const unexpectedPayload = JSON.parse('{"days":null}');
+    assert.throws(() => scoreOpportunities(input(unexpectedPayload)), TypeError);
+});
+
 function curveRows(): OpportunityCurveRow[] {
     return days(MIN_CTR_CURVE_DAYS).map((day, index) => index === 0
         ? { dayId: day.id, position: 3, clicks: 50, impressions: 500 }

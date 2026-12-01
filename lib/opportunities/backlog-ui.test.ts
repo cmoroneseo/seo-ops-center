@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { OpportunityBacklogTable, type OpportunityBacklogViewRow } from '../../components/opportunities/OpportunityBacklog.tsx';
 import type { SearchInvestigation } from '../types';
+import { GSC_PROPERTY_REQUIRED } from '../gsc/property-gate';
 import type { ScoredOpportunity } from './score';
 
 const noop = () => {};
@@ -74,7 +75,11 @@ const dismissed: SearchInvestigation = {
     updatedAt: '2026-10-01T00:00:00Z',
 };
 
-function render(rows: OpportunityBacklogViewRow[], queue: 'active' | 'completed' | 'dismissed' = 'active') {
+function render(
+    rows: OpportunityBacklogViewRow[],
+    queue: 'active' | 'completed' | 'dismissed' = 'active',
+    overrides: Partial<React.ComponentProps<typeof OpportunityBacklogTable>> = {},
+) {
     return renderToStaticMarkup(createElement(OpportunityBacklogTable, {
         queue,
         counts: { active: queue === 'active' ? rows.length : 0, completed: 0, dismissed: queue === 'dismissed' ? rows.length : 0 },
@@ -86,11 +91,13 @@ function render(rows: OpportunityBacklogViewRow[], queue: 'active' | 'completed'
         windowLabel: '28 days · 2026-09-01 – 2026-09-28',
         onQueue: noop,
         onReload: noop,
+        onConnections: noop,
         onCreateTask: noop,
         onDismiss: noop,
         onRestore: noop,
         organizationId: 'org',
         clientId: 'client',
+        ...overrides,
     }));
 }
 
@@ -144,4 +151,34 @@ test('a dismissed investigation stays in the backlog with its reason', () => {
     assert.match(html, /Insufficient evidence/);
     assert.match(html, /1,000 impressions/);
     assert.match(html, /aria-pressed="true"/);
+});
+
+test('loading with zero rows shows a status and hides the empty state', () => {
+    const html = render([], 'active', { loading: true });
+    assert.match(html, /role="status"[^>]*>Loading saved opportunities…/);
+    assert.doesNotMatch(html, /No saved opportunities yet/);
+});
+
+test('a load error shows a retry button and hides stale rows and empty copy', () => {
+    const error = "We couldn't load your saved opportunities. Try again.";
+    const html = render([view(row())], 'active', { error });
+    assert.match(html, /role="alert"[^>]*>We couldn&#x27;t load your saved opportunities\. Try again\./);
+    assert.match(html, /<button[^>]*>Try again<\/button>/);
+    assert.doesNotMatch(html, /Loading saved opportunities|No saved opportunities yet|Improve ranking/);
+    assert.doesNotMatch(render([], 'active', { error }), /No saved opportunities yet/);
+});
+
+test('a missing property shows the connection action', () => {
+    const html = render([], 'active', { error: GSC_PROPERTY_REQUIRED });
+    assert.match(html, /Select a GSC property first/);
+    assert.match(html, /<button[^>]*>Manage Google Search Console connection<\/button>/);
+    assert.doesNotMatch(html, /Loading saved opportunities|No saved opportunities yet/);
+});
+
+test('a loaded backlog with no rows shows an empty state for each queue', () => {
+    const active = render([]);
+    assert.match(active, /No saved opportunities yet\. Opportunities appear here as Search Console data comes in\./);
+    assert.doesNotMatch(active, /Loading saved opportunities|role="alert"/);
+    assert.match(render([], 'completed'), /No completed opportunities yet\./);
+    assert.match(render([], 'dismissed'), /No dismissed opportunities yet\./);
 });

@@ -27,7 +27,10 @@ import {
 } from '@/lib/opportunities/score';
 import { getSearchInvestigations, setSearchInvestigationDecision } from '@/lib/supabase/search-investigations';
 import type { SearchDismissalReason, SearchInvestigation, SiteInventoryPayload, SitePageObservation } from '@/lib/types';
+import { withTimeout } from '@/lib/opportunities/load-guard';
 import { cn } from '@/lib/utils';
+
+const LOAD_ERROR = "We couldn't load your saved opportunities. Try again.";
 
 const QUEUES: { id: OpportunityQueue; label: string }[] = [
     { id: 'active', label: 'Active' },
@@ -70,14 +73,6 @@ function curveRows(rows: HistoryRow[]) {
     }));
 }
 
-function aborted(reason: unknown): boolean {
-    return reason instanceof Error && reason.name === 'AbortError';
-}
-
-function failureMessage(reason: unknown, fallback: string): string {
-    return reason instanceof Error && reason.message ? reason.message : fallback;
-}
-
 async function loadCrawlPages(clientId: string, signal: AbortSignal): Promise<OpportunityCrawlPage[]> {
     const response = await fetch(`/api/site-inventory?clientId=${encodeURIComponent(clientId)}`, { signal, cache: 'no-store' });
     if (!response.ok) throw new Error('Site inventory could not be loaded.');
@@ -85,12 +80,17 @@ async function loadCrawlPages(clientId: string, signal: AbortSignal): Promise<Op
     return (payload.pages ?? []).map(crawlPage);
 }
 
-async function loadCannibalization(organizationId: string, clientId: string): Promise<CannibalizationReport | null> {
+async function loadCannibalization(organizationId: string, clientId: string, signal: AbortSignal): Promise<CannibalizationReport | null> {
     if (!keywordTrackingEnabled()) return null;
     const period = await loadRankingWindows({ organizationId, clientId });
-    if (!period.enabled || !period.ok || !period.connected) return null;
+    signal.throwIfAborted();
+    if (!period.enabled) return null;
+    if (!period.ok) throw new Error('Tracked-keyword overlap could not be loaded.');
+    if (!period.connected) return null;
     const snapshot = await loadRankings({ organizationId, clientId });
-    if (snapshot.error || snapshot.keywords.length === 0) return null;
+    signal.throwIfAborted();
+    if (snapshot.error) throw new Error('Tracked-keyword overlap could not be loaded.');
+    if (snapshot.keywords.length === 0) return null;
     const gsc = await loadTrackedKeywordGsc({
         organizationId,
         clientId,
@@ -98,7 +98,8 @@ async function loadCannibalization(organizationId: string, clientId: string): Pr
         current: period.current,
         compare: period.compare,
     });
-    if (!gsc.enabled || !gsc.ok) return null;
+    if (!gsc.enabled) return null;
+    if (!gsc.ok) throw new Error('Tracked-keyword overlap could not be loaded.');
     return gsc.cannibalization;
 }
 
@@ -132,6 +133,7 @@ export function OpportunityBacklogTable({
     windowLabel,
     onQueue,
     onReload,
+    onConnections,
     onCreateTask,
     onDismiss,
     onRestore,
@@ -148,6 +150,7 @@ export function OpportunityBacklogTable({
     windowLabel: string;
     onQueue: (queue: OpportunityQueue) => void;
     onReload: () => void;
+    onConnections: () => void;
     onCreateTask: (row: OpportunityBacklogViewRow) => void;
     onDismiss: (row: OpportunityBacklogViewRow, reason: SearchDismissalReason, note?: string) => void;
     onRestore: (row: OpportunityBacklogViewRow) => void;
@@ -178,25 +181,38 @@ export function OpportunityBacklogTable({
                 </div>
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                     {windowLabel ? <span>{windowLabel}</span> : null}
-                    <button type="button" onClick={onReload} className="text-primary underline">Reload</button>
+                    {!error || error === GSC_PROPERTY_REQUIRED ? <button type="button" onClick={onReload} className="text-primary underline">Reload</button> : null}
                 </div>
             </div>
             <p className="text-xs text-muted-foreground">
                 Est. clicks uses this client's CTR by rounded position and needs at least 7 observed days. Otherwise it stays —. A score is omitted when the evidence for that action is incomplete. The score orders the backlog. It is not a predicted ranking gain.
             </p>
             {notes.map(note => <p key={note} className="text-xs text-muted-foreground">{note}</p>)}
-            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+            {!loading && error ? (
+                <div className="space-y-2 rounded-lg border border-border bg-card px-3 py-4">
+                    <p role="alert" className="text-sm text-destructive">{error}</p>
+                    {error === GSC_PROPERTY_REQUIRED ? (
+                        <button type="button" onClick={onConnections} className="text-sm text-primary underline">
+                            Manage Google Search Console connection
+                        </button>
+                    ) : (
+                        <button type="button" onClick={onReload} className="rounded-md border border-border bg-secondary px-3 py-1.5 text-sm font-medium text-secondary-foreground hover:bg-muted">
+                            Try again
+                        </button>
+                    )}
+                </div>
+            ) : null}
             {loading ? <p role="status" className="text-sm text-muted-foreground">Loading saved opportunities…</p> : null}
-            {!loading && rows.length === 0 ? (
+            {!loading && !error && rows.length === 0 ? (
                 <p className="rounded-lg border border-border bg-card px-3 py-6 text-sm text-muted-foreground">
                     {queue === 'active'
-                        ? 'No scored opportunities in this window.'
+                        ? 'No saved opportunities yet. Opportunities appear here as Search Console data comes in.'
                         : queue === 'completed'
-                            ? 'No scored rows have a completed investigation.'
-                            : 'No scored rows have a dismissed investigation.'}
+                            ? 'No completed opportunities yet.'
+                            : 'No dismissed opportunities yet.'}
                 </p>
             ) : null}
-            {!loading && rows.length > 0 ? (
+            {!loading && !error && rows.length > 0 ? (
                 <div className="max-h-[70vh] overflow-auto rounded-lg border border-border bg-card">
                     <table className="w-full min-w-[920px] border-collapse text-left text-xs">
                         <thead className="sticky top-0 z-10 bg-muted text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -281,122 +297,106 @@ export function OpportunityBacklog({
 
     useEffect(() => {
         const controller = new AbortController();
-        const range = insightsRange(28);
+        const { signal } = controller;
         setLoading(true);
         setError('');
         setNotes([]);
+        setItems([]);
+        setInvestigations([]);
+        setProperty('');
+        setWindowRange(null);
+        setRangeLabel('');
         setWorkflowLoading(true);
         setWorkflowError('');
         setItemErrors({});
         setTaskTarget(undefined);
 
-        const crawlPromise = loadCrawlPages(clientId, controller.signal);
-        const investigationPromise = getSearchInvestigations(clientId);
-        const cannibalPromise = loadCannibalization(organizationId, clientId);
-
         void (async () => {
-            const selected = await gscPropertySelected(organizationId, clientId, controller.signal).catch(error => {
-                if (aborted(error)) return 'aborted' as const;
-                return null;
-            });
-            if (selected === 'aborted' || controller.signal.aborted) return;
-            const missingProperty = selected === false
-                ? new Error(GSC_PROPERTY_REQUIRED)
-                : null;
-            const [insightsResult, historyResult, crawlResult, investigationResult, cannibalResult] = await Promise.allSettled([
-                missingProperty ? Promise.reject(missingProperty) : loadSearchInsights(clientId, range, controller.signal),
-                missingProperty ? Promise.reject(missingProperty) : loadHistory(clientId, range, 'query_page', controller.signal),
-                crawlPromise,
-                investigationPromise,
-                cannibalPromise,
-            ]);
-            if (controller.signal.aborted) return;
+            try {
+                const range = insightsRange(28);
+                const selected = await withTimeout(
+                    sourceSignal => gscPropertySelected(organizationId, clientId, sourceSignal),
+                    signal,
+                );
+                signal.throwIfAborted();
+                if (selected === false) {
+                    setError(GSC_PROPERTY_REQUIRED);
+                    return;
+                }
 
-            const nextNotes: string[] = [];
-            let nextError = '';
-            const scoredInput: ScoreOpportunitiesInput = {
-                days: [],
-                missingDates: [],
-                expandedEvidenceAvailable: false,
-                queryPageRollups: [],
-                pageRollups: [],
-                visibilityRollups: [],
-                overlapRollups: [],
-                gscRows: [],
-                gscRowsTruncated: true,
-                brand: clientName,
-                pages: [],
-                cannibalization: null,
-            };
+                const [insightsResult, historyResult, crawlResult, investigationResult, cannibalResult] = await Promise.allSettled([
+                    withTimeout(sourceSignal => loadSearchInsights(clientId, range, sourceSignal), signal),
+                    withTimeout(sourceSignal => loadHistory(clientId, range, 'query_page', sourceSignal), signal),
+                    withTimeout(sourceSignal => loadCrawlPages(clientId, sourceSignal), signal),
+                    withTimeout(() => getSearchInvestigations(clientId), signal),
+                    withTimeout(sourceSignal => loadCannibalization(organizationId, clientId, sourceSignal), signal),
+                ]);
+                signal.throwIfAborted();
+                if (insightsResult.status === 'rejected') throw insightsResult.reason;
 
-            if (insightsResult.status === 'fulfilled') {
                 const insights = insightsResult.value;
-                scoredInput.days = insights.days;
-                scoredInput.missingDates = insights.missingDates;
-                scoredInput.expandedEvidenceAvailable = insights.expandedEvidenceAvailable;
-                scoredInput.queryPageRollups = insights.queryPageRollups;
-                scoredInput.pageRollups = insights.pageRollups;
-                scoredInput.visibilityRollups = insights.visibilityRollups;
-                scoredInput.overlapRollups = insights.overlapRollups;
-                scoredInput.gscRowsTruncated = false;
+                const nextNotes: string[] = [];
+                const scoredInput: ScoreOpportunitiesInput = {
+                    days: insights.days,
+                    missingDates: insights.missingDates,
+                    expandedEvidenceAvailable: insights.expandedEvidenceAvailable,
+                    queryPageRollups: insights.queryPageRollups,
+                    pageRollups: insights.pageRollups,
+                    visibilityRollups: insights.visibilityRollups,
+                    overlapRollups: insights.overlapRollups,
+                    gscRows: [],
+                    gscRowsTruncated: true,
+                    brand: clientName,
+                    pages: [],
+                    cannibalization: null,
+                };
+
+                if (historyResult.status === 'fulfilled') {
+                    const history = historyResult.value;
+                    const mismatch = history.property !== insights.property || JSON.stringify(history.days) !== JSON.stringify(insights.days);
+                    if (history.truncated || mismatch) {
+                        nextNotes.push('Est. clicks is hidden because saved query history is incomplete.');
+                    } else {
+                        scoredInput.gscRows = curveRows(history.rows);
+                        scoredInput.gscRowsTruncated = false;
+                    }
+                } else {
+                    nextNotes.push('Est. clicks is hidden because saved query rows could not be loaded.');
+                }
+
+                if (crawlResult.status === 'fulfilled') {
+                    scoredInput.pages = crawlResult.value;
+                } else {
+                    nextNotes.push('Crawl findings are hidden because the site inventory could not be loaded.');
+                }
+
+                if (cannibalResult.status === 'fulfilled') {
+                    scoredInput.cannibalization = cannibalResult.value;
+                } else {
+                    nextNotes.push('Tracked-keyword overlap could not be loaded.');
+                }
+
+                const nextItems = scoreOpportunities(scoredInput);
+                if (investigationResult.status === 'fulfilled' && investigationResult.value.success) {
+                    setInvestigations(investigationResult.value.data);
+                } else {
+                    setInvestigations([]);
+                    setWorkflowError('Investigation decisions could not be loaded.');
+                }
+                setItems(nextItems);
+                setNotes(nextNotes);
                 setProperty(insights.property);
                 setWindowRange({ start: insights.start, end: insights.end });
                 setRangeLabel(`28 days · ${insights.start} – ${insights.end}`);
-            } else if (!aborted(insightsResult.reason)) {
-                nextError = failureMessage(insightsResult.reason, 'Search evidence could not be loaded.');
-                setProperty('');
-                setWindowRange(null);
-                setRangeLabel('');
-                nextNotes.push('Ranking, demand, and Search Console overlap are hidden until search evidence loads.');
-            }
-
-            if (historyResult.status === 'fulfilled' && insightsResult.status === 'fulfilled') {
-                const history = historyResult.value;
-                const insights = insightsResult.value;
-                const mismatch = history.property !== insights.property || JSON.stringify(history.days) !== JSON.stringify(insights.days);
-                if (history.truncated || mismatch) {
-                    scoredInput.gscRowsTruncated = true;
-                    nextNotes.push('Est. clicks is hidden because saved query history is incomplete.');
-                } else {
-                    scoredInput.gscRows = curveRows(history.rows);
-                    scoredInput.gscRowsTruncated = false;
+            } catch (reason) {
+                if (!signal.aborted) {
+                    setError(reason instanceof Error && reason.message === GSC_PROPERTY_REQUIRED ? GSC_PROPERTY_REQUIRED : LOAD_ERROR);
                 }
-            } else if (historyResult.status === 'rejected' && !aborted(historyResult.reason)) {
-                scoredInput.gscRowsTruncated = true;
-                nextNotes.push('Est. clicks is hidden because saved query rows could not be loaded.');
-            }
-
-            if (crawlResult.status === 'fulfilled') {
-                scoredInput.pages = crawlResult.value;
-            } else if (!aborted(crawlResult.reason)) {
-                nextNotes.push('Crawl findings are hidden because the site inventory could not be loaded.');
-            }
-
-            if (investigationResult.status === 'fulfilled') {
-                if (investigationResult.value.success) {
-                    setInvestigations(investigationResult.value.data);
-                    setWorkflowError('');
-                } else {
-                    setInvestigations([]);
-                    setWorkflowError(investigationResult.value.error);
+            } finally {
+                if (!signal.aborted) {
+                    setWorkflowLoading(false);
+                    setLoading(false);
                 }
-            } else if (!aborted(investigationResult.reason)) {
-                setInvestigations([]);
-                setWorkflowError('Investigation decisions could not be loaded.');
-            }
-            setWorkflowLoading(false);
-
-            if (cannibalResult.status === 'fulfilled') {
-                scoredInput.cannibalization = cannibalResult.value;
-            } else if (!aborted(cannibalResult.reason)) {
-                nextNotes.push('Tracked-keyword overlap could not be loaded.');
-            }
-
-            if (!controller.signal.aborted) {
-                setItems(scoreOpportunities(scoredInput));
-                setNotes(nextNotes);
-                setError(nextError);
-                setLoading(false);
             }
         })();
 
@@ -462,7 +462,7 @@ export function OpportunityBacklog({
                 }),
             });
             if (!result.success || !result.data) {
-                setItemErrors(current => ({ ...current, [key]: result.error ?? 'Unable to save this investigation decision.' }));
+                setItemErrors(current => ({ ...current, [key]: 'Unable to save this investigation decision.' }));
                 return undefined;
             }
             replaceDecision(result.data);
@@ -492,6 +492,7 @@ export function OpportunityBacklog({
                 windowLabel={rangeLabel}
                 onQueue={setQueue}
                 onReload={() => setRevision(value => value + 1)}
+                onConnections={onConnections}
                 onCreateTask={row => {
                     void (async () => {
                         const reserved = await saveDecision(row, 'open');
@@ -503,7 +504,6 @@ export function OpportunityBacklog({
                 organizationId={organizationId}
                 clientId={clientId}
             />
-            {error ? <button type="button" className="mt-3 text-sm text-primary underline" onClick={onConnections}>Manage Google Search Console connection</button> : null}
             {workflowError ? <p role="alert" className="mt-3 text-sm text-amber-600 dark:text-amber-400">{workflowError} Reload to retry.</p> : null}
             {taskTarget ? (
                 <CreateTaskModal
