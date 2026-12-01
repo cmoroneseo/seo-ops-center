@@ -305,6 +305,10 @@ The owner sees a capped entry in two places:
 - Timesheets, in a **Bot timer review** group. Those hours are not SEO budget time until they are accepted.
 - The client activity feed, with a review label. Saving the entry, or sending it to Basecamp from the edit sheet, accepts it (`status` becomes `logged`).
 
+When a start or resume closes the running timer at the cap, the held entry keeps its description. Its internal session note says why it was held, for example `Held at the 2 hour cap when technical-seo started "Draft". Stretch Nov 3, 3:00 PM to Nov 3, 5:00 PM PT (120m).` Session notes are not sent to Basecamp.
+
+No bot route accepts a `needs_review` entry. Accepting one is Carlos's approval in his signed-in session, and a bot key gets **403** on every other route.
+
 There is no separate soft warning for a long timer. `needs_review` is only the configured cap.
 
 When a cap is set, it does not wait for the bot to call stop.

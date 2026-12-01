@@ -1863,6 +1863,12 @@ test('a configured two hour cap still closes a forgotten timer from the sweep an
         assert.equal(body.cappedTimer.status, 'needs_review');
         assert.equal(body.cappedTimer.review, true);
         assert.equal(mem.synced.length, 0);
+        // Same as HRIG 470fdaea: the held entry keeps its description and says why it was held.
+        assert.equal(mem.logs[1].description, 'Draft');
+        assert.equal(
+            mem.stopNotes[1],
+            'Held at the 2 hour cap when seo-manager started "Brief". Stretch Nov 3, 3:00 PM to Nov 3, 5:00 PM PT (120m).',
+        );
     });
 });
 
@@ -2065,4 +2071,39 @@ test('every bot pause stores hours from its closed stretches and every pause and
             assert.equal(operation.httpStatus, 200, operation.idempotencyKey);
         }
     }), { seed: 20261201, numRuns: 60 });
+});
+
+test('a cap fired by a resume names the resumed task, read from its id, and keeps hours out of the description', async () => {
+    await withBotTimerCap('7200', async () => {
+        const brief = task({ id: '11111111-1111-4111-8111-111111111111', title: 'Brief' });
+        const draft = task({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', title: 'Draft' });
+        const { mem, deps } = world({ keyName: 'technical-seo', tasks: [brief, draft] });
+        const send = (path: string, body: Record<string, unknown>) => handleBotRequest(request(path, body), deps);
+        assert.equal((await send(BOT_TIMER_START_PATH, { idempotencyKey: 'start-draft', clientId: CLIENT, taskId: draft.id })).status, 200);
+        mem.now = new Date(NOW.getTime() + 10 * 60_000);
+        assert.equal((await send(BOT_TIMER_PAUSE_PATH, { idempotencyKey: 'pause-draft' })).status, 200);
+        assert.equal((await send(BOT_TIMER_START_PATH, { idempotencyKey: 'start-brief', clientId: CLIENT, taskId: brief.id })).status, 200);
+        mem.now = new Date(NOW.getTime() + 4 * 60 * 60_000);
+        const resumed = await send(BOT_TIMER_RESUME_PATH, { idempotencyKey: 'resume-draft', taskId: draft.id });
+        assert.equal(resumed.status, 200);
+        assert.equal(((await resumed.json()) as { cappedTimer?: { status: string } }).cappedTimer?.status, 'needs_review');
+        assert.equal(mem.logs.length, 1);
+        assert.equal(mem.logs[0].description, 'Brief');
+        assert.doesNotMatch(mem.logs[0].description, /\d/);
+        assert.equal(
+            mem.stopNotes[0],
+            'Held at the 2 hour cap when technical-seo resumed "Draft". Stretch Nov 3, 10:10 AM to Nov 3, 12:10 PM PT (120m).',
+        );
+    });
+});
+
+test('the cap sweep and a plain stop keep the short cap note', async () => {
+    await withBotTimerCap('7200', async () => {
+        const brief = task({ id: '11111111-1111-4111-8111-111111111111', title: 'Brief' });
+        const { mem, deps } = world({ tasks: [brief] });
+        await handleBotRequest(request(BOT_TIMER_START_PATH, { idempotencyKey: 'start-brief', clientId: CLIENT, taskId: brief.id }), deps);
+        mem.now = new Date(NOW.getTime() + 3 * 60 * 60_000);
+        await handleBotRequest(request(BOT_TIMER_STOP_PATH, { idempotencyKey: 'stop-brief' }), deps);
+        assert.equal(mem.stopNotes[0], 'Stopped automatically at the 2 hour cap.');
+    });
 });

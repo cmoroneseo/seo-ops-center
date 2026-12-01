@@ -61,6 +61,33 @@ function capNote(maxMs: number): string {
     return `Stopped automatically at the ${capPhrase(maxMs)} cap.`;
 }
 
+/** What the bot was doing when its running timer hit the cap. */
+export interface BotCapTrigger {
+    botName: string;
+    verb: 'started' | 'resumed';
+    taskTitle: string | null;
+}
+
+function clockTime(iso: string): string {
+    return new Intl.DateTimeFormat('en-US', {
+        timeZone: BOT_ACTOR_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    }).format(new Date(iso));
+}
+
+/**
+ * Internal note for an entry held because another start or resume hit the cap:
+ * who triggered it and which stretch it closed. It goes to session notes,
+ * never to the description Basecamp receives.
+ */
+export function capHoldNote(maxMs: number, stretch: BotTimerStretch | undefined, trigger: BotCapTrigger): string {
+    const phrase = maxMs === TWO_HOUR_CAP_MS ? '2 hour' : capPhrase(maxMs);
+    const target = trigger.taskTitle ? `"${trigger.taskTitle}"` : 'another task';
+    const why = `Held at the ${phrase} cap when ${trigger.botName} ${trigger.verb} ${target}.`;
+    if (!stretch) return why;
+    const minutes = Math.round((Date.parse(stretch.endedAt) - Date.parse(stretch.startedAt)) / 60_000);
+    return `${why} Stretch ${clockTime(stretch.startedAt)} to ${clockTime(stretch.endedAt)} PT (${minutes}m).`;
+}
+
 function capReason(maxMs: number): string {
     if (maxMs === TWO_HOUR_CAP_MS) {
         return 'Stopped at the 2 hour cap. Review it in SEO Ops before sending to Basecamp.';
@@ -775,6 +802,8 @@ async function closeTimer(
         botOperationId: string | null;
         trimAudit?: BotTimerTrimAudit;
         carriedSeconds?: number;
+        /** Replaces the plain cap note when the cap closed a running stretch. */
+        capNote?: string;
     },
     deps: BotDeps,
 ): Promise<{ status: number; body: unknown } | { logs: FinalizedBotLog[]; capped: boolean }> {
@@ -798,7 +827,7 @@ async function closeTimer(
         slices,
         operationId: randomUUID(),
         botOperationId: input.botOperationId,
-        note: input.capped && input.maxMs != null ? capNote(input.maxMs) : null,
+        note: input.capped && input.maxMs != null ? (input.capNote ?? capNote(input.maxMs)) : null,
         ...(input.trimAudit ? { trimAudit: input.trimAudit } : {}),
     }).catch((failure: unknown) => {
         if (input.trimAudit && isMissingTrimColumn(failure)) return 'trim_unavailable' as const;
@@ -814,9 +843,16 @@ async function closeTimer(
     return { logs, capped: input.capped };
 }
 
-async function capTimer(timer: RunningBotTimer, deps: BotDeps, maxMs: number): Promise<FinalizedBotLog | null> {
+async function capTimer(
+    timer: RunningBotTimer,
+    deps: BotDeps,
+    maxMs: number,
+    trigger: (() => Promise<BotCapTrigger | null>) | null = null,
+): Promise<FinalizedBotLog | null> {
     const closed = closedStretches(timer, deps.now(), null, maxMs);
     if (!closed.capped) return null;
+    const triggered = trigger ? await trigger() : null;
+    const holdNote = triggered ? capHoldNote(maxMs, closed.stretches.at(-1), triggered) : undefined;
     const seconds = Math.round(closed.closedMs / 1000);
     const summary = botTimerBasecampSummary({
         stretchNotes: closed.stretches.map(stretch => stretch.note),
@@ -834,6 +870,7 @@ async function capTimer(timer: RunningBotTimer, deps: BotDeps, maxMs: number): P
         countsTowardBudget: timer.countsTowardBudget,
         timeZone: BOT_ACTOR_TIME_ZONE,
         botOperationId: null,
+        ...(holdNote ? { capNote: holdNote } : {}),
     }, deps);
     if ('status' in finalized) return null;
     return finalized.logs[0] ?? null;
@@ -1383,11 +1420,29 @@ function runningPastCap(timer: RunningBotTimer, now: Date, maxMs: number | null)
     }).capped;
 }
 
-async function capThisBot(keyId: string, deps: BotDeps): Promise<FinalizedBotLog | null> {
+async function capThisBot(
+    keyId: string,
+    deps: BotDeps,
+    trigger: (() => Promise<BotCapTrigger | null>) | null = null,
+): Promise<FinalizedBotLog | null> {
     const running = await deps.findRunningTimer(keyId);
     const maxMs = botTimerMaxMs();
     if (!running || maxMs == null || !runningPastCap(running, deps.now(), maxMs)) return null;
-    return capTimer(running, deps, maxMs);
+    return capTimer(running, deps, maxMs, trigger);
+}
+
+/** Read only when a cap actually fires, so a normal start does no extra lookup. */
+function capTrigger(key: BotKeyRecord, command: BotCommand, deps: BotDeps): () => Promise<BotCapTrigger | null> {
+    return async () => {
+        if (command.kind !== 'start' && command.kind !== 'resume' && command.kind !== 'create') return null;
+        const verb = command.kind === 'resume' ? 'resumed' : 'started';
+        let title = 'taskTitle' in command && command.taskTitle ? command.taskTitle : null;
+        if (!title && command.taskId) {
+            const found = await deps.getTask(command.taskId, key.organizationId).catch(() => null);
+            title = found?.title ?? null;
+        }
+        return { botName: key.name, verb, taskTitle: title };
+    };
 }
 
 export interface StalePausedBotTimer {
@@ -1487,7 +1542,7 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
     let cappedJustNow: FinalizedBotLog | null = null;
     if (command.kind === 'start' || command.kind === 'resume' || (command.kind === 'create' && !command.basecampTodoId)) {
         try {
-            cappedJustNow = await capThisBot(key.id, deps);
+            cappedJustNow = await capThisBot(key.id, deps, capTrigger(key, command, deps));
         } catch (error) {
             if (error instanceof BotTimerLookupError) return timerLookupResponse(error);
             throw error;
