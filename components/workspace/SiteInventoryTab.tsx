@@ -1,5 +1,6 @@
 'use client';
 
+import { SiteIssuesPanel, SitePageDetailsExtra } from './SiteIssuesPanel';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronRight, CircleGauge, ExternalLink, FileSearch, Loader2, Play, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 
@@ -179,7 +180,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
                         <div className="rounded-lg bg-muted/40 p-3"><dt className="text-xs text-muted-foreground">Internal links</dt><dd className="mt-1 font-medium">{selected.inboundInternalLinks} in · {selected.outboundInternalLinks} out</dd></div>
                         <div className="rounded-lg bg-muted/40 p-3"><dt className="text-xs text-muted-foreground">H1 observed</dt><dd className="mt-1 truncate font-medium">{selected.h1s[0] || 'None observed'}</dd></div>
                     </dl>
-                    {selected.redirectHops.length > 0 && <div className="mt-4 rounded-lg border border-border p-3 text-xs"><p className="font-medium">Redirect observation</p><ol className="mt-2 list-decimal space-y-1 break-all pl-4 text-muted-foreground">{selected.redirectHops.map(url => <li key={url}>{url}</li>)}</ol></div>}
+                    <SitePageDetailsExtra page={selected} />
                     {selected.limitationFlags.length > 0 && <div className="mt-4 flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs"><AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" /><span>{selected.limitationFlags.map(flag => flag.replaceAll('_', ' ')).join(' · ')}</span></div>}
                     <details className="mt-4 rounded-lg border border-border p-3 text-xs"><summary className="cursor-pointer font-medium">Observation history ({selected.history?.length ?? 1})</summary><ol className="mt-3 space-y-2">{(selected.history ?? [{ snapshotId: selected.snapshotId, observedAt: selected.observedAt, fetchStatus: selected.fetchStatus, statusCode: selected.statusCode }]).map(item => <li key={item.snapshotId} className="flex items-center justify-between gap-3 text-muted-foreground"><span>{new Date(item.observedAt).toLocaleString()}</span><span>{item.fetchStatus.replaceAll('_', ' ')} · {item.statusCode ?? '—'}</span></li>)}</ol></details>
                     <p className="mt-4 border-t border-border pt-4 text-xs text-muted-foreground">This is observed crawl evidence, not a recommendation or proof that a change is warranted.</p>
@@ -191,6 +192,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
                     />
                 </> : <div className="py-10 text-center text-sm text-muted-foreground"><CircleGauge className="mx-auto mb-3 h-6 w-6" />Select a page to inspect its evidence.</div>}
             </aside>
+            <SiteIssuesPanel pages={inventory!.pages} />
         </div>}
         {loading && !inventory && <div role="status" className="flex items-center justify-center gap-2 rounded-xl border border-border p-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading site inventory…</div>}
         {completed?.capReached && <p className="flex items-center gap-2 text-xs text-muted-foreground"><AlertTriangle className="h-3.5 w-3.5 text-amber-500" />The crawl reached its {completed.urlLimit}-URL cap. The inventory must not be treated as complete.</p>}
