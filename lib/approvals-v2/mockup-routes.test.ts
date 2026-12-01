@@ -379,17 +379,35 @@ test('viewer links pins to threads and keeps unmatched highlights in the side li
     marker()?.click();
     assert.equal(get('thread-list').querySelector('[data-thread="first"]')?.getAttribute('aria-pressed'), 'true');
     assert.match(get('thread-detail').textContent!, /Check the bottom/);
+    // A desktop pin seen from Mobile is labelled and one click brings it back.
     get('mobile').click();
     assert.equal(marker(), null);
-    get('thread-list').querySelector<HTMLButtonElement>('[data-thread="first"]')?.click();
+    const card = () => get('thread-list').querySelector<HTMLButtonElement>('[data-thread="first"]');
+    assert.match(card()!.textContent!, /Shown on Desktop only · click to view/);
+    assert.match(get('thread-detail').textContent!, /shown on Desktop only/);
+    get('thread-detail').querySelector<HTMLButtonElement>('[data-switch-viewport="desktop"]')?.click();
     assert.equal(get('desktop').getAttribute('aria-pressed'), 'true');
     assert.equal(dom.window.document.activeElement, marker());
-    get('thread-detail').querySelector('button')?.click();
+    assert.doesNotMatch(card()!.textContent!, /only · click to view/);
+    get('mobile').click();
+    card()?.click();
+    assert.equal(get('desktop').getAttribute('aria-pressed'), 'true');
+    assert.equal(dom.window.document.activeElement, marker());
+
+    // Resolving keeps the Open filter; the thread leaves the list in place.
+    get('thread-detail').querySelector<HTMLButtonElement>('.actions button')?.click();
     await settle();
     assert.equal(writes[0]?.action, 'resolve');
-    assert.equal(get<HTMLSelectElement>('status-filter').value, 'resolved');
-    assert.match(get('thread-detail').textContent!, /Reopen/);
+    assert.equal(get<HTMLSelectElement>('status-filter').value, 'open');
+    assert.equal(card(), null);
+    assert.equal(get('thread-detail').hidden, true);
+    assert.match(get('comment-status').textContent!, /resolved/i);
+    const status = get<HTMLSelectElement>('status-filter');
+    status.value = 'resolved';
+    status.dispatchEvent(new dom.window.Event('change'));
+    assert.ok(card());
 
+    // Comment mode stays on after posting until Esc.
     get('pin-tool').click();
     assert.equal(get('hit-layer').hidden, false);
     get('hit-layer').dispatchEvent(new dom.window.MouseEvent('click', { clientX: 150, clientY: 250 }));
@@ -398,6 +416,17 @@ test('viewer links pins to threads and keeps unmatched highlights in the side li
     get<HTMLFormElement>('composer').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
     await settle();
     assert.deepEqual(writes[1].anchor, { kind: 'pin', viewport: 'desktop', xPct: 50, yPct: 60, selector: null });
+    assert.equal(get('pin-tool').getAttribute('aria-pressed'), 'true');
+    assert.equal(get('hit-layer').hidden, false);
+    get('hit-layer').dispatchEvent(new dom.window.MouseEvent('click', { clientX: 100, clientY: 100 }));
+    assert.match(get('composer').textContent!, /New pin/);
+    const escape = () => dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    escape();
+    assert.equal(get('composer').hidden, true);
+    assert.equal(get('pin-tool').getAttribute('aria-pressed'), 'true');
+    escape();
+    assert.equal(get('pin-tool').getAttribute('aria-pressed'), 'false');
+    assert.equal(get('hit-layer').hidden, true);
   } finally {
     dom.window.close();
   }
@@ -419,7 +448,7 @@ test('viewer composes highlights from closed-shadow text selection and paints th
         assert.equal(options.mode, 'closed');
         copy = attach.call(this, options);
         Object.defineProperty(copy, 'getSelection', {
-          value: () => ({ getComposedRanges: () => selection ? [selection] : [] }),
+          value: () => ({ getComposedRanges: () => selection ? [selection] : [], removeAllRanges: () => { selection = undefined; } }),
         });
         return copy;
       };
@@ -455,7 +484,7 @@ test('viewer composes highlights from closed-shadow text selection and paints th
     doc.dispatchEvent(new dom.window.Event('selectionchange'));
     assert.equal(button('text-done').disabled, false);
     button('text-done').click();
-    assert.equal(doc.getElementById('measurement')?.getAttribute('aria-hidden'), 'true');
+    assert.equal(doc.getElementById('measurement')?.getAttribute('aria-hidden'), 'false');
     assert.equal(doc.getElementById('composer-quote')?.textContent, '😀 and');
     doc.querySelector<HTMLTextAreaElement>('#comment-body')!.value = 'Change this text';
     doc.getElementById('composer')?.dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
@@ -463,6 +492,15 @@ test('viewer composes highlights from closed-shadow text selection and paints th
     assert.deepEqual(writes[0].anchor, { kind: 'highlight', start: 7, end: 12, quote: '😀 and' });
     assert.equal(doc.querySelector('#markers .highlight-fragment')?.getAttribute('aria-label'), 'Highlight 1 by Reviewer');
     assert.equal(doc.querySelector('#thread-list button[data-thread="selected"]')?.getAttribute('aria-pressed'), 'true');
+    // Highlight text stays on for the next selection until Esc.
+    assert.equal(button('text-tool').getAttribute('aria-pressed'), 'true');
+    assert.equal(button('text-done').hidden, false);
+    assert.equal(button('text-done').disabled, true);
+    assert.equal(doc.getElementById('measurement')?.getAttribute('aria-hidden'), 'false');
+    assert.equal(doc.getElementById('markers')?.hidden, false);
+    doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    assert.equal(button('text-tool').getAttribute('aria-pressed'), 'false');
+    assert.equal(doc.getElementById('measurement')?.getAttribute('aria-hidden'), 'true');
   } finally {
     dom.window.close();
   }

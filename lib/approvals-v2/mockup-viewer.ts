@@ -61,6 +61,7 @@ export function renderMockupViewer({ html, desktopPng, mobilePng, nonce, review 
     <div class="filters"><select id="status-filter" aria-label="Comment status"><option value="open">Open</option><option value="resolved">Resolved</option></select>
     <select id="kind-filter" aria-label="Comment type"><option value="all">All types</option><option value="pin">Pins</option><option value="highlight">Highlights</option><option value="page">General</option></select></div></div>
     <p id="comment-error" role="alert" hidden></p>
+    <p id="comment-status" class="sr-status" role="status" aria-live="polite"></p>
     <form id="composer" hidden><strong id="composer-title"></strong><blockquote id="composer-quote" hidden></blockquote>
     <textarea id="comment-body" aria-label="Comment" maxlength="4000" rows="3" required></textarea>
     <div class="actions"><button class="primary" type="submit">Post comment</button><button id="cancel-comment" type="button">Cancel</button></div></form>

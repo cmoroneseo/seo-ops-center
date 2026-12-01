@@ -20,3 +20,5 @@ export function matchesComment(comment: { resolved_at: string | null; anchor_kin
 export function selectComment(comment: { id: string; resolved_at: string | null; mockup_viewport?: MockupViewport | null }, viewport: MockupViewport): {
   id: string; status: 'open' | 'resolved'; viewport: MockupViewport;
 };
+export function otherViewport(comment: { mockup_viewport?: MockupViewport | null }, viewport: MockupViewport): MockupViewport | null;
+export function viewportLabel(viewport: MockupViewport): 'Desktop' | 'Mobile';

@@ -4,7 +4,7 @@ import fc from 'fast-check';
 import { JSDOM } from 'jsdom';
 import {
   commentShortcut, elementPath, highlightAnchor, indexMockupText, matchesComment, numberedComments,
-  percentToPoint, pointToPercent, reanchorHighlight, resolveElementPath, selectComment, viewportWidths,
+  percentToPoint, pointToPercent, reanchorHighlight, resolveElementPath, selectComment, viewportWidths, otherViewport, viewportLabel,
 } from './mockup-anchors.mjs';
 import { canonicalMockupText, sanitizeMockup } from './mockup-sanitize';
 import { buildMockupSrcdoc } from './mockup-viewer';
@@ -176,4 +176,14 @@ test('hostile HTML cannot install active nodes, event handlers, or non-data reso
   assert.match(result, /color: green/);
   assert.match(result, /data:image\/png;base64,QQ==/);
   assert.equal(doc.querySelector('a')?.textContent, 'Keep link text');
+});
+
+test('threads anchored to the other viewport are identified for the side list', () => {
+  assert.equal(otherViewport({ mockup_viewport: 'desktop' }, 'mobile'), 'desktop');
+  assert.equal(otherViewport({ mockup_viewport: 'mobile' }, 'desktop'), 'mobile');
+  assert.equal(otherViewport({ mockup_viewport: 'desktop' }, 'desktop'), null);
+  assert.equal(otherViewport({ mockup_viewport: null }, 'mobile'), null);
+  assert.equal(otherViewport({}, 'desktop'), null);
+  assert.equal(viewportLabel('desktop'), 'Desktop');
+  assert.equal(viewportLabel('mobile'), 'Mobile');
 });
