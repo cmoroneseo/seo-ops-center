@@ -1,5 +1,7 @@
 'use client';
 
+import { memberChipLabel } from '@/lib/tasks/member-chip-label';
+
 import { useState, useEffect, useCallback, useRef, useId } from 'react';
 import { X, Clock, Calendar, Tag, Check, CheckSquare, MessageSquare, ChevronDown, Trash2, Plus, UserCircle2, PenLine, RefreshCw, Building2 } from 'lucide-react';
 import {
@@ -360,7 +362,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
         getOrganizationMembers(organization.id).then(members => {
             setOrgMembers(members.map(m => ({
                 id: m.userId,
-                name: (m.user as any)?.fullName || (m.user as any)?.email || 'Team member',
+                name: (m.user as any)?.fullName?.trim() || (m.user as any)?.email || 'Team member',
             })));
         }).catch(() => {});
     }, [organization?.id]);
@@ -1265,7 +1267,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                                         : 'border-border hover:bg-muted text-muted-foreground hover:text-foreground',
                                                 )}
                                             >
-                                                {m.name.split(' ')[0]}
+                                                {memberChipLabel(m.name)}
                                             </button>
                                         );
                                     })}

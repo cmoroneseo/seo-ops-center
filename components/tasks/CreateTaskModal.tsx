@@ -1,5 +1,7 @@
 'use client';
 
+import { memberChipLabel } from '@/lib/tasks/member-chip-label';
+
 import { useState, useEffect, useRef } from 'react';
 import {
     X, Plus, LayoutTemplate, UserCircle2, Bell, ListChecks, Trash2,
@@ -127,7 +129,7 @@ export function CreateTaskModal({
         getOrganizationMembers(organizationId).then(members => {
             setOrgMembers(members.map(m => ({
                 id: m.userId,
-                name: (m.user as any)?.fullName || (m.user as any)?.email || 'Team member',
+                name: (m.user as any)?.fullName?.trim() || (m.user as any)?.email || 'Team member',
             })));
         }).catch(() => {});
     }, [isOpen, organizationId, orgMembers.length]);
@@ -620,7 +622,7 @@ export function CreateTaskModal({
                                                         : 'bg-muted/30 text-muted-foreground border-border hover:border-primary/40 hover:text-foreground',
                                                 )}
                                             >
-                                                {m.name.split(' ')[0]}
+                                                {memberChipLabel(m.name)}
                                             </button>
                                         );
                                     })}
@@ -653,7 +655,7 @@ export function CreateTaskModal({
                                                         : 'bg-muted/30 text-muted-foreground border-border hover:border-primary/40 hover:text-foreground',
                                                 )}
                                             >
-                                                {m.name.split(' ')[0]}
+                                                {memberChipLabel(m.name)}
                                             </button>
                                         );
                                     })}
