@@ -98,3 +98,45 @@ test('reports excluded asset URLs as a coverage boundary without deducting score
     assert.match(result.limitations.join(' '), /additional asset URLs may exist/i);
     assert.equal(result.provisional, true);
 });
+
+test('missing canonicals deduct half a unit per page and list every affected URL', () => {
+    const observations = [
+        base({ canonicalIssue: 'missing' }),
+        base({ pageId: 'page-2', url: 'https://example.com/b', title: 'Another title', canonicalIssue: 'missing' }),
+    ];
+    const result = calculateCrawlHealth({ status: 'completed', capped: false, observations });
+    const canonical = result.categories.find(item => item.key === 'canonical_integrity')!;
+    assert.equal(canonical.points, 10);
+    assert.equal(canonical.issueUnits, 1);
+    assert.deepEqual(canonical.deductions, observations.map(({ pageId, url }) => ({
+        pageId, url, issueUnits: 0.5, reasons: ['No canonical tag found'],
+    })));
+});
+
+test('unobserved canonicals make the score provisional and carry no category weight', () => {
+    const result = calculateCrawlHealth({
+        status: 'completed', capped: false,
+        observations: [base({ canonicalIssue: undefined, inboundInternalLinks: 0 })],
+    });
+    const canonical = result.categories.find(item => item.key === 'canonical_integrity')!;
+    assert.equal(canonical.points, null);
+    assert.equal(canonical.eligibleUrls, 0);
+    assert.deepEqual(canonical.deductions, []);
+    assert.equal(result.provisional, true);
+    assert.equal(result.score, 88);
+});
+
+test('canonical points use only pages with canonical observations', () => {
+    const result = calculateCrawlHealth({
+        status: 'completed', capped: false,
+        observations: [
+            base({ pageId: 'missing', canonicalIssue: 'missing' }),
+            base({ pageId: 'clean', url: 'https://example.com/b', canonicalIssue: 'none' }),
+            base({ pageId: 'unobserved', url: 'https://example.com/c', canonicalIssue: undefined }),
+        ],
+    });
+    const canonical = result.categories.find(item => item.key === 'canonical_integrity')!;
+    assert.equal(canonical.eligibleUrls, 2);
+    assert.equal(canonical.points, 15);
+    assert.deepEqual(canonical.deductions.map(item => item.pageId), ['missing']);
+});

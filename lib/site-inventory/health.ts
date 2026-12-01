@@ -86,10 +86,11 @@ const definitions: CategoryDefinition[] = [
     },
     {
         key: 'canonical_integrity', label: 'Canonical integrity', weight: 20,
-        eligible: fetchedHtml,
+        eligible: item => fetchedHtml(item) && item.canonicalIssue !== undefined,
         deduction(item) {
             if (item.canonicalIssue === 'target_redirect') return { units: 0.5, reasons: ['Canonical target resolves through a redirect'] };
-            if (item.canonicalIssue && !['none', 'missing'].includes(item.canonicalIssue)) {
+            if (item.canonicalIssue === 'missing') return { units: 0.5, reasons: ['No canonical tag found'] };
+            if (item.canonicalIssue && item.canonicalIssue !== 'none') {
                 return { units: 1, reasons: [`Canonical observation: ${item.canonicalIssue.replaceAll('_', ' ')}`] };
             }
             return { units: 0, reasons: [] };
