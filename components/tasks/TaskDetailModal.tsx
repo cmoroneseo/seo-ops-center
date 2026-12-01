@@ -44,6 +44,7 @@ import { StopConfirmSheet } from '@/components/timer/StopConfirmSheet';
 import { localTimeZone, workedWindowForEdit } from '@/lib/timer/manual-segment';
 import { localDateKey } from '@/lib/tasks/my-tasks';
 import { formatLoggedTotal } from '@/lib/tasks/logged-total';
+import { openBotTimerPrompt, openBotTimersOnDoneTask } from '@/lib/tasks/open-bot-timer';
 import { basecampSendHint, manualTimeDefaults, manualTimeWrite } from '@/lib/timer/manual-entry';
 import { ReviewToggle } from '@/components/timer/ReviewToggle';
 import { TaskApprovalsPanel } from '@/components/gbp-approvals/TaskApprovalsPanel';
@@ -1463,6 +1464,20 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                             {(subtasks.length > 0 || timeTrackingTaskId(task) !== task.id) && (
                                 <p className="text-[11px] leading-relaxed text-muted-foreground">{PILLAR_TIME_BEHAVIOR}</p>
                             )}
+
+                            {(() => {
+                                const prompt = openBotTimerPrompt(timeLogs, openBotTimersOnDoneTask(task.status, timeLogs));
+                                return prompt ? (
+                                    <p
+                                        role="status"
+                                        data-open-bot-timer
+                                        className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-foreground"
+                                    >
+                                        {prompt}{' '}
+                                        <a href="/timesheets" className="font-medium text-primary hover:underline">Open Timesheets</a>
+                                    </p>
+                                ) : null;
+                            })()}
 
                             {/* Summary */}
                             {loggedHours > 0 || timeLogs.length > 0 ? (

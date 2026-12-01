@@ -982,6 +982,8 @@ export interface TimerAttempt extends TimeLog {
     reviewingAt?: string;
     operationId?: string;
     segments: TimeLogSegment[];
+    /** Set when a bot started this timer. */
+    botKeyId?: string;
 }
 
 // ---------------------------------------------------------------------------

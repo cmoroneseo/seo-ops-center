@@ -260,7 +260,11 @@ export function TeamTimesheetView({ organizationId, weekStart }: TeamTimesheetVi
                                         <span className="flex items-center justify-between gap-2 text-sm text-foreground">
                                             <span className="flex items-center gap-2">
                                                 <AlertTriangle className="h-4 w-4 text-amber-500" aria-hidden />
-                                                {capped ? 'Bot timer stopped at its cap' : 'Unmapped entry'}
+                                                {capped
+                                                    ? 'Bot timer stopped at its cap'
+                                                    : exception.kind === 'bot_timer_paused'
+                                                        ? (exception.taskCompleted ? 'Task completed · bot timer still paused' : 'Bot timer paused')
+                                                        : 'Unmapped entry'}
                                             </span>
                                             <span className="tabular-nums">
                                                 {formatDuration(exception.minutes, { zero: '0m' })}
@@ -274,7 +278,7 @@ export function TeamTimesheetView({ organizationId, weekStart }: TeamTimesheetVi
                                 );
                                 return (
                                     <li key={exception.timeLogId}>
-                                        {capped ? (
+                                        {capped || exception.kind === 'bot_timer_paused' ? (
                                             <div className={className}>{inner}</div>
                                         ) : (
                                             <button

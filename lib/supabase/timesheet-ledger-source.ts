@@ -35,13 +35,13 @@ interface LedgerRow {
     bot_key_id?: string | null;
     time_log_segments?: StoredBotStretch[];
     clients: { name: string } | null;
-    tasks: { title: string } | null;
+    tasks: { title: string; status?: string | null } | null;
 }
 
 const SELECT = [
     'id', 'organization_id', 'client_id', 'task_id', 'user_id', 'date', 'hours',
     'description', 'counts_toward_budget', 'status', 'source', 'import_status',
-    'voided_at', 'operation_id', 'elapsed_seconds', 'clients(name)', 'tasks(title)',
+    'voided_at', 'operation_id', 'elapsed_seconds', 'clients(name)', 'tasks(title, status)',
 ].join(', ');
 
 function rowToLedgerLog(row: LedgerRow): LedgerLog {
@@ -60,6 +60,7 @@ function rowToLedgerLog(row: LedgerRow): LedgerLog {
         clientName: row.clients?.name ?? undefined,
         taskId: row.task_id ?? undefined,
         taskTitle: row.tasks?.title ?? undefined,
+        taskStatus: row.tasks?.status ?? undefined,
         // An unmapped import can have no member yet; the grid buckets it for review.
         userId: row.user_id ?? '',
         date: row.date,

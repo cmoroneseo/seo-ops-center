@@ -238,7 +238,14 @@ function FragmentGroup({
                                                 : 'bg-primary',
                                     )}
                                 />
-                                <span className="text-foreground">{row.taskTitle}</span>
+                                <span className="text-foreground">
+                                    {row.taskTitle}
+                                    {row.taskCompleted && (
+                                        <span data-task-completed className="ml-2 block text-xs text-amber-600 dark:text-amber-400">
+                                            Task completed · bot timer still paused. Stop it?
+                                        </span>
+                                    )}
+                                </span>
                             </button>
                         </th>
 

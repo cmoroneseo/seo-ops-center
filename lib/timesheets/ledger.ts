@@ -41,6 +41,8 @@ export interface LedgerLog {
     isBotTimer?: boolean;
     pausedRunningSeconds?: number;
     trimmedFromSeconds?: number;
+    /** Status of the task the row is on, when the loader read it. */
+    taskStatus?: string;
 }
 
 export interface LedgerTaskRow {
@@ -55,6 +57,8 @@ export interface LedgerTaskRow {
     totalMinutes: number;
     entryIds: string[];
     needsReview: boolean;
+    /** A paused bot timer whose task is already done. Only Carlos stops it. */
+    taskCompleted?: boolean;
 }
 
 export interface LedgerClientGroup {
@@ -93,6 +97,8 @@ export interface LedgerException {
     minutes: number;
     userId: string;
     description: string;
+    /** A paused bot timer on a task that is already done. */
+    taskCompleted?: boolean;
 }
 
 export interface WeeklyLedger {
@@ -118,10 +124,38 @@ export const PAUSED_BOT_TIMER_LABEL = 'Paused bot timers';
 /** Matches the sweep. A paused bot timer older than this is marked for review and is not closed. */
 export const PAUSED_BOT_TIMER_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
+export const BOT_TIMER_TASK_DONE_NOTE = 'Task completed. Bot timer still paused. Stop it?';
+
+/**
+ * A paused bot timer left on a finished task. Completing a task never stops a
+ * timer, so the ledger flags it for Carlos instead. Derived from the task and
+ * log statuses, with no stored state.
+ */
+export function pausedOnCompletedTask(log: Pick<LedgerLog, 'status' | 'isBotTimer' | 'taskStatus'>): boolean {
+    return log.status === 'paused' && log.isBotTimer === true && log.taskStatus === 'done';
+}
+
 /** Hours are numeric(5,2); minutes are the unit every total is carried in. */
 export function minutesFromHours(hours: number): number {
     if (!Number.isFinite(hours)) return 0;
     return Math.round(hours * 60);
+}
+
+/**
+ * Minutes one ledger row carries.
+ *
+ * A paused bot timer's closed stretches are its time. The ledger source turns
+ * them into `pausedRunningSeconds`. `elapsed_seconds` is the stored sum, and
+ * `hours` is last because a row written outside the bot API can leave it at 0.
+ * Every other row is confirmed time, and its hours are the record.
+ */
+export function ledgerLogMinutes(log: LedgerLog): number {
+    if (log.status === 'paused' && log.isBotTimer) {
+        for (const seconds of [log.pausedRunningSeconds, log.elapsedSeconds]) {
+            if (seconds !== undefined && Number.isFinite(seconds) && seconds > 0) return Math.round(seconds / 60);
+        }
+    }
+    return minutesFromHours(log.hours);
 }
 
 function addDays(date: string, days: number): string {
@@ -289,7 +323,7 @@ export function buildWeeklyLedger(
         const index = dayIndex.get(log.date);
         if (index === undefined) continue;
 
-        const minutes = minutesFromHours(log.hours);
+        const minutes = ledgerLogMinutes(log);
         const key = groupKeyFor(log);
         const identity = groupIdentity(key);
 
@@ -332,6 +366,7 @@ export function buildWeeklyLedger(
         }
 
         row.sourceSet.add(log.source);
+        if (pausedOnCompletedTask(log)) row.taskCompleted = true;
         row.dailyMinutes[index] += minutes;
         row.totalMinutes += minutes;
         row.entryIds.push(log.id);
@@ -383,15 +418,19 @@ export function buildWeeklyLedger(
         } else if (log.status === 'paused') {
             const pausedMs = log.pausedAt ? Date.parse(log.pausedAt) : Number.NaN;
             const stale = Number.isFinite(pausedMs) && nowMs - pausedMs >= PAUSED_BOT_TIMER_STALE_MS;
+            const taskCompleted = pausedOnCompletedTask(log);
             exceptions.push({
                 kind: 'bot_timer_paused',
                 timeLogId: log.id,
                 date: log.date,
                 minutes,
                 userId: log.userId,
-                description: stale
-                    ? 'Paused for more than 7 days. Review it. It was not closed.'
-                    : log.description,
+                description: taskCompleted
+                    ? BOT_TIMER_TASK_DONE_NOTE
+                    : stale
+                        ? 'Paused for more than 7 days. Review it. It was not closed.'
+                        : log.description,
+                ...(taskCompleted ? { taskCompleted } : {}),
             });
         }
     }

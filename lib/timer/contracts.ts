@@ -131,6 +131,7 @@ export function timerAttemptFromRow(value: unknown): TimerAttempt {
         importedAt: optionalString(row.imported_at),
         providerUpdatedAt: optionalString(row.provider_updated_at),
         voidedAt: optionalString(row.voided_at),
+        ...(optionalString(row.bot_key_id) ? { botKeyId: optionalString(row.bot_key_id) } : {}),
         segments: segmentRows
             .map(segmentFromRow)
             .filter((segment): segment is TimeLogSegment => segment !== null)
