@@ -12,7 +12,7 @@ import { pageListState } from '@/lib/site-inventory/page-list';
 import { runLabel } from '@/lib/site-inventory/run-label';
 import type { HealthCategoryKey } from '@/lib/site-inventory/health';
 import { siteCrawlPollAction } from '@/lib/site-inventory/run-status';
-import type { SiteInventoryPayload, SitePageObservation, SiteCrawlRun } from '@/lib/types';
+import type { SiteInventoryPayload, SitePageObservation } from '@/lib/types';
 
 const number = new Intl.NumberFormat('en-US');
 const CRAWL_POLL_MS = 4_000;
