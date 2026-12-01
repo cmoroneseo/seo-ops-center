@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check, ChevronsUpDown, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { clientSwitcherIdentity } from '@/lib/dashboard/client-switcher-label';
 import { ALL_CLIENTS_HREF, clientInitials } from '@/lib/nav/staff-shell';
 
 export interface SwitcherClient {
@@ -75,11 +76,24 @@ export function ClientSwitcherPanel({
                     />
                 </div>
             </div>
-            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {heading}
-            </div>
+            {clients.length > 0 && (
+                <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    {heading}
+                </div>
+            )}
             <div className="max-h-64 overflow-y-auto px-1 pb-1">
-                {visible.length === 0 ? (
+                {clients.length === 0 ? (
+                    <div className="px-3 py-3">
+                        <p className="text-sm text-foreground">No clients yet.</p>
+                        <Link
+                            href={`${ALL_CLIENTS_HREF}?addClient=1`}
+                            onClick={onNavigate}
+                            className="mt-2 inline-flex text-sm font-medium text-primary hover:underline"
+                        >
+                            Add a client
+                        </Link>
+                    </div>
+                ) : visible.length === 0 ? (
                     <p className="px-3 py-3 text-sm text-muted-foreground">
                         {trimmed ? 'No matches' : 'No recent clients'}
                     </p>
@@ -162,8 +176,9 @@ export function ClientSwitcher({
 }) {
     const rootRef = useRef<HTMLDivElement>(null);
     const selected = clients.find(client => client.id === selectedId) ?? null;
-    const name = selected?.name ?? (selectedId ? 'Unknown client' : 'No client');
-    const chip = selected?.chip ?? (selectedId ? 'Not in this list' : 'Agency home');
+    const identity = clientSwitcherIdentity(clients, selectedId);
+    const name = identity.name;
+    const chip = identity.detail;
 
     useEffect(() => {
         if (!open) return;
@@ -205,16 +220,18 @@ export function ClientSwitcher({
                             <ClientMark client={selected} />
                         ) : (
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-[11px] font-semibold text-muted-foreground">
-                                {selectedId ? '?' : '—'}
+                                {identity.empty || !selectedId ? '—' : '?'}
                             </span>
                         )}
                         <span className="hidden min-w-0 flex-1 xl:block">
                             <span className="block truncate text-sm font-medium text-sidebar-foreground" title={name}>
                                 {name}
                             </span>
-                            <span className="block truncate text-[11px] text-muted-foreground">
-                                {chip}
-                            </span>
+                            {chip ? (
+                                <span className="block truncate text-[11px] text-muted-foreground">
+                                    {chip}
+                                </span>
+                            ) : null}
                         </span>
                     </>
                 )}

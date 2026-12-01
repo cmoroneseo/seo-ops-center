@@ -34,6 +34,7 @@ import {
     type StaffLink,
 } from '@/lib/nav/staff-shell';
 import { ClientSwitcherPanel, ClientSwitcherSkeleton } from '@/components/dashboard/ClientSwitcher';
+import { clientSwitcherIdentity } from '@/lib/dashboard/client-switcher-label';
 import { useSelectedClient } from '@/components/dashboard/use-selected-client';
 import { SidebarProjects } from '@/components/dashboard/SidebarProjects';
 
@@ -68,6 +69,10 @@ export function MobileNav() {
     const flags = { keywordTracking, vault: vaultEnabled, campaignWorkspace, pipelineNav };
     const isClientLoading = organizationLoading || clientsLoading;
     const selectedClient = clients.find(client => client.id === selected.clientId) ?? null;
+    const clientIdentity = clientSwitcherIdentity(
+        clients.map(client => ({ id: client.id, name: client.clientName, chip: clientStatusChip(client) })),
+        selected.clientId,
+    );
     const sections = selected.clientId
         ? clientSections(selected.clientId, flags)
         : [];
@@ -116,7 +121,7 @@ export function MobileNav() {
                 </button>
                 <button
                     onClick={() => setSelectorOpen(true)}
-                    aria-label={isClientLoading ? 'Loading client' : selectedClient ? `Client: ${selectedClient.clientName}` : 'Select a client'}
+                    aria-label={isClientLoading ? 'Loading client' : clientIdentity.empty ? 'No clients yet' : selectedClient ? `Client: ${selectedClient.clientName}` : 'Select a client'}
                     aria-busy={isClientLoading}
                     disabled={isClientLoading}
                     className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 pr-1 text-left active:scale-95 transition"
@@ -124,15 +129,17 @@ export function MobileNav() {
                     {isClientLoading ? <ClientSwitcherSkeleton /> : (
                         <>
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-[11px] font-semibold text-primary">
-                                {selectedClient ? clientInitials(selectedClient.clientName) : (selected.clientId ? '?' : '—')}
+                                {selectedClient ? clientInitials(selectedClient.clientName) : (clientIdentity.empty || !selected.clientId ? '—' : '?')}
                             </span>
                             <span className="min-w-0">
                                 <span className="block truncate text-sm font-semibold text-foreground">
-                                    {selectedClient?.clientName ?? (selected.clientId ? 'Unknown client' : 'No client')}
+                                    {clientIdentity.name}
                                 </span>
-                                <span className="block truncate text-[11px] text-muted-foreground">
-                                    {selectedClient ? clientStatusChip(selectedClient) : (selected.clientId ? 'Not in this list' : 'Agency home')}
-                                </span>
+                                {clientIdentity.detail ? (
+                                    <span className="block truncate text-[11px] text-muted-foreground">
+                                        {clientIdentity.detail}
+                                    </span>
+                                ) : null}
                             </span>
                         </>
                     )}

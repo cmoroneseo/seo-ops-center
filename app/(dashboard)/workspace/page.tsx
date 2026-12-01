@@ -33,6 +33,18 @@ export default function WorkspacePage() {
     const [statusFilter, setStatusFilter] = useState<ClientStatusFilter>(DEFAULT_CLIENT_STATUS_FILTER);
     const [managerFilter, setManagerFilter] = useState<string>('All');
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+
+    // The empty client switcher links here so owners land in the add form.
+    useEffect(() => {
+        if (!isOwner) return;
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('addClient') !== '1') return;
+        setIsAddModalOpen(true);
+        params.delete('addClient');
+        const next = params.toString();
+        const path = window.location.pathname;
+        window.history.replaceState(null, '', next ? `${path}?${next}` : path);
+    }, [isOwner]);
     const [isImportModalOpen, setIsImportModalOpen] = useState(false);
     const [bcImportTarget, setBcImportTarget] = useState<{ clientId: string; orgId: string } | null>(null);
     const [viewMode, setViewMode] = useState<'list' | 'planning'>('list');
