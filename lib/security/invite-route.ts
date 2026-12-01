@@ -32,6 +32,7 @@ interface Dependencies {
     }): Promise<void>;
     siteUrl: string;
     now(): Date;
+    timeoutMs?: number;
 }
 
 function json(body: unknown, status = 200) {
@@ -44,9 +45,25 @@ function normalizeEmail(value: unknown) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
+async function withTimeout<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await Promise.race([
+            operation,
+            new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error('Invite provider timed out')), timeoutMs);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 export function createInvitePost(dependencies: Dependencies) {
+    const timeoutMs = dependencies.timeoutMs ?? 4000;
     return async function postInvite(req: Request): Promise<Response> {
         let tokenHash: string | null = null;
+        let sendingInvite = false;
         try {
             const body = await req.json() as Record<string, unknown>;
             const email = normalizeEmail(body.email);
@@ -80,19 +97,23 @@ export function createInvitePost(dependencies: Dependencies) {
 
             const callback = new URL('/auth/callback', dependencies.siteUrl);
             callback.searchParams.set('invite', rawToken);
-            const inviteUrl = await dependencies.generateAuthLink(email, callback.toString());
+            sendingInvite = true;
+            const inviteUrl = await withTimeout(dependencies.generateAuthLink(email, callback.toString()), timeoutMs);
             if (!inviteUrl) throw new Error('Failed to generate invite link');
 
-            await dependencies.sendInviteEmail({
+            await withTimeout(dependencies.sendInviteEmail({
                 to: email,
                 inviteUrl,
                 organizationId: authorization.organizationId,
                 organizationName: authorization.organizationName,
                 invitedByName: authorization.actorName,
-            });
+            }), timeoutMs);
             return json({ success: true });
         } catch {
             if (tokenHash) await dependencies.revokeInvite(tokenHash).catch(() => {});
+            if (sendingInvite) {
+                return json({ error: "We couldn't send the invite email right now. Try again, or ask an admin." }, 502);
+            }
             return json({ error: 'Failed to send invitation' }, 500);
         }
     };
