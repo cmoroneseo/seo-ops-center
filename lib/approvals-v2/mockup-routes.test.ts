@@ -81,9 +81,10 @@ function fakeAdmin() {
           return { data: { signedUrl: `${url}/upload` } };
         },
         info: async (key: string) => ({ data: stored.get(key) }),
+        // Hosted Supabase Storage serves HTML downloads as text/plain.
         download: async (key: string) => {
           downloads.push(key);
-          return { data: key.endsWith('.html') ? htmlAvailable ? new Blob([html], { type: 'text/html' }) : null
+          return { data: key.endsWith('.html') ? htmlAvailable ? new Blob([html], { type: 'text/plain' }) : null
             : new Blob(['png'], { type: 'image/png' }) };
         },
       };
@@ -465,4 +466,26 @@ test('viewer composes highlights from closed-shadow text selection and paints th
   } finally {
     dom.window.close();
   }
+});
+
+test('HTML downloads are accepted when hosted Storage rewrites them to text/plain', async () => {
+  const { validMockupHtmlDownload } = await import('./mockup');
+  const blob = (type: string, size = 10) => ({ type, size });
+  assert.equal(validMockupHtmlDownload(blob('text/plain')), true);
+  assert.equal(validMockupHtmlDownload(blob('text/plain; charset=utf-8')), true);
+  assert.equal(validMockupHtmlDownload(blob('text/html')), true);
+  assert.equal(validMockupHtmlDownload(blob('image/png')), false);
+  assert.equal(validMockupHtmlDownload(blob('application/octet-stream')), false);
+  assert.equal(validMockupHtmlDownload(blob('text/plain', 0)), false);
+  assert.equal(validMockupHtmlDownload(blob('text/plain', maxMockupBytes + 1)), false);
+  assert.equal(validMockupHtmlDownload(null), false);
+
+  const fake = fakeAdmin();
+  fake.setRole('owner');
+  const response = await createMockupViewer(fake.deps)(new Request(url), context);
+  const document = new JSDOM(await response.text()).window.document;
+  assert.equal(document.querySelector('iframe')?.getAttribute('sandbox'), '');
+  assert.equal(document.querySelector('#pin-tool')?.textContent?.trim().startsWith('Comment'), true);
+  assert.ok(document.querySelector('#text-tool'));
+  assert.equal(document.querySelector('#desktop-png, #mobile-png'), null);
 });

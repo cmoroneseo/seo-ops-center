@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { mockupRequest } from './mockup-routes';
 import { staffContext } from './staff';
 import { uuid } from './list';
-import { isMockupKey, mockupBucket, mockupPayloadSchema, validMockupFile } from './mockup';
+import { isMockupKey, mockupBucket, mockupPayloadSchema, validMockupFile, validMockupHtmlDownload } from './mockup';
 import { canWriteApproval } from './permissions';
 import { mockupViewerCsp, renderMockupViewer } from './mockup-viewer';
 
@@ -65,7 +65,7 @@ export function createMockupViewer(deps = { agencyActor, createAdminClient }) {
 
     if (!isMockupKey(htmlKey, org, 'html')) return fail(404, 'Mockup file not found.');
     const download = await storage.download(htmlKey);
-    const html = download.data && !download.error && validMockupFile('htmlKey', download.data.type.split(';')[0], download.data.size)
+    const html = !download.error && validMockupHtmlDownload(download.data)
       ? await download.data.text() : null;
     const pngPath = (mode: string, key?: string | null) => key && isMockupKey(key, org, 'png')
       ? `/approvals/${id}/mockup?version=${selectedVersionId}&asset=${mode}` : undefined;

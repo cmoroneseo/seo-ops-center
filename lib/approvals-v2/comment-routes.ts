@@ -6,7 +6,7 @@ import { uuid } from './list';
 import { applyCommentSuggestion } from './apply-comment';
 import { rowAnchor } from './comment-row';
 import { mockupRequest } from './mockup-routes';
-import { isMockupKey, mockupBucket, mockupPayloadSchema, validMockupFile } from './mockup';
+import { isMockupKey, mockupBucket, mockupPayloadSchema, validMockupHtmlDownload } from './mockup';
 import { mockupCommentAnchor, mockupCommentRow } from './mockup-comment-anchors';
 
 export function createStaffCommentList(dependencies = { agencyActor, createAdminClient }) {
@@ -71,7 +71,7 @@ export function createStaffComment(dependencies = { agencyActor, createAdminClie
         return json({ error: 'Mockup HTML is unavailable.' }, 409);
       }
       const { data, error } = await admin.storage.from(mockupBucket).download(payload.data.htmlKey);
-      if (error || !data || !validMockupFile('htmlKey', data.type.split(';')[0], data.size)) {
+      if (error || !data || !validMockupHtmlDownload(data)) {
         return json({ error: 'Mockup HTML is unavailable.' }, 409);
       }
       source = await data.text();
