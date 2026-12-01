@@ -8,6 +8,16 @@ test('history dates follow Pacific calendar including today',()=>{
  assert.throws(()=>historyDates('2026-02-30','2026-03-02'));
  assert.throws(()=>historyDates('2026-01-01','2026-02-15'));
 });
+test('Search Insights can list a 90-day window within its 93-day limit',()=>{
+ assert.throws(()=>historyDates('2026-08-31','2026-11-28'), /at most 31 days/);
+ const dates=historyDates('2026-08-31','2026-11-28',93);
+ assert.equal(dates.length,90);
+ assert.equal(dates[0],'2026-08-31');
+ assert.equal(dates.at(-1),'2026-11-28');
+ assert.throws(()=>historyDates('2026-08-31','2026-12-02',93), /at most 93 days/);
+ assert.throws(()=>historyDates('2026-02-30','2026-03-02',93), /Invalid history date range/);
+ assert.throws(()=>historyDates('2026-11-28','2026-08-31',93), /Invalid history date range/);
+});
 test('backfill takes missing dates newest first, then rotates recent snapshots',()=>{
  const dates=['2026-09-01','2026-09-02','2026-09-03'];
  assert.deepEqual(planHistoryDays(dates,[{data_date:dates[2],imported_at:'2026-09-07'}]),[dates[1],dates[0]]);

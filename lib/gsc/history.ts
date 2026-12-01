@@ -82,11 +82,11 @@ export function finalHistoryDate(now = new Date()): string {
     return dateOffset(historyWindow(now).end, -3);
 }
 
-export function historyDates(start: string, end: string): string[] {
+export function historyDates(start: string, end: string, maxDays = 31): string[] {
     const valid = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T12:00:00Z`)) && new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value;
     if (!valid(start) || !valid(end) || start > end) throw new Error('Invalid history date range');
     const count = Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1;
-    if (count > 31) throw new Error('Request at most 31 days at a time');
+    if (count > maxDays) throw new Error(`Request at most ${maxDays} days at a time`);
     return Array.from({ length: count }, (_, index) => dateOffset(start, index));
 }
 
