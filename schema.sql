@@ -24991,7 +24991,8 @@ begin;
 alter table public.approval_requests drop constraint approval_requests_item_type_check,
   add constraint approval_requests_item_type_check check (item_type in ('gbp_post', 'page', 'mockup')),
   add constraint approval_requests_mockup_draft_check check (item_type <> 'mockup'
-    or (stage = 'draft' and sent_at is null and sent_by is null and created_via = 'app' and bot_key_id is null));
+    or (stage = 'draft' and sent_at is null and sent_by is null
+      and ((created_via = 'app' and bot_key_id is null) or (created_via = 'bot' and bot_key_id is not null))));
 
 alter table public.approval_items drop constraint approval_items_type_check,
   add constraint approval_items_type_check check (item_type in ('gbp_post', 'page', 'mockup')),
@@ -25218,11 +25219,17 @@ begin
   if p_actor is null or not public.gbp_approval_writer(p_actor, p_organization_id) then
     return public.gbp_approval_fail('forbidden');
   end if;
-  if p_item_type = 'mockup' and (
-    p_created_via is distinct from 'app' or p_bot_key_id is not null
-    or exists (select 1 from public.approval_bot_actors where user_id = p_actor)
-    or p_task_id is null or coalesce(p_questions, '[]'::jsonb) <> '[]'::jsonb
-  ) then return public.gbp_approval_fail('invalid_request'); end if;
+  if p_item_type = 'mockup' then
+    if p_task_id is null or coalesce(p_questions, '[]'::jsonb) <> '[]'::jsonb
+      or not coalesce(
+        (p_created_via = 'app' and p_bot_key_id is null
+          and not exists (select 1 from public.approval_bot_actors where user_id = p_actor))
+        or (p_created_via = 'bot' and p_bot_key_id is not null), false
+      ) then return public.gbp_approval_fail('invalid_request'); end if;
+    if p_created_via = 'bot' and not exists (select 1 from public.bot_api_keys
+      where id = p_bot_key_id and organization_id = p_organization_id and revoked_at is null)
+    then return public.gbp_approval_fail('forbidden'); end if;
+  end if;
   if p_idempotency_key is not null then
     -- Serialize retries before inspecting or creating the org-scoped key.
     perform pg_advisory_xact_lock(hashtextextended(p_organization_id::text || ':' || p_idempotency_key, 0));
@@ -25323,7 +25330,7 @@ begin
   end loop;
 
   insert into public.approval_events(organization_id,request_id,actor_id,kind) values(p_organization_id,v_request_id,p_actor,'request_created');
-  if p_created_via='bot' then
+  if p_created_via='bot' and p_item_type <> 'mockup' then
     insert into public.notifications(organization_id,user_id,type,title,body,entity_type,entity_id,client_id)
     select p_organization_id,uid,'approval_draft_ready','Approval draft ready',p_title,'approval_request',v_request_id::text,p_client_id
     from (select unnest(assignee_ids) uid from public.tasks where id=p_task_id
@@ -25339,11 +25346,12 @@ exception
 end;
 $fn$;
 
-create or replace function public.post_approval_version(
+create function public.post_approval_version(
   p_actor uuid,
   p_request_id uuid,
   p_items jsonb,
-  p_now timestamptz
+  p_now timestamptz,
+  p_bot_key_id uuid
 )
 returns jsonb
 language plpgsql
@@ -25377,9 +25385,14 @@ begin
     return public.gbp_approval_fail('forbidden');
   end if;
 
+  if p_bot_key_id is not null and (v_request.item_type <> 'mockup' or not exists (
+    select 1 from public.bot_api_keys where id = p_bot_key_id
+      and organization_id = v_request.organization_id and revoked_at is null
+  )) then return public.gbp_approval_fail('forbidden'); end if;
+
   if v_request.item_type = 'mockup' then
     if v_request.archived_at is not null then return public.gbp_approval_fail('archived'); end if;
-    if exists (select 1 from public.approval_bot_actors where user_id = p_actor) then
+    if p_bot_key_id is null and exists (select 1 from public.approval_bot_actors where user_id = p_actor) then
       return public.gbp_approval_fail('forbidden');
     end if;
     if jsonb_array_length(p_items) <> 1 then return public.gbp_approval_fail('invalid_request'); end if;
@@ -25483,6 +25496,99 @@ exception
     return public.gbp_approval_fail('invalid_request');
 end;
 $fn$;
+
+-- The original service RPC keeps its argument list for staff callers.
+create or replace function public.post_approval_version(
+  p_actor uuid, p_request_id uuid, p_items jsonb, p_now timestamptz
+)
+returns jsonb language sql security definer set search_path = pg_catalog, public as $$
+  select public.post_approval_version(p_actor, p_request_id, p_items, p_now, null::uuid);
+$$;
+
+-- A successful completion consumes the reservation and records the immutable
+-- version IDs in the same transaction as the approval write.
+create function public.complete_bot_mockup_upload(
+  p_actor uuid, p_bot_key_id uuid, p_organization_id uuid, p_upload_id uuid,
+  p_idempotency_key text, p_request_hash text, p_title text, p_payload jsonb
+)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+  v_operation_id uuid;
+  v_existing public.bot_operations%rowtype;
+  v_reservation public.bot_operations%rowtype;
+  v_target jsonb;
+  v_client_id uuid;
+  v_request_id uuid;
+  v_result jsonb;
+  v_version public.approval_item_versions%rowtype;
+begin
+  if not public.gbp_approval_writer(p_actor, p_organization_id) or not exists (
+    select 1 from public.bot_api_keys where id = p_bot_key_id
+      and organization_id = p_organization_id and revoked_at is null for share
+  ) then return public.gbp_approval_fail('forbidden'); end if;
+
+  insert into public.bot_operations (organization_id, bot_key_id, idempotency_key, request_hash)
+  values (p_organization_id, p_bot_key_id, p_idempotency_key, p_request_hash)
+  on conflict (bot_key_id, idempotency_key) do nothing returning id into v_operation_id;
+  if v_operation_id is null then
+    select * into v_existing from public.bot_operations
+      where bot_key_id = p_bot_key_id and idempotency_key = p_idempotency_key and organization_id = p_organization_id;
+    if not found or v_existing.request_hash is distinct from p_request_hash then
+      return public.gbp_approval_fail('idempotency_conflict');
+    end if;
+    if v_existing.status <> 'completed' then return public.gbp_approval_fail('idempotency_in_progress'); end if;
+    return v_existing.response;
+  end if;
+
+  select * into v_reservation from public.bot_operations
+    where id = p_upload_id and organization_id = p_organization_id and bot_key_id = p_bot_key_id
+      and status = 'completed' and response->>'kind' = 'mockup_reservation' for update;
+  if not found then raise exception 'upload_not_found' using errcode = 'P0001'; end if;
+  if v_reservation.response->>'completed' = 'true' then
+    raise exception 'upload_completed' using errcode = 'P0001';
+  end if;
+  if not public.approval_mockup_payload_valid(p_payload, p_organization_id)
+    or split_part(p_payload->>'htmlKey', '/', 2) is distinct from p_upload_id::text
+    or p_payload - 'docUrl' is distinct from (select jsonb_object_agg(key, value->'objectKey')
+      from jsonb_each(v_reservation.response->'files'))
+  then raise exception 'invalid_request' using errcode = 'P0001'; end if;
+
+  v_target := v_reservation.response->'target';
+  v_client_id := (v_target->>'clientId')::uuid;
+  perform 1 from public.tasks where id = v_reservation.task_id
+    and organization_id = p_organization_id and client_id = v_client_id for share;
+  if not found then raise exception 'not_found' using errcode = 'P0001'; end if;
+
+  v_request_id := (v_target->>'approvalId')::uuid;
+  if v_request_id is null then
+    v_result := public.create_approval_request(p_actor, p_organization_id, v_client_id, v_reservation.task_id,
+      'mockup', p_title, null, '[]', jsonb_build_array(jsonb_build_object('position', 1, 'payload', p_payload)),
+      'bot', p_bot_key_id);
+    v_request_id := (v_result->>'requestId')::uuid;
+  else
+    perform 1 from public.approval_requests where id = v_request_id and organization_id = p_organization_id
+      and client_id = v_client_id and task_id = v_reservation.task_id and item_type = 'mockup' for update;
+    if not found then raise exception 'not_found' using errcode = 'P0001'; end if;
+    v_result := public.post_approval_version(p_actor, v_request_id, jsonb_build_array(jsonb_build_object(
+      'itemId', v_target->>'itemId', 'expectedVersionId', v_target->>'expectedVersionId', 'payload', p_payload
+    )), now(), p_bot_key_id);
+  end if;
+  if v_result->>'ok' is distinct from 'true' then
+    raise exception '%', coalesce(v_result->>'code', 'invalid_request') using errcode = 'P0001';
+  end if;
+  select * into v_version from public.approval_item_versions
+    where request_id = v_request_id and created_by = p_actor and payload = p_payload
+    order by version_no desc limit 1;
+  if not found then raise exception 'invalid_request' using errcode = 'P0001'; end if;
+
+  v_result := jsonb_build_object('ok', true, 'approvalId', v_request_id, 'itemId', v_version.item_id,
+    'versionId', v_version.id, 'versionNo', v_version.version_no);
+  update public.bot_operations set status = 'completed', task_id = v_reservation.task_id,
+    completed_at = now(), http_status = 200, response = v_result where id = v_operation_id;
+  update public.bot_operations set response = response || '{"completed":true}'::jsonb where id = p_upload_id;
+  return v_result;
+exception when sqlstate 'P0001' then return public.gbp_approval_fail(sqlerrm);
+end $$;
 
 create or replace function public.update_approval_draft(p_actor uuid,p_request_id uuid,p_patch jsonb,p_now timestamptz)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
@@ -26680,6 +26786,7 @@ revoke all on function
   public.approval_mockup_payload_valid(jsonb, uuid),
   public.notify_approval_mockup_activity(),
   public.approval_version_scope(),
+  public.post_approval_version(uuid, uuid, jsonb, timestamptz, uuid),
   public.approval_clean_item_with_media(text, jsonb),
   public.approval_visible_with_media(text, jsonb, text, text[], text, text),
   public.approval_release_current_versions(uuid, uuid, timestamptz)
@@ -26688,6 +26795,7 @@ from public, anon, authenticated, service_role;
 revoke all on function
   public.create_approval_request(uuid, uuid, uuid, uuid, text, text, timestamptz, jsonb, jsonb, text, uuid, text, text),
   public.post_approval_version(uuid, uuid, jsonb, timestamptz),
+  public.complete_bot_mockup_upload(uuid, uuid, uuid, uuid, text, text, text, jsonb),
   public.update_approval_draft(uuid, uuid, jsonb, timestamptz),
   public.send_approval_request(uuid, uuid, text, timestamptz, timestamptz),
   public.release_approval_revision(uuid, uuid, timestamptz),
@@ -26703,6 +26811,7 @@ from public, anon, authenticated;
 grant execute on function
   public.create_approval_request(uuid, uuid, uuid, uuid, text, text, timestamptz, jsonb, jsonb, text, uuid, text, text),
   public.post_approval_version(uuid, uuid, jsonb, timestamptz),
+  public.complete_bot_mockup_upload(uuid, uuid, uuid, uuid, text, text, text, jsonb),
   public.update_approval_draft(uuid, uuid, jsonb, timestamptz),
   public.send_approval_request(uuid, uuid, text, timestamptz, timestamptz),
   public.release_approval_revision(uuid, uuid, timestamptz),
@@ -26733,6 +26842,9 @@ commit;
 -- drop trigger approval_mockup_link_guard on public.approval_links;
 -- drop trigger approval_mockup_link_guard on public.approval_internal_links;
 -- drop trigger approval_request_type_immutable on public.approval_requests;
+-- drop function public.complete_bot_mockup_upload(uuid, uuid, uuid, uuid, text, text, text, jsonb);
+-- Restore the four-argument version RPC before dropping its internal overload.
+-- drop function public.post_approval_version(uuid, uuid, jsonb, timestamptz, uuid);
 -- drop function public.notify_approval_mockup_activity(), public.approval_mockup_link_guard(),
 --   public.approval_request_type_immutable(), public.approval_mockup_payload_valid(jsonb, uuid);
 -- drop index public.approval_items_one_mockup_per_request;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fc from 'fast-check';
 import { createDraft, postVersion, send } from '../test-support/approval-database';
-import { currentItem, mockupDatabase, mockupPayload } from './mockup-test-support';
+import { createBotMockup, currentItem, mockupBotId, mockupDatabase, mockupPayload, seedMockupBot } from './mockup-test-support';
 import { call, client, expiry, hash, now, org, owner, post } from './test-database';
 
 const page = { position: 1, payload: {
@@ -11,23 +11,26 @@ const page = { position: 1, payload: {
 } };
 const shapes = fc.array(fc.constantFrom('mockup', 'gbp_post', 'page'), { maxLength: 4 });
 const action = fc.record({
-  target: fc.nat(6),
+  target: fc.nat(7),
   kind: fc.constantFrom('send', 'issue', 'release', 'draft', 'archive', 'unarchive', 'version', 'mixed', 'review', 'internal', 'read', 'respond'),
 });
 
-test('arbitrary staff actions keep mockups in draft and out of all token payloads', async t => {
+test('arbitrary staff actions keep staff and bot mockups in draft and out of all token payloads', async t => {
   const db = await mockupDatabase(t);
   await fc.assert(fc.asyncProperty(shapes, fc.array(action, { minLength: 1, maxLength: 20 }), async (extra, actions) => {
     await db.exec('begin');
     try {
       const hidden = new Set<string>();
-      const picks = ['mockup', 'gbp_post', 'page', ...extra] as const;
+      await seedMockupBot(db);
+      const picks = ['mockup', 'gbp_post', 'page', 'mockup', ...extra] as const;
       const requests = [];
       for (const [index, itemType] of picks.entries()) {
         const payload = mockupPayload(org, index % 2 === 0);
-        const id = await createDraft(db, { itemType, items: [
-          itemType === 'mockup' ? { position: 1, payload } : itemType === 'page' ? page : post('Client post'),
-        ] });
+        const id = index === 3
+          ? (await createBotMockup(db, payload)).requestId as string
+          : await createDraft(db, { itemType, items: [
+            itemType === 'mockup' ? { position: 1, payload } : itemType === 'page' ? page : post('Client post'),
+          ] });
         const item = await currentItem(db, id);
         if (itemType === 'mockup') for (const secret of [id, item.id, ...Object.values(payload)]) hidden.add(secret);
         requests.push({ id, itemId: item.id, itemType, token: hash(`property-client-${index}`), irToken: hash(`property-internal-${index}`) });
@@ -40,10 +43,8 @@ test('arbitrary staff actions keep mockups in draft and out of all token payload
       const privateRequests = requests.filter(request => request.itemType === 'mockup');
       // A client-scoped /ir link can exist even in an org that also has staff mockups.
       const clientInternal = hash('property-client-ir');
-      const bot = '0a7cb035-47ca-4a62-9b2a-a84d5cf43f5c';
-      await db.query('insert into bot_api_keys(id,organization_id) values($1,$2)', [bot, org]);
       assert.equal((await call(db, 'select issue_approval_internal_link(null,$1,null,$2,$3,7,$4,$5,$6) result',
-        [bot, client, clientInternal, 'property-client-internal', org, now])).ok, true);
+        [mockupBotId, client, clientInternal, 'property-client-internal', org, now])).ok, true);
 
       const publicPayload = (value: unknown) => {
         const json = JSON.stringify(value);
@@ -51,7 +52,8 @@ test('arbitrary staff actions keep mockups in draft and out of all token payload
         assert.doesNotMatch(json, /"(?:htmlKey|desktopPngKey|mobilePngKey)"|"itemType":"mockup"/);
       };
       for (const [index, { target, kind }] of actions.entries()) {
-        const { id, itemId, itemType, token, irToken } = requests[target % requests.length];
+        const request = requests[target % requests.length];
+        const { id, itemId, itemType, token } = request;
         const isMockup = itemType === 'mockup';
         let result: Record<string, unknown>;
         switch (kind) {
@@ -68,8 +70,9 @@ test('arbitrary staff actions keep mockups in draft and out of all token payload
             if (isMockup) assert.equal(result.ok, false);
             break;
           case 'internal':
+            request.irToken = hash(`property-internal-action-${index}`);
             result = await call(db, 'select issue_approval_internal_link($1,null,$2,null,$3,7,null,$4,$5) result',
-              [owner, id, irToken, org, now]);
+              [owner, id, request.irToken, org, now]);
             if (isMockup) assert.equal(result.ok, false);
             break;
           case 'draft':
@@ -140,5 +143,5 @@ test('arbitrary staff actions keep mockups in draft and out of all token payload
     } finally {
       await db.exec('rollback');
     }
-  }), { numRuns: 30, seed: 155, verbose: true });
+  }), { numRuns: 30, seed: 155, verbose: true, includeErrorInReport: true });
 });
