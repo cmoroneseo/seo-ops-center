@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import type { createAdminClient } from '@/lib/supabase/admin';
+import { createStaffComment, createStaffCommentList } from './comment-routes';
 import { createMockupViewer } from './mockup-viewer-route';
 import { createMockupUpload } from './mockup-routes';
 import { buildMockupSrcdoc, mockupSrcdocCsp, renderMockupViewer } from './mockup-viewer';
@@ -22,6 +24,8 @@ const context = { params: Promise.resolve({ id }) };
 function fakeAdmin() {
   let payload: MockupPayload = { htmlKey };
   let htmlAvailable = true;
+  let archivedAt: string | null = null;
+  const comments: Record<string, unknown>[] = [];
   let role = 'member';
   let session: string | null = owner;
   let bot = false;
@@ -33,9 +37,11 @@ function fakeAdmin() {
   const records = (table: string): Record<string, unknown>[] => {
     if (table === 'organization_members') return memberships.map(organization_id => ({ organization_id, role, user_id: owner }));
     if (table === 'approval_bot_actors') return bot ? [{ user_id: owner }] : [];
-    if (table === 'approval_requests') return [{ id, organization_id: org, item_type: 'mockup', archived_at: null }];
+    if (table === 'approval_requests') return [{ id, organization_id: org, item_type: 'mockup', archived_at: archivedAt }];
     if (table === 'approval_items') return [{ id: itemId, request_id: id, organization_id: org, item_type: 'mockup', current_version_id: versionId }];
     if (table === 'approval_item_versions') return [{ id: versionId, item_id: itemId, request_id: id, organization_id: org, payload }];
+    if (table === 'approval_comments') return comments;
+    if (table === 'users') return [{ id: owner, full_name: 'Staff reviewer' }];
     if (table === 'tasks') return [{ id: task, client_id: client, organization_id: org }];
     throw new Error(table);
   };
@@ -44,6 +50,15 @@ function fakeAdmin() {
       let candidates = records(table);
       const query = {
         select: () => query,
+        insert: (data: Record<string, unknown>) => {
+          const row = { ...data, id: 'comment-' + (comments.length + 1) };
+          comments.push(row);
+          candidates = [row];
+          return query;
+        },
+        single: async () => ({ data: candidates[0] }),
+        order: () => query,
+        range: async (from: number, to: number) => ({ data: candidates.slice(from, to + 1) }),
         eq: (column: string, value: unknown) => {
           candidates = candidates.filter(entry => entry[column] === value);
           if (table === 'organization_members') return Promise.resolve({ data: candidates });
@@ -85,6 +100,7 @@ function fakeAdmin() {
     setBot: (value: boolean) => { bot = value; },
     setMemberships: (value: string[]) => { memberships = value; },
     setPayload: (value: MockupPayload) => { payload = value; },
+    setArchived: (value: boolean) => { archivedAt = value ? '2026-11-30' : null; },
     setHtmlAvailable: (value: boolean) => { htmlAvailable = value; },
   };
 }
@@ -181,7 +197,7 @@ test('srcdoc policy precedes uploaded markup and removes document navigation and
   assert.equal(document.querySelectorAll('base, link, meta[http-equiv="refresh"], a[href], a[ping], a[xlink\\:href]').length, 0);
   assert.equal(document.querySelector('.cta')?.textContent, 'Mockup link');
   assert.match(document.querySelector('img')?.src ?? '', /^data:/);
-  assert.match(document.querySelector('style')?.textContent ?? '', /color: red/);
+  assert.match(Array.from(document.querySelectorAll('style'), style => style.textContent).join('\n'), /color: red/);
 });
 
 test('viewer route serves HTML-only previews in a tokenless sandbox with a nonce CSP', async () => {
@@ -194,11 +210,18 @@ test('viewer route serves HTML-only previews in a tokenless sandbox with a nonce
   assert.match(csp, /default-src 'none'/);
   assert.match(csp, /frame-ancestors 'self'/);
   assert.match(csp, /frame-src about:/);
+  assert.match(csp, /(?:^|; )connect-src 'self'(?:;|$)/);
+  assert.match(csp, /(?:^|; )font-src data:(?:;|$)/);
+  assert.match(csp, /(?:^|; )object-src 'none'(?:;|$)/);
   assert.doesNotMatch(csp, /unsafe-eval|script-src[^;]*unsafe-inline/);
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
   const document = new JSDOM(await response.text()).window.document;
   const frame = document.querySelector('iframe');
   assert.equal(frame?.getAttribute('sandbox'), '');
+  assert.equal(document.querySelectorAll('iframe').length, 1);
+  for (const path of ['./mockup-viewer.ts', './mockup-viewer-client.js', '../../components/approvals-v2/MockupReview.tsx']) {
+    assert.doesNotMatch(readFileSync(new URL(path, import.meta.url), 'utf8'), /allow-(?:same-origin|scripts)/);
+  }
   assert.equal(frame?.hasAttribute('src'), false);
   const srcdoc = frame?.getAttribute('srcdoc');
   assert.match(srcdoc ?? '', /Content-Security-Policy/);
@@ -276,5 +299,170 @@ test('viewport controls scale HTML to fit and switch to a PNG only where one exi
     assert.equal(png.hidden, false);
   } finally {
     window.close();
+  }
+});
+
+test('staff comment endpoints validate scoped assets, persist exact anchor data, and keep general comments working', async () => {
+  const fake = fakeAdmin();
+  const insert = createStaffComment(fake.deps);
+  const list = createStaffCommentList(fake.deps);
+  const post = (anchor?: unknown) => insert(new Request(url, { method: 'POST', body: JSON.stringify({ versionId, body: 'Review note', anchor }) }), context);
+  const read = () => list(new Request(url + '?version=' + versionId), context);
+
+  assert.equal((await post()).status, 201);
+  const pin = { kind: 'pin', viewport: 'desktop', xPct: 14.123456, yPct: 97, selector: '#intro' };
+  assert.equal((await post(pin)).status, 201);
+  assert.deepEqual(fake.downloads, []);
+  assert.equal((await post({ ...pin, selector: '*:has(input)' })).status, 400);
+  const highlight = { kind: 'highlight', start: 7, end: 8, quote: '&' };
+  assert.equal((await post({ ...highlight, quote: 'X' })).status, 409);
+  assert.equal((await post(highlight)).status, 201);
+  const response = await read();
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  const { comments } = await response.json();
+  assert.deepEqual(comments.map((comment: { anchor_kind: string }) => comment.anchor_kind), ['page', 'pin', 'highlight']);
+  assert.equal(comments[1].mockup_x_pct, 14.123456);
+  assert.equal(comments[1].mockup_selector, '#intro');
+  assert.equal(comments[2].quote, '&');
+  assert.equal(comments[2].quote_prefix, 'Design ');
+  assert.equal(comments[2].quote_suffix, ' copy');
+  assert.deepEqual(fake.downloads, [htmlKey, htmlKey]);
+
+  fake.setRole('viewer');
+  assert.equal((await post(pin)).status, 404);
+  assert.equal((await read()).status, 200);
+  fake.setRole('member');
+  fake.setArchived(true);
+  assert.equal((await post(pin)).status, 409);
+  assert.equal((await read()).status, 200);
+  fake.setBot(true);
+  assert.equal((await read()).status, 403);
+  fake.setBot(false);
+  fake.setMemberships([otherOrg]);
+  assert.equal((await read()).status, 404);
+  fake.setSession(null);
+  assert.equal((await read()).status, 401);
+});
+
+test('viewer links pins to threads and keeps unmatched highlights in the side list', async () => {
+  const entries = [
+    { id: 'first', anchor_kind: 'pin', mockup_viewport: 'desktop', mockup_x_pct: 50, mockup_y_pct: 90, body: 'Check the bottom', author_name: 'Staff',
+      created_at: '2026-11-14T17:00:00Z', parent_id: null, resolved_at: null },
+    { id: 'second', anchor_kind: 'highlight', quote: 'Missing text', range_start: 0, range_end: 12, body: 'Fix text', author_name: 'Staff',
+      created_at: '2026-11-14T17:01:00Z', parent_id: null, resolved_at: null },
+  ];
+  const writes: { action?: string; anchor?: unknown }[] = [];
+  const dom = new JSDOM(renderMockupViewer({ html, nonce: 'test', review: { requestId: id, versionId, canWrite: true } }), {
+    runScripts: 'dangerously',
+    beforeParse(window) {
+      Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', { get: () => 300 });
+      Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get: () => 540 });
+      Object.defineProperty(window.HTMLElement.prototype, 'scrollHeight', { get: () => 2000 });
+      window.fetch = (async (_url: string, init?: RequestInit) => {
+        if (!init?.body) return Response.json({ comments: entries });
+        const input = JSON.parse(String(init.body));
+        writes.push(input);
+        if (input.action === 'resolve') entries[0].resolved_at = '2026-11-14T17:02:00Z';
+        return Response.json({ ok: true });
+      }) as typeof fetch;
+    },
+  });
+  try {
+    const get = <T extends HTMLElement = HTMLElement>(id: string) => dom.window.document.getElementById(id) as T;
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    await settle();
+    assert.equal(get('mockup').style.height, '2000px');
+    assert.match(get('thread-list').textContent!, /Orphaned/);
+    const marker = () => get('markers').querySelector<HTMLButtonElement>('[data-thread="first"]');
+    assert.equal(marker()?.textContent, '1');
+    marker()?.click();
+    assert.equal(get('thread-list').querySelector('[data-thread="first"]')?.getAttribute('aria-pressed'), 'true');
+    assert.match(get('thread-detail').textContent!, /Check the bottom/);
+    get('mobile').click();
+    assert.equal(marker(), null);
+    get('thread-list').querySelector<HTMLButtonElement>('[data-thread="first"]')?.click();
+    assert.equal(get('desktop').getAttribute('aria-pressed'), 'true');
+    assert.equal(dom.window.document.activeElement, marker());
+    get('thread-detail').querySelector('button')?.click();
+    await settle();
+    assert.equal(writes[0]?.action, 'resolve');
+    assert.equal(get<HTMLSelectElement>('status-filter').value, 'resolved');
+    assert.match(get('thread-detail').textContent!, /Reopen/);
+
+    get('pin-tool').click();
+    assert.equal(get('hit-layer').hidden, false);
+    get('hit-layer').dispatchEvent(new dom.window.MouseEvent('click', { clientX: 150, clientY: 250 }));
+    assert.match(get('composer').textContent!, /New pin/);
+    get<HTMLTextAreaElement>('comment-body').value = 'Check this exact location';
+    get<HTMLFormElement>('composer').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await settle();
+    assert.deepEqual(writes[1].anchor, { kind: 'pin', viewport: 'desktop', xPct: 50, yPct: 60, selector: null });
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('viewer composes highlights from closed-shadow text selection and paints their range', async () => {
+  let copy: ShadowRoot | undefined;
+  let selection: Range | undefined;
+  const writes: Record<string, unknown>[] = [];
+  const comments: Record<string, unknown>[] = [];
+  const dom = new JSDOM(renderMockupViewer({
+    html: '<p>Before <em>😀 and text</em> after</p>', nonce: 'test',
+    review: { requestId: id, versionId, canWrite: true },
+  }), {
+    runScripts: 'dangerously',
+    beforeParse(window) {
+      const attach = window.HTMLElement.prototype.attachShadow;
+      window.HTMLElement.prototype.attachShadow = function (options: ShadowRootInit) {
+        assert.equal(options.mode, 'closed');
+        copy = attach.call(this, options);
+        Object.defineProperty(copy, 'getSelection', {
+          value: () => ({ getComposedRanges: () => selection ? [selection] : [] }),
+        });
+        return copy;
+      };
+      window.Range.prototype.getClientRects = () => [{ left: 30, top: 35, right: 120, bottom: 58 }] as unknown as DOMRectList;
+      window.HTMLElement.prototype.getBoundingClientRect = () => ({
+        left: 0, top: 0, right: 300, bottom: 540,
+      }) as DOMRect;
+      Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', { get: () => 300 });
+      Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get: () => 540 });
+      window.fetch = (async (_url: string, init?: RequestInit) => {
+        if (!init?.body) return Response.json({ comments });
+        const input = JSON.parse(String(init.body));
+        writes.push(input);
+        comments.push({ id: 'selected', author_name: 'Reviewer', created_at: '2026-11-14T17:00:00Z',
+          anchor_kind: 'highlight', quote: input.anchor.quote, body: input.body, resolved_at: null, parent_id: null,
+          range_start: input.anchor.start, range_end: input.anchor.end });
+        return Response.json({ ok: true, id: 'selected' });
+      }) as typeof fetch;
+    },
+  });
+  try {
+    const doc = dom.window.document;
+    const button = (name: string) => doc.querySelector<HTMLButtonElement>('#' + name)!;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(doc.getElementById('measurement')?.shadowRoot, null);
+    button('text-tool').click();
+    assert.equal(doc.getElementById('measurement')?.getAttribute('aria-hidden'), 'false');
+    const node = copy?.querySelector('em')?.firstChild;
+    assert.ok(node);
+    selection = doc.createRange();
+    selection.setStart(node, 0);
+    selection.setEnd(node, 6);
+    doc.dispatchEvent(new dom.window.Event('selectionchange'));
+    assert.equal(button('text-done').disabled, false);
+    button('text-done').click();
+    assert.equal(doc.getElementById('measurement')?.getAttribute('aria-hidden'), 'true');
+    assert.equal(doc.getElementById('composer-quote')?.textContent, '😀 and');
+    doc.querySelector<HTMLTextAreaElement>('#comment-body')!.value = 'Change this text';
+    doc.getElementById('composer')?.dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(writes[0].anchor, { kind: 'highlight', start: 7, end: 12, quote: '😀 and' });
+    assert.equal(doc.querySelector('#markers .highlight-fragment')?.getAttribute('aria-label'), 'Highlight 1 by Reviewer');
+    assert.equal(doc.querySelector('#thread-list button[data-thread="selected"]')?.getAttribute('aria-pressed'), 'true');
+  } finally {
+    dom.window.close();
   }
 });

@@ -5,6 +5,7 @@ import { mockupRequest } from './mockup-routes';
 import { staffContext } from './staff';
 import { uuid } from './list';
 import { isMockupKey, mockupBucket, mockupPayloadSchema, validMockupFile } from './mockup';
+import { canWriteApproval } from './permissions';
 import { mockupViewerCsp, renderMockupViewer } from './mockup-viewer';
 
 export function createMockupViewer(deps = { agencyActor, createAdminClient }) {
@@ -69,7 +70,10 @@ export function createMockupViewer(deps = { agencyActor, createAdminClient }) {
     const pngPath = (mode: string, key?: string | null) => key && isMockupKey(key, org, 'png')
       ? `/approvals/${id}/mockup?version=${selectedVersionId}&asset=${mode}` : undefined;
     return new Response(renderMockupViewer({
-      html, nonce, desktopPng: pngPath('desktop', desktopPngKey), mobilePng: pngPath('mobile', mobilePngKey),
+      html, nonce,
+      review: { requestId: id, versionId: selectedVersionId,
+        canWrite: !target.archived_at && canWriteApproval(ctx.members.find(member => member.organization_id === org)?.role) },
+      desktopPng: pngPath('desktop', desktopPngKey), mobilePng: pngPath('mobile', mobilePngKey),
     }), { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } });
   };
 }

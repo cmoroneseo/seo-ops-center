@@ -6,6 +6,38 @@ import { uuid } from './list';
 import { applyCommentSuggestion } from './apply-comment';
 import { rowAnchor } from './comment-row';
 import { mockupRequest } from './mockup-routes';
+import { isMockupKey, mockupBucket, mockupPayloadSchema, validMockupFile } from './mockup';
+import { mockupCommentAnchor, mockupCommentRow } from './mockup-comment-anchors';
+
+export function createStaffCommentList(dependencies = { agencyActor, createAdminClient }) {
+  return async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
+    const ctx = await staffContext(request, dependencies);
+    if (!ctx) return json({ error: 'Unauthorized' }, 401);
+    if (ctx.unavailable) return json({ error: 'Memberships unavailable.' }, 503);
+    const { id } = await params;
+    const target = await mockupRequest(ctx, id, false);
+    const versionId = new URL(request.url).searchParams.get('version');
+    if (!target || !versionId || !uuid.test(versionId)) return json({ error: 'Mockup version not found.' }, 404);
+    const { admin, actor } = ctx;
+    const [bot, version] = await Promise.all([
+      admin.from('approval_bot_actors').select('user_id').eq('user_id', actor).maybeSingle(),
+      admin.from('approval_item_versions').select('item_id').eq('request_id', id)
+        .eq('organization_id', target.organization_id).eq('id', versionId).maybeSingle(),
+    ]);
+    if (bot.error || bot.data) return json({ error: 'Forbidden' }, 403);
+    if (version.error || !version.data) return json({ error: 'Mockup version not found.' }, 404);
+    const comments = [];
+    const fields = 'id,parent_id,created_at,author_name,body,anchor_kind,resolved_at,mockup_viewport,mockup_x_pct,mockup_y_pct,mockup_selector,quote,quote_prefix,quote_suffix,range_start,range_end';
+    for (let offset = 0; ; offset += 500) {
+      const result = await admin.from('approval_comments').select(fields).eq('organization_id', target.organization_id)
+        .eq('request_id', id).eq('item_id', version.data.item_id).eq('version_id', versionId)
+        .eq('author_kind', 'staff').order('created_at').order('id').range(offset, offset + 499);
+      if (result.error) return json({ error: 'Comments could not be loaded.' }, 503);
+      comments.push(...result.data);
+      if (result.data.length < 500) return json({ comments });
+    }
+  };
+}
 
 export function createStaffComment(dependencies = { agencyActor, createAdminClient }) {
   return staffLink(async (request, { params }) => {
@@ -21,21 +53,37 @@ export function createStaffComment(dependencies = { agencyActor, createAdminClie
       || typeof input.body !== 'string' || !input.body.trim() || input.body.length > 4000 || input.body.includes('\0')) {
       return json({ error: 'Enter a comment of up to 4,000 characters.' }, 400);
     }
+    const anchor = input.anchor === undefined ? undefined : mockupCommentAnchor.safeParse(input.anchor);
+    if (anchor && !anchor.success) return json({ error: 'Invalid mockup anchor.' }, 400);
     const { admin, actor } = ctx;
     const [version, profile, bot] = await Promise.all([
-      admin.from('approval_item_versions').select('item_id').eq('id', input.versionId)
+      admin.from('approval_item_versions').select('item_id,payload').eq('id', input.versionId)
         .eq('request_id', id).eq('organization_id', target.organization_id).maybeSingle(),
       admin.from('users').select('full_name').eq('id', actor).maybeSingle(),
       admin.from('approval_bot_actors').select('user_id').eq('user_id', actor).maybeSingle(),
     ]);
     if (bot.error || bot.data) return json({ error: 'Forbidden' }, 403);
     if (!version.data || version.error) return json({ error: 'Mockup version not found.' }, 404);
+    let source: string | undefined;
+    if (anchor?.data.kind === 'highlight') {
+      const payload = mockupPayloadSchema.safeParse(version.data.payload);
+      if (!payload.success || !isMockupKey(payload.data.htmlKey, target.organization_id, 'html')) {
+        return json({ error: 'Mockup HTML is unavailable.' }, 409);
+      }
+      const { data, error } = await admin.storage.from(mockupBucket).download(payload.data.htmlKey);
+      if (error || !data || !validMockupFile('htmlKey', data.type.split(';')[0], data.size)) {
+        return json({ error: 'Mockup HTML is unavailable.' }, 409);
+      }
+      source = await data.text();
+    }
+    const row = mockupCommentRow(anchor?.data, source);
+    if (!row) return json({ error: 'This quote does not match the selected mockup version.' }, 409);
     const added = await admin.from('approval_comments').insert({
       organization_id: target.organization_id, request_id: id, item_id: version.data.item_id, version_id: input.versionId,
       author_kind: 'staff', author_user_id: actor, author_name: profile.data?.full_name?.trim().slice(0, 120) || 'Staff reviewer',
-      anchor_kind: 'page', body: input.body.trim(),
-    });
-    return added.error ? json({ error: 'Comment could not be saved.' }, 400) : json({ ok: true }, 201);
+      ...row, body: input.body.trim(),
+    }).select('id').single();
+    return added.error ? json({ error: 'Comment could not be saved.' }, 400) : json({ ok: true, id: added.data.id }, 201);
   });
 }
 export function createCommentAction(dependencies = { agencyActor, createAdminClient }) {
@@ -68,6 +116,11 @@ export function createCommentAction(dependencies = { agencyActor, createAdminCli
     const body = await request.json().catch(() => null);
     if (!body || !['accept', 'decline', 'resolve', 'reopen', 'reply', 'download'].includes(body.action))
       return json({ error: 'Invalid action.' }, 400);
+    const mockup = await mockupRequest(ctx, id, true);
+    if (mockup && mockup.archived_at) return json({ error: 'This mockup is archived.' }, 409);
+    if (mockup && (c.parent_id || !['resolve', 'reopen', 'reply'].includes(body.action))) {
+      return json({ error: 'Invalid mockup thread action.' }, 400);
+    }
     const args: Record<string, unknown> = { p_actor: actor, p_comment_id: commentId, p_now: new Date().toISOString() };
     if (body.action === 'download') {
       if (!c.suggested_image_key || !c.suggested_image_key.startsWith(`gbp-approvals/${id}/`))
@@ -76,9 +129,11 @@ export function createCommentAction(dependencies = { agencyActor, createAdminCli
       return signed.error ? json({ error: 'Download unavailable.' }, 400) : json({ url: signed.data.signedUrl });
     }
     if (body.action === 'reply') {
-      if (c.parent_id || typeof body.reply !== 'string' || !body.reply.trim() || body.reply.length > 2000)
+      if (c.parent_id || typeof body.reply !== 'string' || !body.reply.trim() || body.reply.length > 2000 || body.reply.includes('\0'))
         return json({ error: 'Enter a reply up to 2000 characters.' }, 400);
-      const reply = await admin.from('approval_comments').insert({ organization_id: c.organization_id, request_id: id, item_id: c.item_id, version_id: c.version_id, parent_id: c.id, author_kind: 'staff', author_user_id: actor, author_name: 'Marketing Empire Group', anchor_kind: 'page', body: body.reply.trim() });
+      const profile = mockup ? await admin.from('users').select('full_name').eq('id', actor).maybeSingle() : null;
+      const authorName = mockup ? profile?.data?.full_name?.trim().slice(0, 120) || 'Staff reviewer' : 'Marketing Empire Group';
+      const reply = await admin.from('approval_comments').insert({ organization_id: c.organization_id, request_id: id, item_id: c.item_id, version_id: c.version_id, parent_id: c.id, author_kind: 'staff', author_user_id: actor, author_name: authorName, anchor_kind: 'page', body: body.reply.trim() });
       return reply.error ? json({ error: 'Reply could not be saved.' }, 400) : json({ ok: true });
     }
     if (body.action === 'accept') {

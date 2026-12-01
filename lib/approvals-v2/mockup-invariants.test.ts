@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fc from 'fast-check';
 import { createDraft, postVersion, send } from '../test-support/approval-database';
-import { createBotMockup, currentItem, mockupBotId, mockupDatabase, mockupPayload, seedMockupBot } from './mockup-test-support';
+import { createBotMockup, currentItem, migration156, mockupBotId, mockupDatabase, mockupPayload, seedMockupBot } from './mockup-test-support';
 import { call, client, expiry, hash, now, org, owner, post } from './test-database';
 
 const page = { position: 1, payload: {
@@ -12,15 +12,17 @@ const page = { position: 1, payload: {
 const shapes = fc.array(fc.constantFrom('mockup', 'gbp_post', 'page'), { maxLength: 4 });
 const action = fc.record({
   target: fc.nat(7),
-  kind: fc.constantFrom('send', 'issue', 'release', 'draft', 'archive', 'unarchive', 'version', 'mixed', 'review', 'internal', 'read', 'respond'),
+  kind: fc.constantFrom('send', 'issue', 'release', 'draft', 'archive', 'unarchive', 'version', 'mixed', 'review', 'internal', 'read', 'respond', 'pin', 'highlight', 'general', 'reply', 'resolve', 'reopen'),
 });
 
-test('arbitrary staff actions keep staff and bot mockups in draft and out of all token payloads', async t => {
+test('arbitrary staff actions keep mockups and their comments private across client and internal tokens', async t => {
   const db = await mockupDatabase(t);
+  await db.exec(migration156);
   await fc.assert(fc.asyncProperty(shapes, fc.array(action, { minLength: 1, maxLength: 20 }), async (extra, actions) => {
     await db.exec('begin');
     try {
       const hidden = new Set<string>();
+      const privateThreads = new Map<string, { id: string; version: string }>();
       await seedMockupBot(db);
       const picks = ['mockup', 'gbp_post', 'page', 'mockup', ...extra] as const;
       const requests = [];
@@ -56,6 +58,28 @@ test('arbitrary staff actions keep staff and bot mockups in draft and out of all
         const { id, itemId, itemType, token } = request;
         const isMockup = itemType === 'mockup';
         let result: Record<string, unknown>;
+        if (isMockup && ['pin', 'highlight', 'general', 'reply'].includes(kind)) {
+          const current = await currentItem(db, id);
+          const prior = privateThreads.get(id);
+          const archived = (await db.query<{ archived: boolean }>(
+            'select archived_at is not null as archived from approval_requests where id=$1', [id])).rows[0].archived;
+          if (!archived && (kind !== 'reply' || prior)) {
+            const secret = hash('private-comment-' + id + '-' + index);
+            hidden.add(secret);
+            const replyTo = kind === 'reply' ? prior!.id : null;
+            const versionId = kind === 'reply' ? prior!.version : current.current_version_id;
+            const quote = kind === 'highlight' ? 'one secret quote' : null;
+            const { rows } = await db.query<{ id: string }>(`insert into approval_comments
+              (organization_id,request_id,item_id,version_id,parent_id,author_kind,author_user_id,author_name,body,
+              anchor_kind,pin_target,mockup_viewport,mockup_x_pct,mockup_y_pct,range_start,range_end,quote,quote_hash,quote_prefix,quote_suffix)
+              values($1,$2,$3,$4,$5,'staff',$6,'Reviewer',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) returning id`,
+            [org, id, itemId, versionId, replyTo, owner, secret, kind === 'pin' || kind === 'highlight' ? kind : 'page',
+              kind === 'pin' ? 'design' : null, kind === 'pin' ? 'desktop' : null, kind === 'pin' ? 25 : null, kind === 'pin' ? 75 : null,
+              quote ? 0 : null, quote?.length ?? null, quote, quote ? hash(quote) : null, quote ? '' : null, quote ? '' : null]);
+            hidden.add(rows[0].id);
+            if (!replyTo) privateThreads.set(id, { id: rows[0].id, version: versionId });
+          }
+        }
         switch (kind) {
           case 'send':
             result = await send(db, id, token);
@@ -116,6 +140,16 @@ test('arbitrary staff actions keep staff and bot mockups in draft and out of all
             publicPayload(result);
             break;
           }
+          case 'resolve':
+          case 'reopen': {
+            const thread = privateThreads.get(id);
+            if (!thread) break;
+            const archived = (await db.query<{ archived: boolean }>(
+              'select archived_at is not null as archived from approval_requests where id=$1', [id])).rows[0].archived;
+            if (!archived) await call(db, 'select ' + (kind === 'resolve' ? 'resolve_approval_comment($1,$2,null,$3)' : 'reopen_approval_comment($1,$2,$3)') + ' result',
+              [owner, thread.id, now]);
+            break;
+          }
           case 'read':
             publicPayload(await call(db, 'select get_approval_item_by_token($1,$2,$3) result', [token, itemId, now]));
             break;
@@ -136,6 +170,7 @@ test('arbitrary staff actions keep staff and bot mockups in draft and out of all
             assert.deepEqual(internal, { ok: false, code: 'not_found' });
           }
           publicPayload(review);
+          publicPayload(await call(db, 'select get_gbp_approval_by_token($1,$2) result', [request.token, now]));
           publicPayload(internal);
         }
         publicPayload(await call(db, 'select get_approval_internal_review($1,$2) result', [clientInternal, now]));
