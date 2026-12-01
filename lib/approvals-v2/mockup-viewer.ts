@@ -51,8 +51,8 @@ export function renderMockupViewer({ html, desktopPng, mobilePng, nonce, review 
     <div id="hit-layer" hidden></div><div id="markers"></div><div id="preview-tip" role="tooltip" hidden></div>
   </div>`;
   const controls = review?.canWrite && html !== null ? `<div class="group" role="group" aria-label="Annotation tools">
-    <button id="pin-tool" type="button" aria-pressed="false" aria-keyshortcuts="C" title="Pin comment (C)">Pin <kbd aria-hidden="true">C</kbd></button>
-    <button id="text-tool" type="button" aria-pressed="false" title="Comment on selected text">Highlight</button>
+    <button id="pin-tool" type="button" aria-pressed="false" aria-keyshortcuts="C" title="Click anywhere on the mockup to pin a comment (C)">Comment <kbd aria-hidden="true">C</kbd></button>
+    <button id="text-tool" type="button" aria-pressed="false" title="Select text on the mockup to comment on it">Highlight text</button>
     <button id="text-done" type="button" hidden disabled>Comment on selection</button>
     </div><p id="selection-help" role="status" hidden></p>` : '';
   const comments = !review ? '' : `<aside id="comments" aria-label="Mockup comments">

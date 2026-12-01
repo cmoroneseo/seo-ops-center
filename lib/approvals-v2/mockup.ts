@@ -36,6 +36,16 @@ export function isMockupKey(key: string, orgId: string, extension: 'html' | 'png
   return key.startsWith(`${orgId}/`) && keyPattern(extension).test(key);
 }
 
+// Hosted Supabase Storage rewrites HTML responses to text/plain on download
+// (by design, so stored HTML never renders on its origin), even though the
+// object metadata keeps text/html. Upload already enforced text/html, and the
+// caller has checked the org-scoped .html key, so accept either type here.
+export function validMockupHtmlDownload(blob: { type: string; size: number } | null | undefined) {
+  const mime = blob?.type.split(';')[0].trim().toLowerCase();
+  return !!blob && (mime === 'text/html' || mime === 'text/plain' || mime === '')
+    && validMockupFile('htmlKey', 'text/html', blob.size);
+}
+
 export function validMockupFile(slot: MockupFileKey, mime: unknown, size: unknown, name?: string) {
   const format = mockupFiles[slot];
   return mime === format.mime && typeof size === 'number'
