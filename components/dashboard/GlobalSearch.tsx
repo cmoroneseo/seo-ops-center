@@ -8,7 +8,7 @@ import { clientScopeLabel } from '@/lib/hour-format';
 import { clientIdFromPath, openVaultCommand, useVaultCommandList } from '@/components/vault/vault-commands';
 import { CommandPaletteResults } from '@/components/dashboard/CommandPaletteResults';
 import { useOrganization } from '@/components/providers/organization-provider';
-import { searchCommandResults } from '@/lib/dashboard/command-palette';
+import { COMMAND_PALETTE_CLIENT_STATUSES, matchPaletteClients, searchCommandResults } from '@/lib/dashboard/command-palette';
 import { searchOrgProjectsAndTasks } from '@/lib/supabase/global-search';
 
 interface GlobalSearchProps {
@@ -17,7 +17,7 @@ interface GlobalSearchProps {
 }
 
 export function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
-    const { clients } = useClients({ statuses: ['Active'] });
+    const { clients } = useClients({ statuses: COMMAND_PALETTE_CLIENT_STATUSES });
     return isOpen ? <OpenGlobalSearch onClose={onClose} clients={clients} /> : null;
 }
 
@@ -36,13 +36,7 @@ function OpenGlobalSearch({ onClose, clients }: {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [onClose]);
 
-    const normalizedQuery = query.trim().toLowerCase();
-    const results = normalizedQuery.length >= 2
-        ? clients.filter(c =>
-            c.clientName.toLowerCase().includes(normalizedQuery) ||
-            c.accountManager.toLowerCase().includes(normalizedQuery)
-        ).slice(0, 5)
-        : [];
+    const results = matchPaletteClients(clients, query);
 
     const handleSelect = (clientId: string) => {
         router.push(`/workspace/${clientId}`);
