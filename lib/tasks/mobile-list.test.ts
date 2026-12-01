@@ -101,3 +101,9 @@ test('the tasks toolbar keeps New Task on one line and the page does not scroll 
     assert.match(page, /whitespace-nowrap[^"]*"[\s\S]{0,120}New Task/);
     assert.match(page, /flex-wrap items-center/);
 });
+
+test('New Task offers active and onboarding clients', () => {
+    const page = readFileSync(new URL('../../app/(dashboard)/tasks/page.tsx', import.meta.url), 'utf8');
+    assert.match(page, /useClients\(\{\s*statuses:\s*\['Active',\s*'Onboarding'\]\s*\}\)/);
+    assert.doesNotMatch(page, /statuses:\s*\['Active'\]/);
+});

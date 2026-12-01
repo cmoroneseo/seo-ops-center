@@ -36,7 +36,7 @@ export default function TasksPage() {
     const clearClientParams = new URLSearchParams(searchParams.toString());
     clearClientParams.delete('client');
     const { organization, isLoading: organizationLoading } = useOrganization();
-    const { clients } = useClients({ statuses: ['Active'] });
+    const { clients } = useClients({ statuses: ['Active', 'Onboarding'] });
     const { clientId: selectedClientId } = useSelectedClient();
     const selectedClient = clients.find(client => client.id === selectedClientId);
     const { userId, isLoading: memberLoading } = useCurrentMember();
