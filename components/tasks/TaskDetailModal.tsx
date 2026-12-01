@@ -1707,7 +1707,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                     <button
                                         onClick={handlePostComment}
                                         disabled={!newComment.trim() || postingComment}
-                                        className="px-3 py-1 bg-primary text-primary-foreground text-[10px] font-bold rounded hover:bg-primary/90 disabled:opacity-50 transition-colors"
+                                        className="px-3 py-1 bg-primary text-primary-foreground text-xs font-bold rounded hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground transition-colors"
                                     >
                                         {postingComment ? 'Posting…' : 'Post Comment'}
                                     </button>
