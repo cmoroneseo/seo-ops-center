@@ -123,6 +123,15 @@ export function CreateTaskModal({
     const [subtaskTitles, setSubtaskTitles] = useState<string[]>([]);
     const [subtaskInput, setSubtaskInput] = useState('');
 
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, onClose]);
+
     // Fetch org members once per modal session
     useEffect(() => {
         if (!isOpen || !organizationId || orgMembers.length > 0) return;
