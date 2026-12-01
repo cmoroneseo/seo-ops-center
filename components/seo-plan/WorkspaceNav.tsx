@@ -5,7 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const PRIMARY = [
-    ['overview', 'Overview'],
+    ['overview', 'Summary'],
     ['campaign', 'Plan'],
     ['tasks', 'Tasks'],
     ['insights', 'Search'],

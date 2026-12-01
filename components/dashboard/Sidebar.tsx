@@ -245,7 +245,7 @@ export function Sidebar() {
                         type="button"
                         aria-haspopup="menu"
                         aria-expanded={menu === 'agency'}
-                        title="Agency"
+                        title="Across clients"
                         onClick={() => setMenu(menu === 'agency' ? null : 'agency')}
                         className={navClass(agencyActive)}
                     >
@@ -253,7 +253,7 @@ export function Sidebar() {
                             <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-primary" aria-hidden />
                         )}
                         <Building2 className="h-4 w-4 shrink-0" aria-hidden />
-                        <span className="hidden flex-1 truncate text-left xl:inline">Agency</span>
+                        <span className="hidden flex-1 truncate text-left xl:inline">Across clients</span>
                         <ChevronDown className={cn('hidden h-3.5 w-3.5 shrink-0 xl:block', menu === 'agency' && 'rotate-180')} />
                     </button>
                     {menu === 'agency' && (

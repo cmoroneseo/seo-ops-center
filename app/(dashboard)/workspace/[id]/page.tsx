@@ -221,7 +221,7 @@ export default function ClientDetailPage() {
     }, [id, searchKey]);
 
     // The vault tab exists only after the allowlist resolves true. A shared
-    // ?tab=vault link stays on Overview while the flag is off.
+    // ?tab=vault link stays on Summary while the flag is off.
     useEffect(() => {
         if (vaultEnabled === false) {
             setActiveTabState(current => (current === 'vault' ? 'overview' : current));
@@ -746,7 +746,7 @@ export default function ClientDetailPage() {
                 </Suspense>
             )}
 
-            {/* Overview tab content */}
+            {/* Summary tab content */}
             {activeTab === 'overview' && v2On && (
                 <>
                 <PlanOverviewPanel

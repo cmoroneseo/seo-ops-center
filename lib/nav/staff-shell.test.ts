@@ -19,11 +19,28 @@ import {
 
 const flags = { keywordTracking: true, vault: true, campaignWorkspace: false };
 
+test('cross-client navigation uses the Across clients label on desktop and mobile', () => {
+    const sidebar = readFileSync(new URL('../../components/dashboard/Sidebar.tsx', import.meta.url), 'utf8');
+    const mobile = readFileSync(new URL('../../components/dashboard/MobileNav.tsx', import.meta.url), 'utf8');
+    assert.match(sidebar, /title="Across clients"/);
+    assert.match(sidebar, />Across clients<\/span>/);
+    assert.match(mobile, />\s*Across clients\s*<\/span>/);
+});
+
+test('Summary keeps the overview tab URL in both navigation layouts', () => {
+    for (const pipelineNav of [false, true]) {
+        const [summary] = clientSections('summit', { ...flags, pipelineNav })[0].links;
+        assert.deepEqual(summary, {
+            id: 'overview', label: 'Summary', tab: 'overview', href: '/workspace/summit?tab=overview',
+        });
+    }
+});
+
 test('client sections follow the approved groups and omit concept rows', () => {
     const on = clientSections('summit', { keywordTracking: true, vault: false, campaignWorkspace: false });
     assert.deepEqual(on.map(section => section.label), ['Client workspace', 'Search performance', 'More']);
     assert.deepEqual(on[0].links.map(link => link.label), [
-        'Overview', 'SEO Plan', 'All tasks', 'Deliverables',
+        'Summary', 'SEO Plan', 'All tasks', 'Deliverables',
     ]);
     assert.deepEqual(on[1].links.map(link => link.label), ['Search', 'Changes', 'Rankings']);
     assert.equal(on[1].links[0].href, '/workspace/summit?tab=insights');
@@ -64,7 +81,7 @@ test('agency menu is the readable cross-client list, with the portfolio only whe
     assert.equal([...plain, ...flagged].some(link => ['/dashboard', '/tasks'].includes(link.href)), false);
 });
 
-test('switching clients keeps the module, and a closed rankings flag opens Overview', () => {
+test('switching clients keeps the module, and a closed rankings flag opens Summary', () => {
     assert.equal(switchClientHref({
         fromPathname: '/workspace/summit',
         fromSearch: 'tab=rankings',
@@ -145,20 +162,20 @@ test('active rows follow the workspace tab, and the client list is not every wor
     assert.equal(isAgencyLinkActive('/dashboard', '/dashboard'), true);
 });
 
-test('campaign sits after Overview only while its flag is on, and a closed flag opens Overview', () => {
+test('campaign sits after Summary only while its flag is on, and a closed flag opens Summary', () => {
     const on = clientSections('summit', { keywordTracking: false, vault: false, campaignWorkspace: true });
     assert.deepEqual(on[0].links.map(link => link.label), [
-        'Overview', 'Roadmap', 'All tasks', 'Deliverables',
+        'Summary', 'Roadmap', 'All tasks', 'Deliverables',
     ]);
     assert.equal(on[0].links.some(link => link.label === 'SEO Plan' || link.tab === 'campaign'), false);
     assert.equal(on[0].links[1].href, '/workspace/summit?tab=campaign-workspace');
     assert.equal(on[0].links[1].tab, 'campaign-workspace');
-    assert.ok(on[0].links.findIndex(link => link.label === 'Overview') < on[0].links.findIndex(link => link.label === 'Roadmap'));
+    assert.ok(on[0].links.findIndex(link => link.label === 'Summary') < on[0].links.findIndex(link => link.label === 'Roadmap'));
     assert.ok(on[0].links.findIndex(link => link.label === 'Roadmap') < on[0].links.findIndex(link => link.label === 'All tasks'));
 
     const off = clientSections('summit', { keywordTracking: true, vault: true, campaignWorkspace: false });
     assert.equal(off[0].links.some(link => link.label === 'Roadmap' || link.tab === 'campaign-workspace'), false);
-    assert.deepEqual(off[0].links.map(link => link.label).slice(0, 3), ['Overview', 'SEO Plan', 'All tasks']);
+    assert.deepEqual(off[0].links.map(link => link.label).slice(0, 3), ['Summary', 'SEO Plan', 'All tasks']);
 
     const flagsOn = { keywordTracking: true, vault: true, campaignWorkspace: true };
     const flagsOff = { ...flagsOn, campaignWorkspace: false };
@@ -219,7 +236,7 @@ function legacySections(options: { keywordTracking: boolean; vault: boolean; cam
         workspaceLink('integrations', 'Integrations', 'integrations'),
     ];
     if (options.vault) overflow.push(workspaceLink('vault', 'Vault', 'vault'));
-    const workspace: StaffLink[] = [workspaceLink('overview', 'Overview', 'overview')];
+    const workspace: StaffLink[] = [workspaceLink('overview', 'Summary', 'overview')];
     if (options.campaignWorkspace) workspace.push(workspaceLink('campaign-workspace', 'Roadmap', 'campaign-workspace'));
     else workspace.push(workspaceLink('plan', 'SEO Plan', 'campaign'));
     workspace.push(
@@ -275,7 +292,7 @@ test('pipeline nav on regroups the same routes and lists Content', () => {
     assert.deepEqual(on.map(section => section.label), ['', 'Planning', 'Delivery', 'More']);
     assert.deepEqual(on.map(section => section.id), ['client', 'pipeline', 'delivery', 'more']);
 
-    assert.deepEqual(on[0].links.map(link => link.label), ['Overview']);
+    assert.deepEqual(on[0].links.map(link => link.label), ['Summary']);
     assert.equal(on[0].links[0].href, '/workspace/summit?tab=overview');
 
     assert.deepEqual(on[1].links.map(link => link.label), ['Topic map', 'Content', 'Changes', 'Opportunities']);
@@ -407,7 +424,7 @@ test('tabless client links use agency path matching', () => {
     assert.equal(isClientLinkActive('/workspace/summit', '?tab=reports', link, flags), false);
 });
 
-test('Agency is active only on its destinations', () => {
+test('Across clients is active only on its destinations', () => {
     const sidebar = readFileSync(new URL('../../components/dashboard/Sidebar.tsx', import.meta.url), 'utf8');
     assert.match(sidebar, /agencyActive = agency\.some\(link => isAgencyLinkActive\(selected\.pathname, link\.href\)\)/);
     assert.match(sidebar, /className=\{navClass\(agencyActive\)\}/);

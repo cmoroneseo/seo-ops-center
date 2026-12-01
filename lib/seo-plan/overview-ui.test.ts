@@ -67,13 +67,13 @@ test('overview counts selected onboarding work and undated tasks without a due c
     assert.match(html, /These hours start after launch|Hours start after launch/);
 });
 
-test('v2 navigation is Overview, Plan, Tasks, Search, and More', () => {
+test('v2 navigation is Summary, Plan, Tasks, Search, and More', () => {
     const html = renderToStaticMarkup(createElement(WorkspaceNav, {
         active: 'overview',
         vault: true,
         onSelect: () => {},
     }));
-    assert.match(html, /Overview/);
+    assert.match(html, />Summary</);
     assert.match(html, />Plan</);
     assert.match(html, />Tasks</);
     assert.match(html, />Search</);
