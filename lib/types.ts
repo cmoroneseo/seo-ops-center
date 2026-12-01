@@ -387,6 +387,7 @@ export interface SiteCrawlRun {
     errorSummary?: string;
     startedAt?: string;
     completedAt?: string;
+    lastProgressAt?: string;
     createdAt: string;
     updatedAt: string;
 }

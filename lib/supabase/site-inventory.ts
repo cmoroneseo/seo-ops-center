@@ -24,6 +24,7 @@ export function rowToSiteCrawlRun(row: Record<string, unknown>, excludedAssetCou
         ...(row.error_summary ? { errorSummary: String(row.error_summary) } : {}),
         ...(row.started_at ? { startedAt: String(row.started_at) } : {}),
         ...(row.completed_at ? { completedAt: String(row.completed_at) } : {}),
+        ...(row.last_progress_at ? { lastProgressAt: String(row.last_progress_at) } : {}),
         createdAt: String(row.created_at),
         updatedAt: String(row.updated_at),
     };
