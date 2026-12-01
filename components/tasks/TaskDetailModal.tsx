@@ -1,5 +1,6 @@
 'use client';
 
+import { commentAuthor } from '@/lib/tasks/comment-author';
 import { memberChipLabel } from '@/lib/tasks/member-chip-label';
 
 import { useState, useEffect, useCallback, useRef, useId } from 'react';
@@ -873,13 +874,15 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
 
     const handlePostComment = async () => {
         if (!newComment.trim() || !task || !organization) return;
-        const currentMember = memberships.find(m => m.organizationId === organization.id);
         setPostingComment(true);
+        const memberName = orgMembers.find(m => m.id === currentUserId)?.name;
+        const user = memberName ? undefined : (await getOrganizationMembers(organization.id))
+            .find(m => m.userId === currentUserId)?.user;
         const result = await createTaskComment({
             organizationId: organization.id,
             taskId: task.id,
             authorId: currentUserId,
-            authorName: currentMember ? undefined : 'Unknown',
+            authorName: memberChipLabel(memberName || user?.fullName?.trim() || user?.email || ''),
             body: newComment.trim(),
         });
         if (result.success && result.data) {
@@ -1672,22 +1675,25 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                             {/* Existing comments */}
                             {comments.length > 0 && (
                                 <div className="space-y-4">
-                                    {comments.map(c => (
-                                        <div key={c.id} className="flex gap-3">
-                                            <div className="h-7 w-7 rounded-full bg-primary/20 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
-                                                {(c.authorName ?? 'U').charAt(0).toUpperCase()}
-                                            </div>
-                                            <div className="flex-1">
-                                                <div className="flex items-center gap-2 mb-1">
-                                                    <span className="text-xs font-bold">{c.authorName ?? 'Team member'}</span>
-                                                    <span className="text-[10px] text-muted-foreground">
-                                                        {new Date(c.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                                    </span>
+                                    {comments.map(c => {
+                                        const { label, initials } = commentAuthor(c, orgMembers);
+                                        return (
+                                            <div key={c.id} className="flex gap-3">
+                                                <div className="h-7 w-7 rounded-full bg-primary/20 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
+                                                    {initials}
                                                 </div>
-                                                <p className="text-xs text-foreground whitespace-pre-wrap">{c.body}</p>
+                                                <div className="flex-1">
+                                                    <div className="flex items-center gap-2 mb-1">
+                                                        <span className="text-xs font-bold">{label}</span>
+                                                        <span className="text-[10px] text-muted-foreground">
+                                                            {new Date(c.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-xs text-foreground whitespace-pre-wrap">{c.body}</p>
+                                                </div>
                                             </div>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             )}
 
