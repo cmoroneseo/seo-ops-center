@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, Shield, Users, Plus, Loader2, MessageSquarePlus, Bug, Lightbulb, MessageSquare, ExternalLink, ChevronDown, Palette } from 'lucide-react';
+import { Bell, Shield, Users, Loader2, MessageSquarePlus, Bug, Lightbulb, MessageSquare, ExternalLink, ChevronDown, Palette } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
@@ -10,6 +10,7 @@ import { User as UserType, OrganizationMember } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { AppearanceTab } from '@/components/settings/AppearanceTab';
 import { ProfileInformationCard } from '@/components/settings/ProfileInformationCard';
+import { TeamInviteForm } from '@/components/settings/TeamInviteForm';
 import { SyncBingButton } from '@/components/settings/SyncBingButton';
 import { ForecastClientMap } from '@/components/forecast/ForecastClientMap';
 import { mergeProfilePrefill, resolveProfilePrefill, type ProfileFieldValues } from '@/lib/settings/profile-prefill';
@@ -66,10 +67,6 @@ export default function SettingsPage() {
     const [membersLoaded, setMembersLoaded] = useState(false);
     const [profile, setProfile] = useState<ProfileFieldValues>({ fullName: '', email: '' });
     const [nameDirty, setNameDirty] = useState(false);
-    const [isInviteLoading, setIsInviteLoading] = useState(false);
-    const [inviteEmail, setInviteEmail] = useState('');
-    const [inviteError, setInviteError] = useState<string | null>(null);
-    const [inviteSuccess, setInviteSuccess] = useState(false);
 
     // Basecamp person ID mapping state (userId → input value)
     const [bcPersonIds, setBcPersonIds] = useState<Record<string, string>>({});
@@ -161,32 +158,6 @@ export default function SettingsPage() {
             setFeedback(prev => prev.map(f => f.id === id ? { ...f, status: status as FeedbackItem['status'] } : f));
         }
         setUpdatingId(null);
-    };
-
-    const handleInvite = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!organization || !inviteEmail.trim()) return;
-        setIsInviteLoading(true);
-        setInviteError(null);
-        setInviteSuccess(false);
-        try {
-            const res = await fetch('/api/invite', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    email: inviteEmail.trim(),
-                    organizationId: organization.id,
-                }),
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Failed to send invite');
-            setInviteSuccess(true);
-            setInviteEmail('');
-            fetchMembers();
-        } catch (err: any) {
-            setInviteError(err.message || 'Failed to send invite');
-        }
-        setIsInviteLoading(false);
     };
 
     const filteredFeedback = feedback.filter(f => {
@@ -284,25 +255,8 @@ export default function SettingsPage() {
                             </div>
                         </div>
                         <div className="space-y-6">
-                            {isOwner && (
-                                <form onSubmit={handleInvite} className="flex gap-2">
-                                    <div className="flex-1">
-                                        <input
-                                            type="email"
-                                            placeholder="teammate@example.com"
-                                            value={inviteEmail}
-                                            onChange={(e) => setInviteEmail(e.target.value)}
-                                            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                                            required
-                                        />
-                                        {inviteError && <p className="text-xs text-red-500 mt-1">{inviteError}</p>}
-                                        {inviteSuccess && <p className="text-xs text-green-500 mt-1">✓ Invitation sent!</p>}
-                                    </div>
-                                    <button type="submit" disabled={isInviteLoading} className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 h-10">
-                                        {isInviteLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                                        Add Member
-                                    </button>
-                                </form>
+                            {isOwner && organization && (
+                                <TeamInviteForm organizationId={organization.id} onInvited={fetchMembers} />
                             )}
                             <div className="divide-y divide-border/50 border rounded-md">
                                 {members.length === 0 ? (

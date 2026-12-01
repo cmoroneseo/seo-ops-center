@@ -17,7 +17,7 @@ interface Dependencies {
         tokenHash: string;
         organizationId: string;
         email: string;
-        role: 'member';
+        role: 'member' | 'viewer';
         invitedBy: string;
         expiresAt: string;
     }): Promise<void>;
@@ -59,6 +59,11 @@ export function createInvitePost(dependencies: Dependencies) {
                 return json({ error: authorization.error }, authorization.status);
             }
 
+            const { role = 'member' } = body;
+            if (role !== 'member' && role !== 'viewer') {
+                return json({ error: 'Role must be member or viewer' }, 400);
+            }
+
             const rawToken = dependencies.randomToken();
             tokenHash = dependencies.hashToken(rawToken);
             const expiresAt = new Date(
@@ -68,7 +73,7 @@ export function createInvitePost(dependencies: Dependencies) {
                 tokenHash,
                 organizationId: authorization.organizationId,
                 email,
-                role: 'member',
+                role,
                 invitedBy: authorization.userId,
                 expiresAt,
             });

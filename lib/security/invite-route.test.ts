@@ -30,7 +30,7 @@ test('invite rejects unauthenticated and non-admin callers before ledger, auth-a
     }
 });
 
-test('invite binds a one-time ledger record and link to canonical inviter organization and email', async () => {
+test('invite binds a one-time ledger record and link to canonical inviter organization and email', async (t) => {
     const { createInvitePost } = await import('./invite-route.ts');
     let record: Record<string, unknown> | null = null;
     let mailed: Record<string, unknown> | null = null;
@@ -60,30 +60,48 @@ test('invite binds a one-time ledger record and link to canonical inviter organi
         now: () => new Date('2026-08-20T00:00:00.000Z'),
     });
 
-    const response = await post(request({
+    const invite = {
         email: ' NEW@Example.com ',
         organizationId: 'org-a',
         organizationName: 'Spoofed Org',
         invitedByName: 'Spoofed Inviter',
-        role: 'owner',
-    }));
+    };
 
-    assert.equal(response.status, 200);
-    assert.deepEqual(record, {
-        tokenHash: 'hash:opaque-token',
-        organizationId: 'org-a',
-        email: 'new@example.com',
-        role: 'member',
-        invitedBy: 'admin-1',
-        expiresAt: '2026-08-27T00:00:00.000Z',
-    });
-    assert.deepEqual(mailed, {
-        to: 'new@example.com',
-        inviteUrl: 'https://auth.test/action',
-        // Canonical id, not the caller-supplied one — the email's branding is
-        // looked up from this, so it must come from the authorization result.
-        organizationId: 'org-a',
-        organizationName: 'Canonical Org',
-        invitedByName: 'Canonical Admin',
-    });
+    for (const role of [undefined, 'member', 'viewer']) {
+        await t.test(`stores ${role ?? 'member when role is omitted'}`, async () => {
+            record = null;
+            mailed = null;
+            const response = await post(request({ ...invite, role }));
+
+            assert.equal(response.status, 200);
+            assert.deepEqual(record, {
+                tokenHash: 'hash:opaque-token',
+                organizationId: 'org-a',
+                email: 'new@example.com',
+                role: role ?? 'member',
+                invitedBy: 'admin-1',
+                expiresAt: '2026-08-27T00:00:00.000Z',
+            });
+            assert.deepEqual(mailed, {
+                to: 'new@example.com',
+                inviteUrl: 'https://auth.test/action',
+                organizationId: 'org-a',
+                organizationName: 'Canonical Org',
+                invitedByName: 'Canonical Admin',
+            });
+        });
+    }
+
+    for (const role of ['owner', 'admin', 'invalid', '', null]) {
+        await t.test(`rejects role ${JSON.stringify(role)}`, async () => {
+            record = null;
+            mailed = null;
+            const response = await post(request({ ...invite, role }));
+
+            assert.equal(response.status, 400);
+            assert.deepEqual(await response.json(), { error: 'Role must be member or viewer' });
+            assert.equal(record, null);
+            assert.equal(mailed, null);
+        });
+    }
 });
