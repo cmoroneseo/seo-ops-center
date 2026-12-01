@@ -183,7 +183,7 @@ export function ItemRow({ item, members, currentUser, onChanged, onOpenTask }: I
                                     </button>
                                 )}
                                 {item.isCustom && (
-                                    <button onClick={handleDelete} className="w-full flex items-center gap-2 px-3 py-2 hover:bg-muted text-left text-red-600">
+                                    <button onClick={handleDelete} className="w-full flex items-center gap-2 px-3 py-2 hover:bg-destructive/10 text-left text-destructive">
                                         <Trash2 className="h-3.5 w-3.5" /> Delete
                                     </button>
                                 )}

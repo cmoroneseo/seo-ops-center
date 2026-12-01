@@ -150,7 +150,7 @@ function WorkEntryRow({ log, isImported, onSave, onDelete }: WorkEntryRowProps) 
                     <Pencil className="h-3 w-3" />
                 </button>
                 <button onClick={() => onDelete(log.id)}
-                    className="p-1 rounded hover:bg-red-500/10 text-muted-foreground hover:text-red-500 transition-colors">
+                    className="p-1 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors">
                     <Trash2 className="h-3 w-3" />
                 </button>
             </div>
@@ -382,7 +382,7 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
             {loadError && (
                 <div role="alert" className="flex items-start justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-500">
                     <span>{loadError}</span>
-                    <button type="button" onClick={() => setLoadError(null)} aria-label="Dismiss hours error" className="rounded p-0.5 hover:bg-red-500/10">
+                    <button type="button" onClick={() => setLoadError(null)} aria-label="Dismiss hours error" className="rounded p-0.5 hover:bg-muted">
                         <X className="h-3.5 w-3.5" />
                     </button>
                 </div>
@@ -395,7 +395,7 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
                         type="button"
                         onClick={() => setEntryError(null)}
                         aria-label="Dismiss time entry error"
-                        className="rounded p-0.5 hover:bg-red-500/10"
+                        className="rounded p-0.5 hover:bg-muted"
                     >
                         <X className="h-3.5 w-3.5" />
                     </button>

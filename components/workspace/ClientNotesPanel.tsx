@@ -408,7 +408,7 @@ export function ClientNotesPanel({ client }: ClientNotesPanelProps) {
                                             </button>
                                             <button
                                                 onClick={() => handleDelete(note.id)}
-                                                className="p-1.5 rounded-md hover:bg-red-500/10 transition-colors text-muted-foreground hover:text-red-500"
+                                                className="p-1.5 rounded-md hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
                                                 title="Delete note"
                                             >
                                                 <Trash2 className="h-3.5 w-3.5" />

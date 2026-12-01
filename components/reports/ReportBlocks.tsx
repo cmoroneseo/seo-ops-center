@@ -433,8 +433,7 @@ export function GridComparisonBlock({ block, ctx }: { block: Block; ctx: ReportC
                     <div className="print-hidden ml-auto flex gap-1 text-xs">
                         {(['slider', 'side_by_side'] as const).map(mode => (
                             <button key={mode} onClick={() => ctx.onEditText!(block.id, { viewMode: mode })}
-                                className="px-2 py-1 rounded"
-                                style={{ background: viewMode === mode ? ACCENT : 'transparent', color: viewMode === mode ? '#fff' : '#6b7280' }}>
+                                className={`px-2 py-1 rounded ${viewMode === mode ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'text-muted-foreground'}`}>
                                 {mode === 'slider' ? 'Slider' : 'Side by side'}
                             </button>
                         ))}
@@ -445,8 +444,7 @@ export function GridComparisonBlock({ block, ctx }: { block: Block; ctx: ReportC
                         {([['left', AlignLeft], ['center', AlignCenter], ['right', AlignRight]] as const).map(([pos, Icon]) => (
                             <button key={pos} onClick={() => ctx.onEditText!(block.id, { position: pos })}
                                 title={`Align ${pos}`}
-                                className="p-1.5 rounded"
-                                style={{ background: position === pos ? ACCENT : 'transparent', color: position === pos ? '#fff' : '#6b7280' }}>
+                                className={`p-1.5 rounded ${position === pos ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'text-muted-foreground'}`}>
                                 <Icon className="h-3.5 w-3.5" />
                             </button>
                         ))}

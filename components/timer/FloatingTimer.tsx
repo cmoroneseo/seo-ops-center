@@ -172,7 +172,7 @@ export function FloatingTimer({ clients }: FloatingTimerProps) {
                                 <button onClick={() => void pause(runningTimer)} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium bg-[#ec4899]/15 text-[#ec4899] hover:bg-[#ec4899]/25 transition-all duration-150">
                                     <Pause className="h-4 w-4 fill-current" /> Pause
                                 </button>
-                                <button onClick={() => void openStopReview(runningTimer)} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-muted text-sm font-medium text-muted-foreground hover:bg-destructive/15 hover:text-red-400 transition-all duration-150">
+                                <button onClick={() => void openStopReview(runningTimer)} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-muted text-sm font-medium text-muted-foreground hover:bg-primary/15 hover:text-primary transition-all duration-150">
                                     <Square className="h-4 w-4 fill-current" /> Stop
                                 </button>
                             </div>
@@ -216,12 +216,12 @@ export function FloatingTimer({ clients }: FloatingTimerProps) {
                                                 data-timer-discard={attempt.id}
                                                 aria-label={`Discard ${timerTaskLabel(attempt)}`}
                                                 onClick={() => void discard(attempt)}
-                                                className="flex-1 rounded-lg py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/15 hover:text-red-400 transition-colors"
+                                                className="flex-1 rounded-lg py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/15 hover:text-destructive transition-colors"
                                             >
                                                 Discard
                                             </button>
                                         )}
-                                        <button type="button" onClick={() => void openStopReview(attempt)} className="flex-1 flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/15 hover:text-red-400 transition-colors">
+                                        <button type="button" onClick={() => void openStopReview(attempt)} className="flex-1 flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium text-muted-foreground hover:bg-primary/15 hover:text-primary transition-colors">
                                             <Square className="h-3 w-3 fill-current" /> {attempt.reviewingAt ? 'Review' : 'Stop'}
                                         </button>
                                     </div>

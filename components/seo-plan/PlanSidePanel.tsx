@@ -898,7 +898,7 @@ export function PlanSidePanel({
                         <button
                             type="button"
                             data-plan-delete-confirm
-                            className="text-[#dc2626] hover:underline"
+                            className="text-destructive hover:underline"
                             onClick={() => {
                                 void onDelete().then(message => {
                                     if (message) setError(message);

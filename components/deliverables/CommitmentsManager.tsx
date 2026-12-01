@@ -298,7 +298,7 @@ export function CommitmentsManager({
                                     {c.isActive && (
                                         <button
                                             onClick={() => handleEnd(c)}
-                                            className="p-1.5 rounded-md text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                                            className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
                                             title="End service"
                                         >
                                             <Ban className="h-3.5 w-3.5" />

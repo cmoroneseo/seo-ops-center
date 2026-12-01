@@ -81,7 +81,7 @@ export function PreliminaryRoadmapSection({ plan, expanded, onToggle, onRefresh 
                     <div key={idx} className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-3 group relative">
                         <button
                             onClick={() => removeStage(idx)}
-                            className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500 transition-all p-1"
+                            className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
                         >
                             <Trash2 className="h-3.5 w-3.5" />
                         </button>

@@ -1006,7 +1006,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                             onDelete?.(task.id);
                                             onClose();
                                         }}
-                                        className="px-2 py-1 text-xs font-medium bg-red-500 text-white rounded-md hover:bg-red-600 transition-colors"
+                                        className="px-2 py-1 text-xs font-medium bg-destructive text-white rounded-md hover:bg-destructive/90 transition-colors"
                                     >
                                         Yes, delete
                                     </button>
@@ -1020,7 +1020,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                             ) : (
                                 <button
                                     onClick={() => setConfirmDelete(true)}
-                                    className="p-2 hover:bg-red-500/10 rounded-lg text-muted-foreground hover:text-red-500 transition-colors"
+                                    className="p-2 hover:bg-destructive/10 rounded-lg text-muted-foreground hover:text-destructive transition-colors"
                                     title="Delete task"
                                 >
                                     <Trash2 className="h-4 w-4" />
@@ -1309,7 +1309,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                     <button
                                         key={tag}
                                         onClick={() => handleRemoveTag(tag)}
-                                        className="px-2 py-1 rounded bg-yellow-500/10 text-yellow-600 text-[10px] border border-yellow-500/20 font-bold uppercase tracking-tight hover:bg-red-500/10 hover:text-red-500 hover:border-red-500/20 transition-colors group"
+                                        className="px-2 py-1 rounded bg-yellow-500/10 text-yellow-600 text-[10px] border border-yellow-500/20 font-bold uppercase tracking-tight hover:bg-destructive/10 hover:text-destructive hover:border-destructive/20 transition-colors group"
                                         title="Click to remove"
                                     >
                                         {tag} <span className="opacity-0 group-hover:opacity-100">×</span>
@@ -1705,7 +1705,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                     <button
                                         onClick={handlePostComment}
                                         disabled={!newComment.trim() || postingComment}
-                                        className="px-3 py-1 bg-red-600 text-white text-[10px] font-bold rounded hover:bg-red-700 disabled:opacity-50 transition-colors"
+                                        className="px-3 py-1 bg-primary text-primary-foreground text-[10px] font-bold rounded hover:bg-primary/90 disabled:opacity-50 transition-colors"
                                     >
                                         {postingComment ? 'Posting…' : 'Post Comment'}
                                     </button>

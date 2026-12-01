@@ -285,7 +285,7 @@ export function EditClientPanel({ client, onClose, onSaved }: Props) {
                                 {logoPreview && (
                                     <button
                                         onClick={removeLogo}
-                                        className="flex items-center gap-1 text-xs text-muted-foreground hover:text-red-500 transition-colors"
+                                        className="flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors"
                                     >
                                         <Trash2 className="h-3 w-3" /> Remove logo
                                     </button>

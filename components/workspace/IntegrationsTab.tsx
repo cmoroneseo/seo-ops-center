@@ -627,7 +627,7 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
                                         <button
                                             onClick={() => disconnect('ahrefs')}
                                             disabled={disconnecting === 'ahrefs'}
-                                            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-red-500 border border-border hover:border-red-500/30 rounded-md px-2.5 py-1.5 transition-all"
+                                            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-destructive border border-border hover:border-destructive/30 rounded-md px-2.5 py-1.5 transition-all"
                                         >
                                             <Unlink className="h-3.5 w-3.5" />
                                             Disconnect
@@ -662,7 +662,7 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
                                             <button
                                                 onClick={() => disconnect(cfg.service)}
                                                 disabled={disconnecting === cfg.service}
-                                                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-red-500 border border-border hover:border-red-500/30 rounded-md px-2.5 py-1.5 transition-all"
+                                                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-destructive border border-border hover:border-destructive/30 rounded-md px-2.5 py-1.5 transition-all"
                                             >
                                                 <Unlink className="h-3.5 w-3.5" />
                                                 Disconnect

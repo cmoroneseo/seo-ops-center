@@ -305,11 +305,7 @@ function SectionFrame({
                                 type="button"
                                 aria-pressed={view === mode}
                                 onClick={() => onChangeView(mode)}
-                                className="px-2 py-1 rounded"
-                                style={{
-                                    background: view === mode ? ACCENT : 'transparent',
-                                    color: view === mode ? '#fff' : '#6b7280',
-                                }}
+                                className={`px-2 py-1 rounded ${view === mode ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'text-muted-foreground'}`}
                             >
                                 {mode === 'step' ? 'Step' : 'Month'}
                             </button>

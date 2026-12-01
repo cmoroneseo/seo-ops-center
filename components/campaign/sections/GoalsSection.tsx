@@ -101,7 +101,7 @@ export function GoalsSection({ plan, organizationId, clientId, expanded, onToggl
                         <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-100 text-muted-foreground transition-all" />
                         <button
                             onClick={(e) => { e.stopPropagation(); handleDelete(g.id); }}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500 transition-all p-1"
+                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
                         >
                             <Trash2 className="h-3.5 w-3.5" />
                         </button>
