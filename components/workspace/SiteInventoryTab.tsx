@@ -1,6 +1,7 @@
 'use client';
 
 import { SiteIssuesPanel, SitePageDetailsExtra } from './SiteIssuesPanel';
+import { SiteExportMenu } from './SiteExportMenu';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronRight, CircleGauge, ExternalLink, FileSearch, Loader2, Play, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 
@@ -192,6 +193,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
                     />
                 </> : <div className="py-10 text-center text-sm text-muted-foreground"><CircleGauge className="mx-auto mb-3 h-6 w-6" />Select a page to inspect its evidence.</div>}
             </aside>
+            <SiteExportMenu clientId={clientId} />
             <SiteIssuesPanel pages={inventory!.pages} />
         </div>}
         {loading && !inventory && <div role="status" className="flex items-center justify-center gap-2 rounded-xl border border-border p-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading site inventory…</div>}
