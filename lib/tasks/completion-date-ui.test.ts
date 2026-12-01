@@ -58,7 +58,13 @@ test('Today confirms in one click and Yesterday waits for Confirm', async () => 
     }));
     try {
         const prompt = document.querySelector('[data-completion-date-prompt]');
-        assert.equal(prompt?.textContent?.includes('When was this finished?'), true);
+        assert.ok(prompt);
+        const titleId = prompt.getAttribute('aria-labelledby');
+        assert.ok(titleId);
+        const title = document.getElementById(titleId);
+        assert.equal(title?.textContent, 'When was this finished?');
+        assert.ok(title?.classList.contains('text-sm'));
+        assert.ok(prompt.classList.contains('border-l-primary'));
         const today = document.querySelector('[data-completion-choice="today"]');
         assert.ok(today instanceof dom.window.HTMLButtonElement);
         await act(async () => { today.click(); });

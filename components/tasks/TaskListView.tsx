@@ -3,12 +3,13 @@
 import { Task } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Play, Pause, ChevronDown, ChevronRight, Calendar, MoreVertical } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { planRowTimerLabel, planRowTimerView } from '@/lib/seo-plan/row-timer';
 import { useTaskTimerClick } from './use-task-timer-click';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { getOrganizationMembers } from '@/lib/supabase/organizations';
 import { updateTask } from '@/lib/supabase/tasks';
+import { defaultExpandedClientGroups } from '@/lib/tasks/default-expanded-client-groups';
 import { parseLiveUrlInput } from '@/lib/tasks/live-url';
 import { taskDescriptionText } from '@/lib/tasks/description';
 import { mergeSavedTask } from '@/lib/tasks/merge-saved-task';
@@ -40,12 +41,7 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
             setMemberMap(map);
         }).catch(() => {});
     }, [organization?.id]);
-    const [expandedClients, setExpandedClients] = useState<Set<string>>(() => {
-        // Expand all client groups by default
-        const groups = new Set<string>();
-        tasks.forEach(t => groups.add(t.clientName || 'General'));
-        return groups;
-    });
+    const [expandedSelection, setExpandedSelection] = useState<Set<string> | null>(null);
 
     const groupedTasks = tasks.reduce((acc, task) => {
         const key = task.clientName || 'General';
@@ -54,9 +50,12 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
         return acc;
     }, {} as Record<string, Task[]>);
 
+    const groupNames = Object.keys(groupedTasks);
+    const expandedClients = expandedSelection ?? defaultExpandedClientGroups(groupNames);
+
     const toggleClient = (clientName: string) => {
-        setExpandedClients(prev => {
-            const next = new Set(prev);
+        setExpandedSelection(prev => {
+            const next = new Set(prev ?? defaultExpandedClientGroups(groupNames));
             if (next.has(clientName)) next.delete(clientName);
             else next.add(clientName);
             return next;
@@ -87,6 +86,24 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
                 <TaskMobileList tasks={tasks} onTaskClick={onTaskClick} showClient today={today} />
             )}
             <div className="hidden overflow-hidden rounded-xl border border-border/50 bg-card sm:block">
+            {groupNames.length > 0 && (
+                <div className="flex justify-end gap-1 border-b border-border/50 px-3 py-1">
+                    <button
+                        type="button"
+                        className="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                        onClick={() => setExpandedSelection(new Set(groupNames))}
+                    >
+                        Expand all
+                    </button>
+                    <button
+                        type="button"
+                        className="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                        onClick={() => setExpandedSelection(new Set())}
+                    >
+                        Collapse all
+                    </button>
+                </div>
+            )}
             <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left">
                     <thead className="bg-muted/50 text-[10px] font-bold uppercase tracking-wider text-muted-foreground border-b border-border">
@@ -101,9 +118,8 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
                     </thead>
                     <tbody className="divide-y divide-border/50">
                         {Object.entries(groupedTasks).map(([clientName, clientTasks]) => (
-                            <>
+                            <Fragment key={clientName}>
                                 <tr
-                                    key={clientName}
                                     className="bg-muted/30 cursor-pointer hover:bg-muted/50 transition-colors"
                                     onClick={() => toggleClient(clientName)}
                                 >
@@ -275,9 +291,9 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
                                         </tr>
                                     );
                                 })}
-                            </>
+                            </Fragment>
                         ))}
-                        {Object.keys(groupedTasks).length === 0 && (
+                        {groupNames.length === 0 && (
                             <tr>
                                 <td colSpan={6} className="px-4 py-16 text-center text-muted-foreground text-sm italic">
                                     No tasks found
