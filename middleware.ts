@@ -1,6 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { BOT_CLIENTS_PATH, BOT_INTERNAL_REVIEW_PATH, botRequestDecision } from '@/lib/bots/scope'
+import { BOT_CLIENTS_PATH, BOT_INTERNAL_REVIEW_PATH, BOT_MOCKUPS_PATH, BOT_MOCKUPS_COMPLETE_PATH, botRequestDecision } from '@/lib/bots/scope'
 import { PUBLIC_REVIEW_HEADERS } from '@/lib/gbp-approvals/public-headers'
 import { publicInternalReviewPath } from '@/lib/internal-review/model'
 import { classifyActor, clientPortalAllowedPath, contactErrorKind, isPortalLoginPath } from '@/lib/portal/access-policy'
@@ -27,7 +27,9 @@ export async function middleware(request: NextRequest) {
     // Let the lookup handler return its API-key error for missing or malformed credentials.
     if (request.method === 'GET' && pathname === BOT_CLIENTS_PATH) return NextResponse.next()
 
-    if (request.method === 'POST' && pathname === BOT_INTERNAL_REVIEW_PATH) return NextResponse.next()
+    if (request.method === 'POST' && [BOT_INTERNAL_REVIEW_PATH, BOT_MOCKUPS_PATH, BOT_MOCKUPS_COMPLETE_PATH].includes(pathname)) {
+        return NextResponse.next()
+    }
 
     // Public GBP review. The share token is the credential. Do not attach a session,
     // and do not cache or send a referrer that could leak the token.

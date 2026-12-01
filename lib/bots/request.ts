@@ -125,7 +125,7 @@ export type BotRequestParse =
     | { ok: true; command: BotCommand }
     | { ok: false; status: 400 | 403; code: string; error: string };
 
-function fail(status: 400 | 403, code: string, error: string): BotRequestParse {
+function fail(status: 400 | 403, code: string, error: string): Extract<BotRequestParse, { ok: false }> {
     return { ok: false, status, code, error };
 }
 
@@ -158,7 +158,7 @@ function text(value: unknown): string | undefined {
     return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function rejectForbidden(record: Record<string, unknown>): BotRequestParse | null {
+export function rejectForbidden(record: Record<string, unknown>) {
     for (const key of Object.keys(record)) {
         if (FORBIDDEN.has(key)) {
             return fail(403, 'forbidden', 'Bot keys cannot make that change.');
@@ -167,7 +167,7 @@ function rejectForbidden(record: Record<string, unknown>): BotRequestParse | nul
     return null;
 }
 
-function idempotencyKeyOf(record: Record<string, unknown>): BotRequestParse | { key: string } {
+export function idempotencyKeyOf(record: Record<string, unknown>) {
     const idempotencyKey = text(record.idempotencyKey);
     if (!idempotencyKey || !IDEMPOTENCY_KEY.test(idempotencyKey)) {
         return fail(400, 'invalid_request', 'idempotencyKey is required. Use 8 to 200 letters, numbers, colon, underscore, dot, or dash.');
