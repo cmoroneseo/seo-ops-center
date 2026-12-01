@@ -29,6 +29,7 @@ import {
     FOOTER_LINKS,
     isAgencyLinkActive,
     isClientLinkActive,
+    isClientWorkspacePath,
     switchClientHref,
     visibleStaffChildren,
     type StaffLink,
@@ -36,6 +37,7 @@ import {
 import { ClientSwitcherPanel, ClientSwitcherSkeleton } from '@/components/dashboard/ClientSwitcher';
 import { clientSwitcherIdentity } from '@/lib/dashboard/client-switcher-label';
 import { useSelectedClient } from '@/components/dashboard/use-selected-client';
+import { ClientMobileTabStrip } from '@/components/dashboard/ClientMobileTabStrip';
 import { SidebarProjects } from '@/components/dashboard/SidebarProjects';
 
 const primaryTabs = [
@@ -111,7 +113,10 @@ export function MobileNav() {
 
     return (
         <>
-            <header className="lg:hidden fixed top-0 inset-x-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-card/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-card/80 pt-[env(safe-area-inset-top)]">
+            <header className={cn(
+                "lg:hidden fixed top-0 inset-x-0 z-40 flex items-center gap-2 border-b border-border bg-card/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-card/80 pt-[env(safe-area-inset-top)]",
+                isClientWorkspacePath(pathname) ? "h-[calc(3.5rem+env(safe-area-inset-top))]" : "h-14",
+            )}>
                 <button
                     onClick={() => setMenuOpen(true)}
                     aria-label="Open menu"
@@ -158,6 +163,10 @@ export function MobileNav() {
                     <UserMenu />
                 </div>
             </header>
+
+            {isClientWorkspacePath(pathname) && (
+                <ClientMobileTabStrip sections={sections} pathname={pathname} search={selected.search} flags={flags} />
+            )}
 
             <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 flex items-stretch border-t border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80 pb-[env(safe-area-inset-bottom)]">
                 {primaryTabs.map((tab) => {
@@ -342,7 +351,7 @@ export function MobileNav() {
 
                     <div className="mb-2">
                         <span className="block px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                            Agency
+                            Across clients
                         </span>
                         {agency.map(link => {
                             const active = isAgencyLinkActive(pathname, link.href);

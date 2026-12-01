@@ -11,6 +11,7 @@ import {
     clientStatusChip,
     isAgencyLinkActive,
     isClientLinkActive,
+    isClientWorkspacePath,
     switchClientHref,
     visibleStaffChildren,
     type StaffLink,
@@ -454,5 +455,26 @@ test('Opportunities children appear only when the parent or a child is active', 
         assert.deepEqual(visible('inventory'), labels);
         assert.deepEqual(visible('rankings'), keywordTracking ? labels : []);
         assert.deepEqual(visible('insights', '/dashboard'), []);
+    }
+});
+
+test('the mobile strip uses all client section links only on client workspace pages', () => {
+    const mobile = readFileSync(new URL('../../components/dashboard/MobileNav.tsx', import.meta.url), 'utf8');
+    const strip = readFileSync(new URL('../../components/dashboard/ClientMobileTabStrip.tsx', import.meta.url), 'utf8');
+    assert.match(mobile, /isClientWorkspacePath\(pathname\) && \(\s*<ClientMobileTabStrip sections=\{sections\}/);
+    assert.match(mobile, /clientSections\(selected\.clientId, flags\)/);
+    assert.match(strip, /className="[^"]*overflow-x-auto[^"]*lg:hidden/);
+    assert.match(strip, /section\.links.*link\.children/);
+    assert.match(strip, /section\.overflow/);
+    assert.match(strip, /href=\{link\.href\}/);
+    assert.match(strip, /aria-current=\{active \? 'page'/);
+});
+
+test('the client workspace route excludes the list and nested paths', () => {
+    for (const path of ['/workspace/summit', '/workspace/summit/']) {
+        assert.equal(isClientWorkspacePath(path), true, path);
+    }
+    for (const path of ['/workspace', '/workspace/', '/workspace/summit/projects', '/tasks']) {
+        assert.equal(isClientWorkspacePath(path), false, path);
     }
 });
