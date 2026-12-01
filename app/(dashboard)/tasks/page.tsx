@@ -130,15 +130,15 @@ export default function TasksPage() {
     };
 
     return (
-        <div className="h-full flex flex-col space-y-6 p-6 overflow-y-auto w-full max-w-7xl mx-auto custom-scrollbar">
-            <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
-                <div>
-                    <h2 className="text-3xl font-bold tracking-tight text-foreground">{filterMode === 'mine' ? 'My Tasks' : 'Task List'}</h2>
+        <div className="mx-auto flex h-full min-w-0 w-full max-w-7xl flex-col space-y-6 overflow-x-hidden overflow-y-auto px-0 py-0 custom-scrollbar sm:p-6">
+            <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                    <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{filterMode === 'mine' ? 'My Tasks' : 'Task List'}</h2>
                     <p className="text-muted-foreground text-sm">{filterMode === 'mine' ? (isLoading ? 'Loading tasks…' : myTasksSubtitle(groups)) : 'View and manage team tasks.'}</p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex max-w-full flex-wrap items-center gap-2">
                     {/* View toggle */}
-                    <div className="bg-muted p-1 rounded-lg flex items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-1 rounded-lg bg-muted p-1">
                         <button
                             onClick={() => setView('kanban')}
                             title="Kanban view"
@@ -174,7 +174,7 @@ export default function TasksPage() {
                     {/* Templates */}
                     <button
                         onClick={() => setIsTemplateLibraryOpen(true)}
-                        className="flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium border border-border hover:bg-muted transition-colors"
+                        className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-border px-3 py-2 text-sm font-medium transition-colors hover:bg-muted sm:px-4"
                     >
                         <LayoutTemplate className="h-4 w-4" />
                         Templates
@@ -183,15 +183,15 @@ export default function TasksPage() {
                     {/* New Task */}
                     <button
                         onClick={() => setIsCreateOpen(true)}
-                        className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 transition-colors shadow-lg shadow-red-600/20"
+                        className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-red-600 px-3 py-2 text-sm font-bold text-white shadow-lg shadow-red-600/20 transition-colors hover:bg-red-700 sm:px-4"
                     >
-                        <Plus className="h-4 w-4" />
+                        <Plus className="h-4 w-4 shrink-0" />
                         New Task
                     </button>
                 </div>
             </div>
 
-            <nav aria-label="Task filters" className="flex shrink-0 flex-wrap gap-2">
+            <nav aria-label="Task filters" className="flex max-w-full shrink-0 flex-wrap gap-2">
                 {(Object.keys(taskFilterLabels) as TaskFilter[]).map(filter => {
                     const params = new URLSearchParams(searchParams.toString());
                     params.set('filter', filter);
@@ -220,7 +220,7 @@ export default function TasksPage() {
                 </div>
             )}
 
-            <div className="flex-1 min-h-0">
+            <div className="min-h-0 min-w-0 flex-1">
                 {isLoading ? (
                     <div className="flex items-center justify-center h-64 text-muted-foreground text-sm">
                         Loading tasks...
@@ -236,7 +236,7 @@ export default function TasksPage() {
                         }}
                     />
                 ) : view === 'kanban' ? (
-                    <div className="flex h-full gap-6 overflow-x-auto pb-4 custom-scrollbar">
+                    <div className="flex h-full min-w-0 max-w-full gap-6 overflow-x-auto pb-4 custom-scrollbar">
                         {columns.map((col) => (
                             <div key={col.id} className="flex h-full w-80 shrink-0 flex-col rounded-xl border border-border/50 bg-card/50 p-4">
                                 <div className="mb-4 flex items-center justify-between">

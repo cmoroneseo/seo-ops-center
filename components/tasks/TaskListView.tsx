@@ -15,6 +15,7 @@ import { mergeSavedTask } from '@/lib/tasks/merge-saved-task';
 import { listedSubtaskProgress } from '@/lib/tasks/subtask-progress';
 import { LiveUrlControl } from './LiveUrlControl';
 import { SubtaskProgressText } from './SubtaskProgressText';
+import { TaskMobileList } from './TaskMobileList';
 
 interface TaskListViewProps {
     tasks: Task[];
@@ -76,8 +77,16 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
     const today = new Date().toISOString().slice(0, 10);
 
     return (
-        <div className="rounded-xl border border-border/50 bg-card overflow-hidden">
-            {notice && <p role="status" data-task-timer-notice className="border-b border-border px-4 py-2 text-sm text-muted-foreground">{notice}</p>}
+        <div className="min-w-0">
+            {notice && <p role="status" data-task-timer-notice className="mb-2 rounded-xl border border-border px-4 py-2 text-sm text-muted-foreground">{notice}</p>}
+            {tasks.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border px-4 py-16 text-center text-sm italic text-muted-foreground sm:hidden">
+                    No tasks found
+                </p>
+            ) : (
+                <TaskMobileList tasks={tasks} onTaskClick={onTaskClick} showClient today={today} />
+            )}
+            <div className="hidden overflow-hidden rounded-xl border border-border/50 bg-card sm:block">
             <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left">
                     <thead className="bg-muted/50 text-[10px] font-bold uppercase tracking-wider text-muted-foreground border-b border-border">
@@ -277,6 +286,7 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
                         )}
                     </tbody>
                 </table>
+            </div>
             </div>
         </div>
     );

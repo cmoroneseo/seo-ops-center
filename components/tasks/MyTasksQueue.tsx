@@ -1,5 +1,6 @@
 import type { Task } from '@/lib/types';
-import { groupMyTasks, taskFilterLabels } from '@/lib/tasks/my-tasks';
+import { groupMyTasks, localDateKey, taskFilterLabels } from '@/lib/tasks/my-tasks';
+import { TaskMobileList } from './TaskMobileList';
 
 const sections = [
     ['overdue', 'Overdue'],
@@ -13,17 +14,19 @@ export function MyTasksQueue({ groups, onTaskClick }: {
     onTaskClick: (task: Task) => void;
 }) {
     const visibleSections = sections.filter(([key]) => groups[key].length > 0);
+    const today = localDateKey();
     if (!visibleSections.length) {
         return <p className="rounded-xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">No tasks are assigned to you in this view.</p>;
     }
     return (
-        <div className="space-y-6 pb-6">
+        <div className="min-w-0 space-y-6 pb-6">
             {visibleSections.map(([key, label]) => (
                 <section key={key} aria-labelledby={`my-tasks-${key}`}>
                     <h3 id={`my-tasks-${key}`} className="mb-2 text-sm font-semibold">
                         {label} <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{groups[key].length}</span>
                     </h3>
-                    <div className="overflow-x-auto rounded-xl border border-border/50 bg-card">
+                    <TaskMobileList tasks={groups[key]} onTaskClick={onTaskClick} showClient today={today} />
+                    <div className="hidden overflow-x-auto rounded-xl border border-border/50 bg-card sm:block">
                         <table className="w-full min-w-[560px] text-left text-sm">
                             <thead className="bg-muted/50 text-xs text-muted-foreground">
                                 <tr>
