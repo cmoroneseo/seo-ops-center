@@ -19,6 +19,7 @@ import {
 } from '@/lib/agency-dashboard/bing';
 import { dateOffset } from '@/lib/gsc/history';
 import { safePageUrl, summarizePerformance, type HistoryDay, type HistoryRow } from '@/lib/gsc/insights';
+import { gscPropertyIsSelected } from '@/lib/gsc/property-gate';
 import { formatDelta, type DeltaTone, type FormattedDelta } from '@/lib/reporting/delta';
 import { comparisonDistortion, coverWindow, eachDate, inclusiveDays, lastFinalDate, rollingSpan, type DateSpan } from '@/lib/search-reporting/range';
 
@@ -227,7 +228,7 @@ export function sourceConnections(rows: readonly {
 }[]): { gsc: boolean; ga: boolean } {
     const live = (service: string) => rows.filter(row => row.service === service && row.syncStatus !== 'disconnected' && row.syncStatus !== 'pending_setup');
     return {
-        gsc: live('gsc').some(row => Boolean(row.selectedProperty)),
+        gsc: gscPropertyIsSelected(live('gsc')),
         ga: live('ga4').some(row => row.needsPropertySetup !== true),
     };
 }

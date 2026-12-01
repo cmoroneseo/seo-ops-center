@@ -1,5 +1,6 @@
 import { localDate } from '../client-setup';
 import { loadHistory } from '../gsc/insights';
+import { GSC_PROPERTY_REQUIRED, gscPropertySelected } from '../gsc/property-gate';
 import { listBatchesForClient, listDocsForBatch } from '../supabase/content-approvals';
 import { getDeliverables } from '../supabase/deliverables';
 import { getMarketingPlan } from '../supabase/marketing-plans';
@@ -44,9 +45,11 @@ function toCanvasTask(task: Task, members: { id: string; name: string }[]): Canv
     };
 }
 
-async function loadSearch(clientId: string, month: string, through: string, signal: AbortSignal): Promise<WorkspaceCanvasInput['search']> {
+async function loadSearch(clientId: string, organizationId: string, month: string, through: string, signal: AbortSignal): Promise<WorkspaceCanvasInput['search']> {
     let window = performanceWindow(month, through);
     if (!window) return { ok: true, coverage: 'none' };
+    const selected = await gscPropertySelected(organizationId, clientId, signal);
+    if (selected === false) return { ok: false, message: GSC_PROPERTY_REQUIRED };
     const current = await loadHistory(clientId, window, 'property', signal);
     if (current.truncated) throw new Error('Search history was incomplete. Reload before treating the total as final.');
     let currentPoints = buildDailySeries(window.start, window.end, current.days, current.rows);
@@ -121,7 +124,7 @@ export async function loadWorkspaceCanvas(args: {
             deliverableId: doc.deliverableId,
         })));
     })();
-    const searchPromise = loadSearch(client.id, month, through, signal);
+    const searchPromise = loadSearch(client.id, organizationId, month, through, signal);
 
     const [tasksResult, planResult, monthResult, campaignResult, deliverableResult, approvalResult, searchResult, members, historicalBudget] = await Promise.all([
         tasksPromise.then(value => ({ ok: true as const, value })).catch(() => ({ ok: false as const })),

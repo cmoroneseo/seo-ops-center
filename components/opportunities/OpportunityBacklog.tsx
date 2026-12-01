@@ -6,6 +6,7 @@ import { CreateTaskModal } from '@/components/tasks/CreateTaskModal';
 import { SearchInvestigationActions } from '@/components/workspace/SearchInvestigationActions';
 import { investigationTaskHandoff, mapInvestigationsByIdentity } from '@/components/workspace/SearchInsightsTab';
 import { insightsRange, loadHistory, loadSearchInsights, type HistoryRow } from '@/lib/gsc/insights';
+import { GSC_PROPERTY_REQUIRED, gscPropertySelected } from '@/lib/gsc/property-gate';
 import { buildInvestigationSnapshot, investigationLookupKey, kindForEvidenceCategory } from '@/lib/gsc/investigations';
 import { keywordTrackingEnabled } from '@/lib/keyword-tracking/flag';
 import { loadTrackedKeywordGsc } from '@/lib/keyword-tracking/gsc-read';
@@ -286,16 +287,22 @@ export function OpportunityBacklog({
         setItemErrors({});
         setTaskTarget(undefined);
 
-        const insightsPromise = loadSearchInsights(clientId, range, controller.signal);
-        const historyPromise = loadHistory(clientId, range, 'query_page', controller.signal);
         const crawlPromise = loadCrawlPages(clientId, controller.signal);
         const investigationPromise = getSearchInvestigations(clientId);
         const cannibalPromise = loadCannibalization(organizationId, clientId);
 
         void (async () => {
+            const selected = await gscPropertySelected(organizationId, clientId, controller.signal).catch(error => {
+                if (aborted(error)) return 'aborted' as const;
+                return null;
+            });
+            if (selected === 'aborted' || controller.signal.aborted) return;
+            const missingProperty = selected === false
+                ? new Error(GSC_PROPERTY_REQUIRED)
+                : null;
             const [insightsResult, historyResult, crawlResult, investigationResult, cannibalResult] = await Promise.allSettled([
-                insightsPromise,
-                historyPromise,
+                missingProperty ? Promise.reject(missingProperty) : loadSearchInsights(clientId, range, controller.signal),
+                missingProperty ? Promise.reject(missingProperty) : loadHistory(clientId, range, 'query_page', controller.signal),
                 crawlPromise,
                 investigationPromise,
                 cannibalPromise,

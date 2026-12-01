@@ -1,6 +1,7 @@
 import { scheduleGscSync } from '@/lib/gsc/schedule';
 import { parseSearchInsightsAggregate } from '@/lib/gsc/insights';
 import { historyDates, historyWindow } from '@/lib/gsc/history';
+import { missingGscPropertyResponse } from '@/lib/gsc/property-gate';
 import { requireClientOrgMember } from '@/lib/security/tenant-authz';
 import { searchReportingEnabled } from '@/lib/search-reporting/flag';
 import { loadSearchReporting } from '@/lib/search-reporting/load';
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
         .maybeSingle();
     if (connectionError) return Response.json({ error: 'Unable to read selected property' }, { status: 500 });
     const property = connection?.site_url;
-    if (!property) return Response.json({ error: 'Select a GSC property first' }, { status: 400 });
+    if (!property) return missingGscPropertyResponse(range);
     scheduleGscSync(auth.organizationId, auth.clientId);
 
     const { data, error } = await admin.rpc('get_gsc_search_insights', {

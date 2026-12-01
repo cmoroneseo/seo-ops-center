@@ -3,6 +3,7 @@ import { requireClientIntegrationManager, requireClientOrgMember } from '@/lib/s
 import { createAdminClient } from '@/lib/supabase/admin';
 import { syncGscHistory } from '@/lib/supabase/gsc-history';
 import { historyDates, historyWindow, rowToHistoryDay, rowToHistoryFact } from '@/lib/gsc/history';
+import { missingGscPropertyResponse } from '@/lib/gsc/property-gate';
 export const maxDuration=90;
 
 export async function POST(req:Request) {
@@ -28,7 +29,7 @@ export async function GET(req:Request) {
     const {data:connection,error:connectionError}=await admin.from('client_integrations').select('site_url:credentials->>site_url,sync_status,error_message').eq('organization_id',auth.organizationId).eq('client_id',auth.clientId).eq('service','gsc').maybeSingle();
     if(connectionError) return Response.json({error:'Unable to read selected property'},{status:500});
     const property=params.get('property')??connection?.site_url;
-    if(!property) return Response.json({error:'Select a GSC property first'},{status:400});
+    if(!property) return missingGscPropertyResponse(range);
     const {data:days,error}=await admin.from('gsc_history_days').select('id,data_date,imported_at,page_limited,query_limited,is_incomplete').eq('organization_id',auth.organizationId).eq('client_id',auth.clientId).eq('property',property).gte('data_date',range.start).lte('data_date',range.end).order('data_date');
     if(error) return Response.json({error:'Unable to read history'},{status:500});
     if (property === connection?.site_url) scheduleGscSync(auth.organizationId, auth.clientId);
