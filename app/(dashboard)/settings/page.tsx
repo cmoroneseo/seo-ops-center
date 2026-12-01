@@ -169,14 +169,14 @@ export default function SettingsPage() {
     const openCount = feedback.filter(f => f.status === 'open').length;
 
     return (
-        <div className="space-y-8 max-w-4xl pb-12">
+        <div className="space-y-8 w-full min-w-0 max-w-4xl pb-12">
             <div>
                 <h2 className="text-3xl font-bold tracking-tight neon-gradient-text">Settings</h2>
                 <p className="text-muted-foreground">Manage your account, team, and preferences.</p>
             </div>
 
             {/* Tabs — feedback only visible to owners */}
-            <div className="flex gap-1 bg-muted/30 p-1 rounded-lg border border-border/50 w-fit">
+            <div className="flex max-w-full flex-wrap gap-1 bg-muted/30 p-1 rounded-lg border border-border/50 w-fit">
                 <button
                     onClick={() => setActiveTab('general')}
                     className={cn(
@@ -232,7 +232,7 @@ export default function SettingsPage() {
 
             {/* ── General Tab ── */}
             {activeTab === 'general' && (
-                <div className="grid gap-6">
+                <div className="grid min-w-0 grid-cols-1 gap-6">
                     {canSyncBing && <SyncBingButton variant="settings" />}
                     <ProfileInformationCard
                         fullName={profile.fullName}
@@ -244,7 +244,7 @@ export default function SettingsPage() {
                     />
 
                     {/* Team */}
-                    <div className="rounded-xl border border-border bg-card p-6">
+                    <div className="min-w-0 rounded-xl border border-border bg-card p-6">
                         <div className="flex items-center gap-4 mb-6">
                             <div className="h-10 w-10 rounded-full bg-blue-500/10 flex items-center justify-center">
                                 <Users className="h-5 w-5 text-blue-500" />
@@ -264,11 +264,11 @@ export default function SettingsPage() {
                                 ) : (
                                     members.map((member) => (
                                         <div key={member.id} className="p-4 flex items-center justify-between">
-                                            <div className="flex items-center gap-3">
-                                                <div className="h-8 w-8 rounded-full bg-accent/50 flex items-center justify-center text-xs font-bold">
+                                            <div className="flex min-w-0 items-center gap-3">
+                                                <div className="h-8 w-8 shrink-0 rounded-full bg-accent/50 flex items-center justify-center text-xs font-bold">
                                                     {(member.user.fullName || member.user.email).charAt(0).toUpperCase()}
                                                 </div>
-                                                <div>
+                                                <div className="wrap-anywhere">
                                                     <p className="text-sm font-medium">{member.user.fullName || 'User'}</p>
                                                     <p className="text-xs text-muted-foreground">{member.user.email}</p>
                                                 </div>

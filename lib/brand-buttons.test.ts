@@ -36,6 +36,14 @@ for (const [path, marker, count] of primaryButtons) {
     });
 }
 
+test('keeps the disabled Post Comment button readable', () => {
+    const [styles] = buttonStyles('components/tasks/TaskDetailModal.tsx', 'onClick={handlePostComment}');
+    assert.match(styles, /\btext-xs\b/);
+    assert.match(styles, /\bdisabled:bg-muted\b/);
+    assert.match(styles, /\bdisabled:text-muted-foreground\b/);
+    assert.doesNotMatch(styles, /text-\[10px\]|disabled:opacity-50/);
+});
+
 test('uses the danger token on the task delete confirmation', () => {
     const [styles] = buttonStyles('components/tasks/TaskDetailModal.tsx', 'Yes, delete');
     assert.match(styles, /(?:^|\s)bg-destructive\s/);
