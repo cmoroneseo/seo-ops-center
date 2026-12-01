@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createDraft, postVersion, send } from '../test-support/approval-database';
 import { approvalTypes } from './registry';
-import { currentItem, migration155, mockupDatabase, mockupPayload } from './mockup-test-support';
-import { assignee, call, client, expiry, hash, now, org, otherOrg, owner, task, viewer } from './test-database';
+import { createBotMockup, currentItem, migration155, mockupBotKey, mockupDatabase, mockupPayload, seedMockupBot } from './mockup-test-support';
+import { assignee, call, client, expiry, hash, member, now, org, otherOrg, owner, task, viewer } from './test-database';
 
 test('155 registers HTML-only mockup versions and enforces payload, item isolation and draft state', async t => {
   const db = await mockupDatabase(t);
@@ -159,10 +159,14 @@ test('private bucket RLS scopes inserts, prevents bearer reads, and RPCs are ser
       'release_approval_revision','issue_gbp_approval_link','extend_gbp_approval_link','revoke_gbp_approval_link',
       'get_gbp_approval_by_token','get_approval_by_token','get_approval_item_by_token','submit_approval','submit_gbp_approval',
       'reserve_gbp_approval_upload','reserve_approval_image_upload','issue_approval_internal_link','get_approval_internal_review',
-      'submit_approval_internal_feedback','record_approval_staff_review')`);
-  assert.equal(result.rows.length, 20);
+      'submit_approval_internal_feedback','record_approval_staff_review','complete_bot_mockup_upload')
+      and (proname <> 'post_approval_version' or p.pronargs=4)`);
+  assert.equal(result.rows.length, 21);
   for (const row of result.rows) assert.deepEqual(row,
     { prosecdef: true, proconfig: ['search_path=pg_catalog, public'], staff: true, anon: false, auth: false });
+  assert.deepEqual((await db.query(`select has_function_privilege('service_role',
+    'public.post_approval_version(uuid,uuid,jsonb,timestamp with time zone,uuid)', 'execute') as allowed`)).rows,
+  [{ allowed: false }]);
 
   const requestId = await createDraft(db, { itemType: 'mockup', items: [{ position: 1, payload: mockupPayload() }] });
   await db.exec(`set role authenticated; set test.org = '${otherOrg}'`);
@@ -173,4 +177,81 @@ test('private bucket RLS scopes inserts, prevents bearer reads, and RPCs are ser
   await db.exec('reset role; set role anon');
   await assert.rejects(db.query('select id from approval_requests where id=$1', [requestId]), /permission denied/);
   await db.exec('reset role');
+});
+
+test('bot mockups require a live key in the writer’s org and notify only staff once', async t => {
+  const db = await mockupDatabase(t);
+  await seedMockupBot(db);
+  const payload = mockupPayload();
+  const foreignKey = '1a7cb035-47ca-4a62-9b2a-a84d5cf43f5c';
+  await db.query('insert into bot_api_keys(id,organization_id) values($1,$2)', [foreignKey, otherOrg]);
+  assert.equal((await createBotMockup(db, payload, foreignKey)).code, 'forbidden');
+  await db.query('update bot_api_keys set revoked_at=$1 where id=$2', [now, mockupBotKey]);
+  assert.equal((await createBotMockup(db, payload)).code, 'forbidden');
+  await db.query('update bot_api_keys set revoked_at=null where id=$1', [mockupBotKey]);
+  const app = await call(db, "select create_approval_request($1,$2,$3,$4,'mockup','No',null,'[]',$5) result",
+    [member, org, client, task, JSON.stringify([{ position: 1, payload }])]);
+  assert.equal(app.ok, false);
+  await db.query("update tasks set assignee_ids=assignee_ids || $1::uuid where id=$2", [owner, task]);
+  // The fallback actor is a writer; a task may also carry a stale, non-member assignee.
+  await db.query('delete from organization_members where user_id=$1 and organization_id=$2', [owner, org]);
+  const created = await createBotMockup(db, payload);
+  assert.equal(created.ok, true);
+  const id = created.requestId;
+  assert.deepEqual((await db.query('select stage,sent_at,created_by,created_via,bot_key_id from approval_requests where id=$1', [id])).rows,
+    [{ stage: 'draft', sent_at: null, created_by: member, created_via: 'bot', bot_key_id: mockupBotKey }]);
+  assert.deepEqual((await db.query('select user_id from notifications where entity_id=$1', [id])).rows, [{ user_id: assignee }]);
+  const item = await currentItem(db, id as string);
+  const blocked = await call(db, 'select post_approval_version($1,$2,$3,$4) result',
+    [member, id, JSON.stringify([{ itemId: item.id, payload: mockupPayload() }]), now]);
+  assert.equal(blocked.code, 'forbidden');
+});
+
+test('completion atomically consumes one reservation and replays the original immutable version', async t => {
+  const db = await mockupDatabase(t);
+  await seedMockupBot(db);
+  async function reserve(key: string, payload: ReturnType<typeof mockupPayload>, target: object = {}) {
+    const uploadId = payload.htmlKey.split('/')[1];
+    await db.query(`insert into bot_operations(id,organization_id,bot_key_id,idempotency_key,request_hash,status,task_id,response)
+      values($1,$2,$3,$4,$5,'completed',$6,$7)`, [uploadId, org, mockupBotKey, key, hash(key), task, JSON.stringify({
+      kind: 'mockup_reservation', target: { clientId: client, taskId: task, ...target },
+      files: Object.fromEntries(Object.entries(payload).map(([slot, objectKey]) => [slot, { objectKey, size: 100 }])),
+    })]);
+    return uploadId;
+  }
+  const complete = (uploadId: string, key: string, payload: object, digest = hash(key)) => call(db,
+    'select complete_bot_mockup_upload($1,$2,$3,$4,$5,$6,$7,$8) result',
+    [member, mockupBotKey, org, uploadId, key, digest, 'Design', JSON.stringify(payload)]);
+  const firstPayload = mockupPayload();
+  const firstUpload = await reserve('reserve-first', firstPayload);
+  assert.equal((await complete(firstUpload, 'complete-first', mockupPayload())).code, 'invalid_request');
+  const first = await complete(firstUpload, 'complete-first', firstPayload);
+  assert.equal(first.ok, true);
+  assert.equal(first.versionNo, 1);
+  assert.equal((await complete(firstUpload, 'complete-again', firstPayload)).code, 'upload_completed');
+  assert.equal((await complete(firstUpload, 'complete-first', firstPayload, hash('different'))).code, 'idempotency_conflict');
+
+  const secondPayload = mockupPayload(org, true);
+  const target = { approvalId: first.approvalId, itemId: first.itemId, expectedVersionId: first.versionId };
+  const secondUpload = await reserve('reserve-second', secondPayload, target);
+  const stalePayload = mockupPayload();
+  const staleUpload = await reserve('reserve-stale', stalePayload, target);
+  const second = await complete(secondUpload, 'complete-second', secondPayload);
+  assert.equal(second.ok, true);
+  assert.equal(second.versionNo, 2);
+  assert.equal(second.approvalId, first.approvalId);
+  assert.equal(second.itemId, first.itemId);
+  assert.notEqual(second.versionId, first.versionId);
+  assert.equal((await complete(staleUpload, 'complete-stale', stalePayload)).code, 'conflict');
+  assert.deepEqual((await db.query("select id from bot_operations where idempotency_key='complete-stale'")).rows, []);
+  const thirdPayload = mockupPayload();
+  const thirdUpload = await reserve('reserve-third', thirdPayload, { ...target, expectedVersionId: second.versionId });
+  await call(db, 'select archive_approval_request($1,$2,$3) result', [owner, first.approvalId, now]);
+  assert.equal((await complete(thirdUpload, 'complete-third', thirdPayload)).code, 'archived');
+  await call(db, 'select unarchive_approval_request($1,$2,$3) result', [owner, first.approvalId, now]);
+  assert.deepEqual(await complete(secondUpload, 'complete-second', secondPayload), second);
+  assert.deepEqual(await complete(firstUpload, 'complete-first', firstPayload), first);
+  assert.deepEqual((await db.query('select id,version_no from approval_item_versions where request_id=$1 order by version_no', [first.approvalId])).rows,
+    [{ id: first.versionId, version_no: 1 }, { id: second.versionId, version_no: 2 }]);
+  assert.equal((await send(db, first.approvalId as string, hash('bot-test-link'))).code, 'internal_only');
 });
