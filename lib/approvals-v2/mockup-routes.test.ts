@@ -3,12 +3,12 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import type { createAdminClient } from '@/lib/supabase/admin';
-import { createStaffComment, createStaffCommentList } from './comment-routes';
+import { createCommentAction, createStaffComment, createStaffCommentList } from './comment-routes';
 import { createMockupViewer } from './mockup-viewer-route';
 import { createMockupUpload } from './mockup-routes';
 import { buildMockupSrcdoc, mockupSrcdocCsp, renderMockupViewer } from './mockup-viewer';
 import { maxMockupBytes, type MockupPayload } from './mockup';
-import { client, org, otherOrg, owner, task } from './test-database';
+import { client, member, org, otherOrg, owner, task } from './test-database';
 
 const id = 'a6dfdebf-c2b1-4585-935f-8e58df301fb0';
 const itemId = 'dc75ce96-1769-4ee5-a16e-bf1d4a5c32a6';
@@ -95,7 +95,7 @@ function fakeAdmin() {
     },
   } as unknown as ReturnType<typeof createAdminClient>;
   return {
-    deps: { agencyActor: async () => session, createAdminClient: () => admin }, signed, calls, stored, downloads,
+    deps: { agencyActor: async () => session, createAdminClient: () => admin }, signed, calls, stored, downloads, comments,
     setRole: (value: string) => { role = value; },
     setSession: (value: string | null) => { session = value; },
     setBot: (value: boolean) => { bot = value; },
@@ -526,4 +526,131 @@ test('HTML downloads are accepted when hosted Storage rewrites them to text/plai
   assert.equal(document.querySelector('#pin-tool')?.textContent?.trim().startsWith('Comment'), true);
   assert.ok(document.querySelector('#text-tool'));
   assert.equal(document.querySelector('#desktop-png, #mobile-png'), null);
+});
+
+test('authors delete only their own mockup comments and replies; the thread list hides deleted comments', async () => {
+  const fake = fakeAdmin();
+  const uuidFor = (n: number) => `0000000${n}-0000-4000-8000-00000000000${n}`;
+  const base = { request_id: id, organization_id: org, item_id: itemId, version_id: versionId, anchor_kind: 'page', author_kind: 'staff',
+    author_name: 'Staff', resolved_at: null, deleted_at: null, created_at: '2026-11-30T20:00:00Z' };
+  const [mine, theirs, clientRow, myReply, deletedRoot, liveReply] = [1, 2, 3, 4, 5, 6].map(uuidFor);
+  fake.comments.push(
+    { ...base, id: mine, parent_id: null, author_user_id: owner, body: 'Mine' },
+    { ...base, id: theirs, parent_id: null, author_user_id: member, body: 'Theirs' },
+    { ...base, id: clientRow, parent_id: null, author_kind: 'client', author_user_id: owner, body: 'Client' },
+    { ...base, id: myReply, parent_id: theirs, author_user_id: owner, body: 'My reply' },
+    { ...base, id: deletedRoot, parent_id: null, author_user_id: owner, body: 'Secret', deleted_at: '2026-11-30T20:05:00Z' },
+    { ...base, id: liveReply, parent_id: deletedRoot, author_user_id: member, body: 'Still here' },
+  );
+  const action = createCommentAction(fake.deps);
+  const run = (commentId: string, body: unknown) => action(new Request(url, { method: 'POST', body: JSON.stringify(body) }), { params: Promise.resolve({ id, commentId }) });
+  const deletes = () => fake.calls.filter(call => call.name === 'delete_approval_comment');
+
+  assert.equal((await run(theirs, { action: 'delete' })).status, 403);
+  assert.equal((await run(clientRow, { action: 'delete' })).status, 403);
+  assert.equal(deletes().length, 0);
+  assert.equal((await run(mine, { action: 'delete' })).status, 200);
+  assert.equal((await run(myReply, { action: 'delete' })).status, 200, 'own replies on mockups can be deleted');
+  assert.deepEqual(deletes().map(call => [call.args.p_actor, call.args.p_comment_id]), [[owner, mine], [owner, myReply]]);
+  assert.equal((await run(deletedRoot, { action: 'resolve' })).status, 404);
+  fake.setRole('viewer');
+  assert.equal((await run(mine, { action: 'delete' })).status, 403);
+  fake.setRole('member');
+  fake.setArchived(true);
+  assert.equal((await run(mine, { action: 'delete' })).status, 409);
+  fake.setArchived(false);
+  fake.setBot(true);
+  assert.equal((await run(mine, { action: 'delete' })).status, 403);
+  fake.setBot(false);
+  assert.equal(deletes().length, 2);
+
+  // The row for "mine" is now deleted with no replies: gone. The deleted root
+  // with a live reply becomes a content-free placeholder. Client rows never list here.
+  fake.comments[0].deleted_at = '2026-11-30T20:06:00Z';
+  const listed = (await (await createStaffCommentList(fake.deps)(new Request(url + '?version=' + versionId), context)).json()).comments;
+  assert.deepEqual(listed.map((c: { id: string; mine: boolean; deleted: boolean }) => [c.id, c.mine, c.deleted]),
+    [[theirs, false, false], [myReply, true, false], [deletedRoot, false, true], [liveReply, false, false]]);
+  assert.doesNotMatch(JSON.stringify(listed), /Secret|"Mine"|deleted_at|author_user_id/);
+});
+
+test('viewer shows Delete only on my comments, confirms first, and renders deleted threads as placeholders', async () => {
+  let entries: Record<string, unknown>[] = [
+    { id: 'mine', anchor_kind: 'pin', mockup_viewport: 'desktop', mockup_x_pct: 50, mockup_y_pct: 50, body: 'My pin', author_name: 'Me',
+      created_at: '2026-11-30T20:00:00Z', parent_id: null, resolved_at: null, mine: true, deleted: false },
+    { id: 'theirs', anchor_kind: 'pin', mockup_viewport: 'desktop', mockup_x_pct: 20, mockup_y_pct: 20, body: 'Their pin', author_name: 'Other',
+      created_at: '2026-11-30T20:01:00Z', parent_id: null, resolved_at: null, mine: false, deleted: false },
+    { id: 'gone', anchor_kind: 'pin', mockup_viewport: 'desktop', mockup_x_pct: 70, mockup_y_pct: 70, body: '', author_name: 'Me',
+      created_at: '2026-11-30T20:02:00Z', parent_id: null, resolved_at: null, mine: false, deleted: true },
+    { id: 'their-reply', anchor_kind: 'page', body: 'Their reply', author_name: 'Other', created_at: '2026-11-30T20:03:00Z',
+      parent_id: 'gone', resolved_at: null, mine: false, deleted: false },
+    { id: 'my-reply', anchor_kind: 'page', body: 'My reply', author_name: 'Me', created_at: '2026-11-30T20:04:00Z',
+      parent_id: 'gone', resolved_at: null, mine: true, deleted: false },
+  ];
+  const writes: { url: string; action?: string }[] = [];
+  const dom = new JSDOM(renderMockupViewer({ html, nonce: 'test', review: { requestId: id, versionId, canWrite: true } }), {
+    runScripts: 'dangerously',
+    beforeParse(window) {
+      Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', { get: () => 300 });
+      Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get: () => 540 });
+      Object.defineProperty(window.HTMLElement.prototype, 'scrollHeight', { get: () => 2000 });
+      window.fetch = (async (target: string, init?: RequestInit) => {
+        if (!init?.body) return Response.json({ comments: entries });
+        const input = JSON.parse(String(init.body));
+        writes.push({ url: target, action: input.action });
+        const removed = target.split('/').pop();
+        entries = entries.filter(entry => entry.id !== removed);
+        return Response.json({ ok: true });
+      }) as typeof fetch;
+    },
+  });
+  try {
+    const get = <T extends HTMLElement = HTMLElement>(key: string) => dom.window.document.getElementById(key) as T;
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    await settle();
+    const detail = () => get('thread-detail');
+    const marker = (key: string) => get('markers').querySelector<HTMLButtonElement>(`[data-thread="${key}"]`);
+    const card = (key: string) => get('thread-list').querySelector<HTMLButtonElement>(`[data-thread="${key}"]`);
+    assert.equal(get('comment-count').textContent, '2');
+    assert.ok(marker('mine') && marker('theirs'));
+    assert.equal(marker('gone'), null, 'deleted threads have no marker');
+    assert.match(card('gone')!.textContent!, /Comment deleted/);
+
+    marker('theirs')!.click();
+    assert.equal(detail().querySelector('[data-delete]'), null, 'no Delete on other people\'s comments');
+
+    card('gone')!.click();
+    assert.match(detail().textContent!, /Comment deleted/);
+    assert.equal(detail().querySelector('textarea'), null, 'no replies to a deleted thread');
+    assert.doesNotMatch(detail().querySelector('.actions')!.textContent!, /Resolve/);
+    assert.equal(detail().querySelector('[data-delete="their-reply"]'), null);
+    assert.ok(detail().querySelector('[data-delete="my-reply"]'));
+
+    marker('mine')!.click();
+    detail().querySelector<HTMLButtonElement>('[data-delete="mine"]')!.click();
+    assert.match(detail().textContent!, /Delete this comment\? It will be hidden for everyone\./);
+    assert.equal(dom.window.document.activeElement, detail().querySelector('[data-confirm-delete="mine"]'));
+    [...detail().querySelectorAll<HTMLButtonElement>('.confirm-delete button')].find(b => b.textContent === 'Cancel')!.click();
+    assert.equal(writes.length, 0, 'cancel sends nothing');
+    assert.ok(detail().querySelector('[data-delete="mine"]'));
+    detail().querySelector<HTMLButtonElement>('[data-delete="mine"]')!.click();
+    detail().querySelector<HTMLButtonElement>('[data-confirm-delete="mine"]')!.click();
+    await settle();
+    assert.deepEqual(writes, [{ url: `/api/approval-requests/${id}/comments/mine`, action: 'delete' }]);
+    assert.equal(card('mine'), null);
+    assert.equal(marker('mine'), null);
+    assert.equal(get('comment-count').textContent, '1');
+    assert.match(get('comment-status').textContent!, /Comment deleted\./);
+
+    card('gone')!.click();
+    detail().querySelector<HTMLButtonElement>('[data-delete="my-reply"]')!.click();
+    assert.match(detail().textContent!, /Delete this reply\?/);
+    detail().querySelector<HTMLButtonElement>('[data-confirm-delete="my-reply"]')!.click();
+    await settle();
+    assert.equal(writes[1].action, 'delete');
+    assert.match(writes[1].url, /\/comments\/my-reply$/);
+    assert.doesNotMatch(detail().textContent!, /My reply/);
+    assert.match(get('comment-status').textContent!, /Reply deleted\./);
+  } finally {
+    dom.window.close();
+  }
 });

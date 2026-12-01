@@ -2,6 +2,7 @@ import { safeClientLogoUrl } from './client-logo';
 import { createHash } from 'node:crypto';
 import { carryAnchor } from './carry';
 import { rowAnchor } from './comment-row';
+import { visibleComments } from './comment-visibility';
 import { sanitizeDoc } from './page-doc';
 import { imagePaths } from './page-body';
 import { staffContext, json } from './staff';
@@ -152,12 +153,12 @@ export function createStaffDetail(dependencies = {
         photoPosition: entry.photo_position,
         photoUrl: feedbackPhoto(entry.version_id, entry.photo_position),
       })),
-      comments: (comments.data ?? []).map(comment => {
+      comments: visibleComments(comments.data ?? [], actor).map(comment => {
         const item = items.data?.find(item => item.id === comment.item_id);
         const version = versions.data?.find(version => version.id === item?.released_version_id);
         let state = 'same';
         let carryBlockId = comment.block_id;
-        if (r.item_type === 'page' && version && !comment.parent_id) {
+        if (r.item_type === 'page' && version && !comment.parent_id && !comment.deleted) {
           const carried = carryAnchor(rowAnchor(comment), sanitizeDoc(version.payload.body), version.outline ?? [], version.photo_path ? createHash('sha256').update(version.photo_path).digest('hex') : undefined, versions.data?.find(version => version.id === comment.version_id)?.outline ?? []);
           state = carried.state;
           carryBlockId = carried.blockId;

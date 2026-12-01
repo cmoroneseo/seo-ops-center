@@ -8,6 +8,8 @@ export const migration155 = readFileSync(new URL('../../migrations/155_approval_
 
 export const migration156 = readFileSync(new URL('../../migrations/156_approval_mockup_comment_anchors.sql', import.meta.url), 'utf8');
 
+export const migration157 = readFileSync(new URL('../../migrations/157_approval_comment_soft_delete.sql', import.meta.url), 'utf8');
+
 const migration113 = readFileSync(new URL('../../migrations/113_bot_time_api.sql', import.meta.url), 'utf8');
 const botOperations = migration113.slice(
   migration113.indexOf('create table if not exists public.bot_operations'),
