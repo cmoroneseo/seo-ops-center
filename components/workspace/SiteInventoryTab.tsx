@@ -11,10 +11,11 @@ import { SiteIdentityActiveClaims } from '@/components/workspace/SiteIdentityAct
 import { pageListState } from '@/lib/site-inventory/page-list';
 import { runLabel } from '@/lib/site-inventory/run-label';
 import type { HealthCategoryKey } from '@/lib/site-inventory/health';
-import type { SiteCrawlRun, SiteInventoryPayload, SitePageObservation } from '@/lib/types';
+import { siteCrawlPollAction } from '@/lib/site-inventory/run-status';
+import type { SiteInventoryPayload, SitePageObservation, SiteCrawlRun } from '@/lib/types';
 
 const number = new Intl.NumberFormat('en-US');
-const activeStatuses = new Set(['queued', 'running', 'paused']);
+const CRAWL_POLL_MS = 4_000;
 
 async function responseJson<T>(response: Response): Promise<T> {
     const body = await response.json().catch(() => ({}));
@@ -52,43 +53,79 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
     const [category, setCategory] = useState<HealthCategoryKey>();
     const [selectedId, setSelectedId] = useState<string>();
 
-    const load = useCallback(async () => {
-        setLoading(true);
+    const load = useCallback(async (signal?: AbortSignal) => {
+        if (!signal) setLoading(true);
         try {
-            const data = await responseJson<SiteInventoryPayload>(await fetch(`/api/site-inventory?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store' }));
+            const data = await responseJson<SiteInventoryPayload>(await fetch(`/api/site-inventory?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store', signal }));
+            if (signal?.aborted) return;
             setInventory(data);
             setSelectedId(current => current && data.pages.some(page => page.snapshotId === current) ? current : data.pages[0]?.snapshotId);
             setError('');
+            return data;
         } catch (reason) {
-            setError(reason instanceof Error ? reason.message : 'Unable to load site inventory');
-        } finally { setLoading(false); }
+            if (!signal?.aborted) setError(reason instanceof Error ? reason.message : 'Unable to load site inventory');
+        } finally { if (!signal) setLoading(false); }
     }, [clientId]);
 
     useEffect(() => { void load(); }, [load]);
 
-    const continueRun = async (initial: SiteCrawlRun) => {
-        let run = initial;
-        while (activeStatuses.has(run.status)) {
-            const result = await responseJson<{ run: SiteCrawlRun }>(await fetch(`/api/site-crawl/runs/${run.id}/process`, {
-                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clientId }),
-            }));
-            run = result.run;
-            await load();
+    const kick = useCallback(async (runId: string) => {
+        await responseJson(await fetch(`/api/site-crawl/runs/${runId}/process`, {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clientId }),
+        }));
+    }, [clientId]);
+
+    const activeRunId = inventory?.activeRun?.id;
+    useEffect(() => {
+        if (!activeRunId) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let request: AbortController | undefined;
+        let lastKickAt = -Infinity;
+
+        async function poll() {
+            if (document.hidden) return;
+            const controller = new AbortController();
+            request = controller;
+            const data = await load(controller.signal);
+            if (controller.signal.aborted || document.hidden) return;
+            const now = Date.now();
+            const action = data ? siteCrawlPollAction(data.activeRun, true, now, lastKickAt) : 'poll';
+            if (action === 'kick' && data?.activeRun) {
+                lastKickAt = now;
+                void kick(data.activeRun.id).catch(() => { /* The next poll and daily sweep can retry. */ });
+            }
+            if (action !== 'stop') timer = setTimeout(poll, CRAWL_POLL_MS);
         }
-    };
+
+        function onVisibilityChange() {
+            clearTimeout(timer);
+            request?.abort();
+            if (!document.hidden) void poll();
+        }
+
+        if (!document.hidden) timer = setTimeout(poll, CRAWL_POLL_MS);
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => {
+            clearTimeout(timer);
+            request?.abort();
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+        };
+    }, [activeRunId, kick, load]);
 
     const handleCrawl = async () => {
         setWorking(true); setError('');
         try {
-            const active = inventory?.activeRun;
-            const run = active ?? (await responseJson<{ run: SiteCrawlRun }>(await fetch('/api/site-crawl/runs', {
-                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clientId, urlLimit: 200 }),
-            }))).run;
-            if (!active) await load();
-            await continueRun(run);
+            if (activeRunId) {
+                if (siteCrawlPollAction(inventory?.activeRun, !document.hidden, Date.now()) === 'kick') await kick(activeRunId);
+            } else {
+                await responseJson(await fetch('/api/site-crawl/runs', {
+                    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clientId, urlLimit: 200 }),
+                }));
+            }
+            await load();
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : 'Unable to continue site crawl');
-        } finally { setWorking(false); await load(); }
+        } finally { setWorking(false); }
     };
 
     const deductionUrls = useMemo(() => category
@@ -123,12 +160,14 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
 
         {error && <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" /><div><p className="font-medium">Site inventory needs attention</p><p className="mt-1 text-muted-foreground">{error}</p></div></div>}
         {inventory?.activeRun && <div role="status" className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
-            <div className="flex items-center justify-between gap-4"><span className="font-medium">Crawl {inventory.activeRun.status}</span><span className="tabular-nums text-muted-foreground">{inventory.activeRun.processedCount} / {inventory.activeRun.discoveredCount} pages observed</span></div>
+            <div className="flex items-center justify-between gap-4"><span className="font-medium">Crawl is running in the background</span><span className="tabular-nums text-muted-foreground">{inventory.activeRun.processedCount} of {inventory.activeRun.discoveredCount} pages checked</span></div>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, 100 * inventory.activeRun.processedCount / Math.max(1, inventory.activeRun.discoveredCount))}%` }} /></div>
-            <p className="mt-2 text-xs text-muted-foreground">The crawl is resumable. Closing this page does not discard stored observations.</p>
             {inventory.activeRun.excludedAssetCount > 0 && <p className="mt-1 text-xs text-muted-foreground">{number.format(inventory.activeRun.excludedAssetCount)} known non-page asset URL{inventory.activeRun.excludedAssetCount === 1 ? '' : 's'} excluded from the page cap.</p>}
             {inventory.activeRun.errorSummary && <p className="mt-2 text-xs text-amber-600">Evidence limitation: {inventory.activeRun.errorSummary}</p>}
         </div>}
+
+        {!inventory?.activeRun && inventory?.previousRuns[0]?.status === 'completed' && <p role="status" className="text-sm text-muted-foreground">Crawl finished.</p>}
+        {!inventory?.activeRun && inventory?.previousRuns[0]?.status === 'failed' && <p role="status" className="text-sm text-muted-foreground">Crawl failed. {inventory.previousRuns[0].errorSummary}</p>}
 
         {!loading && !completed && !inventory?.activeRun && <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center"><FileSearch className="mx-auto h-8 w-8 text-primary" /><h3 className="mt-3 font-semibold">{inventory?.previousRuns.length ? 'No completed crawl yet' : 'No site crawl yet'}</h3><p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">Run a bounded crawl to establish observed page identities, metadata, indexability signals, canonical signals, and internal-link evidence.</p></div>}
 
