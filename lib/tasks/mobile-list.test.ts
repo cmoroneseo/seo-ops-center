@@ -63,6 +63,26 @@ test('an empty My Tasks queue does not render a wide table', () => {
     assert.equal(html.includes('<table'), false);
 });
 
+test('a long unbroken title wraps inside the phone card and stays in the markup', () => {
+    const title = `QA r2 ${'L'.repeat(294)}`;
+    const html = renderToStaticMarkup(createElement(TaskMobileList, {
+        tasks: [task({ title })],
+        onTaskClick: () => undefined,
+        today: '2026-03-03',
+    }));
+
+    assert.match(html, new RegExp(`<span class="(?=[^"]*min-w-0)(?=[^"]*max-w-full)(?=[^"]*(?:break-words|break-all))[^"]*">${title}</span>`));
+});
+
+test('the desktop table constrains the task column and truncates long titles', () => {
+    const view = readFileSync(new URL('../../components/tasks/TaskListView.tsx', import.meta.url), 'utf8');
+
+    assert.match(view, /<table className="[^"]*w-full[^"]*table-fixed/);
+    assert.match(view, /<th className="[^"]*min-w-0[^"]*">Task<\/th>/);
+    assert.doesNotMatch(view, /<th className="[^"]*min-w-\[[^"]*">Task<\/th>/);
+    assert.match(view, /<td className="[^"]*min-w-0[^"]*">[\s\S]*?<div className="[^"]*min-w-0[^"]*flex-col[^"]*">\s*<span title=\{task\.title\} className=\{cn\(\s*"[^"]*min-w-0[^"]*truncate[^"]*"[\s\S]*?>\s*\{task\.title\}\s*<\/span>/);
+});
+
 test('My Tasks keeps status and due on the phone card and hides the wide table until sm', () => {
     const html = renderToStaticMarkup(createElement(MyTasksQueue, {
         groups: groupMyTasks([task()], '2026-03-03'),
