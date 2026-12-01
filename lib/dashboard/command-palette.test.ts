@@ -5,11 +5,40 @@ import { createRoot } from 'react-dom/client';
 import React, { act, createElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CommandPaletteResults, commandPaletteShowsEmpty } from '../../components/dashboard/CommandPaletteResults.tsx';
-import { escapeLikePattern, searchCommandResults } from './command-palette';
+import { COMMAND_PALETTE_CLIENT_STATUSES, escapeLikePattern, matchPaletteClients, searchCommandResults } from './command-palette';
+import type { ClientProject } from '../types';
 import { searchOrgProjectsAndTasks } from '../supabase/global-search';
 import { matchingVaultCommands, vaultCommands } from '../vault/commands.ts';
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
+
+const clients: Pick<ClientProject, 'clientName' | 'accountManager' | 'status'>[] = [
+    { clientName: 'Horizon Marketing', accountManager: 'Jordan Lee', status: 'Onboarding' },
+    { clientName: 'Oak Marketing', accountManager: 'Sam Patel', status: 'Active' },
+    { clientName: 'Pine Marketing', accountManager: 'Jordan Lee', status: 'Paused' },
+    { clientName: 'Maple Marketing', accountManager: 'Sam Patel', status: 'Cancelled' },
+];
+const paletteClients = clients.filter(client => COMMAND_PALETTE_CLIENT_STATUSES.includes(client.status));
+
+test('client search includes Active and Onboarding clients and excludes archived clients', () => {
+    assert.deepEqual(matchPaletteClients(paletteClients, '  hOrIzOn  '), [clients[0]]);
+    assert.deepEqual(matchPaletteClients(paletteClients, 'Marketing'), [clients[0], clients[1]]);
+    assert.deepEqual(matchPaletteClients(paletteClients, 'jordan lee'), [clients[0]]);
+});
+
+test('client search requires at least two characters after trimming', () => {
+    assert.deepEqual(matchPaletteClients(paletteClients, ''), []);
+    assert.deepEqual(matchPaletteClients(paletteClients, ' h '), []);
+});
+
+test('client search defaults to five results and honors a custom limit', () => {
+    const matches = Array.from({ length: 6 }, (_, index) => ({
+        ...clients[0],
+        clientName: `Horizon Marketing ${index + 1}`,
+    }));
+    assert.deepEqual(matchPaletteClients(matches, 'Horizon'), matches.slice(0, 5));
+    assert.deepEqual(matchPaletteClients(matches, 'Horizon', 2), matches.slice(0, 2));
+});
 
 const clientId = 'cbba5b14-7e24-4913-b396-0fff7fb2df17';
 const vault = vaultCommands({ enabled: true, clientId, role: 'admin' }).map(command => ({
