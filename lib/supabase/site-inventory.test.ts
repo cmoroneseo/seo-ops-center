@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { rowToSiteCrawlRun, rowsToSitePageObservations } from './site-inventory.ts';
+import { getSiteInventory, rowToSiteCrawlRun, rowsToSitePageObservations } from './site-inventory.ts';
 
 test('maps snake-case crawl runs without inventing optional timestamps', () => {
     assert.deepEqual(rowToSiteCrawlRun({
@@ -30,4 +30,35 @@ test('joins aliases and computes inbound links from observed destinations', () =
     assert.equal(rows[0].inboundInternalLinks, 1);
     assert.equal(rows[0].isHomepage, true);
     assert.deepEqual(rows[0].discoverySources, ['seed']);
+});
+
+test('inventory returns pages from the active crawl on a first crawl and keeps the last finished crawl during a re-crawl', async () => {
+    for (const hasCompletedRun of [false, true]) {
+        const run = { id: 'active', status: 'running', seed_url: 'https://example.com/' };
+        const runs = hasCompletedRun ? [run, { ...run, id: 'completed', status: 'completed' }] : [run];
+        const admin = {
+            from(table: string) {
+                const filters = new Map<string, string>();
+                return {
+                    select() { return this; },
+                    eq(column: string, value: string) { filters.set(column, value); return this; },
+                    in() { return this; },
+                    order() { return this; },
+                    limit() { return this; },
+                    then(resolve: (result: { data: unknown[]; error: null }) => void) {
+                        const runId = filters.get('run_id');
+                        const data = table === 'site_crawl_runs' ? runs
+                            : table === 'site_page_snapshots' && runId
+                                ? [{ id: runId + '-snapshot', requested_url: 'https://example.com/', fetch_status: 'success' }]
+                                : [];
+                        resolve({ data, error: null });
+                    },
+                };
+            },
+        } as unknown as Parameters<typeof getSiteInventory>[0];
+        const inventory = await getSiteInventory(admin, 'org', 'client');
+        assert.equal(inventory.latestCompletedRun?.id, hasCompletedRun ? 'completed' : undefined);
+        assert.deepEqual(inventory.pages.map(page => page.snapshotId), [hasCompletedRun ? 'completed-snapshot' : 'active-snapshot']);
+        assert.equal(inventory.activeRun?.id, 'active');
+    }
 });
