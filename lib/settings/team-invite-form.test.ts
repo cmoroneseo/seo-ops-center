@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import React, { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
@@ -41,6 +42,15 @@ test('Add Member explains the roles, defaults to Member, and submits the selecte
         assert.match(form?.textContent ?? '', /We'll email them an invite to join this organization\. Members can do day-to-day work\. Viewers can look, but they can't make changes\./);
         assert.equal(submit.textContent?.trim(), 'Add Member');
 
+        const row = email.parentElement;
+        assert.ok(form?.classList.contains('min-w-0'));
+        assert.ok(row?.classList.contains('flex-col'));
+        assert.ok(row.classList.contains('sm:flex-row'));
+        assert.ok(email.classList.contains('w-full'));
+        assert.ok(email.classList.contains('min-w-0'));
+        assert.ok(!email.classList.contains('min-w-48'));
+        assert.doesNotMatch(`${form.className} ${row.className}`, /w-\[\d+(?:\.\d+)?px\]/);
+
         email.value = 'new@example.com';
         role.value = 'viewer';
         await act(async () => { submit.click(); });
@@ -61,4 +71,11 @@ test('Add Member explains the roles, defaults to Member, and submits the selecte
         globalThis.FormData = originalFormData;
         dom.window.close();
     }
+});
+
+test('the Settings wrapper, general grid, and Team card can shrink', () => {
+    const page = readFileSync('app/(dashboard)/settings/page.tsx', 'utf8');
+    assert.match(page, /className="space-y-8 [^"]*\bw-full\b[^"]*\bmin-w-0\b[^"]*\bmax-w-4xl\b/);
+    assert.match(page, /activeTab === 'general' && \(\s*<div className="grid [^"]*\bmin-w-0\b/);
+    assert.match(page, /\{\/\* Team \*\/\}\s*<div className="[^"]*\bmin-w-0\b/);
 });
