@@ -162,5 +162,5 @@ test('156 public token projections reject mockup feedback even with an injected 
 });
 
 test('156 is mirrored in the full schema', () => {
-  assert.ok(readFileSync(new URL('../../schema.sql', import.meta.url), 'utf8').endsWith(migration156));
+  assert.ok(readFileSync(new URL('../../schema.sql', import.meta.url), 'utf8').includes(migration156));
 });

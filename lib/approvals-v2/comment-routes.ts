@@ -8,6 +8,7 @@ import { rowAnchor } from './comment-row';
 import { mockupRequest } from './mockup-routes';
 import { isMockupKey, mockupBucket, mockupPayloadSchema, validMockupHtmlDownload } from './mockup';
 import { mockupCommentAnchor, mockupCommentRow } from './mockup-comment-anchors';
+import { visibleComments } from './comment-visibility';
 
 export function createStaffCommentList(dependencies = { agencyActor, createAdminClient }) {
   return async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
@@ -26,15 +27,15 @@ export function createStaffCommentList(dependencies = { agencyActor, createAdmin
     ]);
     if (bot.error || bot.data) return json({ error: 'Forbidden' }, 403);
     if (version.error || !version.data) return json({ error: 'Mockup version not found.' }, 404);
-    const comments = [];
-    const fields = 'id,parent_id,created_at,author_name,body,anchor_kind,resolved_at,mockup_viewport,mockup_x_pct,mockup_y_pct,mockup_selector,quote,quote_prefix,quote_suffix,range_start,range_end';
+    const comments: { id: string; parent_id: string | null; author_kind: string; author_user_id: string | null; deleted_at: string | null }[] = [];
+    const fields = 'id,parent_id,created_at,author_kind,author_user_id,author_name,body,anchor_kind,resolved_at,deleted_at,mockup_viewport,mockup_x_pct,mockup_y_pct,mockup_selector,quote,quote_prefix,quote_suffix,range_start,range_end';
     for (let offset = 0; ; offset += 500) {
       const result = await admin.from('approval_comments').select(fields).eq('organization_id', target.organization_id)
         .eq('request_id', id).eq('item_id', version.data.item_id).eq('version_id', versionId)
         .eq('author_kind', 'staff').order('created_at').order('id').range(offset, offset + 499);
       if (result.error) return json({ error: 'Comments could not be loaded.' }, 503);
       comments.push(...result.data);
-      if (result.data.length < 500) return json({ comments });
+      if (result.data.length < 500) return json({ comments: visibleComments(comments, actor) });
     }
   };
 }
@@ -114,10 +115,21 @@ export function createCommentAction(dependencies = { agencyActor, createAdminCli
     if (botActor.error || botActor.data)
       return json({ error: 'Forbidden' }, 403);
     const body = await request.json().catch(() => null);
-    if (!body || !['accept', 'decline', 'resolve', 'reopen', 'reply', 'download'].includes(body.action))
+    if (!body || !['accept', 'decline', 'resolve', 'reopen', 'reply', 'download', 'delete'].includes(body.action))
       return json({ error: 'Invalid action.' }, 400);
     const mockup = await mockupRequest(ctx, id, true);
     if (mockup && mockup.archived_at) return json({ error: 'This mockup is archived.' }, 409);
+    if (body.action === 'delete') {
+      // Author only (migration 157 enforces the same rule): never a client
+      // comment, never someone else's. Works for mockup threads and replies.
+      if (c.author_kind !== 'staff' || c.author_user_id !== actor)
+        return json({ error: 'You can only delete your own comments.', code: 'forbidden' }, 403);
+      const deleted = await admin.rpc('delete_approval_comment', { p_actor: actor, p_comment_id: commentId, p_now: new Date().toISOString() });
+      if (deleted.error || !deleted.data?.ok)
+        return json({ error: 'The comment could not be deleted.', code: deleted.data?.code }, sqlStatus(deleted.data?.code));
+      return json({ ok: true });
+    }
+    if (c.deleted_at) return json({ error: 'This comment was deleted.', code: 'not_found' }, 404);
     if (mockup && (c.parent_id || !['resolve', 'reopen', 'reply'].includes(body.action))) {
       return json({ error: 'Invalid mockup thread action.' }, 400);
     }

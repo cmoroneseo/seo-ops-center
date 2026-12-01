@@ -25,6 +25,10 @@ export interface AgencyComment {
   resolved_at: string | null;
   resolved_in_version_id: string | null;
   previewUrl: string | null;
+  /** The signed-in staff member wrote this comment and may delete it (migration 157). */
+  mine?: boolean;
+  /** Placeholder for a deleted thread that still has replies. */
+  deleted?: boolean;
 }
 export function AgencyComments({ requestId, comments, currentImages, canWrite, refresh, anchorOrder = [], staff = false }: {
   requestId: string;
@@ -39,6 +43,7 @@ export function AgencyComments({ requestId, comments, currentImages, canWrite, r
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
   async function act(comment: AgencyComment, action: string) {
     setBusy(true);
     setError('');
@@ -54,6 +59,10 @@ export function AgencyComments({ requestId, comments, currentImages, canWrite, r
         link.click();
       }
       else {
+        if (action === 'delete') {
+          setConfirming(null);
+          setNotice(comment.parent_id ? 'Reply deleted.' : 'Comment deleted.');
+        }
         if (action === 'accept')
           setNotice(comment.suggested_image_key ? 'Added to the next draft. Check alt text for the new image. The sent version is unchanged.' : 'Added to the next draft. The sent version is unchanged.');
         setReply(previous => ({ ...previous, [comment.id]: '' }));
@@ -67,18 +76,29 @@ export function AgencyComments({ requestId, comments, currentImages, canWrite, r
       setBusy(false);
     }
   }
+  function deleteControl(comment: AgencyComment) {
+    if (!canWrite || !comment.mine || comment.deleted) return null;
+    const label = comment.parent_id ? 'reply' : 'comment';
+    if (confirming !== comment.id) return <button type="button" className="min-h-11 rounded border px-4" disabled={busy} onClick={() => setConfirming(comment.id)}>Delete<span className="sr-only"> your {label}</span></button>;
+    return <span role="group" aria-label={`Delete your ${label}?`} className="inline-flex flex-wrap items-center gap-2">
+      <span>Delete this {label}? It will be hidden for everyone.</span>
+      <button type="button" className="min-h-11 rounded border border-red-700 px-4 text-red-800" disabled={busy} onClick={() => void act(comment, 'delete')}>Delete {label}</button>
+      <button type="button" className="min-h-11 rounded border px-4" disabled={busy} onClick={() => setConfirming(null)}>Cancel</button>
+    </span>;
+  }
   const anchors = [...new Set(comments.filter(comment => !comment.parent_id).map(comment => comment.carryBlockId ?? comment.block_id ?? comment.pin_target ?? 'page'))];
   anchors.sort((a, b) => {
     const order = (value: string) => value === 'mockup' ? -1 : anchorOrder.includes(value) ? anchorOrder.indexOf(value) : Number.MAX_SAFE_INTEGER;
     return order(a) - order(b);
   });
   return <section className="space-y-4 rounded-xl border p-4">
-    <h2 className="text-lg font-bold">{staff ? 'Comments' : 'Client comments'} ({comments.filter(comment => !comment.parent_id).length})</h2>
+    <h2 className="text-lg font-bold">{staff ? 'Comments' : 'Client comments'} ({comments.filter(comment => !comment.parent_id && !comment.deleted).length})</h2>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status" className="rounded border bg-sky-50 p-3 text-sky-950">{notice}</p>}
     {anchors.map(anchor => <section key={anchor} className="space-y-3">
       {staff ? null : <h3 className="font-semibold">{anchor === 'mockup' ? 'Mockup image' : anchor === 'page' ? 'Page notes' : 'Page content'}</h3>}
       {comments.filter(comment => !comment.parent_id && (comment.carryBlockId ?? comment.block_id ?? comment.pin_target ?? 'page') === anchor).map(comment => <article key={comment.id} className="space-y-3 rounded border p-4">
+        {comment.deleted ? <p className="italic">Comment deleted</p> : <>
         <p><strong>{comment.author_name}</strong>{!staff && (comment.suggested_image_key ? ' · Image suggestion' : comment.anchor_kind === 'highlight' ? ' · Highlight' : ' · Pin')}</p>
         {comment.state === 'moved' && <p>Moved</p>}
         {comment.state === 'earlier' && <p>Earlier comments</p>}
@@ -91,12 +111,14 @@ export function AgencyComments({ requestId, comments, currentImages, canWrite, r
         {comment.suggestion_status === 'declined' && <p>Declined</p>}
         {comment.suggestion_status === 'superseded' && <p>Superseded by a newer suggestion</p>}
         {comment.suggestion_reply && <p>Answered: {comment.suggestion_reply}</p>}
-        {comments.filter(reply => reply.parent_id === comment.id).map(reply => <p key={reply.id}><strong>{reply.author_name}:</strong> {reply.body}</p>)}
-        {canWrite && <>
+        </>}
+        {comments.filter(reply => reply.parent_id === comment.id).map(reply => <div key={reply.id} className="space-y-1"><p><strong>{reply.author_name}:</strong> {reply.body}</p>{deleteControl(reply)}</div>)}
+        {canWrite && !comment.deleted && <>
           <label className="block">{staff ? 'Reply' : 'Reply (optional for Decline)'}<textarea maxLength={2000} className="mt-1 block w-full rounded border p-3" value={reply[comment.id] ?? ''} onChange={event => setReply(previous => ({ ...previous, [comment.id]: event.target.value }))} /></label>
           <div className="flex flex-wrap gap-2">
             {['reply', comment.resolved_at || comment.suggestion_status === 'declined' ? 'reopen' : 'resolve', ...((comment.suggested_text || comment.suggested_image_key) && comment.suggestion_status === 'pending' ? ['accept', 'decline'] : []), ...(comment.suggested_image_key ? ['download'] : [])].map(action => <button key={action} className="min-h-11 rounded border px-4" disabled={busy || action === 'reply' && !reply[comment.id]?.trim()} onClick={() => void act(comment, action)}>{({ reply: 'Reply', resolve: 'Resolve', reopen: 'Reopen', accept: 'Accept suggestion', decline: 'Decline', download: 'Download original' } as Record<string, string>)[action]}</button>)}
           </div>
+          {deleteControl(comment)}
           {(comment.suggested_text || comment.suggested_image_key) && <p className="text-sm">Accept adds to the next draft only.</p>}
         </>}
       </article>)}
