@@ -387,7 +387,7 @@ export function MobileNav() {
             </Drawer>
 
             {selectorOpen && !isClientLoading && (
-                <div className="lg:hidden fixed inset-0 z-50">
+                <div className="lg:hidden fixed inset-0 z-[60]">
                     <div className="absolute inset-0 bg-black/50" onClick={() => setSelectorOpen(false)} />
                     <div className="absolute inset-x-0 top-0 flex max-h-[85vh] flex-col bg-card shadow-xl pt-[env(safe-area-inset-top)]">
                         <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
@@ -435,8 +435,9 @@ function Drawer({
     title: string;
     children: React.ReactNode;
 }) {
+    // z-[60] stays above the floating timer and feedback buttons (z-50).
     return (
-        <div className={cn('lg:hidden fixed inset-0 z-50', open ? '' : 'pointer-events-none')}>
+        <div className={cn('lg:hidden fixed inset-0 z-[60]', open ? '' : 'pointer-events-none')}>
             <div
                 onClick={onClose}
                 className={cn(
