@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { CsvLinkObservation } from '@/lib/site-inventory/csv';
+import { readCurrentCompletedRun } from '@/lib/site-inventory/current-run';
 import { calculateCrawlHealth } from '@/lib/site-inventory/health';
 import type { SiteCrawlRun, SiteCrawlRunStatus, SiteDiscoverySource, SiteInventoryPayload, SitePageObservation } from '@/lib/types';
 
@@ -156,19 +157,14 @@ export async function getSiteInventory(
     clientId: string,
     { forExport = false } = {},
 ): Promise<SiteInventoryPayload> {
-    const { data: runRows, error: runsError } = await admin.from('site_crawl_runs').select('*')
-        .eq('organization_id', organizationId).eq('client_id', clientId).order('created_at', { ascending: false }).limit(10);
+    const [{ data: runRows, error: runsError }, { current, newest, keptEarlier }] = await Promise.all([
+        admin.from('site_crawl_runs').select('*')
+            .eq('organization_id', organizationId).eq('client_id', clientId).order('created_at', { ascending: false }).limit(10),
+        readCurrentCompletedRun(admin, organizationId, clientId),
+    ]);
     if (runsError) throw runsError;
     const recentRuns = runRows ?? [];
-    let completedRow = recentRuns.find(row => row.status === 'completed');
-    if (!completedRow) {
-        const { data, error } = await admin.from('site_crawl_runs').select('*')
-            .eq('organization_id', organizationId).eq('client_id', clientId).eq('status', 'completed')
-            .order('created_at', { ascending: false }).limit(1).maybeSingle();
-        if (error) throw error;
-        completedRow = data ?? undefined;
-    }
-    const runIds = [...new Set([...recentRuns, ...(completedRow ? [completedRow] : [])].map(row => String(row.id)))];
+    const runIds = [...new Set([...recentRuns, ...(current ? [current] : [])].map(row => String(row.id)))];
     const excludedByRun = new Map<string, number>();
     if (!forExport && runIds.length > 0) {
         const { data: excludedRows, error: excludedError } = await admin.from('site_crawl_targets').select('run_id')
@@ -180,10 +176,10 @@ export async function getSiteInventory(
             excludedByRun.set(runId, (excludedByRun.get(runId) ?? 0) + 1);
         }
     }
-    const runs = (runRows ?? []).map(row => rowToSiteCrawlRun(row, excludedByRun.get(String(row.id)) ?? 0));
+    const runs = recentRuns.map(row => rowToSiteCrawlRun(row, excludedByRun.get(String(row.id)) ?? 0));
     const activeRun = runs.find(run => ['queued', 'running', 'paused'].includes(run.status));
-    const latestCompletedRun = completedRow
-        ? rowToSiteCrawlRun(completedRow, excludedByRun.get(String(completedRow.id)) ?? 0)
+    const latestCompletedRun = current
+        ? rowToSiteCrawlRun(current, excludedByRun.get(String(current.id)) ?? 0)
         : undefined;
     // Keep showing the last finished crawl during a re-crawl; only a first crawl shows partial pages.
     const observedRun = latestCompletedRun ?? activeRun;
@@ -251,5 +247,14 @@ export async function getSiteInventory(
             inboundInternalLinks: page.inboundInternalLinks,
         })),
     });
-    return { ...(activeRun ? { activeRun } : {}), ...(latestCompletedRun ? { latestCompletedRun } : {}), previousRuns: runs, pages, health };
+    return {
+        ...(activeRun ? { activeRun } : {}),
+        ...(latestCompletedRun ? { latestCompletedRun } : {}),
+        ...(keptEarlier && newest && latestCompletedRun ? {
+            smallerCrawlKept: { foundPages: Number(newest.processed_count), keptPages: latestCompletedRun.processedCount },
+        } : {}),
+        previousRuns: runs,
+        pages,
+        health,
+    };
 }

@@ -32,37 +32,59 @@ test('joins aliases and computes inbound links from observed destinations', () =
     assert.deepEqual(rows[0].discoverySources, ['seed']);
 });
 
+function inventoryAdmin(runs: { id: string; status: string }[]) {
+    return {
+        from(table: string) {
+            const filters = new Map<string, string>();
+            let maxRows = runs.length;
+            let runIds: string[] = [];
+            return {
+                select() { return this; },
+                eq(column: string, value: string) { filters.set(column, value); return this; },
+                in(column: string, values: string[]) {
+                    if (column === 'run_id') runIds = values;
+                    return this;
+                },
+                order() { return this; },
+                range() { return this; },
+                limit(count: number) { maxRows = count; return this; },
+                then(resolve: (result: { data: unknown[]; error: null }) => void) {
+                    const runId = filters.get('run_id');
+                    const status = filters.get('status');
+                    const data = table === 'site_crawl_runs' ? runs.filter(run => !status || run.status === status).slice(0, maxRows)
+                        : table === 'site_page_snapshots' && runId
+                            ? [{ id: runId + '-snapshot', requested_url: 'https://example.com/', fetch_status: 'success' }]
+                            : table === 'site_crawl_targets' && runIds.includes('earlier') ? [{ run_id: 'earlier' }] : [];
+                    resolve({ data, error: null });
+                },
+            };
+        },
+    } as unknown as Parameters<typeof getSiteInventory>[0];
+}
+
 test('inventory returns pages from the active crawl on a first crawl and keeps the last finished crawl during a re-crawl', async () => {
     for (const hasCompletedRun of [false, true]) {
         const run = { id: 'active', status: 'running', seed_url: 'https://example.com/' };
         const runs = hasCompletedRun ? [run, { ...run, id: 'completed', status: 'completed' }] : [run];
-        const admin = {
-            from(table: string) {
-                const filters = new Map<string, string>();
-                return {
-                    select() { return this; },
-                    eq(column: string, value: string) { filters.set(column, value); return this; },
-                    in() { return this; },
-                    order() { return this; },
-                    range() { return this; },
-                    maybeSingle() { return Promise.resolve({ data: runs.find(item => item.status === filters.get('status')) ?? null, error: null }); },
-                    limit() { return this; },
-                    then(resolve: (result: { data: unknown[]; error: null }) => void) {
-                        const runId = filters.get('run_id');
-                        const data = table === 'site_crawl_runs' ? runs
-                            : table === 'site_page_snapshots' && runId
-                                ? [{ id: runId + '-snapshot', requested_url: 'https://example.com/', fetch_status: 'success' }]
-                                : [];
-                        resolve({ data, error: null });
-                    },
-                };
-            },
-        } as unknown as Parameters<typeof getSiteInventory>[0];
-        const inventory = await getSiteInventory(admin, 'org', 'client');
+        const inventory = await getSiteInventory(inventoryAdmin(runs), 'org', 'client');
         assert.equal(inventory.latestCompletedRun?.id, hasCompletedRun ? 'completed' : undefined);
         assert.deepEqual(inventory.pages.map(page => page.snapshotId), [hasCompletedRun ? 'completed-snapshot' : 'active-snapshot']);
         assert.equal(inventory.activeRun?.id, 'active');
+        assert.equal(inventory.smallerCrawlKept, undefined);
     }
+});
+
+test('inventory keeps the 200-page crawl and includes its excluded assets outside recent history', async () => {
+    const earlier = { id: 'earlier', status: 'completed', seed_url: 'https://example.com/', configured_host: 'example.com', processed_count: 200 };
+    const newest = { ...earlier, id: 'newest', processed_count: 19 };
+    const failed = Array.from({ length: 9 }, (_, index) => ({ ...earlier, id: 'failed-' + index, status: 'failed' }));
+    const inventory = await getSiteInventory(inventoryAdmin([newest, ...failed, earlier]), 'org', 'client');
+
+    assert.ok(inventory.previousRuns.every(run => run.id !== earlier.id));
+    assert.equal(inventory.latestCompletedRun?.id, earlier.id);
+    assert.equal(inventory.latestCompletedRun?.excludedAssetCount, 1);
+    assert.deepEqual(inventory.pages.map(page => page.snapshotId), ['earlier-snapshot']);
+    assert.deepEqual(inventory.smallerCrawlKept, { foundPages: 19, keptPages: 200 });
 });
 
 test('maps nullable extraction evidence and caps known broken links without counting unknown destinations', () => {
