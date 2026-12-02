@@ -307,6 +307,8 @@ test('search is focused when the drawer opens and Escape closes it back on the b
             search.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         });
         assert.equal(document.querySelector('[data-playbook-drawer]'), null);
+        // The shared focus scope hands focus back on a timer after the drawer unmounts.
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
         assert.equal(document.activeElement, open);
     } finally {
         view.unmount();
