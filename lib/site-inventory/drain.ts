@@ -12,8 +12,10 @@ import type { SiteCrawlRun } from '@/lib/types';
 import { isSiteCrawlActive } from './run-status';
 import { processSiteCrawlBatch } from './runner';
 
-export const SITE_CRAWL_SLICE_MS = 45_000;
-const MAX_TARGETS_PER_SLICE = 20;
+// The deadline is checked before starting a page. A ~10s fetch plus link writes
+// fits within 60s, leaving a 10s handoff and a ~270s total under maxDuration 300s.
+export const SITE_CRAWL_SLICE_MS = 200_000;
+const MAX_TARGETS_PER_SLICE = 90;
 const LEASE_RENEW_INTERVAL_MS = 20_000;
 
 export type SiteCrawlDrainScope = { runId: string; orgId: string; clientId: string };
@@ -91,6 +93,46 @@ function resumeUrl(requestUrl: string) {
     }
 }
 
+function safeLogText(text: string, limit: number, secret = process.env.CRON_SECRET) {
+    return (secret ? text.split(secret).join('[redacted]') : text)
+        .replace(/["']?\bauthorization["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|(?:bearer\s+)?[^\s,;]+)/gi, '[redacted]')
+        .replace(/\bbearer\s+[^\s,;]+/gi, '[redacted]')
+        .replace(/\?[^\s"'<>]*/g, '[redacted]')
+        .replace(/\s+/g, ' ')
+        .replace(/[\p{Cc}\p{Cf}]/gu, '')
+        .trim()
+        .slice(0, limit);
+}
+
+export function formatBackgroundSliceError(error: unknown) {
+    return `[site-crawl] background slice failed ${safeLogText(error instanceof Error ? error.message : String(error), 300)}`;
+}
+
+export async function handoffSiteCrawlSlice(url: URL, secret: string) {
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${secret}` },
+            redirect: 'error',
+            signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) {
+            const vercelError = safeLogText(response.headers.get('x-vercel-error') ?? '', 120, secret);
+            let hint = '';
+            try {
+                hint = safeLogText(await response.text(), 120, secret);
+            } catch {
+                // The status and header are available even if the body cannot be read.
+            }
+            console.error(`[site-crawl] slice handoff rejected status=${response.status} vercelError=${vercelError} hint=${hint}`);
+        }
+    } catch (error) {
+        const name = safeLogText(error instanceof Error ? error.name : 'Error', 80, secret);
+        const message = safeLogText(error instanceof Error ? error.message : String(error), 200, secret);
+        console.error(`[site-crawl] slice handoff failed ${name}: ${message}`);
+    }
+}
+
 export async function runSiteCrawlSlice(admin: SupabaseClient, scope: SiteCrawlDrainScope, requestUrl: string, depth = 0) {
     const result = await drainSiteCrawlRun(admin, { ...scope, budgetMs: SITE_CRAWL_SLICE_MS });
     if (shouldChainSiteCrawl(result, depth)) {
@@ -99,19 +141,7 @@ export async function runSiteCrawlSlice(admin: SupabaseClient, scope: SiteCrawlD
         if (url && secret) {
             url.searchParams.set('runId', scope.runId);
             url.searchParams.set('depth', String(depth + 1));
-            after(async () => {
-                try {
-                    const response = await fetch(url, {
-                        method: 'POST',
-                        headers: { Authorization: `Bearer ${secret}` },
-                        redirect: 'error',
-                        signal: AbortSignal.timeout(10_000),
-                    });
-                    if (!response.ok) console.error('[site-crawl] slice handoff rejected');
-                } catch {
-                    console.error('[site-crawl] slice handoff failed');
-                }
-            });
+            after(() => handoffSiteCrawlSlice(url, secret));
         }
     }
     return result;
@@ -121,8 +151,8 @@ export function scheduleSiteCrawlSlice(admin: SupabaseClient, scope: SiteCrawlDr
     after(async () => {
         try {
             await runSiteCrawlSlice(admin, scope, requestUrl, depth);
-        } catch {
-            console.error('[site-crawl] background slice failed');
+        } catch (error) {
+            console.error(formatBackgroundSliceError(error));
         }
     });
 }

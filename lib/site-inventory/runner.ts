@@ -49,6 +49,97 @@ async function ensurePage(admin: SupabaseClient, input: {
     return { id: String(row.id), pageId: String(row.site_page_id), normalizedUrl };
 }
 
+type GroupedInternalLink = { raw: string; normalized: string; anchor: string; nofollow: boolean; count: number };
+
+export async function recordInternalLinks(admin: SupabaseClient, {
+    organizationId, clientId, runId, links, sitemapMode, depth, snapshot, checkpoint,
+}: {
+    organizationId: string;
+    clientId: string;
+    runId: string;
+    links: Iterable<GroupedInternalLink>;
+    sitemapMode: boolean;
+    depth: number;
+    snapshot: { id: string; site_page_id: string };
+    checkpoint: CrawlCheckpoint;
+}) {
+    const groups = [...links];
+    const destinations = new Map<string, { firstRaw: string; lastRaw: string; pageId?: string }>();
+    for (const { normalized, raw } of groups) {
+        const destination = destinations.get(normalized);
+        if (destination) destination.lastRaw = raw;
+        else destinations.set(normalized, { firstRaw: raw, lastRaw: raw });
+    }
+
+    let failed = false;
+    const recordFailure = () => {
+        failed = true;
+        console.error('[site-crawl] link observation failed');
+    };
+    const orderedDestinations = [...destinations.values()];
+    for (let start = 0; start < orderedDestinations.length; start += 6) {
+        await checkpoint();
+        await Promise.all(orderedDestinations.slice(start, start + 6).map(async destination => {
+            try {
+                const page = await ensurePage(admin, { organizationId, clientId, rawUrl: destination.lastRaw, sources: ['internal'] });
+                destination.pageId = page.pageId;
+            } catch {
+                recordFailure();
+            }
+        }));
+    }
+    if (!sitemapMode) {
+        for (const destination of orderedDestinations) {
+            if (!destination.pageId) continue;
+            try {
+                await enqueue(admin, runId, destination.firstRaw, ['internal'], depth + 1);
+            } catch {
+                destination.pageId = undefined;
+                recordFailure();
+            }
+        }
+    }
+
+    const groupsByKey = new Map<string, GroupedInternalLink & { pageId: string }>();
+    for (const link of groups) {
+        const pageId = destinations.get(link.normalized)?.pageId;
+        if (!pageId) continue;
+        const anchor = link.anchor.slice(0, 2000);
+        const key = JSON.stringify([link.normalized, anchor, link.nofollow]);
+        // Replace the earlier row and keep the surviving rows in group order.
+        groupsByKey.delete(key);
+        groupsByKey.set(key, { ...link, anchor, pageId });
+    }
+
+    const rows = [...groupsByKey.values()].map(link => ({
+        organization_id: organizationId, client_id: clientId, run_id: runId,
+        source_snapshot_id: snapshot.id, source_page_id: snapshot.site_page_id, destination_raw_url: link.raw,
+        destination_normalized_url: link.normalized, destination_page_id: link.pageId,
+        anchor_text: link.anchor, nofollow: link.nofollow, occurrence_count: link.count,
+    }));
+    const options = { onConflict: 'source_snapshot_id,destination_normalized_url,anchor_text,nofollow' };
+    for (let start = 0; start < rows.length; start += 100) {
+        await checkpoint();
+        const chunk = rows.slice(start, start + 100);
+        try {
+            const { error } = await admin.from('site_link_observations').upsert(chunk, options);
+            if (error) throw error;
+        } catch {
+            for (const row of chunk) {
+                try {
+                    const { error } = await admin.from('site_link_observations').upsert(row, options);
+                    if (error) throw error;
+                } catch {
+                    recordFailure();
+                }
+            }
+        }
+    }
+    if (failed) {
+        await admin.from('site_crawl_runs').update({ error_summary: 'Some internal-link observations could not be stored', updated_at: new Date().toISOString() }).eq('id', runId);
+    }
+}
+
 export async function startSiteCrawl(admin: SupabaseClient, input: {
     organizationId: string;
     clientId: string;
@@ -228,6 +319,7 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
         };
         let targetStatus: 'completed' | 'failed' | 'skipped' = 'completed';
         let skipReason: string | undefined;
+        let linkCheckpointFailed = false;
         try {
             if (!robotsAllows(target.normalized_url, robots, CRAWLER_USER_AGENT)) {
                 await insertSnapshot(admin, { ...(await common()), fetch_status: 'blocked', robots_allowed: false, redirect_hops: [], limitation_flags: ['robots_blocked'] });
@@ -264,12 +356,12 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
                         } : {}),
                         outbound_internal_links: internalLinks.length, limitation_flags: jsUnresolved ? ['javascript_may_be_required'] : [],
                     });
-                    const grouped = new Map<string, { raw: string; normalized: string; anchor: string; nofollow: boolean; count: number }>();
+                    const grouped = new Map<string, GroupedInternalLink>();
                     for (const link of internalLinks) {
                         const normalized = normalizeSiteUrl(link.url);
                         const key = `${normalized}\u001f${link.anchorText}\u001f${link.nofollow}`;
                         const current = grouped.get(key);
-                        grouped.set(key, { raw: link.url, normalized, anchor: link.anchorText.slice(0, 2000), nofollow: link.nofollow, count: (current?.count ?? 0) + 1 });
+                        grouped.set(key, { raw: link.url, normalized, anchor: link.anchorText, nofollow: link.nofollow, count: (current?.count ?? 0) + 1 });
                     }
                     // Sitemap mode crawls only sitemap URLs; links are still observed but never followed.
                     for (const link of sitemapMode ? [] : excludedAssetLinks) {
@@ -281,23 +373,17 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
                             await admin.from('site_crawl_runs').update({ error_summary: 'Some non-page asset exclusions could not be stored', updated_at: new Date().toISOString() }).eq('id', input.runId);
                         }
                     }
-                    for (const link of grouped.values()) {
-                        await checkpoint();
-                        try {
-                            const destination = await ensurePage(admin, { organizationId: input.organizationId, clientId: input.clientId, rawUrl: link.raw, sources: ['internal'] });
-                            if (!sitemapMode) await enqueue(admin, input.runId, link.raw, ['internal'], Number(target.depth) + 1);
-                            const { error: linkError } = await admin.from('site_link_observations').upsert({
-                                organization_id: input.organizationId, client_id: input.clientId, run_id: input.runId,
-                                source_snapshot_id: snapshot.id, source_page_id: snapshot.site_page_id, destination_raw_url: link.raw,
-                                destination_normalized_url: link.normalized, destination_page_id: destination.pageId,
-                                anchor_text: link.anchor, nofollow: link.nofollow, occurrence_count: link.count,
-                            }, { onConflict: 'source_snapshot_id,destination_normalized_url,anchor_text,nofollow' });
-                            if (linkError) throw linkError;
-                        } catch {
-                            console.error('[site-crawl] link observation failed');
-                            await admin.from('site_crawl_runs').update({ error_summary: 'Some internal-link observations could not be stored', updated_at: new Date().toISOString() }).eq('id', input.runId);
-                        }
-                    }
+                    await recordInternalLinks(admin, {
+                        ...input, links: grouped.values(), sitemapMode, depth: Number(target.depth), snapshot,
+                        checkpoint: async () => {
+                            try {
+                                await checkpoint();
+                            } catch (error) {
+                                linkCheckpointFailed = true;
+                                throw error;
+                            }
+                        },
+                    });
                     if (!sitemapMode && response.finalUrl !== target.normalized_url) {
                         await checkpoint();
                         try {
@@ -315,6 +401,7 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
                 }
             }
         } catch (error) {
+            if (linkCheckpointFailed || (error instanceof Error && error.message === 'Crawl worker lease expired')) throw error;
             targetStatus = 'failed';
             const oversized = error instanceof Error && /size limit/i.test(error.message);
             await insertSnapshot(admin, { ...(await common()), fetch_status: oversized ? 'oversized' : 'failed', robots_allowed: true, redirect_hops: [], limitation_flags: [oversized ? 'response_too_large' : 'fetch_failed'] });
