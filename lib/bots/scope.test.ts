@@ -127,12 +127,11 @@ test('all staff approval operations reject bot keys', () => {
     }
 });
 
-test('a bot key cannot accept a capped (needs_review) entry or approve time through any app route', async () => {
-    // Accepting a held entry is Carlos's approval. It happens in his signed-in
-    // session (EditTimeLogSheet -> updateTimeLog with status 'logged'), never by key.
-    const log = '470fdaea-9109-4470-aac5-54aeef6d20c3';
+test('a bot key cannot review a capped entry or approve time through any app route', async () => {
+    const log = '00000000-0000-4000-8000-000000000001';
     const routes: Array<[string, string]> = [
         [`/api/timesheets/ledger/${log}/trim`, 'PATCH'],
+        [`/api/timesheets/ledger/${log}/review`, 'POST'],
         ['/api/time-tracking', 'POST'],
         ['/api/time-tracking', 'PATCH'],
         ['/api/timesheets/approvals', 'POST'],
@@ -150,5 +149,5 @@ test('a bot key cannot accept a capped (needs_review) entry or approve time thro
         assert.equal(response.status, 403, `${method} ${pathname}`);
     }
     const scope = readFileSync(new URL('./scope.ts', import.meta.url), 'utf8');
-    assert.doesNotMatch(scope, /accept|needs_review|\/review'/i);
+    assert.doesNotMatch(scope, /accept|needs_review|\/review['"`]|\/api\/timesheets\/ledger/i);
 });

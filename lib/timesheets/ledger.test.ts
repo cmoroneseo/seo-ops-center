@@ -251,6 +251,27 @@ test('a capped bot timer is visible for review and is not client budget time', (
     assert.equal(ledger.exceptions[0]?.kind, 'bot_timer_cap');
 });
 
+test('a voided capped timer disappears from the weekly ledger and an accepted timer counts', () => {
+    const capped = log({ id: 'capped', date: '2026-08-24', hours: 2, status: 'needs_review', isBotTimer: true });
+    const other = log({ id: 'other', date: '2026-08-24' });
+    const week = '2026-08-24';
+    const baseline = buildWeeklyLedger([other], week);
+    for (const voidMarkers of [
+        { voidedAt: '2026-08-24T10:00:00Z' },
+        { importStatus: 'voided' as const },
+        { voidedAt: '2026-08-24T10:00:00Z', importStatus: 'voided' as const },
+    ]) {
+        assert.deepEqual(buildWeeklyLedger([other, { ...capped, ...voidMarkers }], week), baseline);
+    }
+
+    const accepted = buildWeeklyLedger([other, { ...capped, status: 'logged' }], week);
+    assert.equal(accepted.clients.length, 1);
+    assert.deepEqual(accepted.clients[0].rows[0].entryIds, ['other', 'capped']);
+    assert.equal(accepted.totals.totalMinutes, 180);
+    assert.equal(accepted.totals.budgetMinutes, 180);
+    assert.deepEqual(accepted.exceptions, []);
+});
+
 test('a paused bot timer is visible and is not confirmed budget time', () => {
     const ledger = buildWeeklyLedger(
         [

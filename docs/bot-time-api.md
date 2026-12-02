@@ -300,14 +300,11 @@ There is **no maximum length** unless `BOT_TIMER_MAX_SECONDS` is set to a positi
 
 `BOT_TIMER_MAX_SECONDS=7200` is the old two-hour cap. With a cap set, running time **longer than that many seconds** is stopped at exactly the cap. The cap is the sum of the stretches. Time spent paused does not count, and a paused timer is not capped by the sweep. A pause or stop exactly at the cap is not past it. One millisecond past it is. The entry's `status` is `needs_review`. It is not sent to Basecamp. Resume of a paused entry that has already reached the cap is **409** `timer_cap_reached`.
 
-The owner sees a capped entry in two places:
-
-- Timesheets, in a **Bot timer review** group. Those hours are not SEO budget time until they are accepted.
-- The client activity feed, with a review label. Saving the entry, or sending it to Basecamp from the edit sheet, accepts it (`status` becomes `logged`).
+A signed-in owner or admin can review a capped entry in the **Bot timer review** group in Timesheets. **Accept time** sets its `status` to `logged` so eligible hours count toward the SEO budget. **Void entry** keeps the record in history and excludes the hours from totals. Both actions record who reviewed the entry and when.
 
 When a start or resume closes the running timer at the cap, the held entry keeps its description. Its internal session note says why it was held, for example `Held at the 2 hour cap when technical-seo started "Draft". Stretch Nov 3, 3:00 PM to Nov 3, 5:00 PM PT (120m).` Session notes are not sent to Basecamp.
 
-No bot route accepts a `needs_review` entry. Accepting one is Carlos's approval in his signed-in session, and a bot key gets **403** on every other route.
+Bot keys get **403** on the Timesheets review route and cannot accept or void a `needs_review` entry.
 
 There is no separate soft warning for a long timer. `needs_review` is only the configured cap.
 
