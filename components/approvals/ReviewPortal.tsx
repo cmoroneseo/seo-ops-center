@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Check, CheckCheck, FileText, Loader2, MessageSquare, PenLine, Send, X,
@@ -264,6 +265,7 @@ export function ReviewPortal({ payload: suppliedPayload, token }: { payload: Por
             <p role="status" className="border-b bg-muted px-6 py-3 text-sm">This approval portal is read-only. Previous content and feedback remain available.</p>
             {needsName && payload.allowComments && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-6">
+                    <ModalFocusScope label="Enter your name">
                     <div className="w-full max-w-sm rounded-xl border border-border bg-card p-6">
                         <h2 className="mb-1 text-base font-semibold">Before you start</h2>
                         <p className="mb-4 text-sm text-muted-foreground">
@@ -286,6 +288,7 @@ export function ReviewPortal({ payload: suppliedPayload, token }: { payload: Por
                             {busy ? 'Saving…' : 'Start reviewing'}
                         </button>
                     </div>
+                    </ModalFocusScope>
                 </div>
             )}
 

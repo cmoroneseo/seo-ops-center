@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { PagePreview } from './PagePreview';
 import { ReplaceImage } from './ReplaceImage';
 import { blockText, type CommentAnchor, type DraftComment } from '@/lib/approvals-v2/carry';
@@ -20,6 +21,18 @@ export interface ReviewComment {
   suggestedImageUrl?: string | null;
 }
 const control = 'min-h-12 rounded-lg border px-3 py-2';
+const mobileCommentsQuery = '(max-width: 768px)';
+
+function subscribeToMobileComments(onChange: () => void) {
+  const media = window.matchMedia?.(mobileCommentsQuery);
+  media?.addEventListener('change', onChange);
+  return () => media?.removeEventListener('change', onChange);
+}
+
+function isMobileComments() {
+  return window.matchMedia?.(mobileCommentsQuery)?.matches ?? false;
+}
+
 export function PageComments({ token, itemId, versionId, versionNo, payload, outline, photoUrl, photoHash, images, domain, drafts, onChange, comments = [], locked, children }: {
   token: string;
   itemId: string;
@@ -58,6 +71,8 @@ export function PageComments({ token, itemId, versionId, versionNo, payload, out
     return () => window.removeEventListener('resize', resize);
   }, []);
   const [sheet, setSheet] = useState(false);
+  const mobile = useSyncExternalStore(subscribeToMobileComments, isMobileComments, () => false);
+  const modalOpen = sheet && mobile;
   const [active, setActive] = useState<string | null>(null);
   const [badges, setBadges] = useState<{
     id: string;
@@ -73,40 +88,27 @@ export function PageComments({ token, itemId, versionId, versionNo, payload, out
   function begin(anchor: CommentAnchor) {
     if (locked)
       return;
-    origin.current = document.activeElement as HTMLElement;
+    if (!mobile) origin.current = document.activeElement as HTMLElement;
     setEditing({ ...anchor, id: crypto.randomUUID(), itemId, versionId, body: '' });
     setSelection(null);
     setSheet(true);
     setPin(false);
   }
   useEffect(() => {
-    if (sheet && !editing && window.matchMedia('(max-width: 768px)').matches) document.querySelector<HTMLButtonElement>('#your-comments button')?.focus();
-  }, [sheet, editing]);
+    if (modalOpen && !editing) document.querySelector<HTMLButtonElement>('#your-comments button')?.focus();
+  }, [modalOpen, editing]);
   useEffect(() => {
     if (editing)
       composer.current?.focus();
-  }, [editing]);
+  }, [editing, modalOpen]);
   useEffect(() => {
     function keys(event: KeyboardEvent) {
-      if (event.key === 'Tab' && sheet && window.matchMedia('(max-width: 768px)').matches) {
-        const elements = Array.from(document.getElementById('your-comments')?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea, input, a[href]') ?? []);
-        const first = elements[0];
-        const last = elements.at(-1);
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last?.focus();
-        }
-        if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }
       if (event.key === 'Escape') {
         setPin(false);
         setEditing(null);
         setSheet(false);
         setSelection(null);
-        origin.current?.focus();
+        if (!modalOpen) origin.current?.focus();
       }
       if ((event.ctrlKey || event.metaKey) && event.altKey && event.key.toLowerCase() === 'm' && selection) {
         event.preventDefault();
@@ -252,17 +254,8 @@ export function PageComments({ token, itemId, versionId, versionNo, payload, out
       registry.delete('approval-active');
     };
   });
-  return <div ref={root} onLoadCapture={() => refreshLayout(value => value + 1)} onMouseUp={capture} onTouchEnd={() => setTimeout(capture, 100)} className="page-comments-layout">
-    <div>
-      {comments.length > 0 && <div className="mb-4 rounded border border-[#0E6670] bg-[#E6F2F3] p-4"><strong>Revision ready</strong><p>Review version {versionNo}. Your earlier comments are kept below.</p></div>}
-      <div className="mb-4 flex gap-3"><a href="#your-comments" className={control} onClick={() => setSheet(true)}>Comments ({entries.length})</a><button className={control} aria-pressed={pin} disabled={locked} onClick={() => setPin(!pin)}>Add pin{pin ? ' · On' : ''}</button></div>
-      {pin && <p role="status">Tap a section or image to add a pin. Press Esc to stop.</p>}
-      <PagePreview onMockupPin={pin && photoHash ? () => begin({ anchorKind: 'pin', pinTarget: 'mockup', targetHash: photoHash }) : undefined} payload={payload} photoUrl={photoUrl} images={images} domain={domain} decorateBlock={decorate} mockupTools={photoHash ? tools({ anchorKind: 'pin', pinTarget: 'mockup', targetHash: photoHash }, photoUrl) : undefined} />
-    </div>
-    {badges.map(badge => <span key={badge.id} aria-hidden="true" className="highlight-number" data-number={badge.number} style={{ left: badge.left, top: badge.top }} />)}
-    {selection && <><button className="selection-chip" style={{ left: selection.x, top: selection.y }} onMouseDown={event => event.preventDefault()} onClick={() => begin(selection.anchor)}>Comment</button><button className="selection-bar" onClick={() => begin(selection.anchor)}>Comment on selected text</button></>}
-    <div className="space-y-5">
-      <aside id="your-comments" className={`comments-rail ${sheet ? 'comments-open' : ''}`} aria-label="Your comments" role={sheet ? 'dialog' : undefined}>
+  const commentsRail = (
+      <aside id="your-comments" className={`comments-rail ${sheet ? 'comments-open' : ''}`} aria-label="Your comments">
         <button className={`${control} comments-close`} onClick={() => {
           setSheet(false);
           setEditing(null);
@@ -299,6 +292,19 @@ export function PageComments({ token, itemId, versionId, versionNo, payload, out
           }}>Edit</button><button className={control} onClick={() => onChange(drafts.filter(draft => draft.id !== comment.id))}>Delete</button></>}
         </article>)}
       </aside>
+  );
+
+  return <div ref={root} onLoadCapture={() => refreshLayout(value => value + 1)} onMouseUp={capture} onTouchEnd={() => setTimeout(capture, 100)} className="page-comments-layout">
+    <div>
+      {comments.length > 0 && <div className="mb-4 rounded border border-[#0E6670] bg-[#E6F2F3] p-4"><strong>Revision ready</strong><p>Review version {versionNo}. Your earlier comments are kept below.</p></div>}
+      <div className="mb-4 flex gap-3"><a href="#your-comments" className={control} onClick={() => setSheet(true)}>Comments ({entries.length})</a><button className={control} aria-pressed={pin} disabled={locked} onClick={() => setPin(!pin)}>Add pin{pin ? ' · On' : ''}</button></div>
+      {pin && <p role="status">Tap a section or image to add a pin. Press Esc to stop.</p>}
+      <PagePreview onMockupPin={pin && photoHash ? () => begin({ anchorKind: 'pin', pinTarget: 'mockup', targetHash: photoHash }) : undefined} payload={payload} photoUrl={photoUrl} images={images} domain={domain} decorateBlock={decorate} mockupTools={photoHash ? tools({ anchorKind: 'pin', pinTarget: 'mockup', targetHash: photoHash }, photoUrl) : undefined} />
+    </div>
+    {badges.map(badge => <span key={badge.id} aria-hidden="true" className="highlight-number" data-number={badge.number} style={{ left: badge.left, top: badge.top }} />)}
+    {selection && <><button className="selection-chip" style={{ left: selection.x, top: selection.y }} onMouseDown={event => event.preventDefault()} onClick={() => begin(selection.anchor)}>Comment</button><button className="selection-bar" onClick={() => begin(selection.anchor)}>Comment on selected text</button></>}
+    <div className="space-y-5">
+      {modalOpen ? <ModalFocusScope>{commentsRail}</ModalFocusScope> : commentsRail}
       {children}
     </div>
     {replacement && <ReplaceImage token={token} itemId={itemId} versionId={versionId} current={replacement.current} onClose={() => setReplacement(null)} onSave={(id, url, body) => {

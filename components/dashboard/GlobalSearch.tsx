@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState, useEffect } from 'react';
 import { Search, X, Command } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
@@ -45,6 +46,7 @@ function OpenGlobalSearch({ onClose, clients }: {
 
     return (
         <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 p-4 pt-[10vh] backdrop-blur-sm">
+            <ModalFocusScope label="Search">
             <div
                 className="w-full max-w-2xl bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200"
                 onClick={(e) => e.stopPropagation()}
@@ -94,6 +96,7 @@ function OpenGlobalSearch({ onClose, clients }: {
                     <span>SEO OPS</span>
                 </div>
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

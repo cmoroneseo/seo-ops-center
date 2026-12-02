@@ -1,10 +1,15 @@
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
 const previous = {
     window: globalThis.window,
+    MutationObserver: globalThis.MutationObserver,
+    NodeFilter: globalThis.NodeFilter,
+    CustomEvent: globalThis.CustomEvent,
+    getComputedStyle: globalThis.getComputedStyle,
     document: globalThis.document,
     HTMLElement: globalThis.HTMLElement,
     HTMLInputElement: globalThis.HTMLInputElement,
@@ -17,10 +22,14 @@ const previous = {
 globalThis.window = dom.window as unknown as Window & typeof globalThis;
 globalThis.document = dom.window.document;
 globalThis.HTMLElement = dom.window.HTMLElement;
-globalThis.HTMLInputElement = dom.window.HTMLInputElement;
 globalThis.HTMLButtonElement = dom.window.HTMLButtonElement;
 globalThis.Element = dom.window.Element;
 globalThis.Node = dom.window.Node;
+globalThis.MutationObserver = dom.window.MutationObserver;
+globalThis.NodeFilter = dom.window.NodeFilter;
+globalThis.CustomEvent = dom.window.CustomEvent;
+globalThis.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
+globalThis.HTMLInputElement = dom.window.HTMLInputElement;
 Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const elementPrototype = dom.window.HTMLElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void };
@@ -42,7 +51,7 @@ async function ensureLoaded(): Promise<void> {
     if (act) return;
     const React = await import('react');
     const reactDom = await import('react-dom/client');
-    const view = await import('../../components/seo-plan/StagePlanListView.tsx');
+    const view = createRequire(import.meta.url)('../../components/seo-plan/StagePlanListView.tsx') as typeof import('../../components/seo-plan/StagePlanListView.tsx');
     const keymap = await import('./plan-keymap.ts');
     (globalThis as { React: typeof React }).React = React;
     act = React.act;
@@ -204,6 +213,10 @@ async function mount(): Promise<{ root: Root; opens: string[]; closes: number[];
 
 test.after(() => {
     globalThis.window = previous.window;
+    globalThis.MutationObserver = previous.MutationObserver;
+    globalThis.NodeFilter = previous.NodeFilter;
+    globalThis.CustomEvent = previous.CustomEvent;
+    globalThis.getComputedStyle = previous.getComputedStyle;
     globalThis.document = previous.document;
     globalThis.HTMLElement = previous.HTMLElement;
     globalThis.HTMLInputElement = previous.HTMLInputElement;

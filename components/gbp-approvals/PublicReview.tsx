@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { GbpPhotoComment } from '@/lib/gbp-approvals/public-view';
@@ -306,6 +307,7 @@ export function PublicReview({
             {askName && (
                 <div className="stack" style={{ position: 'fixed', inset: 0 }}>
                     <div className="scrim" />
+                    <ModalFocusScope label="Send your review" onEscape={busy || uploading ? undefined : () => setAskName(false)}>
                     <form className="modal" onSubmit={event => { event.preventDefault(); send(); }}>
                         <h2>Who should we say reviewed these?</h2>
                         <p className="lead">Your name is required. Email is optional, and we will not send you anything.</p>
@@ -321,6 +323,7 @@ export function PublicReview({
                         {error && <p className="errmsg" role="alert">{error}</p>}
                         <button className="btn btn-primary full" type="submit" disabled={busy || uploading}>{busy ? 'Sending…' : 'Send review'}</button>
                     </form>
+                    </ModalFocusScope>
                 </div>
             )}
         </Shell>

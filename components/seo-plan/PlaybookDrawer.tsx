@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
 import {
@@ -48,7 +49,6 @@ export function PlaybookDrawer({
     onAdd: (input: PlaybookAddCall) => Promise<void>;
 }) {
     const titleId = useId();
-    const dialogRef = useRef<HTMLDivElement>(null);
     const searchRef = useRef<HTMLInputElement>(null);
     const [query, setQuery] = useState('');
     const [projectId, setProjectId] = useState(openedFrom ?? '');
@@ -69,11 +69,7 @@ export function PlaybookDrawer({
     const titles = playbookAddTitles(selectedItems, existing);
 
     useEffect(() => {
-        const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         searchRef.current?.focus();
-        return () => {
-            if (opener && opener.isConnected) opener.focus();
-        };
     }, []);
 
     function rowState(item: PlaybookItem): PlaybookRowState {
@@ -97,25 +93,11 @@ export function PlaybookDrawer({
         });
     }
 
-    function trapFocus(event: KeyboardEvent<HTMLDivElement>) {
+    function handleEscape(event: KeyboardEvent<HTMLDivElement>) {
         if (event.key === 'Escape' && !busy) {
             event.preventDefault();
             event.stopPropagation();
             onClose();
-            return;
-        }
-        if (event.key !== 'Tab' || !dialogRef.current) return;
-        const focusable = focusableIn(dialogRef.current);
-        if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        const active = document.activeElement;
-        if (event.shiftKey && (active === first || !dialogRef.current.contains(active))) {
-            event.preventDefault();
-            last?.focus();
-        } else if (!event.shiftKey && active === last) {
-            event.preventDefault();
-            first?.focus();
         }
     }
 
@@ -144,8 +126,8 @@ export function PlaybookDrawer({
             data-playbook-backdrop
             onMouseDown={() => { if (!busy) onClose(); }}
         >
+            <ModalFocusScope>
             <div
-                ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
@@ -153,7 +135,7 @@ export function PlaybookDrawer({
                 data-plan-menu
                 tabIndex={-1}
                 onMouseDown={event => event.stopPropagation()}
-                onKeyDown={trapFocus}
+                onKeyDown={handleEscape}
                 className="flex h-full w-full max-w-md flex-col border-l border-[#e4e4e7] bg-[#ffffff] text-[#18181b] shadow-[-12px_0_32px_rgba(24,24,27,0.12)] outline-none"
             >
                 <div className="flex items-start gap-3 border-b border-[#e4e4e7] px-4 py-3">
@@ -300,13 +282,9 @@ export function PlaybookDrawer({
                     </button>
                 </div>
             </div>
+            </ModalFocusScope>
         </div>
     );
-}
-
-function focusableIn(root: HTMLElement): HTMLElement[] {
-    return [...root.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href]')]
-        .filter(element => !element.hasAttribute('disabled') && element.tabIndex !== -1);
 }
 
 function groupAction(items: readonly PlaybookItem[], stateOf: (item: PlaybookItem) => PlaybookRowState): 'select' | 'clear' | 'none' {

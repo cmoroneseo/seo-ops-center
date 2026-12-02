@@ -10,6 +10,25 @@ const require = createRequire(import.meta.url);
 require.extensions['.css'] = () => {};
 const { PublicReview } = require('../../components/gbp-approvals/PublicReview') as typeof import('../../components/gbp-approvals/PublicReview');
 const { GbpPostPreview } = require('../../components/gbp-approvals/GbpPostPreview') as typeof import('../../components/gbp-approvals/GbpPostPreview');
+function installFocusScopeGlobals(dom: import('jsdom').JSDOM) {
+    const globals = {
+        HTMLElement: dom.window.HTMLElement,
+        HTMLInputElement: dom.window.HTMLInputElement,
+        MutationObserver: dom.window.MutationObserver,
+        NodeFilter: dom.window.NodeFilter,
+        CustomEvent: dom.window.CustomEvent,
+        getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
+    };
+    const saved = Object.fromEntries(
+        Object.keys(globals).map(key => [key, globalThis[key as keyof typeof globals]]),
+    );
+    Object.assign(globalThis, globals);
+    return async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        Object.assign(globalThis, saved);
+    };
+}
+
 const post = {
     position: 1, title: 'Actual title', scheduled: '2026-12-01',
     offerStart: '2026-12-01', offerEnd: '2026-12-31', body: 'Current agency text',
@@ -80,6 +99,7 @@ test('suggested edits are prefilled, optional, and require a comment before subm
     const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost' });
     const saved = { window: globalThis.window, document: globalThis.document, fetch: globalThis.fetch };
     Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+    const restoreFocusScopeGlobals = installFocusScopeGlobals(dom);
     const { createRoot } = await import('react-dom/client');
     const { act } = await import('react');
     const root = createRoot(document.getElementById('root')!);
@@ -125,6 +145,7 @@ test('suggested edits are prefilled, optional, and require a comment before subm
         assert.equal('suggestedTitle' in submissions[0].decisions[0], false);
     } finally {
         await act(async () => root.unmount());
+        await restoreFocusScopeGlobals();
         Object.assign(globalThis, saved);
         dom.window.close();
     }
@@ -197,6 +218,7 @@ test('the client carousel follows photo targets and submits separate photo and w
     const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
     const saved = { window: globalThis.window, document: globalThis.document, fetch: globalThis.fetch };
     Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+    const restoreFocusScopeGlobals = installFocusScopeGlobals(dom);
     const { createRoot } = await import('react-dom/client');
     const { act } = await import('react');
     const root = createRoot(document.getElementById('root')!);
@@ -264,6 +286,7 @@ test('the client carousel follows photo targets and submits separate photo and w
         ]);
     } finally {
         await act(async () => root.unmount());
+        await restoreFocusScopeGlobals();
         Object.assign(globalThis, saved);
         dom.window.close();
     }
