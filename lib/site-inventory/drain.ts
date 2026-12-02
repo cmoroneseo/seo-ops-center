@@ -12,8 +12,10 @@ import type { SiteCrawlRun } from '@/lib/types';
 import { isSiteCrawlActive } from './run-status';
 import { processSiteCrawlBatch } from './runner';
 
-export const SITE_CRAWL_SLICE_MS = 45_000;
-const MAX_TARGETS_PER_SLICE = 20;
+// The deadline is checked before starting a page. A ~10s fetch plus link writes
+// fits within 60s, leaving a 10s handoff and a ~270s total under maxDuration 300s.
+export const SITE_CRAWL_SLICE_MS = 200_000;
+const MAX_TARGETS_PER_SLICE = 90;
 const LEASE_RENEW_INTERVAL_MS = 20_000;
 
 export type SiteCrawlDrainScope = { runId: string; orgId: string; clientId: string };

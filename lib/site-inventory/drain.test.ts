@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { GET as cronGet, POST as cronPost } from '@/app/api/cron/site-crawl-resume/route';
 import { createSiteCrawlKickHandler } from './kick-route';
 import { parseRobots } from './robots';
-import { drainSiteCrawlRun, shouldChainSiteCrawl } from './drain';
+import { drainSiteCrawlRun, shouldChainSiteCrawl, SITE_CRAWL_SLICE_MS } from './drain';
 import { siteCrawlPollAction } from './run-status';
 import type { SiteCrawlRun } from '@/lib/types';
 
@@ -109,13 +109,13 @@ test('polling stops when hidden or finished and only kicks stale runs', () => {
     assert.equal(siteCrawlPollAction(stale, true, now, now - 4_000), 'poll');
 });
 
-test('a slice settles at most 20 targets even with remaining time', async () => {
+test('a slice settles at most 90 targets even with remaining time', async () => {
     const fake = worker();
     const result = await drainSiteCrawlRun(fake.admin, { ...scope, budgetMs: 10 }, {
         now: fake.now,
         processBatch: async () => ({ run, processed: 1 }),
     });
-    assert.equal(result.processed, 20);
+    assert.equal(result.processed, 90);
     assert.equal(result.stop, 'slice_limit');
 });
 
@@ -234,4 +234,9 @@ test('the worker migration is mirrored in schema.sql', () => {
     const migration = readFileSync(new URL('../../migrations/159_site_crawl_run_worker.sql', import.meta.url), 'utf8');
     const schema = readFileSync(new URL('../../schema.sql', import.meta.url), 'utf8');
     assert.ok(schema.includes(migration));
+});
+
+test('the 200-second slice leaves room for a worst-case page and handoff', () => {
+    assert.equal(SITE_CRAWL_SLICE_MS, 200_000);
+    assert.ok(SITE_CRAWL_SLICE_MS + 60_000 + 10_000 < 300_000);
 });
