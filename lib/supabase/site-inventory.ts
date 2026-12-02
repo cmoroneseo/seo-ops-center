@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import type { CsvLinkObservation } from '@/lib/site-inventory/csv';
 import { calculateCrawlHealth } from '@/lib/site-inventory/health';
 import type { SiteCrawlRun, SiteCrawlRunStatus, SiteDiscoverySource, SiteInventoryPayload, SitePageObservation } from '@/lib/types';
 
@@ -130,17 +131,45 @@ async function loadRunLinks(admin: SupabaseClient, organizationId: string, clien
     return links;
 }
 
+export async function getSiteInventoryExportLinks(admin: SupabaseClient, organizationId: string, clientId: string, runId: string) {
+    const links: CsvLinkObservation[] = [];
+    const pageSize = 1000;
+    const cap = 50_000;
+    for (let offset = 0; offset < cap; offset += pageSize) {
+        const lastPage = offset + pageSize === cap;
+        const { data, error, count } = await admin.from('site_link_observations')
+            .select('source_snapshot_id,destination_page_id,destination_raw_url,destination_normalized_url,anchor_text,nofollow,occurrence_count',
+                lastPage ? { count: 'exact' } : undefined)
+            .eq('organization_id', organizationId).eq('client_id', clientId).eq('run_id', runId)
+            .order('id').range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        links.push(...(data ?? []));
+        if (lastPage || !data || data.length < pageSize) return { links, capped: count !== null && count > cap };
+    }
+    return { links, capped: false };
+}
+
 export async function getSiteInventory(
     admin: SupabaseClient,
     organizationId: string,
     clientId: string,
+    { forExport = false } = {},
 ): Promise<SiteInventoryPayload> {
     const { data: runRows, error: runsError } = await admin.from('site_crawl_runs').select('*')
         .eq('organization_id', organizationId).eq('client_id', clientId).order('created_at', { ascending: false }).limit(10);
     if (runsError) throw runsError;
-    const runIds = (runRows ?? []).map(row => String(row.id));
+    const recentRuns = runRows ?? [];
+    let completedRow = recentRuns.find(row => row.status === 'completed');
+    if (!completedRow) {
+        const { data, error } = await admin.from('site_crawl_runs').select('*')
+            .eq('organization_id', organizationId).eq('client_id', clientId).eq('status', 'completed')
+            .order('created_at', { ascending: false }).limit(1).maybeSingle();
+        if (error) throw error;
+        completedRow = data ?? undefined;
+    }
+    const runIds = [...new Set([...recentRuns, ...(completedRow ? [completedRow] : [])].map(row => String(row.id)))];
     const excludedByRun = new Map<string, number>();
-    if (runIds.length > 0) {
+    if (!forExport && runIds.length > 0) {
         const { data: excludedRows, error: excludedError } = await admin.from('site_crawl_targets').select('run_id')
             .eq('organization_id', organizationId).eq('client_id', clientId).in('run_id', runIds)
             .eq('status', 'skipped').eq('terminal_classification', 'known_non_page_asset');
@@ -152,7 +181,9 @@ export async function getSiteInventory(
     }
     const runs = (runRows ?? []).map(row => rowToSiteCrawlRun(row, excludedByRun.get(String(row.id)) ?? 0));
     const activeRun = runs.find(run => ['queued', 'running', 'paused'].includes(run.status));
-    const latestCompletedRun = runs.find(run => run.status === 'completed');
+    const latestCompletedRun = completedRow
+        ? rowToSiteCrawlRun(completedRow, excludedByRun.get(String(completedRow.id)) ?? 0)
+        : undefined;
     // Keep showing the last finished crawl during a re-crawl; only a first crawl shows partial pages.
     const observedRun = latestCompletedRun ?? activeRun;
     if (!observedRun) {
@@ -170,7 +201,7 @@ export async function getSiteInventory(
     const [snapshotsResult, urlsResult, links] = await Promise.all([
         admin.from('site_page_snapshots').select('*').eq('organization_id', organizationId).eq('client_id', clientId).eq('run_id', observedRun.id).order('observed_at'),
         admin.from('site_page_urls').select('*').eq('organization_id', organizationId).eq('client_id', clientId),
-        loadRunLinks(admin, organizationId, clientId, observedRun.id),
+        forExport ? [] : loadRunLinks(admin, organizationId, clientId, observedRun.id),
     ]);
     if (snapshotsResult.error || urlsResult.error) throw snapshotsResult.error ?? urlsResult.error;
     let pages = rowsToSitePageObservations({
@@ -180,7 +211,7 @@ export async function getSiteInventory(
         links,
     });
     const pageIds = pages.map(page => page.pageId);
-    if (pageIds.length > 0) {
+    if (!forExport && pageIds.length > 0) {
         const { data: historyRows, error: historyError } = await admin.from('site_page_snapshots')
             .select('id,site_page_id,observed_at,fetch_status,status_code,title')
             .eq('organization_id', organizationId).eq('client_id', clientId).in('site_page_id', pageIds)
