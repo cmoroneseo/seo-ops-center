@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState } from 'react';
 import { Upload, X, FileText, AlertCircle, Check, Loader2 } from 'lucide-react';
 import { createClients } from '@/lib/supabase/clients';
@@ -89,6 +90,7 @@ export function CSVImportModal({ isOpen, onClose, onSuccess }: CSVImportModalPro
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4">
+            <ModalFocusScope label="Import clients from CSV" onEscape={onClose}>
             <div className="w-full max-w-2xl bg-card border border-border rounded-xl shadow-2xl flex flex-col max-h-[90vh]">
                 <div className="flex items-center justify-between p-6 border-b border-border">
                     <div className="flex items-center gap-3">
@@ -202,6 +204,7 @@ export function CSVImportModal({ isOpen, onClose, onSuccess }: CSVImportModalPro
                     </button>
                 </div>
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

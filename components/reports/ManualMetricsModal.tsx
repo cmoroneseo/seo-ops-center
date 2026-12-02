@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState } from 'react';
 import { X, Loader2, Check } from 'lucide-react';
 import { ClientProject } from '@/lib/types';
@@ -120,6 +121,7 @@ export function ManualMetricsModal({ client, source, month, sourceType, existing
         <>
             <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" onClick={onClose} />
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                <ModalFocusScope label="Enter metrics" onEscape={onClose}>
                 <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md">
                     {/* Header */}
                     <div className="flex items-center justify-between px-6 py-4 border-b border-border/50">
@@ -185,6 +187,7 @@ export function ManualMetricsModal({ client, source, month, sourceType, existing
                         </button>
                     </div>
                 </div>
+                </ModalFocusScope>
             </div>
         </>
     );

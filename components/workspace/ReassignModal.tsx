@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState, useEffect } from 'react';
 import { X, UserCheck, Loader2 } from 'lucide-react';
 import { reassignClient } from '@/lib/supabase/client-assignments';
@@ -66,6 +67,7 @@ export function ReassignModal({ client, currentManager, onClose, onSuccess }: Re
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+            <ModalFocusScope label="Reassign client" onEscape={onClose}>
             <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6">
                 {/* Header */}
                 <div className="flex items-center justify-between mb-6">
@@ -166,6 +168,7 @@ export function ReassignModal({ client, currentManager, onClose, onSuccess }: Re
                     </div>
                 </form>
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

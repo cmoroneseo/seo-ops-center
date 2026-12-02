@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { ClientProject, type Task } from '@/lib/types';
 import { X, Clock, Calendar, CheckCircle2 } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
@@ -227,6 +228,7 @@ export function TimeLogModal({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+            <ModalFocusScope label="Log time" onEscape={onClose}>
             <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                 <div className="flex items-center justify-between p-4 border-b border-border/50 bg-muted/30">
                     <h3 className="font-semibold flex items-center gap-2">
@@ -413,6 +415,7 @@ export function TimeLogModal({
                     </form>
                 )}
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

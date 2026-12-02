@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Package, PackageCheck, ChevronLeft, ChevronRight,
@@ -254,6 +255,7 @@ export default function DeliverablesPage() {
             {/* Cell drill-down slide-over */}
             {cellFilter && (
                 <div className="fixed inset-0 z-40 flex justify-end bg-black/50 backdrop-blur-sm" onClick={() => setCellFilter(null)}>
+                    <ModalFocusScope label="Deliverables for this month" onEscape={() => setCellFilter(null)}>
                     <div
                         className="w-full max-w-sm h-full bg-card border-l border-border shadow-xl overflow-y-auto animate-in slide-in-from-right duration-200"
                         onClick={(e) => e.stopPropagation()}
@@ -292,6 +294,7 @@ export default function DeliverablesPage() {
                             )}
                         </div>
                     </div>
+                    </ModalFocusScope>
                 </div>
             )}
 

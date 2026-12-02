@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState, useRef, useCallback } from 'react';
 import { X, Upload, Loader2, Check, Trash2 } from 'lucide-react';
 import { ClientProject, ProjectStatus } from '@/lib/types';
@@ -222,6 +223,7 @@ export function EditClientPanel({ client, onClose, onSaved }: Props) {
             />
 
             {/* Panel */}
+            <ModalFocusScope label="Edit client" onEscape={onClose}>
             <div className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-sm bg-card border-l border-border shadow-2xl flex flex-col">
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b border-border/50">
@@ -439,6 +441,7 @@ export function EditClientPanel({ client, onClose, onSaved }: Props) {
                     </button>
                 </div>
             </div>
+            </ModalFocusScope>
         </>
     );
 }

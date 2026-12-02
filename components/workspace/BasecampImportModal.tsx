@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { X, ChevronDown, ChevronRight, CheckSquare, Square, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
@@ -326,6 +327,7 @@ export function BasecampImportModal({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+            <ModalFocusScope label="Import from Basecamp" onEscape={onClose}>
             <div className="bg-card border border-border w-full max-w-2xl rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]">
 
                 {/* Header */}
@@ -622,6 +624,7 @@ export function BasecampImportModal({
                     </div>
                 )}
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import React, { useEffect, useId, useRef, useState } from 'react';
 
 import type { SearchDismissalReason, SearchInvestigation, TaskStatus } from '@/lib/types';
@@ -64,6 +65,7 @@ export function DismissInvestigationDialog({
             if (event.target === event.currentTarget && !busy) onCancel();
         }}
     >
+        <ModalFocusScope>
         <div
             role="dialog"
             aria-modal="true"
@@ -111,6 +113,7 @@ export function DismissInvestigationDialog({
             </div>
             {busy && <p role="status" className="mt-3 text-sm text-muted-foreground">Saving investigation decision…</p>}
         </div>
+        </ModalFocusScope>
     </div>;
 }
 
