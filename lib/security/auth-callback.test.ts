@@ -15,9 +15,12 @@ test('auth callback allows an app-relative next path and rejects external destin
     };
 
     assert.equal(await redirect('/reports?month=2026-08'), 'https://seo-ops.test/reports?month=2026-08');
+    assert.equal(await redirect('/clients/123/tasks?x=1#open'), 'https://seo-ops.test/clients/123/tasks?x=1#open');
     for (const value of [
         'https://elsewhere.test', 'https://seo-ops.test/reports', '//elsewhere.test',
         '/\\elsewhere.test', '/\t/elsewhere.test', '/\r\n/elsewhere.test',
+        '/%2f%2felsewhere.test', '/%252f%252felsewhere.test', '/%5celsewhere.test', '/%0d%0aSet-Cookie:x',
+        '/Login/', '/login?next=/tasks', '/signup', '/auth/callback?next=/x', '/portal/login', '/forgot-password',
     ]) {
         assert.equal(await redirect(value), 'https://seo-ops.test/dashboard', JSON.stringify(value));
     }
