@@ -41,13 +41,19 @@ export async function discoverSitemapPages(
     scope: SiteScope,
     robotsSitemaps: string[],
     fetchXml: (url: string) => Promise<string | undefined>,
-    { maxSitemaps = MAX_SITEMAPS, budgetMs = SITEMAP_BUDGET_MS, now = Date.now } = {},
+    { maxSitemaps = MAX_SITEMAPS, budgetMs = SITEMAP_BUDGET_MS, now = Date.now, checkpoint }: {
+        maxSitemaps?: number;
+        budgetMs?: number;
+        now?: () => number;
+        checkpoint?: () => Promise<void>;
+    } = {},
 ) {
     const deadline = now() + budgetMs;
     const queue = [...robotsSitemaps, new URL('/sitemap.xml', scope.seedUrl).toString()];
     const visited = new Set<string>();
     const pages = new Map<string, string>();
     let sitemapsRead = 0;
+    let unreadable = 0;
     while (queue.length > 0 && visited.size < maxSitemaps && now() < deadline) {
         let url: string;
         try {
@@ -57,11 +63,13 @@ export async function discoverSitemapPages(
         }
         if (visited.has(url) || !isUrlInSiteScope(url, scope) || isMediaSitemap(url)) continue;
         visited.add(url);
+        await checkpoint?.();
         let xml: string | undefined;
         try {
             xml = await fetchXml(url);
         } catch {
-            continue; // A broken sitemap limits discovery but never loosens scope.
+            unreadable += 1;
+            continue;
         }
         if (!xml) continue;
         const parsed = parseSitemap(xml);
@@ -76,7 +84,7 @@ export async function discoverSitemapPages(
             } catch { /* Skip unparseable locations. */ }
         }
     }
-    return { sitemapsRead, pages: [...pages.values()] };
+    return { sitemapsRead, unreadable, pages: [...pages.values()] };
 }
 
 export function isHtmlContentType(contentType: string | undefined) {
