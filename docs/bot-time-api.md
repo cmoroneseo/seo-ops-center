@@ -1,8 +1,6 @@
 # Bot API
 
-SEO bots look up clients, create and complete tasks, and run timers in SEO Ops Center over HTTP. Time is attributed to Carlos Morones (`cmorones@marketingempiregroup.com`, user `360c97ac-54fc-41fb-b660-0566d63c2e1b`). A stopped timer is a normal SEO Ops time entry: a closed session on `time_logs`, then the same Basecamp timesheet path the task drawer uses.
-
-Bots start and stop timers to record elapsed time. SEO bots can reduce that time with `hours` on stop. `POST /api/bots/time` is gone.
+SEO bots look up clients, create and complete tasks, and run timers in SEO Ops Center over HTTP. Time is attributed to Carlos Morones (`cmorones@marketingempiregroup.com`, user `360c97ac-54fc-41fb-b660-0566d63c2e1b`). The `seo-manager` bot can log finished work or start a timer and stop it to record elapsed time. It can reduce the recorded time with `hours` on stop. Both paths use the same Basecamp timesheet sync as the task drawer.
 
 Tasks created from bot input are assigned to Carlos. The insert sets `assignee_id` and `assignee_ids` to his user id, `created_by` to the same id, and `status_history` to a `todo` entry by him. `priority` is `medium` and `tags` is empty. A top-level to-do imported from Basecamp is also assigned to Carlos and carries the provider's completion state. Imported steps carry their Basecamp completion state and arrive unassigned.
 
@@ -35,7 +33,9 @@ The response includes `token` once. Only the SHA-256 hash is stored. Revoke with
 
 A missing or unknown key is **401**. A bot key sent to any other route, including the removed `POST /api/bots/time`, is **403**.
 
-The key name is the bot. `seo-manager` is the only name that can create tasks. Any live key can look up clients and start, pause, resume, and stop timers. The key name comparison is case-insensitive.
+Only the `seo-manager` key can create tasks and keep time. The server checks the stored key name case-insensitively. Every other key gets **403** `forbidden` with “Only the seo-manager bot keeps time.” on the four timer routes and `POST /api/bots/time-logs`, before the server reads the body or makes a write. Any live key can still look up clients. Standalone task completion, approval links, and mockups retain their existing access rules.
+
+Before rollout, close any paused timers owned by other bots under the previous access rules. The app lets staff edit paused bot time and accept or void entries already marked `needs_review`. The signed-in timer drawer does not finalize paused bot timers.
 
 ## Look up clients
 
@@ -147,7 +147,7 @@ Missing Basecamp steps are imported by recording ID. Requested subtasks reuse a 
 
 `POST /api/bots/timer/start`
 
-Any bot key. The task must already exist. This route never creates a task.
+Only the `seo-manager` key. Select an existing task.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
@@ -165,7 +165,7 @@ A bot has one **running** timer. A paused timer does not use that slot.
 - Starting the **same** task while that timer is running returns the running timer (`timer.alreadyRunning: true`). It does not reset the clock. Length does not matter.
 - Starting a **different** task while a timer is running is **409** `timer_already_running`. The body includes the running timer. Pause or stop it, then start the other task. A long timer is not closed just so another task can start.
 - Starting the **same** task that already has a paused timer is **409** `timer_paused`. Call resume. The body includes the paused timer.
-- Starting a **different** task while this bot has paused timers is allowed. Those paused entries stay paused. Two bots can each have a running timer at the same time.
+- Starting a **different** task while this bot has paused timers is allowed. Those paused entries stay paused.
 - When `BOT_TIMER_MAX_SECONDS` is set and the running timer is already past that cap, start closes it at the cap (see Length cap) and then starts the new one. The response includes `cappedTimer`. With no cap configured, start never does this.
 
 The running row is an `in_progress` time log with `bot_key_id` set and `user_id` Carlos. It does not insert an open `time_log_segments` row, so it does not take his `one_open_time_segment_per_user` slot and his own timer keeps working. The floating timer does not show it. `description` on a running row is the note for the open stretch, when start sent one. The task title is not stored as a stretch note.
@@ -185,6 +185,8 @@ curl -X POST https://seo-ops-center.vercel.app/api/bots/timer/start \
 ## Pause a timer
 
 `POST /api/bots/timer/pause`
+
+Only the `seo-manager` key.
 
 Ends the running stretch and keeps the **same** time entry open with `status: "paused"`. The time so far is stored. Nothing is sent to Basecamp. A paused timer does not use the one-running slot.
 
@@ -214,6 +216,8 @@ curl -X POST https://seo-ops-center.vercel.app/api/bots/timer/pause \
 
 `POST /api/bots/timer/resume`
 
+Only the `seo-manager` key.
+
 Opens a new stretch on the paused entry for `taskId`. The entry goes back to `in_progress`. Nothing is sent to Basecamp.
 
 | Field | Required | Meaning |
@@ -241,13 +245,15 @@ curl -X POST https://seo-ops-center.vercel.app/api/bots/timer/resume \
 
 `POST /api/bots/timer/stop`
 
+Only the `seo-manager` key.
+
 Stops the running timer, or a paused timer when nothing is running. Stop works from either state. The elapsed running time is stored the way a person stopping the drawer timer is stored: closed stretches, hours rounded to the hundredth, split into one row per local day when a stretch crosses midnight. Time spent paused is not counted. The time log stays on the subtask. Basecamp gets **one** push per day-row at stop, for that day's hours, on the parent to-do when the task is a subtask. Pause and resume never push to Basecamp.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `idempotencyKey` | yes | A replay returns the original stop and does not post a second Basecamp entry. |
 | `taskId` | no | When sent, it must be the task the timer is on. A mismatch is **409** `timer_task_mismatch`. Omit it to stop whatever is running. |
-| `hours` | no | Corrected total as a positive JSON number in decimal hours, such as `0.75`. Only the 12 SEO bot key names listed under Complete a task without a timer may send it. |
+| `hours` | no | Corrected total as a positive JSON number in decimal hours, such as `0.75`. |
 | `description` | no | Stop note. Appended to the retained stretch notes or to the description edited in Timesheets. |
 | `countsTowardBudget` | no | Falls back to the value from start. |
 | `billable` | no | Falls back to the value from start. |
@@ -269,6 +275,132 @@ There is nothing running or paused to stop (including when a configured cap swee
 
 `complete: true` still marks the task done. It works from running or paused.
 
+## Log finished work
+
+`POST /api/bots/time-logs`
+
+Use the `seo-manager` key to record finished work against an existing task or directly against a client. The entry is attributed to Carlos and starts in `logged` status. The task's status is left alone.
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `idempotencyKey` | yes | 8–200 characters, starting with a letter or number. Remaining characters can also include `:`, `_`, `.`, and `-`. |
+| `taskId` or `clientId` | exactly one | An existing UUID in the key's organization. With `taskId`, the entry uses that task's client. |
+| `date` | yes | A real `YYYY-MM-DD` date from today through 60 calendar days ago, inclusive, in `timeZone`. |
+| `startTime` + `endTime`, or `minutes` | exactly one form | `HH:MM` on `date` in `timeZone`, with end after start on that day, or an integer from 1 to 720. A stretch must also total 1–720 elapsed minutes. Times in a daylight-saving gap are invalid. A repeated wall time resolves to its first occurrence. |
+| `description` | yes | 1–400 characters and at most six lines after trimming and normalizing CRLF to LF. |
+| `countsTowardBudget`, `billable` | no | Each defaults to `true`. These set the flags on a new row. A merge keeps the target row's flags. |
+| `timeZone` | no | IANA time zone. Defaults to `America/Los_Angeles`. |
+
+A start/end request records one closed stretch. Its note is the normalized description.
+
+```json
+{
+  "idempotencyKey": "audit-nov17-early",
+  "taskId": "11111111-1111-4111-8111-111111111111",
+  "date": "2026-11-17",
+  "startTime": "09:00",
+  "endTime": "09:30",
+  "description": "Audited internal redirects.",
+  "timeZone": "America/Los_Angeles"
+}
+```
+
+A minutes request adds elapsed time. To log directly against a client, send `clientId` in place of `taskId`.
+
+```json
+{
+  "idempotencyKey": "audit-nov17-followup",
+  "taskId": "11111111-1111-4111-8111-111111111111",
+  "date": "2026-11-17",
+  "minutes": 15,
+  "description": "Verified the redirect fixes."
+}
+```
+
+**201 Created** for the first request.
+
+```json
+{
+  "idempotencyKey": "audit-nov17-early",
+  "bot": "seo-manager",
+  "actor": { "email": "cmorones@marketingempiregroup.com", "userId": "360c97ac-54fc-41fb-b660-0566d63c2e1b", "name": "Carlos Morones" },
+  "merged": false,
+  "added": { "minutes": 30, "startedAt": "2026-11-17T17:00:00.000Z", "endedAt": "2026-11-17T17:30:00.000Z" },
+  "timeLog": {
+    "id": "33333333-3333-4333-8333-333333333333",
+    "date": "2026-11-17",
+    "hours": 0.5,
+    "minutes": 30,
+    "status": "logged",
+    "taskId": "11111111-1111-4111-8111-111111111111",
+    "clientId": "22222222-2222-4222-8222-222222222222",
+    "description": "Audited internal redirects.",
+    "countsTowardBudget": true,
+    "billable": true,
+    "basecampEntryId": "12345",
+    "basecamp": { "status": "pushed" },
+    "stretches": [{ "startedAt": "2026-11-17T17:00:00.000Z", "endedAt": "2026-11-17T17:30:00.000Z", "note": "Audited internal redirects." }],
+    "taskUrl": "https://seo-ops-center.vercel.app/tasks?task=11111111-1111-4111-8111-111111111111"
+  },
+  "task": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "title": "Audit internal redirects",
+    "status": "todo",
+    "completedAt": null,
+    "url": "https://seo-ops-center.vercel.app/tasks?task=11111111-1111-4111-8111-111111111111"
+  }
+}
+```
+
+**200 OK** for the second request, merged into the first row.
+
+```json
+{
+  "idempotencyKey": "audit-nov17-followup",
+  "bot": "seo-manager",
+  "actor": { "email": "cmorones@marketingempiregroup.com", "userId": "360c97ac-54fc-41fb-b660-0566d63c2e1b", "name": "Carlos Morones" },
+  "merged": true,
+  "added": { "minutes": 15 },
+  "timeLog": {
+    "id": "33333333-3333-4333-8333-333333333333",
+    "date": "2026-11-17",
+    "hours": 0.75,
+    "minutes": 45,
+    "status": "logged",
+    "taskId": "11111111-1111-4111-8111-111111111111",
+    "clientId": "22222222-2222-4222-8222-222222222222",
+    "description": "Audited internal redirects.\nVerified the redirect fixes.",
+    "countsTowardBudget": true,
+    "billable": true,
+    "basecampEntryId": "12345",
+    "basecamp": { "status": "pushed" },
+    "stretches": [{ "startedAt": "2026-11-17T17:00:00.000Z", "endedAt": "2026-11-17T17:30:00.000Z", "note": "Audited internal redirects." }],
+    "taskUrl": "https://seo-ops-center.vercel.app/tasks?task=11111111-1111-4111-8111-111111111111"
+  },
+  "task": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "title": "Audit internal redirects",
+    "status": "todo",
+    "completedAt": null,
+    "url": "https://seo-ops-center.vercel.app/tasks?task=11111111-1111-4111-8111-111111111111"
+  }
+}
+```
+
+Client-only logs return `taskId: null` and omit `task` and `taskUrl`. A linked task may also have `projectUrl`. `basecampEntryId` is `null` until the row has a provider entry. `basecamp.status` can be `pushed`, `skipped`, `failed`, or `not_sent`, with a `reason` when available. If a request is interrupted after saving time and its Basecamp outcome cannot be confirmed, a retry recovers the ledger result and reports `not_sent`. It leaves the uncertain provider operation for staff to check.
+
+### Same-day merge
+
+- The merge key is `<bot_key_id>:task:<task_id>:<date>` for task work or `<bot_key_id>:client:<client_id>:<date>` for client-only work. Each key has one live slot. Client-only requests merge with client-only rows. Only this endpoint assigns a merge key. Timer stops have their own rows. The row keeps the creating operation ID. Each merge operation also records the row ID for replay.
+- A row is eligible while it is `logged`, belongs to the same target and date, and has neither a `voided_at` timestamp nor `import_status: "voided"`. If a snapshot entry links the row to a currently approved client timesheet, the old row keeps its approved minutes. The save releases the old slot and inserts a fresh row. New minutes appear as drift for a manager to resolve. Voided rows and rows that have left `logged` also release their slot, with their hours, stretches, and description preserved.
+- If the rounded `elapsed_seconds / 3600` matches `hours`, the merge adds to the stored seconds. Otherwise it starts from `round(hours × 3600)` to honor an edited total. The merged hours are rounded to two decimals. The API re-reads after a competing insert or update and returns `409 time_log_changed` if the row keeps changing.
+- A stretch that overlaps an existing stretch on the merge target returns `409 overlapping_time` before any ledger change. Adjacent stretches are allowed. Minutes-only requests add seconds and create no stretch.
+- The merge keeps existing description lines and appends each new exact line once. A merged description can exceed the per-request cap.
+- Each accepted operation syncs through the shared timesheet path. An existing Basecamp entry is updated in place. The shared human and bot sync saves the to-do comment ID when posting a new comment. Later syncs update it when the content changes and replace it if Basecamp says it is missing. An existing entry with no stored comment ID gets only the timesheet update. Comment errors leave the timesheet save successful.
+- The API hashes the normalized request. Replaying the same key and body returns the original HTTP status and JSON with `Idempotent-Replayed: true`, without adding seconds or calling Basecamp again. A different normalized body using the same key returns `409 idempotency_conflict`.
+
+**Migration `160_bot_time_log_merge` is NOT APPLIED and needs Carlos's separate approval.** Before the migration, valid new requests return **503** `time_log_unavailable` with “Logging time needs a database update.” Existing timesheet sync can still create comments and treats the optional comment ID column as absent. There is no environment flag. The endpoint is additive and returns 503 until the database is ready. The timer restriction is the intended behavior and always returns a clear 403 for other keys. A flag would add a second mode without test coverage.
+
 ## Complete a task without a timer
 
 `POST /api/bots/tasks/complete`
@@ -286,13 +418,13 @@ A successful request returns **200** with `idempotencyKey`, `bot`, `actor`, `tas
 
 If the task is already done, `alreadyDone` is `true`, `completion.status` is `skipped`, and the task keeps its existing completion date and history. Repeating the same key and body returns the original response with `Idempotent-Replayed: true`, even if the current date or task has since changed. A new key checks the task again.
 
-A missing task or a task in another organization returns **404** `task_not_found`. An inactive client returns **409** `client_inactive`. A running or paused timer on the task returns **409** `timer_open` and stays open. Stop the timer with `complete: true` using the key that owns it. Use a new idempotency key if you call standalone completion again after a conflict.
+A missing task or a task in another organization returns **404** `task_not_found`. An inactive client returns **409** `client_inactive`. A running or paused timer on the task returns **409** `timer_open` and stays open. Stop a `seo-manager` timer with `complete: true`. See the rollout note under Auth for timers owned by other bots. Use a new idempotency key if you call standalone completion again after a conflict.
 
 ## Response links
 
 Task objects in create, timer, and completion responses include `url`, an absolute `/tasks?task=<id>` link. Create includes the same field for each returned subtask. When a task is assigned to a Project, its response also includes `projectUrl`, which opens the Project in the client's workspace. The links use `NEXT_PUBLIC_SITE_URL`, defaulting to `https://seo-ops-center.vercel.app`.
 
-Timer objects include `taskUrl`. A `timeLog` includes `taskUrl` when the response has no task object. A `cappedTimer` also has `taskUrl` for the task whose timer was capped.
+Timer objects include `taskUrl`. Stopped timers include `timeLog.taskUrl` when the response has no `task` object. Finished-work logs include it whenever the request linked a task. A `cappedTimer` has `taskUrl` for the task whose timer was capped.
 
 ## Length cap
 
@@ -346,7 +478,7 @@ A different body with the same key is **409** `idempotency_conflict`. Use a new 
 
 If a duplicate arrives while the first request is still running, the response is **409** `idempotency_in_progress`. Wait and send the same body again.
 
-A key that already received a 4xx keeps that result. Fix the request under a new key.
+A 4xx recorded after an operation starts is replayed. Fix the request under a new key. Validation failures before an operation starts leave the key available.
 
 A new start key, while the same task's timer is still running, is not a replay. It returns the running timer with `alreadyRunning: true`.
 
@@ -356,17 +488,18 @@ A new start key, while the same task's timer is still running, is not a replay. 
 | --- | --- | --- |
 | 401 | `missing_api_key` | No `Authorization: Bearer` header. |
 | 401 | `invalid_api_key` | The key is unknown, malformed, or revoked. |
-| 403 | `forbidden` | The key called a route outside its scope, the body asked for a forbidden action, a bot other than `seo-manager` tried to create a task, or a key outside the SEO allowlist tried to complete a task without a timer or send `hours` on stop. |
+| 403 | `forbidden` | The key called a route outside its scope, the body asked for a forbidden action, a bot other than `seo-manager` tried to create a task or keep time, or a key outside the SEO allowlist tried to complete a task without a timer. |
 | 400 | `invalid_json` | The body is not JSON. |
 | 400 | `invalid_request` | A required field is missing or a value is invalid. Stop's `hours` must be a positive JSON number. |
 | 400 | `unknown_field` | The body contains a field this route does not accept. |
+| 400 | `description_too_long` | A finished-work description exceeded 400 characters or six lines after normalization. |
 | 400 | `completion_date` | `completedOn` is in the future or is not a real day. |
 | 404 | `client_not_found` | No client in this organization matches. |
 | 404 | `task_not_found` | No task matches. Timers never create one. |
 | 404 | `timer_not_running` | Pause found nothing running, or stop found nothing running or paused. |
 | 404 | `timer_not_paused` | Resume found no paused timer on that task. |
 | 409 | `ambiguous_client` | More than one client has that exact name. Send `clientId`. |
-| 409 | `client_inactive` | Task creation or standalone completion targeted an inactive client. |
+| 409 | `client_inactive` | Task creation, standalone completion, or finished-work logging targeted an inactive client. |
 | 409 | `ambiguous_task` | More than one task has that title, or the ids and titles disagree. |
 | 409 | `timer_already_running` | This bot is already timing a different task, or resume was called while a timer is running. |
 | 409 | `timer_paused` | Start targeted a task that already has a paused timer. Resume it. |
@@ -375,6 +508,8 @@ A new start key, while the same task's timer is still running, is not a replay. 
 | 409 | `timer_task_mismatch` | Pause or stop sent a `taskId` that is not the timer being closed. |
 | 409 | `timer_ambiguous` | Stop omitted `taskId` and this bot has more than one paused timer. |
 | 409 | `timer_changed` | The timer changed during stop. Check the timer and retry with a new idempotency key. |
+| 409 | `overlapping_time` | The new stretch overlaps a stretch on the same finished-work row. No time was added. |
+| 409 | `time_log_changed` | A finished-work row could not be saved after retrying concurrent changes. Use a new idempotency key. |
 | 409 | `idempotency_conflict` | This key was already used with a different body. |
 | 409 | `idempotency_in_progress` | The same key is already running. |
 | 409 | `actor_not_found` | Carlos Morones is not a member of the key's organization. |
@@ -382,6 +517,7 @@ A new start key, while the same task's timer is still running, is not a replay. 
 | 500 | `internal` | The write failed after the key was accepted. A retry of the same body resumes the same operation. |
 | 500 | `client_lookup_failed` | The client lookup could not be read. |
 | 500 | `timer_lookup_failed` | The timer could not be read. This is not a missing timer. Retry the same request. |
+| 503 | `time_log_unavailable` | Finished-work logging needs migration 160. |
 | 503 | `trim_unavailable` | Migration 143 is needed to stop with `hours`. |
 
 ## Create an internal GBP review link

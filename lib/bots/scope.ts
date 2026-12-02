@@ -8,18 +8,28 @@ export const BOT_TIMER_START_PATH = '/api/bots/timer/start';
 export const BOT_TIMER_STOP_PATH = '/api/bots/timer/stop';
 export const BOT_TIMER_PAUSE_PATH = '/api/bots/timer/pause';
 export const BOT_TIMER_RESUME_PATH = '/api/bots/timer/resume';
+export const BOT_TIME_LOGS_PATH = '/api/bots/time-logs';
 export const BOT_APPROVALS_PATH = '/api/bots/approvals';
 export const BOT_MOCKUPS_PATH = '/api/bots/mockups';
 export const BOT_MOCKUPS_COMPLETE_PATH = '/api/bots/mockups/complete';
 export const BOT_INTERNAL_REVIEW_PATH = '/api/bots/approvals/internal-link';
 
-const BOT_POST_PATHS = new Set([
-    BOT_TASKS_PATH,
-    BOT_TASKS_COMPLETE_PATH,
+const BOT_TIME_PATHS = new Set([
     BOT_TIMER_START_PATH,
     BOT_TIMER_STOP_PATH,
     BOT_TIMER_PAUSE_PATH,
     BOT_TIMER_RESUME_PATH,
+    BOT_TIME_LOGS_PATH,
+]);
+
+export function isBotTimePath(pathname: string): boolean {
+    return BOT_TIME_PATHS.has(pathname);
+}
+
+const BOT_POST_PATHS = new Set([
+    BOT_TASKS_PATH,
+    BOT_TASKS_COMPLETE_PATH,
+    ...BOT_TIME_PATHS,
     BOT_APPROVALS_PATH,
     BOT_INTERNAL_REVIEW_PATH,
     BOT_MOCKUPS_PATH,

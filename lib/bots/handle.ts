@@ -8,6 +8,7 @@ import { BOT_ACTOR_TIME_ZONE, isSeoBot } from './keys.ts';
 export { SEO_BOT_NAMES } from './keys.ts';
 import {
     parseBotRequest,
+    timeLogDateAllowed,
     type BotCommand,
     type BotCompleteCommand,
     type BotCreateCommand,
@@ -17,8 +18,10 @@ import {
     type BotTimerResumeCommand,
     type BotTimerStartCommand,
     type BotTimerStopCommand,
+    type BotTimeLogCommand,
 } from './request.ts';
-import { BOT_TASKS_COMPLETE_PATH, BOT_TIMER_STOP_PATH } from './scope.ts';
+import { BOT_TASKS_COMPLETE_PATH, BOT_TIME_LOGS_PATH, isBotTimePath } from './scope.ts';
+import { BOT_TIME_LOG_UNAVAILABLE, type BotTimeLogStore } from './time-log.ts';
 import { isMissingTrimColumn, TRIM_NEEDS_DATABASE_UPDATE } from './timer-trim.ts';
 import { isBuiltInTaskCategory, isSeoManagerBot, TASK_CATEGORY_ERROR, taskCategoryAllowed } from './task-create.ts';
 import type { BotTaskMatch } from './task-lookup.ts';
@@ -316,6 +319,7 @@ export interface BotDeps {
     pushTodo(taskId: string, actor: BotActor): Promise<BasecampStep>;
     basecampTasks: BotBasecampTasks;
     syncTimesheet(timeLogId: string, actor: BotActor): Promise<BasecampStep>;
+    timeLogs: BotTimeLogStore;
     completeTodo(taskId: string, actor: BotActor): Promise<BasecampStep>;
 }
 
@@ -1405,6 +1409,72 @@ async function executeStop(
     };
 }
 
+async function executeLog(
+    key: BotKeyRecord,
+    actor: BotActor,
+    command: BotTimeLogCommand,
+    operation: BotOperationRecord,
+    deps: BotDeps,
+): Promise<{ status: number; body: unknown; replayed?: true }> {
+    const candidate = command.taskId ? await deps.getTask(command.taskId, key.organizationId) : null;
+    const task = candidate?.organizationId === key.organizationId ? candidate : null;
+    if (command.taskId && !task && !operation.timeLogId) {
+        return { status: 404, body: errorBody('task_not_found', 'Task not found in this organization.') };
+    }
+    const clientId = task?.clientId || command.clientId || null;
+    if (!operation.timeLogId) {
+        const client = clientId && await deps.findClient(key.organizationId, { clientId });
+        if (!client || client === 'ambiguous' || client.organizationId !== key.organizationId) {
+            return { status: 404, body: errorBody('client_not_found', 'Client not found in this organization.') };
+        }
+        if (client.status === 'inactive') {
+            return { status: 409, body: errorBody('client_inactive', 'Time cannot be logged for an inactive client.') };
+        }
+    }
+    const result = await deps.timeLogs.write({ command, operation, actor, clientId, task });
+    if (result.status === 'replayed') {
+        return { status: result.httpStatus, body: result.body, replayed: true };
+    }
+    if (result.status === 'unavailable') {
+        return { status: 503, body: errorBody('time_log_unavailable', BOT_TIME_LOG_UNAVAILABLE) };
+    }
+    if (result.status === 'changed') {
+        return { status: 409, body: errorBody('time_log_changed', 'The time log changed while saving. Retry with a new idempotency key.') };
+    }
+    if (result.status === 'overlap') {
+        return { status: 409, body: errorBody('overlapping_time', 'This stretch overlaps time already logged on this entry.') };
+    }
+
+    const { log, merged } = result;
+    let basecamp: BasecampStep = { status: 'not_sent', reason: 'Basecamp sync could not be confirmed for this operation.' };
+    if (result.status === 'saved') {
+        try {
+            basecamp = await deps.syncTimesheet(log.id, actor);
+        } catch (error) {
+            console.error('[Bot time log] Basecamp sync failed:', error);
+            basecamp = { status: 'failed', reason: 'Basecamp sync failed.' };
+        }
+    }
+    const { startedAt, endedAt } = command.stretch ?? {};
+    return {
+        status: merged ? 200 : 201,
+        body: {
+            idempotencyKey: command.idempotencyKey,
+            bot: key.name,
+            actor: actorBody(actor),
+            merged,
+            added: { minutes: command.minutes, ...(startedAt ? { startedAt, endedAt } : {}) },
+            timeLog: {
+                ...log,
+                basecampEntryId: basecamp.status === 'pushed' ? basecamp.providerId ?? log.basecampEntryId : log.basecampEntryId,
+                basecamp: { status: basecamp.status, ...(basecamp.reason ? { reason: basecamp.reason } : {}) },
+                ...(log.taskId ? { taskUrl: taskLinks({ id: log.taskId }).url } : {}),
+            },
+            ...(task ? { task: taskBody(task) } : {}),
+        },
+    };
+}
+
 async function refreshLog(log: FinalizedBotLog, deps: BotDeps, step: BasecampStep | undefined): Promise<FinalizedBotLog> {
     if (!step || step.status !== 'pushed' || !step.providerId) return log;
     return { ...log, basecampEntryId: step.providerId };
@@ -1494,6 +1564,9 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
     const auth = await authenticateBotRequest(request, token => deps.authenticate(token));
     if ('response' in auth) return auth.response;
     const { key } = auth;
+    if (isBotTimePath(pathname) && !isSeoManagerBot(key.name)) {
+        return json(errorBody('forbidden', 'Only the seo-manager bot keeps time.'), 403);
+    }
     if (pathname === BOT_TASKS_COMPLETE_PATH && !isSeoBot(key.name)) {
         await deps.recordKeyUse(key.id);
         return json(errorBody('forbidden', 'Only SEO bots can complete tasks without a timer.'), 403);
@@ -1503,17 +1576,12 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
     try {
         payload = await request.json();
     } catch {
-        await deps.recordKeyUse(key.id);
+        if (pathname !== BOT_TIME_LOGS_PATH) await deps.recordKeyUse(key.id);
         return json(errorBody('invalid_json', 'Request body must be JSON.'), 400);
-    }
-    if (pathname === BOT_TIMER_STOP_PATH && !isSeoBot(key.name)
-        && payload && typeof payload === 'object' && Object.hasOwn(payload, 'hours')) {
-        await deps.recordKeyUse(key.id);
-        return json(errorBody('forbidden', 'Only SEO bots can set hours when stopping a timer.'), 403);
     }
     const parsed = parseBotRequest(pathname, payload, deps.now());
     if (!parsed.ok) {
-        await deps.recordKeyUse(key.id);
+        if (pathname !== BOT_TIME_LOGS_PATH) await deps.recordKeyUse(key.id);
         return json(errorBody(parsed.code, parsed.error), parsed.status);
     }
     const command: BotCommand = parsed.command;
@@ -1531,7 +1599,28 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
         }
     }
 
-    await deps.recordKeyUse(key.id);
+    let operation: BotOperationRecord | null = null;
+    if (command.kind === 'log') {
+        operation = await deps.findOperation(key.id, command.idempotencyKey);
+        if (operation && operation.requestHash !== command.requestHash) {
+            return json(errorBody('idempotency_conflict', 'This idempotency key was already used with a different request.'), 409);
+        }
+        if (operation?.status === 'completed') {
+            return json(operation.response, operation.httpStatus ?? 200, { 'Idempotent-Replayed': 'true' });
+        }
+        if (!operation && !timeLogDateAllowed(command, deps.now())) {
+            return json(errorBody('invalid_request', 'date must be today or within the past 60 calendar days in timeZone.'), 400);
+        }
+        try {
+            if (!await deps.timeLogs.available()) {
+                return json(errorBody('time_log_unavailable', BOT_TIME_LOG_UNAVAILABLE), 503);
+            }
+        } catch {
+            return json(errorBody('internal', 'Bot request failed.'), 500);
+        }
+    } else {
+        await deps.recordKeyUse(key.id);
+    }
     const actor = await deps.actor(key.organizationId);
     if (!actor) {
         return json(errorBody('actor_not_found', 'Carlos Morones is not a member of this organization, so the entry cannot be attributed.'), 409);
@@ -1540,7 +1629,8 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
     // Pause and stop apply a configured cap in their own response.
     // With no cap, a long running timer stays open until pause or stop.
     let cappedJustNow: FinalizedBotLog | null = null;
-    if (command.kind === 'start' || command.kind === 'resume' || (command.kind === 'create' && !command.basecampTodoId)) {
+    if (command.kind === 'start' || command.kind === 'resume'
+        || (command.kind === 'create' && isSeoManagerBot(key.name) && !command.basecampTodoId)) {
         try {
             cappedJustNow = await capThisBot(key.id, deps, capTrigger(key, command, deps));
         } catch (error) {
@@ -1549,7 +1639,7 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
         }
     }
 
-    let operation = await deps.findOperation(key.id, command.idempotencyKey);
+    if (command.kind !== 'log') operation = await deps.findOperation(key.id, command.idempotencyKey);
     if (operation?.status === 'completed') {
         if (operation.requestHash !== command.requestHash) {
             return json(errorBody('idempotency_conflict', 'This idempotency key was already used with a different request.'), 409);
@@ -1558,16 +1648,30 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
     }
 
     const nowIso = deps.now().toISOString();
-    const requiresMatchingHash = command.kind === 'create' || command.kind === 'complete' || command.kind === 'stop';
+    const requiresMatchingHash = command.kind === 'create' || command.kind === 'complete' || command.kind === 'stop' || command.kind === 'log';
     if (operation?.status === 'pending') {
         if (requiresMatchingHash && operation.requestHash !== command.requestHash) {
             return json(errorBody('idempotency_conflict', 'This idempotency key was already used with a different request.'), 409);
         }
         const age = deps.now().getTime() - Date.parse(operation.lockedAt);
-        if (Number.isFinite(age) && age >= 0 && age < LOCK_MS) {
+        if (Number.isFinite(age) && (command.kind === 'log' || age >= 0) && age < LOCK_MS) {
             return json(errorBody('idempotency_in_progress', 'This operation is still running. Retry the same request in a moment.'), 409);
         }
-        await deps.saveOperation(operation.id, { lockedAt: nowIso });
+        if (command.kind === 'log') {
+            try {
+                if (!await deps.timeLogs.relock(operation, nowIso)) {
+                    const latest = await deps.findOperation(key.id, command.idempotencyKey);
+                    if (latest?.status === 'completed') {
+                        return json(latest.response, latest.httpStatus ?? 200, { 'Idempotent-Replayed': 'true' });
+                    }
+                    return json(errorBody('idempotency_in_progress', 'This operation is still running. Retry the same request in a moment.'), 409);
+                }
+            } catch {
+                return json(errorBody('internal', 'Bot request failed.'), 500);
+            }
+        } else {
+            await deps.saveOperation(operation.id, { lockedAt: nowIso });
+        }
     } else {
         const inserted = await deps.insertOperation({
             organizationId: key.organizationId,
@@ -1591,6 +1695,7 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
     if (!operation) return json(errorBody('internal', 'The operation could not be recorded.'), 500);
 
     try {
+        if (command.kind === 'log') await deps.recordKeyUse(key.id);
         const result = command.kind === 'create'
             ? await executeCreate(key, actor, command, createClient, operation, deps)
             : command.kind === 'start'
@@ -1601,7 +1706,12 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
                         ? await executeResume(key, actor, command, operation, deps, cappedJustNow)
                             : command.kind === 'complete'
                                 ? await executeComplete(key, actor, command, operation, deps)
-                                : await executeStop(key, actor, command, operation, deps);
+                                : command.kind === 'log'
+                                    ? await executeLog(key, actor, command, operation, deps)
+                                    : await executeStop(key, actor, command, operation, deps);
+        if ('replayed' in result && result.replayed) {
+            return json(result.body, result.status, { 'Idempotent-Replayed': 'true' });
+        }
         if (result.status >= 200 && result.status < 500) {
             await deps.saveOperation(operation.id, {
                 status: 'completed',
@@ -1609,12 +1719,14 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
                 response: result.body,
                 lockedAt: deps.now().toISOString(),
             });
-        } else {
+        } else if (command.kind !== 'log') {
             await deps.saveOperation(operation.id, { lockedAt: new Date(0).toISOString() });
         }
         return json(result.body, result.status);
     } catch (error) {
-        await deps.saveOperation(operation.id, { lockedAt: new Date(0).toISOString() }).catch(() => undefined);
+        if (command.kind !== 'log') {
+            await deps.saveOperation(operation.id, { lockedAt: new Date(0).toISOString() }).catch(() => undefined);
+        }
         if (error instanceof BotTimerLookupError) return timerLookupResponse(error);
         return json(errorBody('internal', 'Bot request failed.'), 500);
     }

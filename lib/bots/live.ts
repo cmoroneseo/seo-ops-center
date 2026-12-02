@@ -8,6 +8,7 @@ import { verifyBotKey } from './auth.ts';
 import { BOT_ACTOR_EMAIL } from './keys.ts';
 import { botCreatedTaskRow } from './task-create.ts';
 import { matchBotTask } from './task-lookup.ts';
+import { createBotTimeLogStore } from './time-log.ts';
 import { botStretchSegmentId, closedRunningMs } from './timer.ts';
 import { finalizeTrimmedBotTimer, trimAuditColumns } from './timer-trim.ts';
 import {
@@ -289,6 +290,7 @@ export function liveBotDeps(
     const admin = options.admin ?? createAdminClient;
     return {
         now: () => new Date(),
+        timeLogs: createBotTimeLogStore(admin),
         authenticate: token => verifyBotKey(token, admin),
         async recordKeyUse(keyId) {
             await admin().from('bot_api_keys').update({ last_used_at: new Date().toISOString() }).eq('id', keyId);

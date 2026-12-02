@@ -29,6 +29,10 @@ export interface TimesheetSyncIO {
         entryId: string,
     ): Promise<ProviderTimesheetEntry | 'missing' | 'unavailable'>;
     createComment(projectId: string, todoId: string, content: string): Promise<number | null>;
+    readComment(projectId: string, commentId: string): Promise<{ content: string } | 'not_found' | 'error'>;
+    updateComment(projectId: string, commentId: string, content: string): Promise<'ok' | 'not_found' | 'error'>;
+    readCommentId(log: CanonicalTimeLog): Promise<string | null>;
+    saveCommentId(log: CanonicalTimeLog, id: number): Promise<void>;
     clearProviderLink(log: CanonicalTimeLog): Promise<void>;
     recordError(log: CanonicalTimeLog, message: string): Promise<void>;
     markSynced(
@@ -41,6 +45,39 @@ export interface TimesheetSyncIO {
         organizationId: string,
         entryIds: Array<string | number>,
     ): Promise<Array<string | number | null | undefined>>;
+}
+
+async function syncTimeLogComment(
+    io: TimesheetSyncIO, log: CanonicalTimeLog, projectId: string, entryCreated: boolean,
+) {
+    const todoId = commentTargetFor(log, projectId);
+    if (!todoId) return;
+    const content = timeLogCommentBody({ description: log.description, taskTitle: log.taskTitle ?? null });
+    try {
+        const commentId = await io.readCommentId(log);
+        if (commentId) {
+            const previous = await io.readComment(projectId, commentId);
+            if (previous === 'error') {
+                console.error('[Basecamp timesheet] comment read failed');
+                return;
+            }
+            if (previous !== 'not_found') {
+                if (previous.content === (content ?? '')) return;
+                const result = await io.updateComment(projectId, commentId, content ?? '');
+                if (result === 'error') console.error('[Basecamp timesheet] comment update failed');
+                if (result !== 'not_found') return;
+            }
+        } else if (!entryCreated) {
+            return;
+        }
+
+        if (content) {
+            const id = await io.createComment(projectId, todoId, content);
+            if (id != null) await io.saveCommentId(log, id);
+        }
+    } catch (error) {
+        console.error('[Basecamp timesheet] comment failed:', error);
+    }
 }
 
 /**
@@ -91,6 +128,7 @@ export function createTimesheetPerformer(io: TimesheetSyncIO) {
                     recordingId: context.recordingId!,
                 });
                 await stampIdentity(log.basecampEntryId);
+                await syncTimeLogComment(io, log, projectId, false);
                 return Response.json({ success: true, entryId: log.basecampEntryId });
             }
             if (result === 'error') {
@@ -141,20 +179,7 @@ export function createTimesheetPerformer(io: TimesheetSyncIO) {
         });
         await stampIdentity(created.id);
 
-        const taskTodoId = commentTargetFor(log, projectId);
-        if (taskTodoId) {
-            const commentBody = timeLogCommentBody({
-                description: log.description,
-                taskTitle: log.taskTitle ?? null,
-            });
-            if (commentBody) {
-                try {
-                    await io.createComment(projectId, taskTodoId, commentBody);
-                } catch (err) {
-                    console.error('[Basecamp timesheet] comment failed:', err);
-                }
-            }
-        }
+        await syncTimeLogComment(io, log, projectId, true);
 
         return Response.json({ success: true, entryId: created.id, appUrl: created.appUrl });
     };
