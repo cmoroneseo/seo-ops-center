@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { MoreVertical, Trash2 } from 'lucide-react';
 
@@ -43,6 +44,7 @@ export function DeleteClientDialog({
                 if (event.target === event.currentTarget && !busy) onCancel();
             }}
         >
+            <ModalFocusScope>
             <div
                 role="dialog"
                 aria-modal="true"
@@ -74,6 +76,7 @@ export function DeleteClientDialog({
                     </button>
                 </div>
             </div>
+            </ModalFocusScope>
         </div>
     );
 }
@@ -96,6 +99,7 @@ export function ClientActionsMenu({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
         if (!open) return;
@@ -137,6 +141,7 @@ export function ClientActionsMenu({
             <button
                 type="button"
                 className="rounded-full p-2 transition-colors hover:bg-muted"
+                ref={triggerRef}
                 aria-label="Client actions"
                 aria-haspopup={canDelete ? 'menu' : undefined}
                 aria-expanded={canDelete ? open : undefined}
@@ -157,6 +162,7 @@ export function ClientActionsMenu({
                         role="menuitem"
                         className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-destructive hover:bg-destructive/10"
                         onClick={() => {
+                            triggerRef.current?.focus();
                             setOpen(false);
                             setError(null);
                             setConfirming(true);

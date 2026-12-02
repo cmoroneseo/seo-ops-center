@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Fragment, Suspense, useEffect, useState } from 'react';
@@ -95,6 +96,17 @@ export function MobileNav() {
         setMenuOpen(false);
         setSelectorOpen(false);
     }, [pathname]);
+
+    useEffect(() => {
+        const desktop = window.matchMedia('(min-width: 64rem)');
+        const closeHiddenDrawers = () => {
+            if (!desktop.matches) return;
+            setMenuOpen(false);
+            setSelectorOpen(false);
+        };
+        desktop.addEventListener('change', closeHiddenDrawers);
+        return () => desktop.removeEventListener('change', closeHiddenDrawers);
+    }, []);
 
     useEffect(() => {
         const open = menuOpen || selectorOpen;
@@ -405,6 +417,7 @@ export function MobileNav() {
             {selectorOpen && !isClientLoading && (
                 <div className="lg:hidden fixed inset-0 z-[60]">
                     <div className="absolute inset-0 bg-black/50" onClick={() => setSelectorOpen(false)} />
+                    <ModalFocusScope label="Choose a client" onEscape={() => setSelectorOpen(false)}>
                     <div className="absolute inset-x-0 top-0 flex max-h-[85vh] flex-col bg-card shadow-xl pt-[env(safe-area-inset-top)]">
                         <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
                             <span className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Clients</span>
@@ -434,6 +447,7 @@ export function MobileNav() {
                             </Suspense>
                         </div>
                     </div>
+                    </ModalFocusScope>
                 </div>
             )}
 
@@ -451,6 +465,24 @@ function Drawer({
     title: string;
     children: React.ReactNode;
 }) {
+    const panel = (
+        <div className="flex h-full min-h-0 flex-col">
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4 pt-[env(safe-area-inset-top)]">
+                <span className="text-sm font-bold uppercase tracking-wider text-muted-foreground">{title}</span>
+                <button
+                    onClick={onClose}
+                    aria-label="Close"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted active:scale-95 transition"
+                >
+                    <X className="h-6 w-6" />
+                </button>
+            </div>
+            <div className="flex flex-1 flex-col overflow-hidden">
+                {children}
+            </div>
+        </div>
+    );
+
     // z-[60] stays above the floating timer and feedback buttons (z-50).
     return (
         <div className={cn('lg:hidden fixed inset-0 z-[60]', open ? '' : 'pointer-events-none')}>
@@ -462,25 +494,14 @@ function Drawer({
                 )}
             />
             <div
+                inert={!open}
                 className={cn(
                     'absolute top-0 bottom-0 flex w-[84%] max-w-sm flex-col bg-card shadow-xl transition-transform duration-200 ease-out',
                     side === 'left' ? 'left-0' : 'right-0',
                     open ? 'translate-x-0' : side === 'left' ? '-translate-x-full' : 'translate-x-full'
                 )}
             >
-                <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4 pt-[env(safe-area-inset-top)]">
-                    <span className="text-sm font-bold uppercase tracking-wider text-muted-foreground">{title}</span>
-                    <button
-                        onClick={onClose}
-                        aria-label="Close"
-                        className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted active:scale-95 transition"
-                    >
-                        <X className="h-6 w-6" />
-                    </button>
-                </div>
-                <div className="flex flex-1 flex-col overflow-hidden">
-                    {children}
-                </div>
+                {open ? <ModalFocusScope label={title} onEscape={onClose}>{panel}</ModalFocusScope> : panel}
             </div>
         </div>
     );

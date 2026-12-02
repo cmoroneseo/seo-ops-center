@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState, useRef } from 'react';
 import {
     Upload, FileText, Loader2, X, Check, ChevronDown, ChevronRight,
@@ -195,6 +196,7 @@ export function QuestionnaireImportModal({ onClose, onConfirm }: QuestionnaireIm
 
     return (
         <div className="fixed inset-0 z-50 flex items-start justify-center pt-[5vh] bg-black/60 backdrop-blur-sm">
+            <ModalFocusScope label="Import questionnaire" onEscape={onClose}>
             <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col">
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b border-border/50">
@@ -456,6 +458,7 @@ export function QuestionnaireImportModal({ onClose, onConfirm }: QuestionnaireIm
                     </div>
                 )}
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

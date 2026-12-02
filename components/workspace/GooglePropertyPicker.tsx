@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
 import { filterGa4Properties, ga4SearchEmptyMessage, type Ga4PropertySummary } from '@/lib/google/ga4-properties';
@@ -210,6 +211,7 @@ export function GooglePropertyPicker({ clientId, orgId, group, onComplete, onCan
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+            <ModalFocusScope label="Choose Google properties" onEscape={onCancel}>
             <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg mx-4 p-6 space-y-5">
                 <div>
                     <h2 className="text-lg font-semibold">{title}</h2>
@@ -315,6 +317,7 @@ export function GooglePropertyPicker({ clientId, orgId, group, onComplete, onCan
                     </button>
                 </div>
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

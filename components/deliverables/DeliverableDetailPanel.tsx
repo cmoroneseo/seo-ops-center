@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useEffect, useState } from 'react';
 import { X, Calendar, ExternalLink, ListTodo, Check, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -114,6 +115,7 @@ export function DeliverableDetailPanel({
 
     return (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm" onClick={onClose}>
+            <ModalFocusScope label="Deliverable details" onEscape={onClose}>
             <div
                 className="w-full max-w-md h-full bg-card border-l border-border shadow-xl overflow-y-auto animate-in slide-in-from-right duration-200"
                 onClick={(e) => e.stopPropagation()}
@@ -133,7 +135,7 @@ export function DeliverableDetailPanel({
                                 }}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter') e.currentTarget.blur();
-                                    if (e.key === 'Escape') { setTitleDraft(deliverable.title); setEditingTitle(false); }
+                                    if (e.key === 'Escape') { e.preventDefault(); setTitleDraft(deliverable.title); setEditingTitle(false); }
                                 }}
                                 className="w-full font-semibold bg-transparent border-b border-primary focus:outline-none text-sm pb-0.5"
                             />
@@ -329,6 +331,7 @@ export function DeliverableDetailPanel({
                     </button>
                 </div>
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

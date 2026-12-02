@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useEffect, useState } from 'react';
 import { Loader2, AlertCircle } from 'lucide-react';
 
@@ -110,6 +111,7 @@ export function Ga4KeyEventPicker({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+            <ModalFocusScope label="Choose GA4 key events" onEscape={onClose}>
             <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg mx-4 p-6 space-y-5">
                 <div>
                     <h2 className="text-lg font-semibold">Key events</h2>
@@ -156,6 +158,7 @@ export function Ga4KeyEventPicker({
                     </button>
                 </div>
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

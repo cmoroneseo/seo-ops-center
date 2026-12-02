@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { memberChipLabel } from '@/lib/tasks/member-chip-label';
 
 import { useState, useEffect, useRef } from 'react';
@@ -448,6 +449,7 @@ export function CreateTaskModal({
         <>
             <div className="fixed inset-0 z-[130] bg-background/80 backdrop-blur-sm" onClick={onClose} />
             <div className="fixed inset-0 z-[140] flex items-center justify-center px-4 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-4">
+                <ModalFocusScope label="New task">
                 <div className="flex max-h-full min-h-0 w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
                     {/* Header */}
                     <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
@@ -827,6 +829,7 @@ export function CreateTaskModal({
                     </form>
                     )}
                 </div>
+                </ModalFocusScope>
             </div>
         </>
     );

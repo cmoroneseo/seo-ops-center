@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import React, { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 
-import { StagePlanListView } from '../../components/seo-plan/StagePlanListView.tsx';
 import type { PlaybookAddCall, PlaybookExisting, PlaybookOrgTask } from './playbook.ts';
 import type { StageListTask } from './stage-list.ts';
 import { STAGE_ADD_MAX_TITLES } from './stage-add-lines.ts';
@@ -14,6 +14,10 @@ import { STAGE_ADD_MAX_TITLES } from './stage-add-lines.ts';
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
 const previous = {
     window: globalThis.window,
+    MutationObserver: globalThis.MutationObserver,
+    NodeFilter: globalThis.NodeFilter,
+    CustomEvent: globalThis.CustomEvent,
+    getComputedStyle: globalThis.getComputedStyle,
     document: globalThis.document,
     HTMLElement: globalThis.HTMLElement,
     HTMLInputElement: globalThis.HTMLInputElement,
@@ -26,12 +30,19 @@ const previous = {
 globalThis.window = dom.window as unknown as Window & typeof globalThis;
 globalThis.document = dom.window.document;
 globalThis.HTMLElement = dom.window.HTMLElement;
-globalThis.HTMLInputElement = dom.window.HTMLInputElement;
 globalThis.HTMLButtonElement = dom.window.HTMLButtonElement;
 globalThis.Element = dom.window.Element;
 globalThis.Node = dom.window.Node;
+globalThis.MutationObserver = dom.window.MutationObserver;
+globalThis.NodeFilter = dom.window.NodeFilter;
+globalThis.CustomEvent = dom.window.CustomEvent;
+globalThis.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
+globalThis.HTMLInputElement = dom.window.HTMLInputElement;
 Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const require = createRequire(import.meta.url);
+const { StagePlanListView } = require('../../components/seo-plan/StagePlanListView.tsx') as typeof import('../../components/seo-plan/StagePlanListView.tsx');
 const elementPrototype = dom.window.HTMLElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void };
 elementPrototype.attachEvent ??= () => undefined;
 elementPrototype.detachEvent ??= () => undefined;
@@ -101,8 +112,14 @@ function mount(options: {
     };
 }
 
-test.after(() => {
+test.after(async () => {
+    // Radix restores focus on a timer after the drawer unmounts.
+    await new Promise(resolve => setTimeout(resolve, 0));
     globalThis.window = previous.window;
+    globalThis.MutationObserver = previous.MutationObserver;
+    globalThis.NodeFilter = previous.NodeFilter;
+    globalThis.CustomEvent = previous.CustomEvent;
+    globalThis.getComputedStyle = previous.getComputedStyle;
     globalThis.document = previous.document;
     globalThis.HTMLElement = previous.HTMLElement;
     globalThis.HTMLInputElement = previous.HTMLInputElement;
@@ -153,6 +170,7 @@ test('search filters the drawer and a task already on the plan cannot be picked'
 
         const search = document.querySelector('[data-playbook-search]');
         assert.ok(search instanceof dom.window.HTMLInputElement);
+        assert.ok(document.activeElement === search, 'the search field keeps its preferred initial focus');
         await act(async () => { typeInto(search, 'kickoff'); });
         assert.equal(box('Hold kickoff call and set expectations').disabled, true);
         assert.equal(box('Hold kickoff call and set expectations').getAttribute('data-playbook-state'), 'plan');
@@ -289,6 +307,8 @@ test('search is focused when the drawer opens and Escape closes it back on the b
             search.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         });
         assert.equal(document.querySelector('[data-playbook-drawer]'), null);
+        // The shared focus scope hands focus back on a timer after the drawer unmounts.
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
         assert.equal(document.activeElement, open);
     } finally {
         view.unmount();

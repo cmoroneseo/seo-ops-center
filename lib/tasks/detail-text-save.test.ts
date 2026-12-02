@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import React, { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 
-import { TaskDetailModal } from '../../components/tasks/TaskDetailModal.tsx';
 import { OrganizationContext } from '../../components/providers/organization-provider.tsx';
 import { TimerContext } from '../../components/providers/timer-provider.tsx';
 import type { Organization, Task } from '../types.ts';
@@ -21,6 +21,10 @@ globalThis.document = dom.window.document;
 globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.Element = dom.window.Element;
 globalThis.Node = dom.window.Node;
+globalThis.MutationObserver = dom.window.MutationObserver;
+globalThis.NodeFilter = dom.window.NodeFilter;
+globalThis.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
+globalThis.CustomEvent = dom.window.CustomEvent;
 globalThis.HTMLInputElement = dom.window.HTMLInputElement;
 globalThis.HTMLTextAreaElement = dom.window.HTMLTextAreaElement;
 globalThis.HTMLSelectElement = dom.window.HTMLSelectElement;
@@ -29,6 +33,9 @@ Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, co
 const elementPrototype = dom.window.HTMLElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void };
 elementPrototype.attachEvent ??= () => undefined;
 elementPrototype.detachEvent ??= () => undefined;
+
+const require = createRequire(import.meta.url);
+const { TaskDetailModal } = require('../../components/tasks/TaskDetailModal.tsx') as typeof import('../../components/tasks/TaskDetailModal.tsx');
 
 const organization: Organization = {
     id: 'org-1',

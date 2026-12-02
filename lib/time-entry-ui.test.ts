@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import React, { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 
-import { ClientTable } from '../components/workspace/ClientTable.tsx';
-import { TimeLogModal } from '../components/workspace/TimeLogModal.tsx';
-import { TimesheetsShell } from '../components/timesheets/TimesheetsShell.tsx';
 import { OrganizationContext } from '../components/providers/organization-provider.tsx';
 import { TimerContext } from '../components/providers/timer-provider.tsx';
 import { formatWeekRange } from './timesheets/format.ts';
@@ -31,6 +29,9 @@ globalThis.CustomEvent = dom.window.CustomEvent as unknown as typeof CustomEvent
 globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.Element = dom.window.Element;
 globalThis.Node = dom.window.Node;
+globalThis.MutationObserver = dom.window.MutationObserver;
+globalThis.NodeFilter = dom.window.NodeFilter;
+globalThis.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
 globalThis.HTMLInputElement = dom.window.HTMLInputElement;
 globalThis.HTMLSelectElement = dom.window.HTMLSelectElement;
 globalThis.HTMLTextAreaElement = dom.window.HTMLTextAreaElement;
@@ -40,6 +41,11 @@ Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, co
 const elementPrototype = dom.window.HTMLElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void };
 elementPrototype.attachEvent ??= () => undefined;
 elementPrototype.detachEvent ??= () => undefined;
+
+const require = createRequire(import.meta.url);
+const { ClientTable } = require('../components/workspace/ClientTable.tsx') as typeof import('../components/workspace/ClientTable.tsx');
+const { TimeLogModal } = require('../components/workspace/TimeLogModal.tsx') as typeof import('../components/workspace/TimeLogModal.tsx');
+const { TimesheetsShell } = require('../components/timesheets/TimesheetsShell.tsx') as typeof import('../components/timesheets/TimesheetsShell.tsx');
 
 function setValue(element: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, value: string) {
     const prototype = element instanceof dom.window.HTMLTextAreaElement

@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useEffect, useState } from 'react';
 import { X, Package } from 'lucide-react';
 import { Deliverable, DeliverableCommitment, DeliverableType, OrganizationMember, User } from '@/lib/types';
@@ -96,6 +97,7 @@ export function CreateDeliverableModal({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+            <ModalFocusScope label="New deliverable" onEscape={onClose}>
             <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                 <div className="flex items-center justify-between p-4 border-b border-border/50 bg-muted/30">
                     <h3 className="font-semibold flex items-center gap-2">
@@ -239,6 +241,7 @@ export function CreateDeliverableModal({
                     </div>
                 </form>
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

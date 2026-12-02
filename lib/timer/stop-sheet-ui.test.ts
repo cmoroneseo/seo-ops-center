@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import React, { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 
-import { StopConfirmSheet } from '../../components/timer/StopConfirmSheet.tsx';
 import { TimerContext } from '../../components/providers/timer-provider.tsx';
 import type { TimerAttempt } from '../types.ts';
 
@@ -16,8 +16,16 @@ globalThis.document = dom.window.document;
 globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.Element = dom.window.Element;
 globalThis.Node = dom.window.Node;
+globalThis.MutationObserver = dom.window.MutationObserver;
+globalThis.NodeFilter = dom.window.NodeFilter;
+globalThis.CustomEvent = dom.window.CustomEvent;
+globalThis.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
+globalThis.HTMLInputElement = dom.window.HTMLInputElement;
 Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const require = createRequire(import.meta.url);
+const { StopConfirmSheet } = require('../../components/timer/StopConfirmSheet.tsx') as typeof import('../../components/timer/StopConfirmSheet.tsx');
 
 function attempt(overrides: Partial<TimerAttempt> = {}): TimerAttempt {
     return {

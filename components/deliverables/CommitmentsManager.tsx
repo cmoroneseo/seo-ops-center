@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useEffect, useState } from 'react';
 import { X, FileSignature, Plus, Pencil, Ban } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -114,6 +115,7 @@ export function CommitmentsManager({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+            <ModalFocusScope label="Manage commitments" onEscape={onClose}>
             <div className="w-full max-w-lg max-h-[85vh] bg-card border border-border rounded-xl shadow-lg overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
                 <div className="flex items-center justify-between p-4 border-b border-border/50 bg-muted/30">
                     <h3 className="font-semibold flex items-center gap-2">
@@ -316,6 +318,7 @@ export function CommitmentsManager({
                     )}
                 </div>
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

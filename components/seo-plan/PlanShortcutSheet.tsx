@@ -1,17 +1,13 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
+import { useId } from 'react';
 import { X } from 'lucide-react';
 import { PLAN_KEYMAP } from '@/lib/seo-plan/plan-keymap';
 
 /** The `?` sheet for the SEO Plan tab. */
 export function PlanShortcutSheet({ onClose }: { onClose: () => void }) {
     const titleId = useId();
-    const dialogRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        dialogRef.current?.focus();
-    }, []);
 
     return (
         <div
@@ -19,8 +15,8 @@ export function PlanShortcutSheet({ onClose }: { onClose: () => void }) {
             data-plan-shortcuts-backdrop
             onMouseDown={onClose}
         >
+            <ModalFocusScope>
             <div
-                ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
@@ -54,6 +50,7 @@ export function PlanShortcutSheet({ onClose }: { onClose: () => void }) {
                     Shortcuts stay off while you are typing. Enter and Esc still work in Add task.
                 </p>
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

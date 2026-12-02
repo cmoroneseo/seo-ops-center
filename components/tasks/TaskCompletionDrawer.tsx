@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useEffect, useMemo, useState } from 'react';
 import { Clock3, X } from 'lucide-react';
 import type { Task } from '@/lib/types';
@@ -90,6 +91,7 @@ export function TaskCompletionDrawer({
                 if (event.target === event.currentTarget && !isSubmitting) onClose();
             }}
         >
+            <ModalFocusScope>
             <section
                 role="dialog"
                 aria-modal="true"
@@ -233,6 +235,7 @@ export function TaskCompletionDrawer({
                     )}
                 </div>
             </section>
+            </ModalFocusScope>
         </div>
     );
 }
