@@ -8,6 +8,7 @@ import { AlertTriangle, CheckCircle2, ChevronRight, CircleGauge, ExternalLink, F
 
 import { SiteIdentityReview } from '@/components/workspace/SiteIdentityReview';
 import { SiteIdentityActiveClaims } from '@/components/workspace/SiteIdentityActiveClaims';
+import { fetchProblemReason, matchesCrawlStateFilter, type CrawlStateFilter } from '@/lib/site-inventory/crawl-state-filter';
 import { pageListState } from '@/lib/site-inventory/page-list';
 import { completedCrawlLabel, runLabel } from '@/lib/site-inventory/run-label';
 import type { HealthCategoryKey } from '@/lib/site-inventory/health';
@@ -49,7 +50,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
     const [working, setWorking] = useState(false);
     const [error, setError] = useState('');
     const [filter, setFilter] = useState('');
-    const [statusFilter, setStatusFilter] = useState<'all' | SitePageObservation['fetchStatus']>('all');
+    const [statusFilter, setStatusFilter] = useState<CrawlStateFilter>('all');
     const [category, setCategory] = useState<HealthCategoryKey>();
     const [selectedId, setSelectedId] = useState<string>();
 
@@ -132,12 +133,13 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
         ? new Set(inventory?.health.categories.find(item => item.key === category)?.deductions.map(item => item.url) ?? [])
         : undefined, [category, inventory]);
     const pages = useMemo(() => (inventory?.pages ?? []).filter(page => {
-        if (statusFilter !== 'all' && page.fetchStatus !== statusFilter) return false;
+        if (!matchesCrawlStateFilter(page.fetchStatus, statusFilter)) return false;
         if (deductionUrls && !deductionUrls.has(page.normalizedUrl)) return false;
         const needle = filter.trim().toLowerCase();
         return !needle || `${page.title ?? ''} ${page.normalizedUrl} ${page.h1s.join(' ')}`.toLowerCase().includes(needle);
     }), [inventory, statusFilter, deductionUrls, filter]);
     const selected = pages.find(page => page.snapshotId === selectedId) ?? pages[0];
+    const problemReason = selected && fetchProblemReason(selected.fetchStatus);
     const listState = pageListState(inventory);
     const completed = inventory?.latestCompletedRun;
     const score = inventory?.health.score;
@@ -199,7 +201,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
                 <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row">
                     <label className="relative flex-1"><span className="sr-only">Search pages</span><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><input value={filter} onChange={event => setFilter(event.target.value)} placeholder="Search URL, title, or H1" className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-sm outline-none focus:border-primary" /></label>
                     <select aria-label="Filter by crawl state" value={statusFilter} onChange={event => setStatusFilter(event.target.value as typeof statusFilter)} className="rounded-lg border border-border bg-background px-3 py-2 text-sm">
-                        <option value="all">All observations</option><option value="success">Fetched</option><option value="blocked">Blocked</option><option value="failed">Failed</option><option value="unsupported">Unsupported</option><option value="oversized">Oversized</option><option value="js_unresolved">JavaScript unresolved</option>
+                        <option value="all">All observations</option><option value="success">Fetched</option><option value="blocked">Blocked</option><option value="failed">Failed</option><option value="unsupported">Unsupported</option><option value="oversized">Response too large</option><option value="js_unresolved">JavaScript unresolved</option>
                     </select>
                 </div>
                 <div className="max-h-[680px] divide-y divide-border overflow-y-auto" role="list" aria-label={`${pages.length} observed pages`}>
@@ -216,6 +218,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
                 {selected ? <>
                     <div className="flex items-center justify-between gap-3"><span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${statusTone(selected.fetchStatus)}`}>{selected.fetchStatus.replaceAll('_', ' ')}</span><a href={selected.normalizedUrl} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-primary" aria-label="Open observed URL"><ExternalLink className="h-4 w-4" /></a></div>
                     <h3 className="mt-4 text-lg font-semibold">{selected.title || 'No title observed'}</h3><p className="mt-1 break-all font-mono text-xs text-muted-foreground">{selected.normalizedUrl}</p>
+                    {problemReason && <p className="mt-3 text-sm text-muted-foreground">{problemReason}</p>}
                     <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
                         <div className="rounded-lg bg-muted/40 p-3"><dt className="text-xs text-muted-foreground">HTTP result</dt><dd className="mt-1 font-medium">{selected.statusCode ?? 'Not available'}</dd></div>
                         <div className="rounded-lg bg-muted/40 p-3"><dt className="text-xs text-muted-foreground">Observed</dt><dd className="mt-1 font-medium">{new Date(selected.observedAt).toLocaleDateString()}</dd></div>
