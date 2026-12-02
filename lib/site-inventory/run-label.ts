@@ -9,3 +9,9 @@ export function runLabel(activeRun: CrawlStatus | undefined, previousRuns: reado
     if (run.status === 'running' || run.status === 'paused') return 'Resume crawl';
     return 'Re-crawl';
 }
+
+export function completedCrawlLabel(keptEarlier: boolean) {
+    return keptEarlier
+        ? 'This crawl found far fewer pages than last time, so we kept the earlier results. Try Re-crawl again.'
+        : 'Crawl finished.';
+}

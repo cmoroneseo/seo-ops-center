@@ -26,6 +26,7 @@ function fakeAdmin(tables: Record<string, Record<string, unknown>[]>) {
                 order() { return query; },
                 limit() { return query; },
                 async range(from: number, to: number) { return { data: rows.slice(from, to + 1), error: null }; },
+                then(resolve: (result: { data: typeof rows; error: null }) => void) { resolve({ data: rows, error: null }); },
                 async maybeSingle() { return { data: rows[0] ?? null, error: null }; },
             };
             return query;
@@ -34,7 +35,7 @@ function fakeAdmin(tables: Record<string, Record<string, unknown>[]>) {
     return { admin, reads };
 }
 
-const run = { id: 'run', seed_url: 'https://example.com/', completed_at: '2026-11-30T23:00:00.000Z' };
+const run = { id: 'run', configured_host: 'example.com', processed_count: 200, seed_url: 'https://example.com/', completed_at: '2026-11-30T23:00:00.000Z' };
 const connection = { site_url: 'sc-domain:example.com' };
 
 function setup(tables: Record<string, Record<string, unknown>[]> = {}) {
@@ -68,9 +69,10 @@ test('returns the no-data state when the connected property has no recent histor
     assert.equal((await response.json()).status, 'no_data');
 });
 
-test('joins page facts from scoped recent history to the latest completed crawl for a viewer', async () => {
+test('joins page facts from scoped recent history to the retained completed crawl for a viewer', async () => {
     const { handler, reads } = setup({
         client_integrations: [connection],
+        site_crawl_runs: [{ ...run, id: 'small-run', processed_count: 19, completed_at: '2026-12-01T01:00:00.000Z' }, run],
         gsc_history_days: [{ id: 'day-1', data_date: '2026-11-28' }],
         gsc_history_facts: [{ page: 'http://www.example.com/gone/', clicks: 12, impressions: 840 }],
         site_page_snapshots: [{ id: 'snapshot', requested_url: 'https://example.com/gone', status_code: 404, fetch_status: 'failed' }],

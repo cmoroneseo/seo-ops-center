@@ -3,6 +3,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
 import Anthropic from '@anthropic-ai/sdk';
+import { readCurrentCompletedRun } from '@/lib/site-inventory/current-run';
 import { loadArchitectGscContext, loadArchitectPagePerformance } from '@/lib/topical-map/architect-gsc';
 import { brandTokens, existingPageType, GSC_MATCH_MAX_POSITION, intentKey, siteSearchFilter } from '@/lib/topical-map/page-match';
 import { queriesByPage, REFRESH_GROUP_NAME, refreshCandidates } from '@/lib/topical-map/page-performance';
@@ -105,23 +106,14 @@ export async function POST(req: NextRequest) {
         clientId,
     });
 
-    // Only the newest completed crawl: older runs still hold pages that were
-    // since removed or renamed. With no completed run, every snapshot is read.
-    const { data: latestRun } = await admin
-        .from('site_crawl_runs')
-        .select('id')
-        .eq('organization_id', organizationId)
-        .eq('client_id', clientId)
-        .eq('status', 'completed')
-        .order('completed_at', { ascending: false, nullsFirst: false })
-        .limit(1)
-        .maybeSingle();
+    // With no completed run, every snapshot is read.
+    const { current } = await readCurrentCompletedRun(admin, organizationId, clientId);
     let snapshotQuery = admin
         .from('site_page_snapshots')
         .select('site_page_id, requested_url, title, h1s, word_count, observed_at')
         .eq('organization_id', organizationId)
         .eq('client_id', clientId);
-    if (latestRun?.id) snapshotQuery = snapshotQuery.eq('run_id', String(latestRun.id));
+    if (current?.id) snapshotQuery = snapshotQuery.eq('run_id', String(current.id));
     const { data: pageSnapshots } = await snapshotQuery.order('observed_at', { ascending: false });
 
     const { data: pageUrls } = await admin

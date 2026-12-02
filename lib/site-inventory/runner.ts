@@ -136,10 +136,12 @@ async function initializeRobotsAndSitemaps(admin: SupabaseClient, run: Record<st
     }
 
     const sitemap = await discoverSitemapPages(scope, parsed.sitemaps, async url => {
-        await checkpoint();
         const response = await fetchCrawlUrl(url, scope, { maxBytes: 2_000_000, timeoutMs: 5_000 });
+        if (response.status === 429 || response.status >= 500) {
+            throw new Error(`Sitemap returned HTTP ${response.status}`);
+        }
         return response.status >= 200 && response.status < 300 ? response.body.toString('utf8') : undefined;
-    });
+    }, { checkpoint });
     if (sitemap.pages.length > 0) {
         for (const page of sitemap.pages.slice(0, Number(run.url_limit))) {
             await checkpoint();
@@ -155,6 +157,9 @@ async function initializeRobotsAndSitemaps(admin: SupabaseClient, run: Record<st
         robots_status: robotsStatus,
         robots_rules: parsed,
         sitemap_count: sitemap.sitemapsRead,
+        ...(sitemap.unreadable > 0 ? {
+            error_summary: 'Some sitemap files could not be read, so this crawl may have missed pages.',
+        } : {}),
         updated_at: new Date().toISOString(),
     }).eq('id', run.id);
     if (error) throw error;

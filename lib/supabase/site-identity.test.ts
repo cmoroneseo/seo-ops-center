@@ -211,8 +211,12 @@ function asSupabase(fake: FakeClient) {
     return fake as unknown as SupabaseClient;
 }
 
-test('builds exact candidates from the latest completed run and maps current review state', async () => {
+test('builds exact candidates from the retained completed run and maps current review state', async () => {
     const fake = fixture();
+    Object.assign(fake.tables.site_crawl_runs[1], { configured_host: 'example.com', processed_count: 200 });
+    fake.tables.site_crawl_runs.push(row({
+        id: 'run-smaller', status: 'completed', created_at: '2026-09-12T00:00:00Z', configured_host: 'example.com', processed_count: 19,
+    }));
 
     const review = await getSiteIdentityReview(asSupabase(fake), 'org-a', 'client-a', 'page-source');
 

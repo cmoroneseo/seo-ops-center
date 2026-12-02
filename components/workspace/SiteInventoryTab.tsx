@@ -9,7 +9,7 @@ import { AlertTriangle, CheckCircle2, ChevronRight, CircleGauge, ExternalLink, F
 import { SiteIdentityReview } from '@/components/workspace/SiteIdentityReview';
 import { SiteIdentityActiveClaims } from '@/components/workspace/SiteIdentityActiveClaims';
 import { pageListState } from '@/lib/site-inventory/page-list';
-import { runLabel } from '@/lib/site-inventory/run-label';
+import { completedCrawlLabel, runLabel } from '@/lib/site-inventory/run-label';
 import type { HealthCategoryKey } from '@/lib/site-inventory/health';
 import { siteCrawlPollAction } from '@/lib/site-inventory/run-status';
 import type { SiteInventoryPayload, SitePageObservation } from '@/lib/types';
@@ -166,7 +166,10 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
             {inventory.activeRun.errorSummary && <p className="mt-2 text-xs text-amber-600">Evidence limitation: {inventory.activeRun.errorSummary}</p>}
         </div>}
 
-        {!inventory?.activeRun && inventory?.previousRuns[0]?.status === 'completed' && <p role="status" className="text-sm text-muted-foreground">Crawl finished.</p>}
+        {!inventory?.activeRun && (inventory?.smallerCrawlKept || inventory?.previousRuns[0]?.status === 'completed') && <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
+            {inventory.smallerCrawlKept && <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />}
+            {completedCrawlLabel(Boolean(inventory.smallerCrawlKept))}
+        </p>}
         {!inventory?.activeRun && inventory?.previousRuns[0]?.status === 'failed' && <p role="status" className="text-sm text-muted-foreground">Crawl failed. {inventory.previousRuns[0].errorSummary}</p>}
 
         {!loading && !completed && !inventory?.activeRun && <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center"><FileSearch className="mx-auto h-8 w-8 text-primary" /><h3 className="mt-3 font-semibold">{inventory?.previousRuns.length ? 'No completed crawl yet' : 'No site crawl yet'}</h3><p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">Run a bounded crawl to establish observed page identities, metadata, indexability signals, canonical signals, and internal-link evidence.</p></div>}
@@ -175,7 +178,7 @@ export function SiteInventoryTab({ clientId, clientName }: { clientId: string; c
             <div className="flex flex-col gap-6 lg:flex-row lg:items-center">
                 <ScoreRing score={score} provisional={inventory!.health.provisional} />
                 <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" /><h3 className="text-lg font-semibold">Crawl Health overview</h3><span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">Latest completed crawl</span></div>
+                    <div className="flex flex-wrap items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" /><h3 className="text-lg font-semibold">Crawl Health overview</h3><span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">{inventory?.smallerCrawlKept ? 'Earlier completed crawl' : 'Latest completed crawl'}</span></div>
                     <p className="mt-2 text-sm text-muted-foreground">{completed.processedCount} of {completed.discoveredCount} discovered page URLs classified · {number.format(completed.excludedAssetCount)} known non-page assets excluded · {new Date(completed.completedAt ?? completed.updatedAt).toLocaleString()}</p>
                     <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
                         {inventory!.health.categories.map(item => <button key={item.key} onClick={() => setCategory(current => current === item.key ? undefined : item.key)} aria-pressed={category === item.key} className={`rounded-xl border p-3 text-left transition-colors ${category === item.key ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'}`}>

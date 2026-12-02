@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { canonicalDuplicateOf, discoverSitemapPages, isHtmlContentType, isMediaSitemap, parseSitemap } from './discovery.ts';
+import { parseRobots } from './robots.ts';
 import { configuredSiteScope, isKnownNonPageAssetUrl } from './url.ts';
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -62,7 +63,58 @@ test('no sitemap: missing, broken or HTML soft-404 responses yield no pages so t
         assert.deepEqual(result.pages, []);
     }
     const throwing = await discoverSitemapPages(scope, ['https://example.com/a.xml'], async () => { throw new Error('timeout'); });
-    assert.deepEqual(throwing, { sitemapsRead: 0, pages: [] });
+    assert.deepEqual(throwing, { sitemapsRead: 0, unreadable: 2, pages: [] });
+});
+
+const wixSeed = 'https://marketingempiregroup.com';
+const wixHost = 'https://www.marketingempiregroup.com';
+const wixScope = configuredSiteScope(wixSeed);
+const wixRobots = parseRobots(`Sitemap: ${wixHost}/sitemap.xml`);
+const wixChildren = {
+    'blog-posts': '/blog/seo-tips',
+    'blog-categories': '/blog/categories/seo',
+    pages: '/services',
+    'dynamic-get-pricing': '/get-pricing/seo',
+    'dynamic-lead-magnets': '/lead-magnets/seo-guide',
+    'dynamic-locations': '/locations/temecula',
+    'dynamic-case-studies': '/case-studies/seo',
+};
+const wixSitemaps = Object.entries(wixChildren).map(([name, path]) => [`${wixHost}/${name}-sitemap.xml`, `${wixHost}${path}`] as const);
+const wixIndex = `<sitemapindex>${wixSitemaps.map(([url]) => `<sitemap><loc>${url}</loc></sitemap>`).join('')}</sitemapindex>`;
+const wixFiles = {
+    [`${wixHost}/sitemap.xml`]: wixIndex,
+    ...Object.fromEntries(wixSitemaps.map(([url, page]) => [url, `<urlset><url><loc>${page}</loc></url></urlset>`])),
+};
+
+test('reads all seven Wix child sitemaps from the www robots sitemap', async () => {
+    const result = await discoverSitemapPages(wixScope, wixRobots.sitemaps, fakeSite(wixFiles).fetchXml);
+    assert.deepEqual(result, { sitemapsRead: 8, unreadable: 0, pages: wixSitemaps.map(([, page]) => page) });
+});
+
+test('counts Wix child sitemap fetch errors and keeps the readable pages', async () => {
+    const site = fakeSite(wixFiles);
+    const failed = new Set([0, 2, 5].map(index => wixSitemaps[index][0]));
+    const result = await discoverSitemapPages(wixScope, wixRobots.sitemaps, async url => {
+        if (failed.has(url)) throw new Error('Request timed out');
+        return site.fetchXml(url);
+    });
+    assert.deepEqual(result, {
+        sitemapsRead: 5,
+        unreadable: failed.size,
+        pages: wixSitemaps.filter(([url]) => !failed.has(url)).map(([, page]) => page),
+    });
+});
+
+test('propagates a failed checkpoint before fetching a sitemap', async () => {
+    const site = fakeSite(wixFiles);
+    const expired = new Error('Lease expired');
+    let checkpoints = 0;
+    await assert.rejects(discoverSitemapPages(wixScope, wixRobots.sitemaps, site.fetchXml, {
+        checkpoint: async () => {
+            if (++checkpoints === 2) throw expired;
+        },
+    }), error => error === expired);
+    assert.deepEqual(site.requested, wixRobots.sitemaps);
 });
 
 test('sitemap discovery stops at the sitemap and time limits', async () => {

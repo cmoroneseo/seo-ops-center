@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { readCurrentCompletedRun } from '@/lib/site-inventory/current-run';
 import { findExactIdentityCandidates, resolveSitePageClaim, sameSiteIdentityClaimState, siteIdentityClaimState } from '@/lib/site-inventory/identity';
 import type {
     SiteDiscoverySource,
@@ -175,16 +176,8 @@ async function readLatestCompletedRunId(
     organizationId: string,
     clientId: string,
 ): Promise<string | undefined> {
-    const { data, error } = await admin.from('site_crawl_runs').select('id')
-        .eq('organization_id', organizationId)
-        .eq('client_id', clientId)
-        .eq('status', 'completed')
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-    if (error) throw error;
-    return data ? String(data.id) : undefined;
+    const { current } = await readCurrentCompletedRun(admin, organizationId, clientId);
+    return current?.id;
 }
 
 async function readScopedPage(

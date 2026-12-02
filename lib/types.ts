@@ -525,6 +525,7 @@ export interface SiteIdentityActiveClaimsPayload {
 export interface SiteInventoryPayload {
     activeRun?: SiteCrawlRun;
     latestCompletedRun?: SiteCrawlRun;
+    smallerCrawlKept?: { foundPages: number; keptPages: number };
     previousRuns: SiteCrawlRun[];
     pages: SitePageObservation[];
     health: import('./site-inventory/health').CrawlHealthResult;

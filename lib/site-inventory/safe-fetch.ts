@@ -60,6 +60,7 @@ export function createPinnedLookup(address: ResolvedAddress) {
 }
 
 async function nodeRequest(
+    isPublic: (address: string) => boolean,
     url: URL,
     address: ResolvedAddress,
     options: { timeoutMs: number; maxBytes: number; userAgent: string },
@@ -74,6 +75,8 @@ async function nodeRequest(
         };
         const req = request(url, {
             method: 'GET',
+            // Open a fresh connection so the socket honors this request's pinned address.
+            agent: false,
             headers: {
                 accept: 'text/html,application/xhtml+xml,application/xml,text/xml,text/plain;q=0.9,*/*;q=0.1',
                 'accept-encoding': 'identity',
@@ -83,7 +86,7 @@ async function nodeRequest(
             ...(url.protocol === 'https:' ? { servername: url.hostname } : {}),
         }, response => {
             const remoteAddress = response.socket.remoteAddress ?? '';
-            if (!isPublicAddress(remoteAddress) || comparableAddress(remoteAddress) !== comparableAddress(address.address)) {
+            if (!isPublic(remoteAddress) || comparableAddress(remoteAddress) !== comparableAddress(address.address)) {
                 response.destroy();
                 fail(new Error('Connected remote address did not match the vetted public address'));
                 return;
@@ -120,9 +123,13 @@ async function nodeRequest(
     });
 }
 
+export function createNodeRequest(isPublic = isPublicAddress): SafeFetchDependencies['request'] {
+    return nodeRequest.bind(null, isPublic);
+}
+
 const defaultDependencies: SafeFetchDependencies = {
     resolve: async hostname => (await lookup(hostname, { all: true, verbatim: true })) as ResolvedAddress[],
-    request: nodeRequest,
+    request: createNodeRequest(),
 };
 
 function redirectLocation(response: TransportResponse) {
