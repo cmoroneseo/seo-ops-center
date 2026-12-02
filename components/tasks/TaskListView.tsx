@@ -2,7 +2,7 @@
 
 import { Task } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { Play, Pause, ChevronDown, ChevronRight, Calendar, MoreVertical } from 'lucide-react';
+import { Play, Pause, ChevronDown, ChevronRight, Calendar, MoreVertical, Check } from 'lucide-react';
 import { Fragment, useState, useEffect } from 'react';
 import { planRowTimerLabel, planRowTimerView } from '@/lib/seo-plan/row-timer';
 import { useTaskTimerClick } from './use-task-timer-click';
@@ -136,7 +136,8 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
                                 {expandedClients.has(clientName) && clientTasks.map((task) => {
                                     const timer = planRowTimerView(task.id, runningTimer, pausedTimers, getElapsedSeconds);
                                     const timerPending = pendingTaskId === task.id;
-                                    const isOverdue = task.dueDate && task.dueDate < today && task.status !== 'done';
+                                    const isDone = task.status === 'done';
+                                    const isOverdue = task.dueDate && task.dueDate < today && !isDone;
                                     const assignees = task.assigneeIds ?? task.assignees ?? [];
                                     const canTimer = !!(task.clientId || task.projectId);
 
@@ -151,17 +152,20 @@ export function TaskListView({ tasks, onTaskClick, onTaskUpdated }: TaskListView
                                         >
                                             <td className="min-w-0 px-4 py-4">
                                                 <div className="flex items-center gap-4">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={task.status === 'done'}
-                                                        className="rounded border-border text-primary focus:ring-primary"
-                                                        onClick={(e) => e.stopPropagation()}
-                                                        readOnly
-                                                    />
+                                                    <span
+                                                        role="img"
+                                                        aria-label={isDone ? 'Done' : 'Not done'}
+                                                        className={cn(
+                                                            "inline-flex h-4 w-4 shrink-0 cursor-default items-center justify-center rounded-full",
+                                                            isDone ? "bg-green-600 text-white" : "border border-muted-foreground"
+                                                        )}
+                                                    >
+                                                        {isDone ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
+                                                    </span>
                                                     <div className="flex min-w-0 flex-col">
                                                         <span title={task.title} className={cn(
                                                             "min-w-0 truncate font-medium text-foreground",
-                                                            task.status === 'done' && "line-through text-muted-foreground"
+                                                            isDone && "line-through text-muted-foreground"
                                                         )}>
                                                             {task.title}
                                                         </span>
