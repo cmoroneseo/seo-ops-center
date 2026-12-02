@@ -4,6 +4,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import fc from 'fast-check';
 
+import type { ProviderTimesheetEntry } from '../basecamp/timesheet-entry.ts';
 import { createTimesheetPerformer, type TimesheetSyncIO } from '../basecamp/timesheet-perform.ts';
 import type { AuthorizedTimeLogContext } from '../basecamp/timesheet-post-route.ts';
 import { handleBotRequest, type BotOperationRecord, type BotTaskRecord } from './handle.ts';
@@ -96,6 +97,8 @@ function world(missingColumn?: { code?: string; message?: string }) {
     const synced: string[] = [];
     const created: string[] = [];
     const updated: Array<[string, number]> = [];
+    const providerEntries = new Map<string, ProviderTimesheetEntry>();
+    const fingerprints = new Map<string, string>();
     const commentCreates: string[] = [];
     const commentUpdates: Array<[string, string]> = [];
     const comments = new Map<string, string>();
@@ -193,15 +196,31 @@ function world(missingColumn?: { code?: string; message?: string }) {
                 status: row.status, source: row.source, basecampEntryId: row.basecamp_entry_id, basecampRecordingId: null,
                 selectedBasecampProjectId: null, configuredProjectId: '7', syncEnabled: true, timesheetEnabled: true,
                 cachedRecordingId: null, taskBasecampTodoId: row.task_id ? '42' : null, taskBasecampProjectId: '7',
-                taskTitle: 'Audit', personId: null },
+                taskTitle: 'Audit', personId: null, importFingerprint: fingerprints.get(id) ?? null },
         };
         const io: TimesheetSyncIO = {
             isConfigured: () => true,
             async deleteEntry() { throw new Error('unexpected delete'); },
-            async updateEntry(entryId, fields) { updated.push([String(entryId), fields.hours]); return 'ok'; },
-            async createEntry() { created.push(id); return { id: 900 + created.length }; },
+            async updateEntry(entryId, { date, hours, description }) {
+                const key = String(entryId);
+                const entry = providerEntries.get(key);
+                if (!entry) return 'not_found';
+                updated.push([key, hours]);
+                providerEntries.set(key, { ...entry, date, hours, description: description ?? entry.description });
+                return 'ok';
+            },
+            async createEntry(recordingId, { date, hours, description }) {
+                created.push(id);
+                const entryId = 900 + created.length;
+                providerEntries.set(String(entryId), {
+                    id: String(entryId), date, hours, description: description ?? '', bucketId: '7',
+                    bucketName: 'Client project', parentId: String(recordingId), parentType: row.task_id ? 'Todo' : 'Timesheet',
+                    creatorId: '99', personName: ACTOR_BODY.name, createdAt: now.toISOString(), updatedAt: now.toISOString(),
+                });
+                return { id: entryId };
+            },
             async listEntries() { return []; },
-            async readEntry() { return 'unavailable'; },
+            async readEntry(_project, entryId) { return providerEntries.get(entryId) ?? 'missing'; },
             async createComment(_project, _todo, content) {
                 commentCreates.push(content);
                 comments.set(String(commentCreates.length), content);
@@ -222,7 +241,7 @@ function world(missingColumn?: { code?: string; message?: string }) {
             async markSynced(_log, { entryId }) {
                 if (entryId) await db.query('update time_logs set basecamp_entry_id = $2 where id = $1', [id, entryId]);
             },
-            async writeFingerprint() { return null; },
+            async writeFingerprint(log, fingerprint) { fingerprints.set(log.id, fingerprint); return null; },
             async cacheRecording() {},
             async claimedEntryIds() { return []; },
         };

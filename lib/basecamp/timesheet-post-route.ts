@@ -444,6 +444,7 @@ export function createBasecampTimesheetPost(dependencies: Dependencies) {
             });
             if (action === 'sync' && dependencies.recordSyncError) {
                 const payload = await response.clone().json().catch(() => null) as {
+                    conflict?: boolean;
                     skipped?: boolean;
                     reason?: string;
                     success?: boolean;
@@ -452,7 +453,8 @@ export function createBasecampTimesheetPost(dependencies: Dependencies) {
                 const reason = payload?.skipped === true
                     ? payload.reason
                     : (payload?.success === false ? payload.error : undefined);
-                if (reason && reason !== 'not synced yet') {
+                // The performer has already written the conflict to the row.
+                if (reason && reason !== 'not synced yet' && payload?.conflict !== true) {
                     await dependencies.recordSyncError({
                         timeLogId: log.id,
                         organizationId: log.organizationId,

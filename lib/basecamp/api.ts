@@ -779,9 +779,9 @@ export interface BasecampTimesheetEntry {
 /**
  * Read one timesheet entry as canonical provider state.
  *
- * The outbound push reads the entry it just wrote so it can stamp the CSV
- * fingerprint. 'missing' means Basecamp confirmed the entry is gone;
- * 'unavailable' means the read failed. Those are different facts.
+ * The outbound push reads before updating and again after writing to stamp
+ * the CSV fingerprint. 'missing' means Basecamp confirmed the entry is gone.
+ * 'unavailable' means the read failed.
  */
 export async function getBasecampTimesheetEntryState(
     projectId: number | string,
@@ -791,26 +791,21 @@ export async function getBasecampTimesheetEntryState(
     try {
         const eid = safeId(entryId, 'entryId');
         const res = await basecampFetch(`${BASE_URL()}/timesheet_entries/${eid}.json`);
-        if (res.status === 404 || res.status === 403) return 'missing';
+        if (res.status === 404) return 'missing';
         if (res.ok) {
             raw = await res.json() as BasecampTimesheetEntry;
         } else if (res.status >= 500 || res.status === 429) {
             return 'unavailable';
         }
+        if (!raw) {
+            // Some accounts only expose the entry through the project collection.
+            raw = await findProjectTimesheetEntry(projectId, entryId);
+        }
     } catch (err) {
         console.error('[Basecamp] getTimesheetEntryState error:', err);
         return 'unavailable';
     }
-
-    // Some accounts only expose the entry through the project collection.
-    if (!raw) {
-        try {
-            raw = await getBasecampProjectTimesheetEntry(projectId, entryId);
-        } catch {
-            return 'unavailable';
-        }
-        if (!raw) return 'missing';
-    }
+    if (!raw) return 'missing';
 
     const bucketId = raw.bucket?.id ?? Number(projectId);
     // `person` is the person the time belongs to; `creator` is only whoever
@@ -899,24 +894,31 @@ export async function getBasecampProjectTimesheetEntry(
     entryId: number | string,
 ): Promise<BasecampTimesheetEntry | null> {
     try {
-        const pid = safeId(projectId, 'projectId');
-        const eid = safeId(entryId, 'entryId');
-        let url: string | null = `${BASE_URL()}/projects/${pid}/timesheet.json`;
-        const seen = new Set<string>();
-        while (url) {
-            seen.add(url);
-            const response = await basecampFetch(url);
-            if (!response.ok) return null;
-            const page = await response.json() as BasecampTimesheetEntry[];
-            const entry = page.find(candidate => String(candidate.id) === eid);
-            if (entry) return entry;
-            url = nextPageUrl(response.headers.get('Link'), seen);
-        }
-        return null;
+        return await findProjectTimesheetEntry(projectId, entryId);
     } catch (error) {
         console.error('[Basecamp] getProjectTimesheetEntry error:', error);
         return null;
     }
+}
+
+async function findProjectTimesheetEntry(
+    projectId: number | string,
+    entryId: number | string,
+): Promise<BasecampTimesheetEntry | null> {
+    const pid = safeId(projectId, 'projectId');
+    const eid = safeId(entryId, 'entryId');
+    let url: string | null = `${BASE_URL()}/projects/${pid}/timesheet.json`;
+    const seen = new Set<string>();
+    while (url) {
+        seen.add(url);
+        const response = await basecampFetch(url);
+        if (!response.ok) throw new Error(`Basecamp project timesheet read failed (${response.status})`);
+        const page = await response.json() as BasecampTimesheetEntry[];
+        const entry = page.find(candidate => String(candidate.id) === eid);
+        if (entry) return entry;
+        url = nextPageUrl(response.headers.get('Link'), seen);
+    }
+    return null;
 }
 
 /**
