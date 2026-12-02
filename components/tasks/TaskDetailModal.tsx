@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { commentAuthor } from '@/lib/tasks/comment-author';
 import { memberChipLabel } from '@/lib/tasks/member-chip-label';
 
@@ -960,17 +961,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
     const hoursValue = manualPlacement.window ? String(manualPlacement.window.hours) : logHours;
     const hoursOk = parseFloat(hoursValue) > 0;
 
-    return (
-        <>
-            {!embedded && <div className={cn("fixed inset-0 z-[110] bg-background/80 backdrop-blur-sm transition-opacity duration-300", isOpen ? "opacity-100" : "opacity-0 pointer-events-none")} onClick={closePanel} />}
-
-            {/* Slide-over panel */}
-            <div
-                className={cn(
-                    embedded ? "h-full min-h-0 w-full bg-card" : "fixed inset-y-0 right-0 z-[120] w-full max-w-xl bg-card border-l border-border shadow-2xl transition-transform duration-300 ease-in-out",
-                    !embedded && (isOpen ? "translate-x-0" : "translate-x-full")
-                )}
-            >
+    const panel = (
                 <div className="flex flex-col h-full">
                     {/* Header */}
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-background/50 shrink-0">
@@ -1754,6 +1745,23 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                         />
                     )}
                 </div>
+    );
+
+    return (
+        <>
+            {!embedded && <div className={cn("fixed inset-0 z-[110] bg-background/80 backdrop-blur-sm transition-opacity duration-300", isOpen ? "opacity-100" : "opacity-0 pointer-events-none")} onClick={closePanel} />}
+
+            {/* Keep the slide-over shell mounted for its transition. */}
+            <div
+                inert={!embedded && !isOpen}
+                className={cn(
+                    embedded ? "h-full min-h-0 w-full bg-card" : "fixed inset-y-0 right-0 z-[120] w-full max-w-xl bg-card border-l border-border shadow-2xl transition-transform duration-300 ease-in-out",
+                    !embedded && (isOpen ? "translate-x-0" : "translate-x-full")
+                )}
+            >
+                {!embedded && isOpen ? (
+                    <ModalFocusScope label="Task details" onEscape={closePanel}>{panel}</ModalFocusScope>
+                ) : panel}
             </div>
 
             {completionReviewAttemptId && (

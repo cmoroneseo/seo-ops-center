@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState, useRef, useEffect, KeyboardEvent } from 'react';
 import { X, Clock, CheckCircle2, StickyNote, ChevronDown, ChevronUp, Pencil, Check, Plus, Trash2, AlertTriangle, Send } from 'lucide-react';
 import { TimeLog, SessionNote, TimeLogSegment } from '@/lib/types';
@@ -72,7 +73,7 @@ function EditableNoteRow({
 
     const handleKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); confirm(); }
-        if (e.key === 'Escape') cancel();
+        if (e.key === 'Escape') { e.preventDefault(); cancel(); }
     };
 
     return (
@@ -288,6 +289,7 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
             className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm"
             onClick={close}
         >
+            <ModalFocusScope label="Edit time entry" onEscape={close}>
             <div
                 className="w-full max-w-lg mb-0 bg-card border border-border border-b-0 rounded-t-2xl shadow-2xl animate-in slide-in-from-bottom-4 duration-200"
                 onClick={e => e.stopPropagation()}
@@ -576,6 +578,7 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
                     </form>
                 )}
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState, useEffect } from 'react';
 import { X, Plus, Edit2, Trash2, FileText, ChevronRight } from 'lucide-react';
 import { TaskTemplate, TaskCategory } from '@/lib/types';
@@ -106,6 +107,7 @@ export function TaskTemplateLibrary({ isOpen, onClose, onUseTemplate, currentUse
             <div className="fixed inset-0 z-[120] bg-background/60 backdrop-blur-sm" onClick={onClose} />
 
             {/* Slide-over panel */}
+            <ModalFocusScope label="Task templates" onEscape={onClose}>
             <div className="fixed right-0 top-0 bottom-0 z-[125] w-full max-w-md bg-card border-l border-border shadow-2xl flex flex-col">
                 {/* Header */}
                 <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
@@ -234,6 +236,7 @@ export function TaskTemplateLibrary({ isOpen, onClose, onUseTemplate, currentUse
                     )}
                 </div>
             </div>
+            </ModalFocusScope>
 
             {/* Template create/edit modal */}
             <TaskTemplateModal

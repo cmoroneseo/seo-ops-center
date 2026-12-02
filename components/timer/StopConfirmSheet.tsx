@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState, useEffect, useRef, KeyboardEvent } from 'react';
 import { X, Clock, StickyNote, ChevronDown, ChevronUp, Pencil, Check } from 'lucide-react';
 import { useTimer } from '@/components/providers/timer-provider';
@@ -59,7 +60,7 @@ function EditableNoteRow({ note, onEdit }: { note: SessionNote; onEdit: (text: s
 
     const confirm = () => { const t = draft.trim(); if (t && t !== note.text) onEdit(t); else setDraft(note.text); setEditing(false); };
     const cancel = () => { setDraft(note.text); setEditing(false); };
-    const handleKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); confirm(); } if (e.key === 'Escape') cancel(); };
+    const handleKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); confirm(); } if (e.key === 'Escape') { e.preventDefault(); cancel(); } };
 
     return (
         <div className="group flex items-start gap-2 pt-1.5">
@@ -250,14 +251,14 @@ export function StopConfirmSheet({
     if (saved && showSuccess) {
         return (
             <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
+                <ModalFocusScope onEscape={onClose}>
                 <div
                     className="w-full max-w-lg bg-card border border-border border-b-0 rounded-t-2xl shadow-2xl px-5 py-6 space-y-3"
                     onClick={event => event.stopPropagation()}
-                    role="status"
                     data-timer-logged
                     aria-label="Time entry saved"
                 >
-                    <p className="font-semibold text-sm">Time logged</p>
+                    <p role="status" className="font-semibold text-sm">Time logged</p>
                     <p className="text-sm text-muted-foreground">{formatHHMM(saved.totalSeconds)} for {saved.clientName}</p>
                     {saved.split && <p data-timer-split className="text-sm text-foreground">{saved.split}</p>}
                     {saved.sendToBasecamp && (
@@ -274,6 +275,7 @@ export function StopConfirmSheet({
                         </button>
                     ) : null}
                 </div>
+                </ModalFocusScope>
             </div>
         );
     }
@@ -281,6 +283,7 @@ export function StopConfirmSheet({
     if (outcome?.status === 'warned') {
         return (
             <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
+                <ModalFocusScope onEscape={onClose}>
                 <div
                     className="w-full max-w-lg bg-card border border-border border-b-0 rounded-t-2xl shadow-2xl px-5 py-6 space-y-3"
                     onClick={event => event.stopPropagation()}
@@ -298,6 +301,7 @@ export function StopConfirmSheet({
                         Done
                     </button>
                 </div>
+                </ModalFocusScope>
             </div>
         );
     }
@@ -306,6 +310,7 @@ export function StopConfirmSheet({
 
     return (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
+            <ModalFocusScope label="Review tracked time" onEscape={isSubmitting ? undefined : onClose}>
             <div
                 className="w-full max-w-lg mb-0 bg-card border border-border border-b-0 rounded-t-2xl shadow-2xl animate-in slide-in-from-bottom-4 duration-200"
                 onClick={e => e.stopPropagation()}
@@ -492,6 +497,7 @@ export function StopConfirmSheet({
                         </div>
                     </form>
             </div>
+            </ModalFocusScope>
         </div>
     );
 }

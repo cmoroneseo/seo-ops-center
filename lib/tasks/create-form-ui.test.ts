@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import React, { act, createElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 
 import { EventDetailPanel } from '../../components/planner/EventDetailPanel.tsx';
 import { taskToDetailItem } from '../planner/items.ts';
-import { CreateTaskModal } from '../../components/tasks/CreateTaskModal.tsx';
-import { TimeLogModal } from '../../components/workspace/TimeLogModal.tsx';
-import { TaskDetailModal } from '../../components/tasks/TaskDetailModal.tsx';
 import { OrganizationContext } from '../../components/providers/organization-provider.tsx';
 import { TimerContext } from '../../components/providers/timer-provider.tsx';
 import type { ClientProject, Organization, Task, TaskInsert } from '../types.ts';
@@ -35,6 +33,17 @@ Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, co
 const elementPrototype = dom.window.HTMLElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void };
 elementPrototype.attachEvent ??= () => undefined;
 elementPrototype.detachEvent ??= () => undefined;
+
+globalThis.MutationObserver = dom.window.MutationObserver;
+globalThis.NodeFilter = dom.window.NodeFilter;
+globalThis.CustomEvent = dom.window.CustomEvent;
+globalThis.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
+
+const require = createRequire(import.meta.url);
+const { createRoot } = require('react-dom/client') as typeof import('react-dom/client');
+const { CreateTaskModal } = require('../../components/tasks/CreateTaskModal.tsx') as typeof import('../../components/tasks/CreateTaskModal.tsx');
+const { TimeLogModal } = require('../../components/workspace/TimeLogModal.tsx') as typeof import('../../components/workspace/TimeLogModal.tsx');
+const { TaskDetailModal } = require('../../components/tasks/TaskDetailModal.tsx') as typeof import('../../components/tasks/TaskDetailModal.tsx');
 
 function setValue(element: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, value: string) {
     const prototype = element instanceof dom.window.HTMLTextAreaElement
@@ -384,4 +393,62 @@ test('the new task footer stays in the card and the phone dialog clears the bott
 
     act(() => root.unmount());
     container.remove();
+});
+
+
+test('New Task focuses the title, loops Tab, and returns focus after Escape', async (t) => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    t.after(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    const onClose = t.mock.fn();
+    function Page() {
+        const [open, setOpen] = React.useState(false);
+        return createElement(React.Fragment, null,
+            createElement('button', { id: 'task-opener', onClick: () => setOpen(true) }, 'Open'),
+            createElement(CreateTaskModal, {
+                isOpen: open,
+                onClose: () => { onClose(); setOpen(false); },
+                onCreated: () => undefined,
+                organizationId: 'org-1',
+                defaultTitle: 'Write the brief',
+            }),
+        );
+    }
+
+    await act(async () => root.render(createElement(Page)));
+    const opener = container.querySelector<HTMLButtonElement>('#task-opener')!;
+    opener.focus();
+    await act(async () => opener.click());
+
+    const title = container.querySelector('input[placeholder="Task title…"]');
+    assert.ok(title);
+    assert.ok(document.activeElement === title, 'focus is on the title');
+    const panel = title.closest('[aria-modal="true"]');
+    assert.ok(panel);
+    const first = panel.querySelector<HTMLButtonElement>('button')!;
+    const last = panel.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const tab = (target: Element, shiftKey = false) => act(() => {
+        target.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
+            key: 'Tab', bubbles: true, cancelable: true, shiftKey,
+        }));
+    });
+
+    last.focus();
+    tab(last);
+    assert.ok(document.activeElement === first, 'focus is on the first');
+    tab(first, true);
+    assert.ok(document.activeElement === last, 'focus is on the last');
+
+    await act(async () => {
+        window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+    assert.equal(onClose.mock.callCount(), 1);
+    assert.equal(container.querySelector('[aria-modal="true"]'), null);
+    assert.ok(document.activeElement === opener, 'focus is on the opener');
 });

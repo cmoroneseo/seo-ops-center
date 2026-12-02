@@ -1,5 +1,6 @@
 'use client';
 
+import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState, useEffect } from 'react';
 import { X, Plus, Trash2, GripVertical } from 'lucide-react';
 import { TaskTemplate, TaskPriority, TaskCategory } from '@/lib/types';
@@ -127,6 +128,7 @@ export function TaskTemplateModal({ isOpen, onClose, onSaved, template, currentU
         <>
             <div className="fixed inset-0 z-[130] bg-background/80 backdrop-blur-sm" onClick={onClose} />
             <div className="fixed z-[140] inset-0 flex items-center justify-center p-4">
+                <ModalFocusScope label="Task template" onEscape={onClose}>
                 <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
                     {/* Header */}
                     <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
@@ -298,6 +300,7 @@ export function TaskTemplateModal({ isOpen, onClose, onSaved, template, currentU
                         </button>
                     </div>
                 </div>
+                </ModalFocusScope>
             </div>
         </>
     );
