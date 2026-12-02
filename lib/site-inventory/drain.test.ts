@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { GET as cronGet, POST as cronPost } from '@/app/api/cron/site-crawl-resume/route';
 import { createSiteCrawlKickHandler } from './kick-route';
 import { parseRobots } from './robots';
-import { drainSiteCrawlRun, shouldChainSiteCrawl, SITE_CRAWL_SLICE_MS } from './drain';
+import { drainSiteCrawlRun, formatBackgroundSliceError, handoffSiteCrawlSlice, shouldChainSiteCrawl, SITE_CRAWL_SLICE_MS } from './drain';
 import { siteCrawlPollAction } from './run-status';
 import type { SiteCrawlRun } from '@/lib/types';
 
@@ -239,4 +239,32 @@ test('the worker migration is mirrored in schema.sql', () => {
 test('the 200-second slice leaves room for a worst-case page and handoff', () => {
     assert.equal(SITE_CRAWL_SLICE_MS, 200_000);
     assert.ok(SITE_CRAWL_SLICE_MS + 60_000 + 10_000 < 300_000);
+});
+
+test('handoff rejection logs status and diagnostics with credentials removed', async t => {
+    const secret = 'fake-cron-bearer';
+    const log = t.mock.method(console, 'error', () => {});
+    t.mock.method(globalThis, 'fetch', async () => new Response(
+        `Loop\n detected\x00 Authorization: Bearer ${secret} https://example.com/path?token=fake-query-secret`,
+        { status: 508, headers: { 'x-vercel-error': 'INFINITE_LOOP' } },
+    ));
+
+    await handoffSiteCrawlSlice(new URL('https://example.com/resume'), secret);
+    assert.equal(log.mock.callCount(), 1);
+    const [line] = log.mock.calls[0].arguments;
+    assert.match(line, /status=508 vercelError=INFINITE_LOOP hint=Loop detected/);
+    assert.doesNotMatch(line, /fake-cron-bearer|fake-query-secret|Authorization|[\r\n]/i);
+});
+
+test('background slice diagnostics include the error message and redact the cron secret', t => {
+    const previous = process.env.CRON_SECRET;
+    process.env.CRON_SECRET = 'fake-background-secret';
+    t.after(() => {
+        if (previous === undefined) delete process.env.CRON_SECRET;
+        else process.env.CRON_SECRET = previous;
+    });
+    assert.equal(formatBackgroundSliceError(new Error('lease expired fake-background-secret')),
+        '[site-crawl] background slice failed lease expired [redacted]');
+    // The formatter also handles non-Error rejections.
+    assert.equal(formatBackgroundSliceError('lease expired'), '[site-crawl] background slice failed lease expired');
 });
