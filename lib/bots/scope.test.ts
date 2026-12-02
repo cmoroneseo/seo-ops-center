@@ -4,7 +4,17 @@ import { readFileSync } from 'node:fs';
 import { NextRequest } from 'next/server';
 
 import { middleware as runMiddleware } from '../../middleware.ts';
-import { botRequestDecision } from './scope.ts';
+import { handleBotRequest, type BotDeps } from './handle.ts';
+import { SEO_BOT_NAMES } from './keys.ts';
+import {
+    BOT_CLIENTS_PATH,
+    BOT_TIME_LOGS_PATH,
+    BOT_TIMER_PAUSE_PATH,
+    BOT_TIMER_RESUME_PATH,
+    BOT_TIMER_START_PATH,
+    BOT_TIMER_STOP_PATH,
+    botRequestDecision,
+} from './scope.ts';
 
 const token = 'Bearer seo_bot_example';
 
@@ -98,6 +108,51 @@ test('middleware forwards standalone completion to the bot handler', async () =>
     }));
     assert.equal(response.headers.get('x-middleware-next'), '1');
     assert.equal(response.headers.get('x-middleware-override-headers'), null);
+});
+
+test('middleware forwards finished-work requests to the bot handler', async () => {
+    const response = await runMiddleware(new NextRequest(`https://seo-ops.example.test${BOT_TIME_LOGS_PATH}`, {
+        method: 'POST', headers: { Authorization: token },
+    }));
+    assert.equal(response.headers.get('x-middleware-next'), '1');
+});
+
+test('only seo-manager can read the body on time routes and every key can still look up clients', async () => {
+    const timePaths = [BOT_TIMER_START_PATH, BOT_TIMER_PAUSE_PATH, BOT_TIMER_RESUME_PATH, BOT_TIMER_STOP_PATH, BOT_TIME_LOGS_PATH];
+    for (const name of [...SEO_BOT_NAMES, 'call-tracking', 'random-bot', 'SEO-Manager']) {
+        const manager = name.toLowerCase() === 'seo-manager';
+        const calls: string[] = [];
+        const deps: Partial<BotDeps> = new Proxy({
+            async authenticate() {
+                calls.push('authenticate');
+                return { id: 'key', organizationId: 'org', revokedAt: null, name };
+            },
+            async recordKeyUse() {
+                calls.push('recordKeyUse');
+            },
+        }, {
+            get(target, key, receiver) {
+                assert.ok(Reflect.has(target, key), `unexpected dependency ${String(key)}`);
+                return Reflect.get(target, key, receiver);
+            },
+        });
+        assert.equal(botRequestDecision({ pathname: BOT_CLIENTS_PATH, method: 'GET', authorization: token }), 'allow', name);
+        for (const pathname of timePaths) {
+            calls.length = 0;
+            const request = new Request(`https://seo-ops.example.test${pathname}`, {
+                method: 'POST', headers: { Authorization: token }, body: 'invalid JSON',
+            });
+            const response = await handleBotRequest(request, deps as BotDeps);
+            assert.equal(request.bodyUsed, manager, `${name} ${pathname}`);
+            assert.equal(response.status, manager ? 400 : 403, `${name} ${pathname}`);
+            if (!manager) {
+                assert.deepEqual(await response.json(), { code: 'forbidden', error: 'Only the seo-manager bot keeps time.' });
+                assert.deepEqual(calls, ['authenticate']);
+            } else {
+                assert.equal((await response.json()).code, 'invalid_json');
+            }
+        }
+    }
 });
 
 test('middleware forwards client lookup requests to the route for key validation', async () => {

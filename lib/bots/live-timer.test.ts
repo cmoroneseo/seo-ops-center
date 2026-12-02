@@ -230,7 +230,7 @@ function world(startedAt: string, row: Row = {}) {
         ...live,
         now: () => clock.now,
         async authenticate() {
-            return { id: KEY, organizationId: ORG, name: 'technical-seo', revokedAt: null };
+            return { id: KEY, organizationId: ORG, name: 'seo-manager', revokedAt: null };
         },
         async recordKeyUse() {},
         async actor() {
@@ -577,7 +577,7 @@ test('SEO stop trims the open stretch, syncs the corrected hours, and replays by
     assert.deepEqual(syncedHours, [0.25]);
 });
 
-test('non-SEO stop rejects a supplied hours field and still stops without it', async () => {
+test('non-manager stop rejects requests with or without hours', async () => {
     const { db, clock, deps, synced } = world('2026-11-17T18:00:00.000Z');
     clock.now = new Date('2026-11-17T19:00:00.000Z');
     deps.authenticate = async () => ({ id: KEY, organizationId: ORG, name: 'operations-bot', revokedAt: null });
@@ -590,9 +590,9 @@ test('non-SEO stop rejects a supplied hours field and still stops without it', a
     assert.equal(db.timeLogs[0].status, 'in_progress');
     assert.deepEqual(synced, []);
 
-    assert.equal((await handleBotRequest(stopRequest('stop-outside-allowlist'), deps)).status, 200);
-    assert.equal(db.timeLogs[0].hours, 1);
-    assert.deepEqual(synced, [LOG]);
+    assert.equal((await handleBotRequest(stopRequest('stop-outside-allowlist'), deps)).status, 403);
+    assert.equal(db.timeLogs[0].hours, 0);
+    assert.deepEqual(synced, []);
 });
 
 test('a stop over the true running time leaves the timer and Basecamp untouched', async () => {

@@ -103,6 +103,11 @@ function world(patch: Partial<Mem> = {}): { mem: Mem; deps: BotDeps } {
     };
     const deps: BotDeps = {
         now: () => mem.now,
+        timeLogs: {
+            async available() { throw new Error('unexpected finished-work lookup'); },
+            async relock() { throw new Error('unexpected finished-work relock'); },
+            async write() { throw new Error('unexpected finished-work write'); },
+        },
         async authenticate(token) {
             if (mem.revoked || hashBotKey(token) !== hashBotKey(TOKEN)) return null;
             return { id: KEY, organizationId: ORG, name: mem.keyName, revokedAt: null };
@@ -1034,7 +1039,7 @@ test('bots can still create tasks for onboarding, pending, and paused clients', 
 
 test('a timer starts only on an existing task and a second start on that task is the same timer', async () => {
     const existing = task({ id: '11111111-1111-4111-8111-111111111111', title: 'Brief' });
-    const { mem, deps } = world({ keyName: 'technical-seo', tasks: [existing] });
+    const { mem, deps } = world({ tasks: [existing] });
     const missing = await handleBotRequest(request(BOT_TIMER_START_PATH, {
         idempotencyKey: 'start-missing',
         clientId: CLIENT,
@@ -1399,6 +1404,10 @@ test('time on a subtask is posted to the parent to-do', async () => {
                 async createComment() {
                     return 1;
                 },
+                async readComment() { return 'not_found'; },
+                async updateComment() { return 'ok'; },
+                async readCommentId() { return null; },
+                async saveCommentId() {},
                 async clearProviderLink() {
                     return undefined;
                 },
@@ -1727,8 +1736,9 @@ test('resume at two hours is allowed, and two bots can run at the same time', as
         clientId: CLIENT,
         taskId: draft.id,
     }, otherToken), deps);
-    assert.equal(other.status, 200);
-    assert.equal(mem.timers.filter(item => item.pausedAt == null).length, 2);
+    assert.equal(other.status, 403);
+    assert.equal((await other.json()).error, 'Only the seo-manager bot keeps time.');
+    assert.equal(mem.timers.filter(item => item.pausedAt == null).length, 1);
     assert.equal(mem.timers.filter(item => item.pausedAt != null).length, 0);
 });
 
@@ -2041,7 +2051,7 @@ test('every bot pause stores hours from its closed stretches and every pause and
         gapMs: fc.integer({ min: 0, max: 3_600_000 }),
     }), { minLength: 1, maxLength: 6 });
     await fc.assert(fc.asyncProperty(durations, async (schedule) => {
-        const { mem, deps } = world({ keyName: 'seo-strategist', tasks: [existing] });
+        const { mem, deps } = world({ tasks: [existing] });
         const started = await handleBotRequest(request(BOT_TIMER_START_PATH, {
             idempotencyKey: 'prop-start-0001', taskId: existing.id, clientId: CLIENT,
         }), deps);
@@ -2077,7 +2087,7 @@ test('a cap fired by a resume names the resumed task, read from its id, and keep
     await withBotTimerCap('7200', async () => {
         const brief = task({ id: '11111111-1111-4111-8111-111111111111', title: 'Brief' });
         const draft = task({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', title: 'Draft' });
-        const { mem, deps } = world({ keyName: 'technical-seo', tasks: [brief, draft] });
+        const { mem, deps } = world({ tasks: [brief, draft] });
         const send = (path: string, body: Record<string, unknown>) => handleBotRequest(request(path, body), deps);
         assert.equal((await send(BOT_TIMER_START_PATH, { idempotencyKey: 'start-draft', clientId: CLIENT, taskId: draft.id })).status, 200);
         mem.now = new Date(NOW.getTime() + 10 * 60_000);
@@ -2092,7 +2102,7 @@ test('a cap fired by a resume names the resumed task, read from its id, and keep
         assert.doesNotMatch(mem.logs[0].description, /\d/);
         assert.equal(
             mem.stopNotes[0],
-            'Held at the 2 hour cap when technical-seo resumed "Draft". Stretch Nov 3, 10:10 AM to Nov 3, 12:10 PM PT (120m).',
+            'Held at the 2 hour cap when seo-manager resumed "Draft". Stretch Nov 3, 10:10 AM to Nov 3, 12:10 PM PT (120m).',
         );
     });
 });

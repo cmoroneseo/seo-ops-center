@@ -1062,6 +1062,42 @@ export async function createBasecampComment(
     }
 }
 
+export async function readBasecampComment(
+    projectId: number | string,
+    commentId: number | string,
+): Promise<{ content: string } | 'not_found' | 'error'> {
+    try {
+        const res = await basecampFetch(`${BASE_URL()}/buckets/${projectId}/comments/${commentId}.json`);
+        if (res.status === 404) return 'not_found';
+        if (!res.ok) throw new Error(`Basecamp readComment failed: ${res.status}`);
+        const comment = await res.json() as { content?: unknown };
+        if (typeof comment.content === 'string') return { content: comment.content };
+        return 'error';
+    } catch (err) {
+        console.error('[Basecamp] readComment error:', err);
+        return 'error';
+    }
+}
+
+export async function updateBasecampComment(
+    projectId: number | string,
+    commentId: number | string,
+    content: string,
+): Promise<'ok' | 'not_found' | 'error'> {
+    try {
+        const res = await basecampFetch(
+            `${BASE_URL()}/buckets/${projectId}/comments/${commentId}.json`,
+            { method: 'PUT', body: JSON.stringify({ content }) },
+        );
+        if (res.status === 404) return 'not_found';
+        if (!res.ok) throw new Error(`Basecamp updateComment failed: ${res.status}`);
+        return 'ok';
+    } catch (err) {
+        console.error('[Basecamp] updateComment error:', err);
+        return 'error';
+    }
+}
+
 /**
  * Every to-do in a project, across every todolist in every todoset, tagged
  * with the list it came from.

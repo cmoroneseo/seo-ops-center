@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto';
 
 import {
+    completionCalendarDay,
     COMPLETION_FUTURE_ERROR,
     resolveCompletionInstant,
+    shiftCalendarDay,
 } from '../tasks/completion-date.ts';
+import { zonedWallTimeToUtc } from '../timer/manual-segment.ts';
 import { BOT_ACTOR_TIME_ZONE } from './keys.ts';
 import {
     BOT_TASKS_COMPLETE_PATH,
     BOT_TASKS_PATH,
+    BOT_TIME_LOGS_PATH,
     BOT_TIMER_PAUSE_PATH,
     BOT_TIMER_RESUME_PATH,
     BOT_TIMER_START_PATH,
@@ -20,6 +24,10 @@ const DAY = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9:_.-]{7,199}$/;
 const MAX_SUBTASKS = 20;
 const TASK_DESCRIPTION_MAX_LENGTH = 5000;
+const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const MAX_TIME_LOG_MINUTES = 720;
+export const BOT_TIME_LOG_DESCRIPTION_MAX_CHARS = 400;
+export const BOT_TIME_LOG_DESCRIPTION_MAX_LINES = 6;
 
 const FORBIDDEN = new Set([
     'action',
@@ -113,13 +121,29 @@ export interface BotTimerStopCommand {
     timeZone: string;
 }
 
+export interface BotTimeLogCommand {
+    kind: 'log';
+    idempotencyKey: string;
+    requestHash: string;
+    taskId?: string;
+    clientId?: string;
+    date: string;
+    minutes: number;
+    stretch?: { startedAt: string; endedAt: string; note: string };
+    description: string;
+    countsTowardBudget: boolean;
+    billable: boolean;
+    timeZone: string;
+}
+
 export type BotCommand =
     | BotCreateCommand
     | BotCompleteCommand
     | BotTimerStartCommand
     | BotTimerPauseCommand
     | BotTimerResumeCommand
-    | BotTimerStopCommand;
+    | BotTimerStopCommand
+    | BotTimeLogCommand;
 
 export type BotRequestParse =
     | { ok: true; command: BotCommand }
@@ -538,11 +562,92 @@ function parseStop(record: Record<string, unknown>, now: Date): BotRequestParse 
     return { ok: true, command };
 }
 
+const LOG_FIELDS = new Set([
+    'idempotencyKey', 'taskId', 'clientId', 'date', 'minutes', 'startTime', 'endTime',
+    'description', 'countsTowardBudget', 'billable', 'timeZone',
+]);
+
+function parseLog(record: Record<string, unknown>): BotRequestParse {
+    const unknown = unknownFields(record, LOG_FIELDS);
+    if (unknown) return unknown;
+    const key = idempotencyKeyOf(record);
+    if ('ok' in key) return key;
+
+    const hasTask = 'taskId' in record;
+    const hasClient = 'clientId' in record;
+    if (hasTask === hasClient) return fail(400, 'invalid_request', 'Send exactly one of taskId or clientId.');
+    const targetField = hasTask ? 'taskId' : 'clientId';
+    const targetId = text(record[targetField])?.toLowerCase();
+    if (!targetId || !UUID.test(targetId)) return fail(400, 'invalid_request', `${targetField} must be a UUID.`);
+
+    const date = text(record.date);
+    if (!date || !realDay(date)) return fail(400, 'invalid_request', 'date must be a real day in YYYY-MM-DD format.');
+    if ('timeZone' in record && (!text(record.timeZone) || /^[+-]/.test(text(record.timeZone) ?? ''))) {
+        return fail(400, 'invalid_request', 'timeZone must be an IANA zone such as America/Los_Angeles.');
+    }
+    const zone = timeZoneOf(record);
+    if ('ok' in zone) return zone;
+
+    const description = text(record.description)?.replace(/\r\n/g, '\n');
+    if (!description) return fail(400, 'invalid_request', 'description is required.');
+    const chars = Array.from(description).length;
+    const lines = description.split('\n').length;
+    if (chars > BOT_TIME_LOG_DESCRIPTION_MAX_CHARS || lines > BOT_TIME_LOG_DESCRIPTION_MAX_LINES) {
+        return fail(400, 'description_too_long',
+            `Description must be ${BOT_TIME_LOG_DESCRIPTION_MAX_CHARS} characters or fewer and at most ${BOT_TIME_LOG_DESCRIPTION_MAX_LINES} lines (this one has ${chars} characters and ${lines} ${lines === 1 ? 'line' : 'lines'}).`);
+    }
+
+    const counts = boolOf(record, 'countsTowardBudget');
+    if (typeof counts === 'object') return counts;
+    const billable = boolOf(record, 'billable');
+    if (typeof billable === 'object') return billable;
+
+    const hasMinutes = 'minutes' in record;
+    const hasStart = 'startTime' in record;
+    const hasEnd = 'endTime' in record;
+    if (hasMinutes ? hasStart || hasEnd : !hasStart || !hasEnd) {
+        return fail(400, 'invalid_request', 'Send minutes or both startTime and endTime.');
+    }
+    let minutes = record.minutes;
+    let stretch: BotTimeLogCommand['stretch'];
+    if (!hasMinutes) {
+        const start = text(record.startTime);
+        const end = text(record.endTime);
+        if (!start || !end || !CLOCK.test(start) || !CLOCK.test(end) || end <= start) {
+            return fail(400, 'invalid_request', 'Use HH:MM times on date, with endTime later than startTime.');
+        }
+        const startedAt = zonedWallTimeToUtc(date, start, zone.timeZone);
+        const endedAt = zonedWallTimeToUtc(date, end, zone.timeZone);
+        if (!startedAt || !endedAt) return fail(400, 'invalid_request', 'startTime and endTime must exist on date in timeZone.');
+        minutes = (endedAt.getTime() - startedAt.getTime()) / 60_000;
+        stretch = { startedAt: startedAt.toISOString(), endedAt: endedAt.toISOString(), note: description };
+    }
+    if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_TIME_LOG_MINUTES) {
+        return fail(400, 'invalid_request', `Time must be 1 to ${MAX_TIME_LOG_MINUTES} whole minutes.`);
+    }
+
+    return {
+        ok: true,
+        command: withHash<BotTimeLogCommand>({
+            kind: 'log', idempotencyKey: key.key, [targetField]: targetId, date, minutes, description,
+            ...(stretch ? { stretch } : {}),
+            countsTowardBudget: counts !== false, billable: billable !== false, timeZone: zone.timeZone,
+        }),
+    };
+}
+
+export function timeLogDateAllowed(command: BotTimeLogCommand, now: Date): boolean {
+    const today = completionCalendarDay(now, command.timeZone);
+    const earliest = today && shiftCalendarDay(today, -60);
+    return Boolean(today && earliest && command.date >= earliest && command.date <= today);
+}
+
 export function parseBotRequest(pathname: string, body: unknown, now: Date): BotRequestParse {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
         return fail(400, 'invalid_request', 'Request body must be a JSON object.');
     }
     const record = body as Record<string, unknown>;
+    if (pathname === BOT_TIME_LOGS_PATH) return parseLog(record);
     const forbidden = rejectForbidden(record);
     if (forbidden) return forbidden;
     if (pathname === BOT_TASKS_PATH) return parseCreate(record);

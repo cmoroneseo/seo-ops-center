@@ -10,17 +10,56 @@ import {
     updateBasecampTimesheetEntry,
     deleteBasecampTimesheetEntry,
     createBasecampComment,
+    readBasecampComment,
+    updateBasecampComment,
 } from './api.ts';
 import {
     createBasecampTimesheetPost,
     persistTimesheetRecordingCache,
     resolveBasecampTimesheetRecording,
 } from './timesheet-post-route.ts';
-import { createTimesheetPerformer } from './timesheet-perform.ts';
+import { createTimesheetPerformer, type TimesheetSyncIO } from './timesheet-perform.ts';
 import { createSupabaseBasecampProjectAccessSource } from './supabase-project-access-source.ts';
 import { normalizeJsonObject } from './project-access.ts';
 
 type AuthorizeTimeLog = Parameters<typeof createBasecampTimesheetPost>[0]['authorizeTimeLog'];
+
+function missingCommentIdColumn(error: { code?: string; message?: string }): boolean {
+    return error.code === '42703' || error.code === 'PGRST204'
+        || /column.*basecamp_comment_id.*does not exist/i.test(error.message ?? '');
+}
+
+export function timesheetCommentIdStore(
+    admin: typeof createAdminClient = createAdminClient,
+): Pick<TimesheetSyncIO, 'readCommentId' | 'saveCommentId'> {
+    return {
+        async readCommentId(log) {
+            try {
+                const { data, error } = await admin().from('time_logs')
+                    .select('basecamp_comment_id')
+                    .eq('id', log.id)
+                    .eq('organization_id', log.organizationId)
+                    .maybeSingle();
+                if (error && !missingCommentIdColumn(error)) throw error;
+                return data?.basecamp_comment_id == null ? null : String(data.basecamp_comment_id);
+            } catch (error) {
+                console.error('[Basecamp timesheet] comment ID read failed:', error);
+                return null;
+            }
+        },
+        async saveCommentId(log, id) {
+            try {
+                const { error } = await admin().from('time_logs')
+                    .update({ basecamp_comment_id: id })
+                    .eq('id', log.id)
+                    .eq('organization_id', log.organizationId);
+                if (error && !missingCommentIdColumn(error)) throw error;
+            } catch (error) {
+                console.error('[Basecamp timesheet] comment ID save failed:', error);
+            }
+        },
+    };
+}
 
 /**
  * The timesheet push the timer and the task drawer use. Callers supply who
@@ -178,6 +217,9 @@ export function createLiveBasecampTimesheetPost(authorizeTimeLog: AuthorizeTimeL
             listEntries: projectId => listBasecampProjectTimesheetEntries(projectId),
             readEntry: (projectId, entryId) => getBasecampTimesheetEntryState(projectId, entryId),
             createComment: (projectId, todoId, content) => createBasecampComment(projectId, todoId, content),
+            readComment: readBasecampComment,
+            updateComment: updateBasecampComment,
+            ...timesheetCommentIdStore(),
             async clearProviderLink(log) {
                 const admin = createAdminClient();
                 await admin.from('time_logs').update({
