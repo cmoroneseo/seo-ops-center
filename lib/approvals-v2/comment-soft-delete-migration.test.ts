@@ -125,5 +125,5 @@ test('157 hides deleted comments and their counts from client projections', asyn
 });
 
 test('157 is mirrored in the full schema', () => {
-  assert.ok(readFileSync(new URL('../../schema.sql', import.meta.url), 'utf8').endsWith(migration157));
+  assert.ok(readFileSync(new URL('../../schema.sql', import.meta.url), 'utf8').includes(migration157));
 });

@@ -44,6 +44,7 @@ test('inventory returns pages from the active crawl on a first crawl and keeps t
                     eq(column: string, value: string) { filters.set(column, value); return this; },
                     in() { return this; },
                     order() { return this; },
+                    range() { return this; },
                     limit() { return this; },
                     then(resolve: (result: { data: unknown[]; error: null }) => void) {
                         const runId = filters.get('run_id');
@@ -61,4 +62,37 @@ test('inventory returns pages from the active crawl on a first crawl and keeps t
         assert.deepEqual(inventory.pages.map(page => page.snapshotId), [hasCompletedRun ? 'completed-snapshot' : 'active-snapshot']);
         assert.equal(inventory.activeRun?.id, 'active');
     }
+});
+
+test('maps nullable extraction evidence and caps known broken links without counting unknown destinations', () => {
+    const home = 'https://example.com/';
+    const gone = home + 'gone';
+    const pages = rowsToSitePageObservations({
+        seedUrl: home,
+        snapshots: [
+            { id: 'home', requested_url: home, meta_description_length: 0, h2s: [], h3s: ['Sub'], x_robots_directives: [], image_count: 0, images_missing_alt: 0, outbound_internal_links: 53 },
+            { id: 'old', requested_url: home + 'old', meta_description_length: null, image_count: null },
+            { id: 'gone', requested_url: gone, fetch_status: 'failed', status_code: 404 },
+            { id: 'failed', site_page_id: 'failed-page', requested_url: home + 'failed', fetch_status: 'failed' },
+        ],
+        urls: [],
+        links: [
+            ...Array.from({ length: 51 }, (_, index) => ({ source_snapshot_id: 'home', destination_normalized_url: gone, anchor_text: 'Link ' + index, occurrence_count: 1 })),
+            { source_snapshot_id: 'home', destination_normalized_url: home + 'alias', destination_page_id: 'failed-page', occurrence_count: 1 },
+            { source_snapshot_id: 'home', destination_normalized_url: home + 'unknown', occurrence_count: 1 },
+        ],
+    });
+    assert.equal(pages[0].metaDescriptionLength, 0);
+    assert.equal(pages[0].imageCount, 0);
+    assert.equal(pages[0].imagesMissingAlt, 0);
+    assert.deepEqual(pages[0].h2s, []);
+    assert.deepEqual(pages[0].h3s, ['Sub']);
+    assert.deepEqual(pages[0].xRobotsDirectives, []);
+    assert.equal(pages[0].brokenInternalLinkCount, 52);
+    assert.equal(pages[0].brokenInternalLinks?.length, 50);
+    assert.deepEqual(pages[0].brokenInternalLinks?.[0], { destinationUrl: gone, statusCode: 404, anchorText: 'Link 0' });
+    assert.equal(pages[0].internalLinkCheckComplete, false);
+    assert.equal(pages[1].metaDescriptionLength, undefined);
+    assert.equal(pages[1].imageCount, undefined);
+    assert.equal(pages[1].brokenInternalLinks, undefined);
 });
