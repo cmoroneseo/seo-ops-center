@@ -1,14 +1,23 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { canonicalDuplicateOf, discoverSitemapPages, isHtmlContentType } from './discovery';
 import { extractHtmlEvidence, parseXRobotsTag } from './extract';
 import { parseRobots, robotsAllows, type ParsedRobots } from './robots';
-import { safeSiteFetch } from './safe-fetch';
+import { safeSiteFetch, type SafeFetchOptions } from './safe-fetch';
+import { ACTIVE_SITE_CRAWL_STATUSES, isSiteCrawlActive } from './run-status';
 import { configuredSiteScope, isKnownNonPageAssetUrl, isUrlInSiteScope, normalizeSiteUrl, type SiteScope } from './url';
 import { rowToSiteCrawlRun } from '@/lib/supabase/site-inventory';
 import type { SiteCrawlRun, SiteDiscoverySource } from '@/lib/types';
 
 const CRAWLER_USER_AGENT = 'SEO-Ops-Center-Crawler';
+const CRAWL_FETCH_DELAY_MS = 250;
+type CrawlCheckpoint = () => Promise<void>;
+
+async function fetchCrawlUrl(url: string, scope: SiteScope, options?: SafeFetchOptions) {
+    await delay(CRAWL_FETCH_DELAY_MS);
+    return safeSiteFetch(url, scope, undefined, { ...options, userAgent: CRAWLER_USER_AGENT });
+}
 
 async function enqueue(admin: SupabaseClient, runId: string, rawUrl: string, sources: SiteDiscoverySource[], depth: number) {
     const normalizedUrl = normalizeSiteUrl(rawUrl);
@@ -49,8 +58,9 @@ export async function startSiteCrawl(admin: SupabaseClient, input: {
 }): Promise<SiteCrawlRun> {
     const scope = configuredSiteScope(input.domain);
     const urlLimit = Math.max(10, Math.min(500, Math.trunc(input.urlLimit ?? 200)));
-    const { data: existing, error: existingError } = await admin.from('site_crawl_runs').select('*')
-        .eq('organization_id', input.organizationId).eq('client_id', input.clientId).in('status', ['queued', 'running', 'paused']).maybeSingle();
+    const findActiveRun = () => admin.from('site_crawl_runs').select('*')
+        .eq('organization_id', input.organizationId).eq('client_id', input.clientId).in('status', ACTIVE_SITE_CRAWL_STATUSES).maybeSingle();
+    const { data: existing, error: existingError } = await findActiveRun();
     if (existingError) throw existingError;
     if (existing) return rowToSiteCrawlRun(existing);
 
@@ -63,13 +73,18 @@ export async function startSiteCrawl(admin: SupabaseClient, input: {
         status: 'queued',
         created_by: input.userId,
     }).select('*').single();
+    if (runError?.code === '23505') {
+        const { data: concurrent, error } = await findActiveRun();
+        if (error) throw error;
+        if (concurrent) return rowToSiteCrawlRun(concurrent);
+    }
     if (runError || !run) throw runError ?? new Error('Unable to create crawl run');
     // Targets are enqueued on the first batch: sitemap pages first, link-crawl seeds only if no sitemap lists a page.
     return rowToSiteCrawlRun(run);
 }
 
 /** Link-crawl fallback seeds (homepage + recent GSC pages), used only when no sitemap lists any page. */
-async function enqueueFallbackSeeds(admin: SupabaseClient, run: Record<string, unknown>, scope: SiteScope) {
+async function enqueueFallbackSeeds(admin: SupabaseClient, run: Record<string, unknown>, scope: SiteScope, checkpoint: CrawlCheckpoint) {
     const organizationId = String(run.organization_id);
     const clientId = String(run.client_id);
     const seeds = new Map<string, { raw: string; sources: SiteDiscoverySource[] }>();
@@ -93,36 +108,47 @@ async function enqueueFallbackSeeds(admin: SupabaseClient, run: Record<string, u
             }
         }
     }
-    for (const seed of [...seeds.values()].slice(0, Number(run.url_limit))) await enqueue(admin, String(run.id), seed.raw, seed.sources, 0);
+    for (const seed of [...seeds.values()].slice(0, Number(run.url_limit))) {
+        await checkpoint();
+        await enqueue(admin, String(run.id), seed.raw, seed.sources, 0);
+    }
 }
 
-async function initializeRobotsAndSitemaps(admin: SupabaseClient, run: Record<string, unknown>) {
+// Persist robots_rules only after seeding. A retry can replay discovery because
+// the enqueue RPCs deduplicate by run and normalized URL and merge sources.
+async function initializeRobotsAndSitemaps(admin: SupabaseClient, run: Record<string, unknown>, checkpoint: CrawlCheckpoint) {
     if (run.robots_rules) return run.robots_rules as ParsedRobots;
     const scope = configuredSiteScope(String(run.seed_url));
     const robotsUrl = new URL('/robots.txt', scope.seedUrl).toString();
     let parsed: ParsedRobots;
     let robotsStatus: number | undefined;
     try {
-        const response = await safeSiteFetch(robotsUrl, scope, undefined, { maxBytes: 512_000, timeoutMs: 5_000, userAgent: CRAWLER_USER_AGENT });
+        const response = await fetchCrawlUrl(robotsUrl, scope, { maxBytes: 512_000, timeoutMs: 5_000 });
         robotsStatus = response.status;
         if (response.status >= 500) throw new Error('robots.txt returned a server error');
         parsed = response.status === 401 || response.status === 403
             ? parseRobots('User-agent: *\nDisallow: /')
             : response.status >= 200 && response.status < 300 ? parseRobots(response.body.toString('utf8')) : parseRobots('');
     } catch {
+        await checkpoint();
         await admin.from('site_crawl_runs').update({ status: 'failed', error_summary: 'Unable to verify robots.txt safely', updated_at: new Date().toISOString() }).eq('id', run.id);
         throw new Error('Unable to verify robots.txt safely');
     }
 
     const sitemap = await discoverSitemapPages(scope, parsed.sitemaps, async url => {
-        const response = await safeSiteFetch(url, scope, undefined, { maxBytes: 2_000_000, timeoutMs: 5_000, userAgent: CRAWLER_USER_AGENT });
+        await checkpoint();
+        const response = await fetchCrawlUrl(url, scope, { maxBytes: 2_000_000, timeoutMs: 5_000 });
         return response.status >= 200 && response.status < 300 ? response.body.toString('utf8') : undefined;
     });
     if (sitemap.pages.length > 0) {
-        for (const page of sitemap.pages.slice(0, Number(run.url_limit))) await enqueue(admin, String(run.id), page, ['sitemap'], 0);
+        for (const page of sitemap.pages.slice(0, Number(run.url_limit))) {
+            await checkpoint();
+            await enqueue(admin, String(run.id), page, ['sitemap'], 0);
+        }
     } else {
-        await enqueueFallbackSeeds(admin, run, scope);
+        await enqueueFallbackSeeds(admin, run, scope, checkpoint);
     }
+    await checkpoint();
     const { error } = await admin.from('site_crawl_runs').update({
         robots_url: robotsUrl,
         robots_fetched_at: new Date().toISOString(),
@@ -146,19 +172,22 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
     clientId: string;
     runId: string;
     batchSize?: number;
+    checkpoint?: CrawlCheckpoint;
 }) {
+    const checkpoint = input.checkpoint ?? (async () => {});
     const { data: run, error: runError } = await admin.from('site_crawl_runs').select('*').eq('id', input.runId)
         .eq('organization_id', input.organizationId).eq('client_id', input.clientId).maybeSingle();
     if (runError) throw runError;
     if (!run) throw new Error('Crawl run not found');
-    if (!['queued', 'running', 'paused'].includes(run.status)) return { run: rowToSiteCrawlRun(run), processed: 0 };
+    if (!isSiteCrawlActive(run.status)) return { run: rowToSiteCrawlRun(run), processed: 0 };
     const scope = configuredSiteScope(run.seed_url);
-    const robots = await initializeRobotsAndSitemaps(admin, run);
+    const robots = await initializeRobotsAndSitemaps(admin, run, checkpoint);
     // Sitemap mode iff discovery enqueued sitemap pages; otherwise this run is the link-crawl fallback.
     const { count: sitemapTargets, error: modeError } = await admin.from('site_crawl_targets').select('id', { count: 'exact', head: true })
         .eq('run_id', input.runId).contains('discovery_sources', ['sitemap']);
     if (modeError) throw modeError;
     const sitemapMode = (sitemapTargets ?? 0) > 0;
+    await checkpoint();
     const leaseToken = crypto.randomUUID();
     const { data: targets, error: claimError } = await admin.rpc('claim_site_crawl_targets', {
         p_run_id: input.runId, p_lease_token: leaseToken, p_limit: normalizeSiteCrawlBatchSize(input.batchSize),
@@ -166,18 +195,24 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
     if (claimError) throw claimError;
 
     for (const target of targets ?? []) {
-        const { data: existingSnapshot } = await admin.from('site_page_snapshots').select('fetch_status,site_page_id,site_page_url_id')
+        const { data: existingSnapshot, error: snapshotError } = await admin.from('site_page_snapshots').select('fetch_status,site_page_id,site_page_url_id')
             .eq('run_id', input.runId).eq('target_id', target.id).maybeSingle();
+        if (snapshotError) throw snapshotError;
         if (existingSnapshot) {
-            await admin.from('site_crawl_targets').update({
-                status: existingSnapshot.fetch_status === 'failed' ? 'failed' : 'completed', lease_token: null, lease_expires_at: null,
+            await checkpoint();
+            const failed = ['failed', 'oversized'].includes(existingSnapshot.fetch_status);
+            const { data, error } = await admin.from('site_crawl_targets').update({
+                status: failed ? 'failed' : 'completed', lease_token: null, lease_expires_at: null,
+                terminal_classification: failed ? 'fetch_failed' : 'observed',
                 site_page_id: existingSnapshot.site_page_id, site_page_url_id: existingSnapshot.site_page_url_id, updated_at: new Date().toISOString(),
-            }).eq('id', target.id).eq('lease_token', leaseToken);
+            }).eq('id', target.id).eq('lease_token', leaseToken).select('id').maybeSingle();
+            if (error || !data) throw error ?? new Error('Crawl target lease expired');
             continue;
         }
         // Page identity is created only once we know the URL is a real page worth recording.
         let identity: Awaited<ReturnType<typeof ensurePage>> | undefined;
         const common = async () => {
+            await checkpoint();
             identity ??= await ensurePage(admin, {
                 organizationId: input.organizationId, clientId: input.clientId, rawUrl: target.raw_url, sources: target.discovery_sources,
             });
@@ -192,7 +227,8 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
             if (!robotsAllows(target.normalized_url, robots, CRAWLER_USER_AGENT)) {
                 await insertSnapshot(admin, { ...(await common()), fetch_status: 'blocked', robots_allowed: false, redirect_hops: [], limitation_flags: ['robots_blocked'] });
             } else {
-                const response = await safeSiteFetch(target.normalized_url, scope, undefined, { userAgent: CRAWLER_USER_AGENT });
+                const response = await fetchCrawlUrl(target.normalized_url, scope);
+                await checkpoint();
                 const contentType = response.headers['content-type']?.split(';')[0].trim().toLowerCase();
                 const isHtml = isHtmlContentType(contentType);
                 const html = isHtml && response.status < 400 ? response.body.toString('utf8') : '';
@@ -232,6 +268,7 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
                     }
                     // Sitemap mode crawls only sitemap URLs; links are still observed but never followed.
                     for (const link of sitemapMode ? [] : excludedAssetLinks) {
+                        await checkpoint();
                         try {
                             await enqueue(admin, input.runId, link.url, ['internal'], Number(target.depth) + 1);
                         } catch {
@@ -240,6 +277,7 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
                         }
                     }
                     for (const link of grouped.values()) {
+                        await checkpoint();
                         try {
                             const destination = await ensurePage(admin, { organizationId: input.organizationId, clientId: input.clientId, rawUrl: link.raw, sources: ['internal'] });
                             if (!sitemapMode) await enqueue(admin, input.runId, link.raw, ['internal'], Number(target.depth) + 1);
@@ -256,6 +294,7 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
                         }
                     }
                     if (!sitemapMode && response.finalUrl !== target.normalized_url) {
+                        await checkpoint();
                         try {
                             if (isKnownNonPageAssetUrl(response.finalUrl)) {
                                 await enqueue(admin, input.runId, response.finalUrl, ['redirect'], Number(target.depth));
@@ -275,14 +314,18 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
             const oversized = error instanceof Error && /size limit/i.test(error.message);
             await insertSnapshot(admin, { ...(await common()), fetch_status: oversized ? 'oversized' : 'failed', robots_allowed: true, redirect_hops: [], limitation_flags: [oversized ? 'response_too_large' : 'fetch_failed'] });
         }
-        await admin.from('site_crawl_targets').update({
+        await checkpoint();
+        const { data: settled, error: targetError } = await admin.from('site_crawl_targets').update({
             status: targetStatus, lease_token: null, lease_expires_at: null,
             terminal_classification: skipReason ?? (targetStatus === 'failed' ? 'fetch_failed' : 'observed'),
             site_page_id: identity?.pageId ?? null, site_page_url_id: identity?.id ?? null, updated_at: new Date().toISOString(),
-        }).eq('id', target.id).eq('lease_token', leaseToken);
+        }).eq('id', target.id).eq('lease_token', leaseToken).select('id').maybeSingle();
+        if (targetError || !settled) throw targetError ?? new Error('Crawl target lease expired');
     }
 
-    const { data: allTargets, error: targetsError } = await admin.from('site_crawl_targets').select('status').eq('run_id', input.runId);
+    // Skipped URLs can outnumber the page cap and fill PostgREST's result window.
+    const { data: allTargets, error: targetsError } = await admin.from('site_crawl_targets').select('status')
+        .eq('run_id', input.runId).neq('status', 'skipped');
     if (targetsError) throw targetsError;
     const statuses = allTargets ?? [];
     const queued = statuses.filter(item => item.status === 'queued' || item.status === 'processing').length;
@@ -291,7 +334,7 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
     const { count: blocked = 0 } = await admin.from('site_page_snapshots').select('*', { count: 'exact', head: true }).eq('run_id', input.runId).eq('fetch_status', 'blocked');
     const { data: currentRun } = await admin.from('site_crawl_runs').select('cap_reached').eq('id', input.runId).single();
     const update = {
-        discovered_count: statuses.filter(item => item.status !== 'skipped').length,
+        discovered_count: statuses.length,
         processed_count: processed,
         failed_count: failed,
         blocked_count: blocked ?? 0,
@@ -299,6 +342,7 @@ export async function processSiteCrawlBatch(admin: SupabaseClient, input: {
         ...(queued === 0 ? { completed_at: new Date().toISOString(), stop_reason: currentRun?.cap_reached ? 'url_limit_reached' : 'queue_exhausted' } : {}),
         updated_at: new Date().toISOString(),
     };
+    await checkpoint();
     const { data: updated, error: updateError } = await admin.from('site_crawl_runs').update(update).eq('id', input.runId).select('*').single();
     if (updateError || !updated) throw updateError ?? new Error('Unable to update crawl run');
     return { run: rowToSiteCrawlRun(updated), processed: (targets ?? []).length };
