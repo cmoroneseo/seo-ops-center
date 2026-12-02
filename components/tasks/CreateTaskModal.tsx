@@ -464,7 +464,7 @@ export function CreateTaskModal({
                                 </span>
                             )}
                         </div>
-                        <button onClick={onClose} className="p-1.5 hover:bg-muted rounded-lg text-muted-foreground">
+                        <button type="button" aria-label="Close" onClick={onClose} className="p-1.5 hover:bg-muted rounded-lg text-muted-foreground">
                             <X className="h-4 w-4" />
                         </button>
                     </div>
@@ -536,6 +536,7 @@ export function CreateTaskModal({
                             <input
                                 autoFocus
                                 type="text"
+                                aria-label="Task title"
                                 value={title}
                                 onChange={e => setTitle(e.target.value)}
                                 placeholder="Task title…"
@@ -546,6 +547,7 @@ export function CreateTaskModal({
                         {/* Description */}
                         <div>
                             <textarea
+                                aria-label="Description"
                                 value={description}
                                 onChange={e => setDescription(e.target.value)}
                                 placeholder="Description (optional)…"
@@ -589,8 +591,9 @@ export function CreateTaskModal({
                         {/* Priority + Category row */}
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Priority</label>
+                                <label htmlFor="create-task-priority" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Priority</label>
                                 <select
+                                    id="create-task-priority"
                                     value={priority}
                                     onChange={e => setPriority(e.target.value as TaskPriority)}
                                     className="w-full mt-1 p-2 rounded-lg border border-border bg-muted/30 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
@@ -599,8 +602,9 @@ export function CreateTaskModal({
                                 </select>
                             </div>
                             <div>
-                                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Category</label>
+                                <label htmlFor="create-task-category" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Category</label>
                                 <select
+                                    id="create-task-category"
                                     value={category}
                                     onChange={e => setCategory(e.target.value as TaskCategory)}
                                     className="w-full mt-1 p-2 rounded-lg border border-border bg-muted/30 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
@@ -677,8 +681,9 @@ export function CreateTaskModal({
 
                         {/* Due Date */}
                         <div>
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Due Date</label>
+                            <label htmlFor="create-task-due-date" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Due Date</label>
                             <input
+                                id="create-task-due-date"
                                 type="date"
                                 value={dueDate}
                                 onChange={e => setDueDate(e.target.value)}
@@ -717,6 +722,7 @@ export function CreateTaskModal({
                             <div className="mt-1.5 flex gap-2">
                                 <input
                                     type="text"
+                                    aria-label="New subtask"
                                     value={subtaskInput}
                                     onChange={event => setSubtaskInput(event.target.value)}
                                     onKeyDown={event => {
@@ -781,11 +787,12 @@ export function CreateTaskModal({
                                 )}
                                 {syncToBasecamp && !eventConversion && (
                                     <div className="px-3 py-2.5 border-t border-border/50 bg-muted/10">
-                                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Todolist</label>
+                                        <label htmlFor="create-task-todolist" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Todolist</label>
                                         {bcLoadingLists ? (
                                             <p className="text-xs text-muted-foreground mt-1">Loading todolists…</p>
                                         ) : (
                                             <select
+                                                id="create-task-todolist"
                                                 value={bcTodolistId}
                                                 onChange={e => setBcTodolistId(e.target.value)}
                                                 className="w-full mt-1 p-2 rounded-lg border border-border bg-muted/30 text-sm focus:outline-none focus:ring-1 focus:ring-primary"

@@ -121,6 +121,48 @@ test('Escape only calls onClose while the new task dialog is open', async (t) =>
     assert.equal(onClose.mock.callCount(), 1);
 });
 
+test('the open new task dialog exposes accessible control names', async (t) => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    t.after(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    await act(async () => {
+        root.render(createElement(CreateTaskModal, {
+            isOpen: true,
+            onClose: () => undefined,
+            onCreated: () => undefined,
+            organizationId: 'org-1',
+        }));
+    });
+
+    const controlsByRole = {
+        textbox: 'input[type="text"], textarea',
+        combobox: 'select:not([multiple])',
+        date: 'input[type="date"]',
+        button: 'button',
+    };
+    function findNamedControl(role: keyof typeof controlsByRole, name: string) {
+        return [...container.querySelectorAll(controlsByRole[role])].find(element => {
+            const label = element.id ? container.querySelector(`label[for="${element.id}"]`) : null;
+            return (element.getAttribute('aria-label') ?? label?.textContent ?? element.textContent)?.trim() === name;
+        });
+    }
+
+    assert.ok(findNamedControl('textbox', 'Task title'), 'Task title textbox');
+    assert.ok(findNamedControl('textbox', 'Description'), 'Description textbox');
+    assert.ok(findNamedControl('combobox', 'Priority'), 'Priority combobox');
+    assert.ok(findNamedControl('combobox', 'Category'), 'Category combobox');
+    assert.ok(findNamedControl('date', 'Due Date'), 'Due Date input');
+    assert.ok(findNamedControl('textbox', 'New subtask'), 'New subtask textbox');
+    const close = findNamedControl('button', 'Close');
+    assert.ok(close, 'Close button');
+    assert.equal(close.getAttribute('type'), 'button');
+});
+
 test('a new task has no stage field and submits a draft without stage', async () => {
     const created: TaskInsert[] = [];
     const container = document.createElement('div');

@@ -295,8 +295,8 @@ export default function SettingsPage() {
                             </div>
                         </div>
                         <div className="flex items-center justify-between text-sm">
-                            <label className="font-medium">Email Summaries</label>
-                            <input type="checkbox" defaultChecked className="h-4 w-4" />
+                            <label htmlFor="settings-email-summaries" className="font-medium">Email Summaries</label>
+                            <input id="settings-email-summaries" type="checkbox" defaultChecked className="h-4 w-4" />
                         </div>
                     </div>
 
