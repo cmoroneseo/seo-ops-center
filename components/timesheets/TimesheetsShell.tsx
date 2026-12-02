@@ -396,6 +396,7 @@ export function TimesheetsShell({
                                     row={selected.row}
                                     entries={data?.entries ?? []}
                                     onPausedTrimSaved={isManager ? load : undefined}
+                                    onNeedsReviewResolved={isManager ? load : undefined}
                                     onClose={() => setSelectedRowKey(null)}
                                     onAddTime={() =>
                                         window.dispatchEvent(new CustomEvent('timer:open-quick-start'))}

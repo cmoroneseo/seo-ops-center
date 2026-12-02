@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { X, CheckCircle2, AlertTriangle, ExternalLink, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -18,6 +18,7 @@ interface LedgerInspectorProps {
     onAddTime: () => void;
     onMap?: (timeLogId: string) => void;
     onPausedTrimSaved?: () => void;
+    onNeedsReviewResolved?: () => Promise<void> | void;
 }
 
 function PausedTimeEdit({ entry, onSaved }: { entry: LedgerLog; onSaved: () => void }) {
@@ -90,6 +91,91 @@ function PausedTimeEdit({ entry, onSaved }: { entry: LedgerLog; onSaved: () => v
     );
 }
 
+function NeedsReviewActions({ entry, onResolved }: { entry: LedgerLog; onResolved: NonNullable<LedgerInspectorProps['onNeedsReviewResolved']> }) {
+    const [confirmingVoid, setConfirmingVoid] = useState(false);
+    const [note, setNote] = useState('');
+    const [error, setError] = useState('');
+    const [saving, setSaving] = useState<'accept' | 'void' | null>(null);
+    const promptId = useId();
+    const noteRef = useRef<HTMLTextAreaElement>(null);
+    const voidButtonRef = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (confirmingVoid) noteRef.current?.focus();
+    }, [confirmingVoid]);
+
+    async function resolve(action: 'accept' | 'void') {
+        setSaving(action);
+        setError('');
+        try {
+            const response = await fetch(`/api/timesheets/ledger/${encodeURIComponent(entry.id)}/review`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(action === 'void' ? { action, note } : { action }),
+            });
+            if (!response.ok) {
+                const payload = await response.json().catch(() => null);
+                throw new Error(payload?.error || 'Unable to review time. Try again.');
+            }
+            await onResolved();
+            setConfirmingVoid(false);
+        } catch (reviewError) {
+            setError(reviewError instanceof Error ? reviewError.message : 'Unable to review time. Try again.');
+        } finally {
+            setSaving(null);
+        }
+    }
+
+    const actionClass = 'rounded text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50';
+    return (
+        <div className="mt-3 space-y-2">
+            <div className="flex flex-wrap gap-4">
+                <button type="button" disabled={saving !== null || confirmingVoid} className={cn(actionClass, 'text-primary')}
+                    onClick={() => void resolve('accept')}>
+                    {saving === 'accept' ? 'Accepting…' : 'Accept time'}
+                </button>
+                <button type="button" ref={voidButtonRef} disabled={saving !== null} aria-expanded={confirmingVoid}
+                    className={cn(actionClass, 'text-destructive')} onClick={() => {
+                        setError('');
+                        setConfirmingVoid(!confirmingVoid);
+                    }}>
+                    Void entry
+                </button>
+            </div>
+            {confirmingVoid && (
+                <form aria-labelledby={promptId} className="space-y-2 border-t border-border pt-3" onSubmit={event => {
+                    event.preventDefault();
+                    void resolve('void');
+                }}>
+                    <p id={promptId} className="text-sm text-foreground">
+                        Void this entry? It stays in the history but stops counting. This can&apos;t be undone here.
+                    </p>
+                    <label className="block text-sm font-medium">
+                        Note (optional)
+                        <textarea ref={noteRef} aria-describedby={promptId} value={note} maxLength={500} rows={2} disabled={saving !== null}
+                            onChange={event => setNote(event.target.value)}
+                            className="mt-1 w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground" />
+                    </label>
+                    <div className="flex gap-4">
+                        <button type="submit" disabled={saving !== null} className={cn(actionClass, 'text-destructive')}>
+                            {saving === 'void' ? 'Voiding…' : 'Confirm void'}
+                        </button>
+                        <button type="button" disabled={saving !== null} className={cn(actionClass, 'text-muted-foreground')}
+                            onClick={() => {
+                                setConfirmingVoid(false);
+                                setError('');
+                                voidButtonRef.current?.focus();
+                            }}>
+                            Cancel
+                        </button>
+                    </div>
+                </form>
+            )}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        </div>
+    );
+}
+
 export function LedgerInspector({
     group,
     row,
@@ -98,6 +184,7 @@ export function LedgerInspector({
     onAddTime,
     onMap,
     onPausedTrimSaved,
+    onNeedsReviewResolved,
 }: LedgerInspectorProps) {
     const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -211,11 +298,7 @@ export function LedgerInspector({
                                 {cappedBotTimer && (
                                     <p className="mt-2 flex items-start gap-2 text-sm text-amber-500">
                                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                                        <span>
-                                            Stopped at the timer cap.
-                                            {entry.clientName ? ` ${entry.clientName}.` : ''}
-                                            {' '}Review it in the client activity feed before it counts.
-                                        </span>
+                                        <span>Stopped at the timer cap. Accept it to count it, or void it.</span>
                                     </p>
                                 )}
 
@@ -263,6 +346,17 @@ export function LedgerInspector({
                                 </div>
                                 {pausedBotTimer && entry.isBotTimer && onPausedTrimSaved && (
                                     <PausedTimeEdit entry={entry} onSaved={onPausedTrimSaved} />
+                                )}
+                                {cappedBotTimer && entry.isBotTimer && onNeedsReviewResolved && (
+                                    <>
+                                        <NeedsReviewActions entry={entry} onResolved={onNeedsReviewResolved} />
+                                        {/* The workspace overview at /workspace/[id] renders the client's ActivityFeed. */}
+                                        {entry.clientId && (
+                                            <Link href={`/workspace/${entry.clientId}`} className="mt-2 inline-block rounded text-sm text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                                                Edit hours or send to Basecamp
+                                            </Link>
+                                        )}
+                                    </>
                                 )}
                             </li>
                         );

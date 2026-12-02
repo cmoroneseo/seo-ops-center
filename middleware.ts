@@ -150,7 +150,10 @@ export async function middleware(request: NextRequest) {
 
     // If user is not signed in and tries to access a protected route, redirect to /login
     if (!user && !isPublicRoute(pathname) && !isReviewPortal && !isWebhookRoute && !isPortalEntry && !pathname.startsWith('/auth')) {
-        if (/^\/api\/approval-requests\/[^/]+\/internal-links$/.test(pathname)) {
+        if (
+            /^\/api\/approval-requests\/[^/]+\/internal-links$/.test(pathname) ||
+            (request.method === 'POST' && /^\/api\/timesheets\/ledger\/[^/]+\/review$/.test(pathname))
+        ) {
             return NextResponse.json({ error: 'Unauthorized', code: 'unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
         }
         if (pathname.startsWith('/api/client-portal/')) {
