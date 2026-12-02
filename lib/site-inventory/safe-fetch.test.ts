@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import test from 'node:test';
 
-import { createPinnedLookup, safeSiteFetch, type SafeFetchDependencies } from './safe-fetch.ts';
+import { createNodeRequest, createPinnedLookup, safeSiteFetch, type SafeFetchDependencies } from './safe-fetch.ts';
 import { configuredSiteScope } from './url.ts';
 
 function dependencies(responses: Array<{
@@ -35,6 +38,44 @@ test('pinned DNS lookup supports the Node 24 all-address callback shape', () => 
     assert.deepEqual(result, [null, [{ address: '8.8.8.8', family: 4 }]]);
     lookup('example.com', { all: false }, (...args: unknown[]) => { result = args; });
     assert.deepEqual(result, [null, '8.8.8.8', 4]);
+});
+
+test('opens a new connection when the pinned IP changes for the same host', async t => {
+    const server = createServer((_request, response) => response.end('ok'));
+    server.listen(0, '0.0.0.0');
+    try {
+        await once(server, 'listening');
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+        t.skip('This environment does not allow a local HTTP server');
+        return;
+    }
+    t.after(() => new Promise<void>((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+        server.closeAllConnections();
+    }));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const { port } = address;
+    const probe = connect(port, '127.0.0.2');
+    try {
+        await once(probe, 'connect');
+    } catch {
+        t.skip('Cannot connect to 127.0.0.2 on this platform');
+        return;
+    } finally {
+        probe.destroy();
+    }
+
+    const request = createNodeRequest(() => true);
+    const url = new URL(`http://site.test:${port}/`);
+    for (const address of ['127.0.0.1', '127.0.0.2']) {
+        const response = await request(url, { address, family: 4 }, {
+            timeoutMs: 1_000, maxBytes: 100, userAgent: 'test',
+        });
+        assert.equal(response.status, 200);
+        assert.equal(response.remoteAddress, address);
+    }
 });
 
 test('pins the request to a DNS-vetted public address', async () => {
