@@ -27,8 +27,25 @@ export function ModalFocusScope({
   role = "dialog",
   onEscape,
 }: ModalFocusScopeProps) {
+  const opener = React.useRef<HTMLElement | null>(null)
+
+  React.useInsertionEffect(() => {
+    // React's autoFocus runs before Radix's mount effect can capture the opener.
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active !== document.body) opener.current = active
+  }, [])
+
   return (
-    <FocusScope asChild trapped loop>
+    <FocusScope
+      asChild
+      trapped
+      loop
+      onUnmountAutoFocus={(event) => {
+        if (!opener.current?.isConnected) return
+        event.preventDefault()
+        opener.current.focus({ preventScroll: true })
+      }}
+    >
       <Slot
         role={role}
         aria-modal="true"
@@ -37,6 +54,7 @@ export function ModalFocusScope({
         className="outline-none"
         onKeyDown={(event: React.KeyboardEvent) => {
           if (event.key !== "Escape" || !onEscape || event.defaultPrevented) return
+          if (event.target instanceof Element && event.target.closest('[aria-modal="true"]') !== event.currentTarget) return
           event.stopPropagation()
           onEscape()
         }}
