@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { Activity, AlertTriangle, Clock, StickyNote, ChevronDown, ChevronUp, FileText, UserCheck, Plug, Unlink, Settings2, MoreVertical, Printer, Download, Pencil, RefreshCw, CheckSquare, ClipboardList, Send, Package, Building2, Target, Shield, FileCheck2, History } from 'lucide-react';
 // ChevronDown/ChevronUp kept — used in TimeLogRow and NoteRow expand toggles
 import { ClientProject, TimeLog, ClientNote, ClientAssignment, ClientActivityEvent } from '@/lib/types';
+import { BASECAMP_CONFLICT_MESSAGE, isBasecampConflict } from '@/lib/basecamp/timesheet-conflict';
 import { getTimeLogs } from '@/lib/supabase/time-logs';
 import { EditTimeLogSheet } from '@/components/timer/EditTimeLogSheet';
 import { getClientNotes } from '@/lib/supabase/client-notes';
@@ -190,7 +191,7 @@ function TimeLogRow({ log, onEdit, loggerName }: { log: TimeLog; onEdit: (log: T
                                 Paused
                             </span>
                         )}
-                        {log.basecampEntryId && (
+                        {log.basecampEntryId && !log.basecampSyncError && (
                             <span
                                 className="inline-flex items-center gap-1 text-[10px] text-muted-foreground/70 ml-1.5 align-middle"
                                 title="Synced to Basecamp timesheet"
@@ -199,13 +200,13 @@ function TimeLogRow({ log, onEdit, loggerName }: { log: TimeLog; onEdit: (log: T
                                 Basecamp
                             </span>
                         )}
-                        {!log.basecampEntryId && log.basecampSyncError && (
+                        {log.basecampSyncError && (
                             <span
                                 className="inline-flex items-center gap-1 text-[10px] text-yellow-600 dark:text-yellow-500 ml-1.5 align-middle"
                                 title={log.basecampSyncError}
                             >
                                 <Send className="h-2.5 w-2.5" />
-                                Basecamp failed
+                                {isBasecampConflict(log.basecampSyncError) ? BASECAMP_CONFLICT_MESSAGE : 'Basecamp failed'}
                             </span>
                         )}
                     </p>
@@ -781,7 +782,9 @@ function TimeAndCompletionRow({
                     <p className="text-xs text-muted-foreground mt-0.5">{log.description}</p>
                 )}
                 {log.basecampSyncError ? (
-                    <p className="text-xs text-yellow-600 dark:text-yellow-500 mt-0.5">Basecamp sync failed</p>
+                    <p className="text-xs text-yellow-600 dark:text-yellow-500 mt-0.5">
+                        {isBasecampConflict(log.basecampSyncError) ? BASECAMP_CONFLICT_MESSAGE : 'Basecamp sync failed'}
+                    </p>
                 ) : log.basecampSyncedAt ? (
                     <p className="text-xs text-muted-foreground/70 mt-0.5">Synced to Basecamp</p>
                 ) : null}

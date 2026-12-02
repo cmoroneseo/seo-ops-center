@@ -1,4 +1,6 @@
 import { timeLogCommentBody, commentTargetFor } from './time-log-comment.ts';
+import { BASECAMP_CONFLICT_MESSAGE } from './timesheet-conflict.ts';
+import { csvIdentityFor, type ProviderTimesheetEntry } from './timesheet-entry.ts';
 import { stampPushedEntryIdentity } from './timesheet-push-identity.ts';
 import {
     refuseProviderCreate,
@@ -10,7 +12,6 @@ import {
     type AuthorizedTimeLogContext,
     type CanonicalTimeLog,
 } from './timesheet-post-route.ts';
-import type { ProviderTimesheetEntry } from './timesheet-entry.ts';
 
 export interface TimesheetSyncIO {
     isConfigured(): boolean;
@@ -104,9 +105,9 @@ export function createTimesheetPerformer(io: TimesheetSyncIO) {
             return Response.json({ skipped: true, reason: 'not a logged entry with hours' });
         }
 
-        const failSync = async (message: string) => {
+        const failSync = async (message: string, conflict = false) => {
             await io.recordError(log, message);
-            return Response.json({ success: false, error: message });
+            return Response.json({ success: false, ...(conflict ? { conflict } : {}), error: message });
         };
         const projectId = context.projectId!;
         const stampIdentity = (entryId: string | number) => stampPushedEntryIdentity({
@@ -121,6 +122,26 @@ export function createTimesheetPerformer(io: TimesheetSyncIO) {
         };
 
         if (log.basecampEntryId) {
+            let remote: Awaited<ReturnType<TimesheetSyncIO['readEntry']>>;
+            try {
+                remote = await io.readEntry(projectId, String(log.basecampEntryId));
+            } catch {
+                remote = 'unavailable';
+            }
+            if (remote === 'unavailable') {
+                // A failed read leaves the entry unverified, so retry before writing.
+                return failSync('Could not verify the Basecamp entry. Try again.');
+            }
+            if (remote !== 'missing') {
+                // Legacy rows and remote entries with missing identity fields have no
+                // comparable pair. Keep the existing update behavior after a good read.
+                // The CSV identity excludes description, so description-only edits go undetected.
+                const fingerprint = csvIdentityFor(remote);
+                if (fingerprint !== null && log.importFingerprint != null && fingerprint !== log.importFingerprint) {
+                    return failSync(BASECAMP_CONFLICT_MESSAGE, true);
+                }
+            }
+            // For a missing read, let the PUT's not_found result drive the existing recovery path.
             const result = await io.updateEntry(log.basecampEntryId, entryFields);
             if (result === 'ok') {
                 await io.markSynced(log, {

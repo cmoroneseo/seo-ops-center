@@ -5,6 +5,7 @@ import { useState, useRef, useEffect, KeyboardEvent } from 'react';
 import { X, Clock, CheckCircle2, StickyNote, ChevronDown, ChevronUp, Pencil, Check, Plus, Trash2, AlertTriangle, Send } from 'lucide-react';
 import { TimeLog, SessionNote, TimeLogSegment } from '@/lib/types';
 import { updateTimeLog, setTimeLogWorkedWindow, getClientTimesheetSyncEnabled } from '@/lib/supabase/time-logs';
+import { BASECAMP_CONFLICT_MESSAGE, isBasecampConflict } from '@/lib/basecamp/timesheet-conflict';
 import { localTimeZone, saveTimeLogEdit, workedWindowForEdit } from '@/lib/timer/manual-segment';
 import { cn } from '@/lib/utils';
 import { isExternalHref, safeHref } from '@/lib/links/safe-href';
@@ -149,7 +150,7 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
     const canPlaceWindow = (log.segments?.length ?? 0) === 0;
     // Basecamp sync state: 'synced' | 'error' | 'available' (can send) | 'off'
     const [bcState, setBcState] = useState<'synced' | 'error' | 'available' | 'off'>(
-        log.basecampEntryId ? 'synced' : log.basecampSyncError ? 'error' : 'off'
+        log.basecampSyncError ? 'error' : log.basecampEntryId ? 'synced' : 'off'
     );
     const [bcSending, setBcSending] = useState(false);
     const [bcError, setBcError] = useState(log.basecampSyncError ?? '');
@@ -364,7 +365,7 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
                             <div className="rounded-lg bg-yellow-500/10 border border-yellow-500/20 p-2.5 space-y-1.5">
                                 <div className="flex items-start gap-1.5 text-xs text-yellow-700 dark:text-yellow-500">
                                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                                    <span>Couldn't send to Basecamp. {bcError}</span>
+                                    <span>{isBasecampConflict(bcError) ? BASECAMP_CONFLICT_MESSAGE : `Couldn't send to Basecamp. ${bcError}`}</span>
                                 </div>
                                 <button
                                     type="button"

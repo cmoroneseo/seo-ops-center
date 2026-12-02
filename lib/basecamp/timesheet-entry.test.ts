@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { getBasecampTimesheetEntryState } from './api.ts';
 import { csvIdentityFor, type ProviderTimesheetEntry } from './timesheet-entry.ts';
 import { fingerprintFor, parseTimesheetCsv } from './timesheet-csv.ts';
 
@@ -83,4 +84,31 @@ test('no fingerprint is invented when the provider withholds a field the hash ne
     assert.equal(csvIdentityFor(providerEntry({ bucketName: '' })), null);
     assert.equal(csvIdentityFor(providerEntry({ createdAt: '' })), null);
     assert.equal(csvIdentityFor(providerEntry({ date: '' })), null);
+});
+
+test('only a confirmed absence counts as missing when reading Basecamp entry state', async t => {
+    const previousEnv = process.env;
+    process.env = { BASECAMP_ACCOUNT_ID: '123', BASECAMP_ACCESS_TOKEN: 'test-token' };
+    t.after(() => { process.env = previousEnv; });
+    t.mock.method(console, 'error', () => {});
+    const responses: Array<Response | Error> = [];
+    t.mock.method(globalThis, 'fetch', async () => {
+        const response = responses.shift();
+        if (response instanceof Error) throw response;
+        assert.ok(response, 'unexpected provider request');
+        return response;
+    });
+
+    for (const failedFallback of [new Response(null, { status: 503 }), new Error('connection reset')]) {
+        responses.push(new Response(null, { status: 403 }), failedFallback);
+        assert.equal(await getBasecampTimesheetEntryState('33', '55'), 'unavailable');
+        assert.deepEqual(responses, []);
+    }
+    responses.push(new Response(null, { status: 403 }), Response.json([]));
+    assert.equal(await getBasecampTimesheetEntryState('33', '55'), 'missing');
+    assert.deepEqual(responses, []);
+
+    responses.push(new Response(null, { status: 404 }));
+    assert.equal(await getBasecampTimesheetEntryState('33', '55'), 'missing');
+    assert.deepEqual(responses, []);
 });
