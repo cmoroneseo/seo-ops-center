@@ -1,5 +1,6 @@
 import { isUuid, safePortalNext } from '@/lib/portal/access-policy';
 import { UPDATE_PASSWORD_PATH } from './password-recovery';
+import { safeNextPath } from './safe-next';
 
 interface AuthenticatedUser {
     id: string;
@@ -14,12 +15,6 @@ interface Dependencies {
     appOrigin: string;
 }
 
-function safeNext(value: string | null) {
-    return value && value.startsWith('/') && !value.startsWith('//') && !/[\\\t\r\n]/.test(value)
-        ? value
-        : '/dashboard';
-}
-
 function errorRedirect(origin: string, loginPath = '/login') {
     const url = new URL(loginPath, origin);
     url.searchParams.set('error', 'Could not authenticate user');
@@ -31,7 +26,7 @@ export function createAuthCallbackGet(dependencies: Dependencies) {
         const requestUrl = new URL(req.url);
         const params = requestUrl.searchParams;
         const code = params.get('code');
-        const next = safeNext(params.get('next'));
+        const next = safeNextPath(params.get('next'));
 
         if (next === UPDATE_PASSWORD_PATH && !params.has('invite') && !params.has('portal_invite')) {
             if (code) await dependencies.exchangeCode(code).catch(() => null);

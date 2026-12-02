@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { safeNextPath } from '@/lib/security/safe-next';
 
 export default function LoginPage() {
     const [email, setEmail] = useState('');
@@ -45,7 +46,7 @@ export default function LoginPage() {
             // written by the browser client as this resolves, and a soft
             // client navigation can race that write — middleware then sees no
             // session and the user is stranded on /login with the spinner up.
-            window.location.assign('/dashboard');
+            window.location.assign(safeNextPath(new URLSearchParams(window.location.search).get('next')));
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
             setIsLoading(false);
@@ -61,10 +62,12 @@ export default function LoginPage() {
         setIsLoading(true);
         setError(null);
         try {
+            const next = safeNextPath(new URLSearchParams(window.location.search).get('next'));
+            const callback = `${window.location.origin}/auth/callback`;
             const { error } = await supabase.auth.signInWithOAuth({
                 provider: 'google',
                 options: {
-                    redirectTo: `${window.location.origin}/auth/callback`,
+                    redirectTo: next === '/dashboard' ? callback : `${callback}?next=${encodeURIComponent(next)}`,
                 },
             });
 

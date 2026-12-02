@@ -5,6 +5,7 @@ import { PUBLIC_REVIEW_HEADERS } from '@/lib/gbp-approvals/public-headers'
 import { publicInternalReviewPath } from '@/lib/internal-review/model'
 import { classifyActor, clientPortalAllowedPath, contactErrorKind, isPortalLoginPath } from '@/lib/portal/access-policy'
 import { isPublicRoute, isSessionIndependentPublicRoute } from '@/lib/security/public-routes'
+import { safeNextPath } from '@/lib/security/safe-next'
 
 export async function middleware(request: NextRequest) {
     // Bot handlers verify their own bearer keys.
@@ -36,12 +37,10 @@ export async function middleware(request: NextRequest) {
     if (pathname.startsWith('/r/') || pathname.startsWith('/api/public/approvals') || publicInternalReviewPath(pathname)) {
         return NextResponse.next({ headers: PUBLIC_REVIEW_HEADERS })
     }
-    if (
-        (pathname === '/dev/gbp-approvals'
-            || pathname === '/dev/gbp-approvals/sample.mp4'
-            || pathname === '/dev/agency-approvals')
-        && process.env.NODE_ENV !== 'production'
-    ) {
+    const isDevShowcase = pathname === '/dev/gbp-approvals'
+        || pathname === '/dev/gbp-approvals/sample.mp4'
+        || pathname === '/dev/agency-approvals'
+    if (isDevShowcase && process.env.NODE_ENV !== 'production') {
         return NextResponse.next()
     }
 
@@ -166,7 +165,15 @@ export async function middleware(request: NextRequest) {
             login.searchParams.set('next', pathname)
             return NextResponse.redirect(login)
         }
-        return NextResponse.redirect(new URL('/login', request.url))
+        const login = new URL('/login', request.url)
+        if (
+            (request.method === 'GET' || request.method === 'HEAD') &&
+            !isDevShowcase && pathname !== '/dashboard' && pathname !== '/api' && !pathname.startsWith('/api/')
+        ) {
+            const next = safeNextPath(pathname + request.nextUrl.search, '')
+            if (next) login.searchParams.set('next', next)
+        }
+        return NextResponse.redirect(login)
     }
 
     // Client contacts are not organization members. Keep them off staff pages and
@@ -202,7 +209,10 @@ export async function middleware(request: NextRequest) {
 
     // Redirect signed-in staff and other non-portal users from marketing and sign-in pages.
     if (user && isPublicRoute(pathname)) {
-        const redirect = NextResponse.redirect(new URL('/dashboard', request.url))
+        const destination = pathname === '/login'
+            ? new URL(safeNextPath(request.nextUrl.searchParams.get('next')), request.url)
+            : new URL('/dashboard', request.url)
+        const redirect = NextResponse.redirect(destination)
         response.cookies.getAll().forEach(cookie => redirect.cookies.set(cookie))
         return redirect
     }
