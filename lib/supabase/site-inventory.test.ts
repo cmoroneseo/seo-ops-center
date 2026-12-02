@@ -45,6 +45,7 @@ test('inventory returns pages from the active crawl on a first crawl and keeps t
                     in() { return this; },
                     order() { return this; },
                     range() { return this; },
+                    maybeSingle() { return Promise.resolve({ data: runs.find(item => item.status === filters.get('status')) ?? null, error: null }); },
                     limit() { return this; },
                     then(resolve: (result: { data: unknown[]; error: null }) => void) {
                         const runId = filters.get('run_id');
