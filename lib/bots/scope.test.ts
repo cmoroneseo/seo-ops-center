@@ -126,3 +126,29 @@ test('all staff approval operations reject bot keys', () => {
         assert.equal(botRequestDecision({ pathname: `/api/gbp-approvals/requests/request-id/${operation}`, method: 'POST', authorization: token }), 'forbid');
     }
 });
+
+test('a bot key cannot accept a capped (needs_review) entry or approve time through any app route', async () => {
+    // Accepting a held entry is Carlos's approval. It happens in his signed-in
+    // session (EditTimeLogSheet -> updateTimeLog with status 'logged'), never by key.
+    const log = '470fdaea-9109-4470-aac5-54aeef6d20c3';
+    const routes: Array<[string, string]> = [
+        [`/api/timesheets/ledger/${log}/trim`, 'PATCH'],
+        ['/api/time-tracking', 'POST'],
+        ['/api/time-tracking', 'PATCH'],
+        ['/api/timesheets/approvals', 'POST'],
+        ['/api/timesheets/client-review', 'POST'],
+        ['/api/timesheets/reconcile', 'POST'],
+        ['/api/bots/timer/accept', 'POST'],
+        ['/api/bots/timer/review', 'POST'],
+        [`/api/bots/time-logs/${log}`, 'PATCH'],
+    ];
+    for (const [pathname, method] of routes) {
+        assert.equal(botRequestDecision({ pathname, method, authorization: token }), 'forbid', `${method} ${pathname}`);
+        const response = await runMiddleware(new NextRequest(`https://seo-ops.example.test${pathname}`, {
+            method, headers: { Authorization: token },
+        }));
+        assert.equal(response.status, 403, `${method} ${pathname}`);
+    }
+    const scope = readFileSync(new URL('./scope.ts', import.meta.url), 'utf8');
+    assert.doesNotMatch(scope, /accept|needs_review|\/review'/i);
+});

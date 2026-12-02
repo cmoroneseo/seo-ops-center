@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { randomUUID } from 'node:crypto';
+import fc from 'fast-check';
 
 import { createBasecampTimesheetPost, resolveBasecampTimesheetRecording } from '../basecamp/timesheet-post-route.ts';
 import { createTimesheetPerformer } from '../basecamp/timesheet-perform.ts';
 import { mergeBasecampTodoSteps } from '../basecamp/todo-steps.ts';
 import { hashBotKey } from './keys.ts';
+import { closedRunningMs, hoursFromSeconds } from './timer.ts';
 import { matchBotTask } from './task-lookup.ts';
 import { botCreatedTaskRow } from './task-create.ts';
 import {
@@ -1861,6 +1863,12 @@ test('a configured two hour cap still closes a forgotten timer from the sweep an
         assert.equal(body.cappedTimer.status, 'needs_review');
         assert.equal(body.cappedTimer.review, true);
         assert.equal(mem.synced.length, 0);
+        // Same as HRIG 470fdaea: the held entry keeps its description and says why it was held.
+        assert.equal(mem.logs[1].description, 'Draft');
+        assert.equal(
+            mem.stopNotes[1],
+            'Held at the 2 hour cap when seo-manager started "Brief". Stretch Nov 3, 3:00 PM to Nov 3, 5:00 PM PT (120m).',
+        );
     });
 });
 
@@ -2023,5 +2031,79 @@ test('start does not treat a timer lookup error as no running timer', async () =
         assert.equal(mem.timers.length, 0);
         assert.equal(mem.operations.length, 0);
         assert.deepEqual(logs, [['bot timer lookup failed', { code: 'PGRST201' }]]);
+    });
+});
+
+test('every bot pause stores hours from its closed stretches and every pause and resume operation names the timer', async () => {
+    const existing = task({ id: '11111111-1111-4111-8111-111111111111', title: 'Brief' });
+    const durations = fc.array(fc.record({
+        activeMs: fc.integer({ min: 1, max: 5_400_000 }),
+        gapMs: fc.integer({ min: 0, max: 3_600_000 }),
+    }), { minLength: 1, maxLength: 6 });
+    await fc.assert(fc.asyncProperty(durations, async (schedule) => {
+        const { mem, deps } = world({ keyName: 'seo-strategist', tasks: [existing] });
+        const started = await handleBotRequest(request(BOT_TIMER_START_PATH, {
+            idempotencyKey: 'prop-start-0001', taskId: existing.id, clientId: CLIENT,
+        }), deps);
+        assert.equal(started.status, 200);
+        const timerId = mem.timers[0].id;
+        for (const [index, { activeMs, gapMs }] of schedule.entries()) {
+            if (index > 0) {
+                mem.now = new Date(mem.now.getTime() + gapMs);
+                const resumed = await handleBotRequest(request(BOT_TIMER_RESUME_PATH, {
+                    idempotencyKey: `prop-resume-${index}`, taskId: existing.id,
+                }), deps);
+                assert.equal(resumed.status, 200);
+            }
+            mem.now = new Date(mem.now.getTime() + activeMs);
+            const paused = await handleBotRequest(request(BOT_TIMER_PAUSE_PATH, { idempotencyKey: `prop-pause-${index}` }), deps);
+            assert.equal(paused.status, 200);
+            const closedSeconds = Math.round(closedRunningMs(mem.segments.filter(segment => segment.timeLogId === timerId)) / 1000);
+            const write = mem.pauseWrites.at(-1)!;
+            assert.equal(write.elapsedSeconds, closedSeconds);
+            assert.equal(write.hours, hoursFromSeconds(closedSeconds));
+        }
+        const timerOps = mem.operations.filter(operation => /^prop-(pause|resume)-/.test(operation.idempotencyKey));
+        assert.equal(timerOps.length, schedule.length * 2 - 1);
+        for (const operation of timerOps) {
+            assert.equal(operation.timeLogId, timerId, operation.idempotencyKey);
+            assert.equal(operation.status, 'completed', operation.idempotencyKey);
+            assert.equal(operation.httpStatus, 200, operation.idempotencyKey);
+        }
+    }), { seed: 20261201, numRuns: 60 });
+});
+
+test('a cap fired by a resume names the resumed task, read from its id, and keeps hours out of the description', async () => {
+    await withBotTimerCap('7200', async () => {
+        const brief = task({ id: '11111111-1111-4111-8111-111111111111', title: 'Brief' });
+        const draft = task({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', title: 'Draft' });
+        const { mem, deps } = world({ keyName: 'technical-seo', tasks: [brief, draft] });
+        const send = (path: string, body: Record<string, unknown>) => handleBotRequest(request(path, body), deps);
+        assert.equal((await send(BOT_TIMER_START_PATH, { idempotencyKey: 'start-draft', clientId: CLIENT, taskId: draft.id })).status, 200);
+        mem.now = new Date(NOW.getTime() + 10 * 60_000);
+        assert.equal((await send(BOT_TIMER_PAUSE_PATH, { idempotencyKey: 'pause-draft' })).status, 200);
+        assert.equal((await send(BOT_TIMER_START_PATH, { idempotencyKey: 'start-brief', clientId: CLIENT, taskId: brief.id })).status, 200);
+        mem.now = new Date(NOW.getTime() + 4 * 60 * 60_000);
+        const resumed = await send(BOT_TIMER_RESUME_PATH, { idempotencyKey: 'resume-draft', taskId: draft.id });
+        assert.equal(resumed.status, 200);
+        assert.equal(((await resumed.json()) as { cappedTimer?: { status: string } }).cappedTimer?.status, 'needs_review');
+        assert.equal(mem.logs.length, 1);
+        assert.equal(mem.logs[0].description, 'Brief');
+        assert.doesNotMatch(mem.logs[0].description, /\d/);
+        assert.equal(
+            mem.stopNotes[0],
+            'Held at the 2 hour cap when technical-seo resumed "Draft". Stretch Nov 3, 10:10 AM to Nov 3, 12:10 PM PT (120m).',
+        );
+    });
+});
+
+test('the cap sweep and a plain stop keep the short cap note', async () => {
+    await withBotTimerCap('7200', async () => {
+        const brief = task({ id: '11111111-1111-4111-8111-111111111111', title: 'Brief' });
+        const { mem, deps } = world({ tasks: [brief] });
+        await handleBotRequest(request(BOT_TIMER_START_PATH, { idempotencyKey: 'start-brief', clientId: CLIENT, taskId: brief.id }), deps);
+        mem.now = new Date(NOW.getTime() + 3 * 60 * 60_000);
+        await handleBotRequest(request(BOT_TIMER_STOP_PATH, { idempotencyKey: 'stop-brief' }), deps);
+        assert.equal(mem.stopNotes[0], 'Stopped automatically at the 2 hour cap.');
     });
 });

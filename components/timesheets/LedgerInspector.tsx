@@ -6,7 +6,7 @@ import { X, CheckCircle2, AlertTriangle, ExternalLink, Plus } from 'lucide-react
 import { cn } from '@/lib/utils';
 import { formatHourAmount } from '@/lib/hour-format';
 import { formatDayHeading, formatDuration, formatSourceLabel } from '@/lib/timesheets/format';
-import type { LedgerLog, LedgerClientGroup, LedgerTaskRow } from '@/lib/timesheets/ledger';
+import { ledgerLogMinutes, type LedgerLog, type LedgerClientGroup, type LedgerTaskRow } from '@/lib/timesheets/ledger';
 import { midnightSplitLabel } from '@/lib/timer/attempt-state';
 
 interface LedgerInspectorProps {
@@ -186,7 +186,7 @@ export function LedgerInspector({
                                         {heading.weekday}, {heading.date}
                                     </span>
                                     <span className="text-sm font-medium tabular-nums text-foreground">
-                                        {formatDuration(Math.round(entry.hours * 60), { zero: '0m' })}
+                                        {formatDuration(ledgerLogMinutes(entry), { zero: '0m' })}
                                     </span>
                                 </div>
 

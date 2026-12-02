@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildWeeklyLedger, weekStartFor, weekDays } from './ledger.ts';
+import fc from 'fast-check';
+import { BOT_TIMER_TASK_DONE_NOTE, buildWeeklyLedger, ledgerLogMinutes, minutesFromHours, weekStartFor, weekDays } from './ledger.ts';
 import type { LedgerLog } from './ledger.ts';
 
 function log(overrides: Partial<LedgerLog> & { id: string; date: string }): LedgerLog {
@@ -344,4 +345,87 @@ test('a user filter narrows the ledger to one member', () => {
 
     assert.equal(ledger.totals.totalMinutes, 60);
     assert.deepEqual(ledger.clients[0].rows[0].entryIds, ['abel']);
+});
+
+test('a paused bot timer written with hours 0 still shows its closed stretches in the paused total', () => {
+    // Shaped like prod row 345f7727 on Nov 13: two closed stretches, 9302 s, hours left at 0.
+    const ledger = buildWeeklyLedger(
+        [
+            log({
+                id: 'paused-hours-zero',
+                date: '2026-11-13',
+                hours: 0,
+                status: 'paused',
+                isBotTimer: true,
+                elapsedSeconds: 9302,
+                pausedRunningSeconds: 9302.434496,
+                pausedAt: '2026-11-13T22:43:17.086496+00:00',
+                taskTitle: 'Build What We Buy category pages',
+            }),
+            log({ id: 'confirmed', date: '2026-11-13', hours: 1 }),
+        ],
+        '2026-11-09',
+        { now: new Date('2026-11-14T00:00:00.000Z') },
+    );
+
+    const paused = ledger.clients.find(group => group.clientName === 'Paused bot timers');
+    assert.equal(paused?.totalMinutes, 155);
+    assert.equal(paused?.rows[0].totalMinutes, 155);
+    assert.equal(ledger.totals.totalMinutes, 60, 'paused time stays out of the week total');
+    const exception = ledger.exceptions.find(item => item.kind === 'bot_timer_paused');
+    assert.equal(exception?.minutes, 155);
+});
+
+test('ledgerLogMinutes falls back from closed stretches to elapsed seconds to hours', () => {
+    const paused = log({ id: 'p', date: '2026-11-13', hours: 0, status: 'paused', isBotTimer: true });
+    assert.equal(ledgerLogMinutes({ ...paused, pausedRunningSeconds: 1184, elapsedSeconds: 60 }), 20);
+    assert.equal(ledgerLogMinutes({ ...paused, elapsedSeconds: 1800 }), 30);
+    assert.equal(ledgerLogMinutes({ ...paused, hours: 0.5 }), 30);
+    assert.equal(ledgerLogMinutes({ ...paused, isBotTimer: false, elapsedSeconds: 1800 }), 0);
+    assert.equal(ledgerLogMinutes(log({ id: 'l', date: '2026-11-13', hours: 0.25, elapsedSeconds: 3600 })), 15);
+});
+
+test('a paused bot timer counts its closed seconds whatever hours says, and confirmed rows count hours', () => {
+    const seconds = fc.integer({ min: 1, max: 86_400 * 3 });
+    const storedHours = fc.integer({ min: 0, max: 9999 }).map(hundredths => hundredths / 100);
+    fc.assert(fc.property(seconds, storedHours, fc.boolean(), (closed, hours, viaElapsed) => {
+        const paused = log({
+            id: 'p', date: '2026-11-13', hours, status: 'paused', isBotTimer: true,
+            ...(viaElapsed ? { elapsedSeconds: closed } : { pausedRunningSeconds: closed, elapsedSeconds: 0 }),
+        });
+        assert.equal(ledgerLogMinutes(paused), Math.round(closed / 60));
+        const ledger = buildWeeklyLedger([paused], '2026-11-09', { now: new Date('2026-11-14T00:00:00.000Z') });
+        assert.equal(ledger.clients[0]?.totalMinutes, Math.round(closed / 60));
+        assert.equal(ledger.totals.totalMinutes, 0);
+
+        const confirmed = log({ id: 'c', date: '2026-11-13', hours, elapsedSeconds: closed });
+        assert.equal(ledgerLogMinutes(confirmed), minutesFromHours(hours));
+    }), { seed: 20261201, numRuns: 200 });
+});
+
+test('a paused bot timer on a completed task is flagged in the paused group and the exceptions', () => {
+    // Shaped like HRIG log 883a1d3a: technical-seo paused Nov 20, task done Nov 24.
+    const ledger = buildWeeklyLedger(
+        [
+            log({
+                id: 'paused-done', date: '2026-11-20', hours: 0.33, status: 'paused', isBotTimer: true,
+                elapsedSeconds: 1184, pausedRunningSeconds: 1184, taskStatus: 'done',
+                pausedAt: '2026-11-20T20:00:00.000Z', taskTitle: 'Site Migration audit',
+            }),
+            log({
+                id: 'paused-open', date: '2026-11-20', hours: 0.5, status: 'paused', isBotTimer: true,
+                taskId: 'task-2', taskStatus: 'in_progress', pausedAt: '2026-11-20T20:00:00.000Z',
+            }),
+            log({ id: 'done-human', date: '2026-11-20', hours: 1, taskStatus: 'done' }),
+        ],
+        '2026-11-16',
+        { now: new Date('2026-11-21T00:00:00.000Z') },
+    );
+    const paused = ledger.clients.find(group => group.clientName === 'Paused bot timers');
+    const flagged = paused?.rows.filter(row => row.taskCompleted).map(row => row.taskTitle);
+    assert.deepEqual(flagged, ['Site Migration audit']);
+    const exceptions = ledger.exceptions.filter(item => item.kind === 'bot_timer_paused');
+    assert.deepEqual(exceptions.map(item => [item.timeLogId, item.taskCompleted ?? false]), [['paused-done', true], ['paused-open', false]]);
+    assert.equal(exceptions[0].description, BOT_TIMER_TASK_DONE_NOTE);
+    assert.equal(ledger.totals.totalMinutes, 60);
 });

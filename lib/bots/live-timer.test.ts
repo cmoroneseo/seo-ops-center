@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import fc from 'fast-check';
 
 import { handleBotRequest, type BotDeps, type BotOperationRecord } from './handle.ts';
 import { liveBotDeps, withStretchRow } from './live.ts';
 import { listLedgerLogs } from '../supabase/timesheet-ledger-source.ts';
+import { buildWeeklyLedger, PAUSED_BOT_TIMER_LABEL } from '../timesheets/ledger.ts';
 import { createPausedTrimPatch } from '../timesheets/paused-trim-route.ts';
 import { loadPausedTrim, savePausedTrim } from '../timesheets/paused-trim-store.ts';
 import { BOT_TIMER_PAUSE_PATH, BOT_TIMER_RESUME_PATH, BOT_TIMER_STOP_PATH } from './scope.ts';
@@ -823,4 +825,104 @@ test('two simultaneous paused trims share one reservation', async () => {
     assert.equal(db.timeLogs[0].trimmed_from_seconds, 7200);
     assert.ok([2700, 4500].includes(Number(db.timeLogs[0].elapsed_seconds)));
     assert.equal(field(db.timeLogs[0], 'paused_trim_source->>editId'), undefined);
+});
+
+test('a paused row whose hours were left at 0 still totals its stored stretches in the weekly ledger', async () => {
+    const { db, clock, deps } = world('2026-11-17T18:00:00.000Z');
+    clock.now = new Date('2026-11-17T19:37:00.000Z');
+    assert.equal((await handleBotRequest(request(BOT_TIMER_PAUSE_PATH, { idempotencyKey: 'pause-ledger-total' }), deps)).status, 200);
+    assert.equal(db.timeLogs[0].hours, 1.62);
+    // A write outside the bot API (the Nov 13 prod row) left hours at 0 with the stretches intact.
+    db.timeLogs[0].hours = 0;
+
+    const logs = await listLedgerLogs({ organizationId: ORG, from: '2026-11-17', to: '2026-11-17' }, db as never);
+    const ledger = buildWeeklyLedger(logs, '2026-11-17', { now: clock.now });
+    const paused = ledger.clients.find(group => group.clientName === PAUSED_BOT_TIMER_LABEL);
+    assert.equal(paused?.totalMinutes, 97);
+    assert.equal(ledger.totals.totalMinutes, 0);
+});
+
+test('no pause response lists a stretch twice, and its elapsed seconds match the stored row', async () => {
+    const schedule = fc.array(fc.record({
+        activeMs: fc.integer({ min: 1, max: 5_400_000 }),
+        gapMs: fc.integer({ min: 0, max: 3_600_000 }),
+    }), { minLength: 1, maxLength: 5 });
+    await fc.assert(fc.asyncProperty(schedule, fc.boolean(), async (steps, replay) => {
+        const { db, clock, deps } = world('2026-11-17T18:14:37.092Z');
+        for (const [index, { activeMs, gapMs }] of steps.entries()) {
+            if (index > 0) {
+                clock.now = new Date(clock.now.getTime() + gapMs);
+                const resumed = await handleBotRequest(request(BOT_TIMER_RESUME_PATH, {
+                    idempotencyKey: `prop-resume-${index}`, taskId: TASK,
+                }), deps);
+                assert.equal(resumed.status, 200);
+            }
+            clock.now = new Date(clock.now.getTime() + activeMs);
+            const pause = () => handleBotRequest(request(BOT_TIMER_PAUSE_PATH, { idempotencyKey: `prop-pause-${index}` }), deps);
+            const first = await pause();
+            const response = replay ? await pause() : first;
+            assert.equal(response.status, 200);
+            const body = await response.json() as PausedResponse;
+            const starts = body.timer.stretches.map(stretch => Date.parse(stretch.startedAt));
+            assert.equal(new Set(starts).size, starts.length, 'a stretch is listed twice');
+            assert.equal(body.timer.stretches.length, index + 1);
+            assert.equal(new Set(db.segments.map(segment => segment.id)).size, db.segments.length);
+            assert.equal(body.timer.elapsedSeconds, db.timeLogs[0].elapsed_seconds);
+            assert.equal(body.timer.hours, db.timeLogs[0].hours);
+        }
+    }), { seed: 20261201, numRuns: 50 });
+});
+
+test('stopping a row shaped like 345f7727 (paused, hours 0, two manual segments) logs 9302 s and 2.58 h', async () => {
+    const { db, clock, deps, synced } = world('2026-11-13T17:38:14.652Z', {
+        status: 'paused',
+        timer_started_at: null,
+        elapsed_seconds: 9302,
+        hours: 0,
+        date: '2026-11-13',
+        created_at: '2026-11-13T17:38:14.874234+00:00',
+    });
+    // Same ids and instants as prod. Neither id is the one the bot API derives.
+    db.segments.push(
+        { id: '08ca806f-5abb-4526-a4fe-182c0026730a', time_log_id: LOG, started_at: '2026-11-13T17:38:14.652+00:00', ended_at: '2026-11-13T19:15:00+00:00', note: null },
+        { id: 'd086adff-e14e-4fb0-a4b3-3c2742ebdd78', time_log_id: LOG, started_at: '2026-11-13T21:45:00+00:00', ended_at: '2026-11-13T22:43:17.086496+00:00', note: null },
+    );
+    clock.now = new Date('2026-12-01T21:00:00.000Z');
+
+    const response = await handleBotRequest(stopRequest('stop-345f7727-shape'), deps);
+    assert.equal(response.status, 200);
+    const body = await response.json() as StopResponse;
+    assert.equal(body.capped, false);
+    assert.equal(body.timeLog.id, LOG);
+    assert.equal(body.timeLog.date, '2026-11-13');
+    assert.equal(body.timeLog.hours, 2.58);
+    assert.equal(body.additionalTimeLogIds, undefined);
+
+    assert.equal(db.timeLogs.length, 1, 'one local day, one row');
+    assert.equal(db.timeLogs[0].status, 'logged');
+    assert.equal(db.timeLogs[0].elapsed_seconds, 9302);
+    assert.equal(db.timeLogs[0].hours, 2.58);
+    assert.deepEqual(db.segments.map(segment => segment.id), [
+        '08ca806f-5abb-4526-a4fe-182c0026730a', 'd086adff-e14e-4fb0-a4b3-3c2742ebdd78',
+    ], 'stop adds no segment and keeps the stored ones');
+    assert.deepEqual(synced, [LOG]);
+});
+
+test('a bot stop, pause or resume never touches its own needs_review entry', async () => {
+    const { db, clock, deps, synced } = world('2026-11-05T23:44:06.900Z', {
+        status: 'needs_review', timer_started_at: null, elapsed_seconds: 7200, hours: 2, date: '2026-11-05',
+        description: 'Create SEO Roadmap & Recommendations List',
+    });
+    clock.now = new Date('2026-11-06T03:00:00.000Z');
+    const before = structuredClone(db.timeLogs[0]);
+    for (const [path, body] of [
+        [BOT_TIMER_STOP_PATH, { idempotencyKey: 'stop-held', taskId: TASK, timeZone: 'America/Los_Angeles' }],
+        [BOT_TIMER_PAUSE_PATH, { idempotencyKey: 'pause-held' }],
+        [BOT_TIMER_RESUME_PATH, { idempotencyKey: 'resume-held', taskId: TASK }],
+    ] as const) {
+        const response = await handleBotRequest(request(path, body), deps);
+        assert.equal(response.status, 404, path);
+    }
+    assert.deepEqual(db.timeLogs[0], before);
+    assert.deepEqual(synced, []);
 });
