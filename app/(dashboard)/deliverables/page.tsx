@@ -166,12 +166,12 @@ export default function DeliverablesPage() {
                     </div>
                     {/* Month switcher */}
                     <div className="flex items-center gap-1 bg-card rounded-lg p-1 border border-border">
-                        <button onClick={() => setMonthOffset((o) => o - 1)} className="p-1.5 rounded text-muted-foreground hover:text-foreground transition-colors">
-                            <ChevronLeft className="h-4 w-4" />
+                        <button type="button" aria-label="Previous month" onClick={() => setMonthOffset((o) => o - 1)} className="p-1.5 rounded text-muted-foreground hover:text-foreground transition-colors">
+                            <ChevronLeft aria-hidden="true" className="h-4 w-4" />
                         </button>
                         <span className="text-sm font-medium px-1 min-w-[130px] text-center">{monthDisplay(month)}</span>
-                        <button onClick={() => setMonthOffset((o) => o + 1)} className="p-1.5 rounded text-muted-foreground hover:text-foreground transition-colors">
-                            <ChevronRight className="h-4 w-4" />
+                        <button type="button" aria-label="Next month" onClick={() => setMonthOffset((o) => o + 1)} className="p-1.5 rounded text-muted-foreground hover:text-foreground transition-colors">
+                            <ChevronRight aria-hidden="true" className="h-4 w-4" />
                         </button>
                     </div>
                     <p className="text-xs text-muted-foreground">Deliverables are generated daily.</p>

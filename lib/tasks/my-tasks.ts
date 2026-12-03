@@ -46,6 +46,30 @@ export function filterTasks(tasks: Task[], filter: TaskFilter, today: string, us
     });
 }
 
+export function matchesTaskClientFilter(task: Task, clientFilter: string | null): boolean {
+    return !clientFilter || task.clientId === clientFilter ||
+        (task.clientName?.toLowerCase().includes(clientFilter.toLowerCase()) ?? false);
+}
+
+export function createdTaskHiddenReason(
+    task: Task,
+    filter: TaskFilter,
+    today: string,
+    userId: string,
+    clientFilter: string | null = null,
+): string | null {
+    if (!matchesTaskClientFilter(task, clientFilter)) {
+        return 'It isn’t shown here because it doesn’t match the current client filter.';
+    }
+    if (filterTasks([task], filter, today, userId).length > 0) return null;
+    if (filter === 'mine') {
+        return filterTasks([task], 'unassigned', today).length > 0
+            ? 'It isn’t shown in My Tasks because it’s unassigned.'
+            : 'It isn’t shown in My Tasks because it isn’t assigned to you.';
+    }
+    return `It isn’t shown here because it doesn’t match the ${taskFilterLabels[filter]} filter.`;
+}
+
 export function groupMyTasks(tasks: Task[], today: string) {
     const groups = { overdue: [] as Task[], today: [] as Task[], upcoming: [] as Task[], completed: [] as Task[] };
     for (const task of tasks) {

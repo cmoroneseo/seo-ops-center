@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countMyOverdueTasks, filterTasks, groupMyTasks, localDateKey, myTasksSubtitle, resolveTaskFilter } from './my-tasks';
+import { countMyOverdueTasks, createdTaskHiddenReason, filterTasks, groupMyTasks, localDateKey, myTasksSubtitle, resolveTaskFilter } from './my-tasks';
 import type { Task } from '../types';
 
 test('task filter defaults to the personal queue unless scoped to a client', () => {
@@ -56,4 +56,20 @@ test('the overdue count includes only open past-due tasks assigned to the curren
     assert.equal(countMyOverdueTasks(tasks, today, 'me'), 2);
     assert.equal(countMyOverdueTasks(tasks, today), 0);
     assert.equal(countMyOverdueTasks(tasks, today, null), 0);
+});
+
+test('task creation explains when My Tasks hides an unassigned or teammate task', () => {
+    const task = { status: 'todo', assigneeIds: [], assignees: [] } as Task;
+    assert.match(createdTaskHiddenReason(task, 'mine', '2026-11-20', 'me') ?? '', /unassigned/i);
+    assert.match(createdTaskHiddenReason({ ...task, assigneeIds: ['another'] }, 'mine', '2026-11-20', 'me') ?? '', /assigned to you/i);
+    assert.equal(createdTaskHiddenReason({ ...task, assigneeIds: ['me'] }, 'mine', '2026-11-20', 'me'), null);
+    assert.equal(createdTaskHiddenReason(task, 'all', '2026-11-20', 'me'), null);
+});
+
+test('task creation uses the same status and client filters as the task list', () => {
+    const task = { status: 'todo', clientId: 'client-one', clientName: 'Phase Test Co' } as Task;
+    assert.match(createdTaskHiddenReason(task, 'done', '2026-11-20', 'me') ?? '', /Completed/);
+    assert.match(createdTaskHiddenReason(task, 'all', '2026-11-20', 'me', 'client-two') ?? '', /client filter/i);
+    assert.equal(createdTaskHiddenReason(task, 'todo', '2026-11-20', 'me', 'client-one'), null);
+    assert.equal(createdTaskHiddenReason(task, 'all', '2026-11-20', 'me', 'phase TEST'), null);
 });

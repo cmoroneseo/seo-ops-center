@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { OverviewCommand } from '@/components/seo-plan/OverviewCommand';
+import { OverviewCommand, type OverviewItem } from '@/components/seo-plan/OverviewCommand';
 import { monthKey } from '@/lib/marketing-plan-execution';
 import { onboardingProgress, taskDateCounts } from '@/lib/seo-plan/overview';
 import { loadClientTasks, loadMarketingPlan } from '@/lib/seo-plan/prefetch';
@@ -12,13 +12,18 @@ type Load = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; it
 function overviewOnboarding(load: { items: MarketingPlanItem[] }): {
     done: number;
     total: number;
-    items: { id: string; title: string; done: boolean }[];
+    items: OverviewItem[];
 } {
     const progress = onboardingProgress(load.items);
     return {
         done: progress.done,
         total: progress.total,
-        items: progress.items.map(item => ({ id: item.id, title: item.title, done: item.status === 'done' })),
+        items: progress.items.map(item => ({
+            id: item.id,
+            taskId: item.taskId,
+            title: item.title,
+            done: item.status === 'done',
+        })),
     };
 }
 
