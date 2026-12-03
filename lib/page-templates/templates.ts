@@ -57,9 +57,9 @@ export const PAGE_TEMPLATES: readonly PageTemplate[] = [
         primaryLink: 'Link each city service card to its core service page, and link back from relevant core service pages. Mention nearby areas only when the coverage information is useful.',
         sections: [
             { title: '[Primary trade] in [City]', kind: 'hero', guidance: 'Name the trade and real city coverage clearly. Include a call or quote CTA. Say “serving” rather than implying an office if one does not exist.' },
-            { title: 'Recent work near [City]', kind: 'proof', guidance: 'Show a verified job, local photo, or attributable review that supports local service. Explain what happened, not just where.' },
-            { title: 'Services available in [City]', kind: 'grid', guidance: 'Show only the actual service menu in this city. Use concise descriptions and links to the main service pages.' },
             { title: 'Where and how we serve [City]', kind: 'intro', guidance: 'Resolve coverage, access, travel, response, or scheduling questions with accurate service boundaries. Skip generic city history and landmark lists.' },
+            { title: 'Services available in [City]', kind: 'grid', guidance: 'Show only the actual service menu in this city. Use concise descriptions and links to the main service pages.' },
+            { title: 'Recent work near [City]', kind: 'proof', guidance: 'Show a verified job, local photo, or attributable review that supports local service. Explain what happened, not just where.' },
             { title: 'How to get service', kind: 'steps', optional: true, guidance: 'Give the local booking steps, service hours, or dispatch expectations if they differ or help a visitor decide.' },
             faq,
             quote,
@@ -74,8 +74,8 @@ export const PAGE_TEMPLATES: readonly PageTemplate[] = [
         primaryLink: 'Link to the city hub and core service page; link back from the city hub when the dedicated page adds value. Do not create every service × city combination.',
         sections: [
             { title: '[Service] in [City]', kind: 'hero', guidance: 'Lead with the specific job and city. Show a verified local project photo or other relevant evidence near the primary quote or call CTA.' },
-            { title: 'What you need to know locally', kind: 'intro', guidance: 'Explain the real local constraint or service difference. Cite the source for claims about water, weather, codes, or permits; otherwise omit them.' },
             { title: 'A local example', kind: 'proof', guidance: 'Show problem, work performed, and outcome. Use a permitted photo or attributable review. Do not invent a case study.' },
+            { title: 'What you need to know locally', kind: 'intro', optional: true, guidance: 'Explain the real local constraint or service difference. Cite the source for claims about water, weather, codes, or permits; otherwise omit them.' },
             { title: 'Options and next steps', kind: 'steps', guidance: 'Summarize options and the first decision. Link to the main service guide rather than repeating it.' },
             faq,
             quote,

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { buildTemplateBrief, PAGE_TEMPLATES, pageTemplateById } from './templates.ts';
 import { TEMPLATE_REFERENCES } from './evidence.ts';
+import { TEMPLATE_EXAMPLES, type TemplateExampleView } from './examples.ts';
 import { FOOTER_LINKS } from '../nav/staff-shell.ts';
 
 test('three reusable wireframes cover distinct service and local intents', () => {
@@ -14,7 +15,8 @@ test('three reusable wireframes cover distinct service and local intents', () =>
         assert(t.sections.some(s => s.kind === 'proof' && !s.optional));
         assert(t.checks.length >= 3);
     }
-    assert(PAGE_TEMPLATES[1].sections.findIndex(s => s.kind === 'proof') < PAGE_TEMPLATES[1].sections.findIndex(s => s.kind === 'grid'));
+    assert(PAGE_TEMPLATES[1].sections.findIndex(s => s.kind === 'intro') < PAGE_TEMPLATES[1].sections.findIndex(s => s.kind === 'grid'));
+    assert.equal(PAGE_TEMPLATES[2].sections[1].kind, 'proof');
     assert.match(PAGE_TEMPLATES[2].avoidWhen, /only the city name changes/);
 });
 
@@ -51,4 +53,18 @@ test('library is linked in the shared staff navigation and uses the same brief f
     assert.match(view, /navigator\.clipboard\.writeText\(buildTemplateBrief\(template, inputs\)\)/);
     assert.match(view, /new Blob\(\[buildTemplateBrief\(template, inputs\)\]/);
     assert.match(view, /aria-pressed=\{view === 'mobile'\}/);
+});
+
+test('all templates ship distinct lightweight artwork for desktop and mobile', () => {
+    for (const template of PAGE_TEMPLATES) {
+        const example = TEMPLATE_EXAMPLES[template.id];
+        assert(example.title && example.takeaway);
+        assert(example.sizes.mobile.width < example.sizes.desktop.width);
+        for (const view of ['desktop', 'mobile'] satisfies TemplateExampleView[]) {
+            const asset = new URL('../../public/page-template-examples/' + template.id + '-' + view + '.webp', import.meta.url);
+            const bytes = readFileSync(asset);
+            assert.equal(bytes.subarray(8, 12).toString(), 'WEBP');
+            assert(bytes.length < 300_000, 'Keep each preview under 300 kB.');
+        }
+    }
 });

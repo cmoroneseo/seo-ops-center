@@ -1,12 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowDownToLine, ArrowUpRight, BookOpen, Check, Clipboard, Columns2, LayoutTemplate, MapPin, Monitor, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { buildTemplateBrief, PAGE_TEMPLATES, type BriefInputs, type PageTemplate } from '@/lib/page-templates/templates';
+import { TEMPLATE_EXAMPLES, type TemplateExampleView } from '@/lib/page-templates/examples';
 import { GOOGLE_DOORWAY_GUIDANCE, GOOGLE_HELPFUL_CONTENT, RESEARCH_DATE, TEMPLATE_REFERENCES } from '@/lib/page-templates/evidence';
 
 const fields = [
@@ -15,46 +17,13 @@ const fields = [
     { key: 'city', label: 'City / market', placeholder: 'e.g. Riverside, CA' },
 ] as const;
 
-const previews: Record<PageTemplate['sections'][number]['kind'], string> = {
-    hero: 'Headline, value proposition, action, real photo',
-    intro: 'Short explanation and decision points',
-    grid: 'Service or option cards with links',
-    proof: 'Project photo and supporting evidence',
-    steps: 'Three clear steps',
-    faq: 'Customer questions and answers',
-    cta: 'Primary call or quote action',
-};
-
-function Skeleton({ kind, compact }: { kind: keyof typeof previews; compact: boolean }) {
-    const bar = 'h-1.5 rounded-full bg-muted-foreground/20';
-    return (
-        <div aria-hidden="true" className="mt-3">
-            {kind === 'hero' || kind === 'proof' ? (
-                <div className={cn('grid gap-3', !compact && 'sm:grid-cols-[1.2fr_1fr]')}>
-                    <div className="space-y-2 pt-1">
-                        <div className={cn(bar, 'w-4/5')} /><div className={cn(bar, 'w-3/5')} />
-                        {kind === 'hero' && <div className="mt-2 h-3 w-14 rounded bg-primary/45" />}
-                    </div>
-                    <div className="min-h-9 rounded border border-dashed border-border bg-muted/75" />
-                </div>
-            ) : kind === 'grid' || kind === 'steps' ? (
-                <div className={cn('grid gap-2', !compact && 'sm:grid-cols-3')}>
-                    {[0, 1, 2].map(i => <div key={i} className="space-y-1.5 rounded border border-border p-2"><div className={cn(bar, 'w-full')} /><div className={cn(bar, 'w-2/3')} /></div>)}
-                </div>
-            ) : kind === 'cta' ? (
-                <div className="h-3 w-24 rounded bg-primary/45" />
-            ) : (
-                <div className="space-y-2"><div className={cn(bar, 'w-11/12')} /><div className={cn(bar, 'w-3/4')} /></div>
-            )}
-        </div>
-    );
-}
-
 export default function PageTemplateLibrary({ template }: { template: PageTemplate }) {
-    const [view, setView] = useState<'desktop' | 'mobile'>('desktop');
+    const [view, setView] = useState<TemplateExampleView>('desktop');
     const [inputs, setInputs] = useState<BriefInputs>({});
     const [notice, setNotice] = useState<{ templateId: string; message: string } | null>(null);
     const references = TEMPLATE_REFERENCES[template.id];
+    const example = TEMPLATE_EXAMPLES[template.id];
+    const exampleImage = '/page-template-examples/' + template.id + '-' + view + '.webp';
 
     async function copyBrief() {
         try {
@@ -86,7 +55,7 @@ export default function PageTemplateLibrary({ template }: { template: PageTempla
                 </div>
                 <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Page Template Library</h1>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-                    Start with the page that matches the search. Compare the wireframe with real pages, then hand your writer a reusable brief.
+                    Start with the page that matches the search. Compare the visual example with real pages, then hand your writer a reusable brief.
                 </p>
             </header>
 
@@ -106,11 +75,11 @@ export default function PageTemplateLibrary({ template }: { template: PageTempla
             </nav>
 
             <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.65fr)]">
-                <section aria-labelledby="wireframe-title" className="rounded-2xl border border-border bg-card">
+                <section aria-labelledby="wireframe-title" className="min-w-0 rounded-2xl border border-border bg-card">
                     <header className="space-y-4 border-b border-border p-5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div><h2 id="wireframe-title" className="text-lg font-semibold">{template.name} wireframe</h2><code className="mt-1 block break-all text-xs text-muted-foreground">{template.path}</code></div>
-                            <div role="group" aria-label="Wireframe display size" className="flex rounded-lg border border-border bg-background p-0.5">
+                            <div><h2 id="wireframe-title" className="text-lg font-semibold">{template.name}</h2><code className="mt-1 block break-all text-xs text-muted-foreground">{template.path}</code></div>
+                            <div role="group" aria-label="Example display size" className="flex rounded-lg border border-border bg-background p-0.5">
                                 <Button size="sm" variant={view === 'desktop' ? 'secondary' : 'ghost'} aria-pressed={view === 'desktop'} onClick={() => setView('desktop')}><Monitor aria-hidden />Desktop</Button>
                                 <Button size="sm" variant={view === 'mobile' ? 'secondary' : 'ghost'} aria-pressed={view === 'mobile'} onClick={() => setView('mobile')}><Smartphone aria-hidden />Mobile</Button>
                             </div>
@@ -120,28 +89,36 @@ export default function PageTemplateLibrary({ template }: { template: PageTempla
                             <p><strong className="font-medium">Skip when</strong><br /><span className="text-muted-foreground">{template.avoidWhen}</span></p>
                         </div>
                     </header>
-                    <div className="bg-muted/25 p-4 sm:p-6">
-                        <div className={cn('mx-auto rounded-xl border border-border bg-background', view === 'mobile' ? 'max-w-[360px]' : 'max-w-3xl')}>
-                            <div aria-hidden className="flex gap-1.5 border-b border-border bg-muted/40 px-4 py-3">
-                                {[0, 1, 2].map(i => <span key={i} className="size-2 rounded-full bg-muted-foreground/30" />)}
+                    <figure className="space-y-3 bg-muted/25 p-4 sm:p-5">
+                        <figcaption className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <p className="text-sm font-semibold">{example.title}</p>
+                                <p className="mt-0.5 text-xs text-muted-foreground">Illustrative example for fictional Fieldwork Plumbing</p>
                             </div>
-                            <ol className="space-y-3 p-3 sm:p-4">
-                                {template.sections.map((section, index) => (
-                                    <li key={section.title} className={cn('grid gap-x-4 gap-y-2 rounded-lg border border-border p-3', view === 'desktop' && 'md:grid-cols-[minmax(0,1fr)_minmax(0,1.18fr)]')}>
-                                        <div>
-                                            <div className="flex items-start gap-2 text-sm">
-                                                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">{String(index + 1).padStart(2, '0')}</span>
-                                                <h3 className="font-semibold">{section.title}</h3>
-                                            </div>
-                                            <p className="mt-1.5 text-xs text-muted-foreground">{previews[section.kind]}{section.optional ? ' · Optional' : ''}</p>
-                                            <Skeleton kind={section.kind} compact={view === 'mobile'} />
-                                        </div>
-                                        <p className="text-sm leading-6 text-muted-foreground">{section.guidance}</p>
-                                    </li>
-                                ))}
-                            </ol>
+                            <a href={exampleImage} target="_blank" rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline underline-offset-2">
+                                Open full-size preview<span className="sr-only"> (opens in a new tab)</span><ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
+                            </a>
+                        </figcaption>
+                        <div key={exampleImage} role="region" aria-label={view === 'mobile' ? 'Scrollable mobile design' : 'Scrollable desktop design'} tabIndex={0}
+                            className="max-h-[36rem] overflow-auto rounded-xl border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                            <Image src={exampleImage} alt={example.title + ', ' + view + ' page mockup for Fieldwork Plumbing.'}
+                                {...example.sizes[view]} unoptimized
+                                className={cn('mx-auto h-auto w-full', view === 'mobile' ? 'max-w-[430px]' : 'min-w-[540px]')} />
                         </div>
-                    </div>
+                        <p className="text-xs leading-5 text-muted-foreground">{example.takeaway} Scroll inside the preview to see the whole layout.</p>
+                    </figure>
+                    <details className="border-t border-border p-5">
+                        <summary className="cursor-pointer text-sm font-semibold">Page structure and writing guidance</summary>
+                        <ol className="mt-3 list-decimal space-y-3 pl-5 marker:text-muted-foreground">
+                            {template.sections.map(section => (
+                                <li key={section.title} className="pl-1 text-sm leading-6">
+                                    <h3 className="font-semibold">{section.title}{section.optional ? ' (optional)' : ''}</h3>
+                                    <p className="text-muted-foreground">{section.guidance}</p>
+                                </li>
+                            ))}
+                        </ol>
+                    </details>
                     <div className="border-t border-border p-5"><h3 className="mb-1 text-sm font-semibold">Internal links</h3><p className="text-sm leading-6 text-muted-foreground">{template.primaryLink}</p></div>
                 </section>
 
