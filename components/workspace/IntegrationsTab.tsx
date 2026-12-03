@@ -11,6 +11,7 @@ import { GooglePropertyPicker } from './GooglePropertyPicker';
 import { BasecampImportModal } from './BasecampImportModal';
 import { BasecampPlanListFields } from './BasecampPlanListFields';
 import { ClientSheetSync } from './ClientSheetSync';
+import { SemrushProjectSettings } from './SemrushProjectSettings';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { cn } from '@/lib/utils';
 import { ga4PickerRequested } from '@/lib/agency-dashboard/ga4-link';
@@ -979,6 +980,8 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
             </div>
 
             </div>
+
+            {orgId && <SemrushProjectSettings key={orgId + ":" + clientId} organizationId={orgId} clientId={clientId} />}
 
             <div className="rounded-xl border border-border/30 bg-muted/20 p-4 text-xs text-muted-foreground space-y-1">
                 <p className="font-medium text-foreground/60">How it works</p>

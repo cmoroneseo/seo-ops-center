@@ -7,6 +7,7 @@ import { useOrganization } from '@/components/providers/organization-provider';
 import { useClients } from '@/lib/hooks/use-clients';
 import { reportsBuilderHref, reportsNavHref } from '@/lib/reports/close-nav';
 import { AhrefsPositionTracking } from '@/components/reports/AhrefsPositionTracking';
+import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
 import {
     isPositionTrackingRange,
     POSITION_TRACKING_METHOD,
@@ -197,7 +198,7 @@ function ReportControls({ organizationId, initialClientId, gscEnabled, viewer }:
 }) {
     const { clients, isLoading } = useClients({ statuses: ['Active', 'Onboarding', 'Paused'] });
     const [selection, setSelection] = useState(initialClientId);
-    const [source, setSource] = useState<'gsc' | 'ahrefs'>(gscEnabled ? 'gsc' : 'ahrefs');
+    const [source, setSource] = useState<'semrush' | 'gsc' | 'ahrefs'>('semrush');
     const [range, setRange] = useState<PositionTrackingRange>('28');
     const [retry, setRetry] = useState(0);
     const [loaded, setLoaded] = useState<{ key: string; value: FetchState }>();
@@ -227,7 +228,7 @@ function ReportControls({ organizationId, initialClientId, gscEnabled, viewer }:
 
     return (
         <>
-            <div className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-3">
+            <div className={`grid gap-3 rounded-xl border border-border bg-card p-4 ${source === 'semrush' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
                 <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
                     Client
                     <select className={control} value={clientId} onChange={event => setSelection(event.target.value)} disabled={isLoading || !clients.length}>
@@ -237,12 +238,16 @@ function ReportControls({ organizationId, initialClientId, gscEnabled, viewer }:
                 </label>
                 <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
                     Position source
-                    <select value={source} onChange={event => setSource(event.target.value === 'ahrefs' ? 'ahrefs' : 'gsc')} className={control}>
+                    <select value={source} onChange={event => {
+                        const value = event.target.value;
+                        if (value === 'semrush' || value === 'ahrefs' || (value === 'gsc' && gscEnabled)) setSource(value);
+                    }} className={control}>
+                        <option value="semrush">Semrush Position Tracking</option>
                         <option value="gsc" disabled={!gscEnabled}>Search Console averages{!gscEnabled ? ' (disabled)' : ''}</option>
                         <option value="ahrefs">Ahrefs Rank Tracker</option>
                     </select>
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+                {source !== 'semrush' && <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
                     {source === 'gsc' ? 'Comparison window' : 'Compare with'}
                     <select className={control} value={range} onChange={event => {
                         if (isPositionTrackingRange(event.target.value)) setRange(event.target.value);
@@ -251,10 +256,11 @@ function ReportControls({ organizationId, initialClientId, gscEnabled, viewer }:
                             <option key={days} value={days}>{source === 'gsc' ? `Last ${days} days vs prior ${days} days` : `${days} days earlier`}</option>
                         ))}
                     </select>
-                </label>
+                </label>}
             </div>
             {isLoading ? <p role="status" className="text-sm text-muted-foreground">Loading clients…</p> :
                 !client ? <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">{clients.length ? 'Choose a client to compare its tracked keywords.' : 'There are no available clients in this organization.'}</p> :
+                source === 'semrush' ? <SemrushPositionTracking key={clientId} organizationId={organizationId} clientId={clientId} clientName={client.clientName} viewer={viewer} download={downloadCsv} /> :
                 source === 'ahrefs' ? <AhrefsPositionTracking key={key} organizationId={organizationId} clientId={clientId} clientName={client.clientName} range={range} viewer={viewer} download={downloadCsv} /> :
                 data.state === 'loading' ? <p role="status" className="text-sm text-muted-foreground">Loading stored keyword positions…</p> :
                 data.state === 'error' ? <div className="rounded-xl border border-border bg-card p-4 text-sm"><p role="alert">{data.message}</p><button type="button" onClick={() => setRetry(value => value + 1)} className="mt-2 text-primary underline">Try again</button></div> :
@@ -277,7 +283,7 @@ export function PositionTrackingReport({ enabled, initialClientId }: { enabled: 
             <header>
                 <p className="flex items-center gap-2 text-xs font-medium text-primary"><BarChart3 aria-hidden="true" className="h-4 w-4" /> Search reporting</p>
                 <h1 id="position-report-heading" className="mt-2 text-3xl font-bold tracking-tight">Position Tracking Report</h1>
-                <p className="mt-2 max-w-3xl text-sm text-muted-foreground">Compare tracked positions from one source at a time. Search Console averages are never mixed with Ahrefs Rank Tracker snapshots.</p>
+                <p className="mt-2 max-w-3xl text-sm text-muted-foreground">Compare ranks from your existing Semrush Position Tracking projects. Search Console averages and Ahrefs Rank Tracker remain separate sources.</p>
             </header>
             {isLoading ? (
                 <p role="status" className="text-sm text-muted-foreground">Loading the organization…</p>
@@ -286,6 +292,9 @@ export function PositionTrackingReport({ enabled, initialClientId }: { enabled: 
             ) : <p className="rounded-xl border border-border bg-card p-4 text-sm">Select an organization to view this report.</p>}
             <aside className="rounded-xl border border-border bg-muted/25 p-4 text-sm">
                 <p className="font-medium">About the sources</p>
+                <p className="mt-1 text-muted-foreground">
+                    Semrush uses the campaign’s tracking settings and saved comparison dates. Follow the unit estimate before loading a page of ranking data.
+                </p>
                 <p className="mt-1 text-muted-foreground">
                     {POSITION_TRACKING_METHOD}. The current window ends on the latest stored final day. These impression-weighted averages are not ranks for a specific city or device.
                     {!enabled && ' Search Console keyword tracking is disabled on this deployment.'}

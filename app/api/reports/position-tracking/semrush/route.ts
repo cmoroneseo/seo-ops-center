@@ -1,0 +1,18 @@
+import { createSemrushPositionTrackingHandler } from '@/lib/reports/position-tracking-semrush-route';
+import { resolveSessionOrganization } from '@/lib/reports/session-org';
+import { loadSemrushClientConfig } from '@/lib/reports/semrush-config';
+import { createAdminClient } from '@/lib/supabase/admin';
+
+export const dynamic = 'force-dynamic';
+
+export const POST = createSemrushPositionTrackingHandler({
+    authorize: resolveSessionOrganization,
+    clientExists: async (organizationId, clientId) => {
+        const { data, error } = await createAdminClient().from('clients').select('id')
+            .eq('organization_id', organizationId).eq('id', clientId).maybeSingle();
+        if (error) throw new Error('Unable to verify the client.');
+        return data != null;
+    },
+    loadConfig: loadSemrushClientConfig,
+    now: () => new Date(),
+});
