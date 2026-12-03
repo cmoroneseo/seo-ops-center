@@ -67,6 +67,28 @@ test('overview counts selected onboarding work and undated tasks without a due c
     assert.match(html, /These hours start after launch|Hours start after launch/);
 });
 
+test('linked onboarding rows navigate to their execution task and plan-only rows keep the plan action', () => {
+    const html = renderToStaticMarkup(createElement(OverviewCommand, {
+        hoursLabel: 'Hours start after launch',
+        monthLabel: 'October 2026',
+        onboarding: {
+            status: 'ready',
+            done: 0,
+            total: 2,
+            items: [
+                { id: 'plan-a', taskId: 'task-a', title: 'Confirm website and CMS access', done: false },
+                { id: 'plan-b', title: 'Review the draft plan', done: false },
+            ],
+        },
+        tasks: { status: 'ready', due: [] },
+        onOpenPlan: () => {},
+        onOpenTasks: () => {},
+    }));
+    assert.match(html, /<a [^>]*href="\/tasks\?task=task-a"[^>]*><span[^>]*>Confirm website and CMS access<\/span>/);
+    assert.match(html, /<button [^>]*><span[^>]*>Review the draft plan<\/span>/);
+    assert.doesNotMatch(html, /href="\/tasks\?task=plan-[ab]"/);
+});
+
 test('v2 navigation is Summary, Plan, Tasks, Search, and More', () => {
     const html = renderToStaticMarkup(createElement(WorkspaceNav, {
         active: 'overview',

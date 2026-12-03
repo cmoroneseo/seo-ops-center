@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Plus, LayoutGrid, List, Calendar, X, LayoutTemplate } from 'lucide-react';
+import { Plus, LayoutGrid, List, Calendar, X, LayoutTemplate, CheckCircle2 } from 'lucide-react';
 import { TaskCard } from '@/components/tasks/TaskCard';
 import { TaskListView } from '@/components/tasks/TaskListView';
 import { TaskCalendarView } from '@/components/tasks/TaskCalendarView';
@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { MyTasksQueue } from '@/components/tasks/MyTasksQueue';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
-import { filterTasks, groupMyTasks, localDateKey, myTasksSubtitle, resolveTaskFilter, taskFilterLabels, type TaskFilter } from '@/lib/tasks/my-tasks';
+import { createdTaskHiddenReason, filterTasks, groupMyTasks, localDateKey, matchesTaskClientFilter, myTasksSubtitle, resolveTaskFilter, taskFilterLabels, type TaskFilter } from '@/lib/tasks/my-tasks';
 import { useSearchParams } from 'next/navigation';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { getTasks } from '@/lib/supabase/tasks';
@@ -47,6 +47,7 @@ export default function TasksPage() {
     const [selectedTask, setSelectedTask] = useState<Task | null>(null);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
+    const [createdTaskId, setCreatedTaskId] = useState<string | null>(null);
     const [tasks, setTasks] = useState<Task[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadedTasksOrganizationId, setLoadedTasksOrganizationId] = useState<string | null>(null);
@@ -105,12 +106,18 @@ export default function TasksPage() {
     const isLoading = organizationLoading || loading ||
         loadedTasksOrganizationId !== (organization?.id ?? null) ||
         (filterMode === 'mine' && memberLoading);
-    const scopedTasks = isLoading ? [] : tasks.filter(task =>
-        !clientFilter || task.clientId === clientFilter ||
-        task.clientName?.toLowerCase().includes(clientFilter.toLowerCase())
-    );
+    const scopedTasks = isLoading ? [] : tasks.filter(task => matchesTaskClientFilter(task, clientFilter));
     const filteredTasks = filterTasks(scopedTasks, filterMode, today, userId);
     const groups = groupMyTasks(filterMode === 'mine' ? filteredTasks : [], today);
+    const createdTask = createdTaskId
+        ? tasks.find(task => task.id === createdTaskId && task.organizationId === organization?.id)
+        : undefined;
+    const createdTaskReason = createdTask
+        ? createdTaskHiddenReason(createdTask, filterMode, today, userId, clientFilter)
+        : null;
+    const createdTaskMessage = createdTask ? `Task created.${createdTaskReason ? ` ${createdTaskReason}` : ''}` : '';
+    const createdTaskParams = new URLSearchParams(searchParams.toString());
+    if (createdTask) createdTaskParams.set('task', createdTask.id);
 
     const clearTaskQuery = () => {
         if (!taskQuery) return;
@@ -132,6 +139,7 @@ export default function TasksPage() {
 
     const handleTaskCreated = (created: Task) => {
         setTasks(prev => [created, ...prev]);
+        setCreatedTaskId(created.id);
     };
 
     return (
@@ -140,6 +148,7 @@ export default function TasksPage() {
                 <div className="min-w-0">
                     <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{filterMode === 'mine' ? 'My Tasks' : 'Task List'}</h2>
                     <p className="text-muted-foreground text-sm">{filterMode === 'mine' ? (isLoading ? 'Loading tasks…' : myTasksSubtitle(groups)) : 'View and manage team tasks.'}</p>
+                    <span role="status" className="sr-only">{createdTaskMessage}</span>
                 </div>
                 <div className="flex max-w-full flex-wrap items-center gap-2">
                     {/* View toggle */}
@@ -195,6 +204,31 @@ export default function TasksPage() {
                     </button>
                 </div>
             </div>
+
+            {createdTask && (
+                <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">
+                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
+                    <p aria-hidden="true" className="min-w-0 flex-1">
+                        <span className="font-medium">Task created.</span>
+                        {createdTaskReason && <span className="text-muted-foreground"> {createdTaskReason}</span>}
+                    </p>
+                    <Link
+                        href={`/tasks?${createdTaskParams}`}
+                        scroll={false}
+                        className="font-semibold text-primary underline underline-offset-2"
+                    >
+                        View task
+                    </Link>
+                    <button
+                        type="button"
+                        aria-label="Dismiss task creation confirmation"
+                        className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
+                        onClick={() => setCreatedTaskId(null)}
+                    >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                </div>
+            )}
 
             <nav aria-label="Task filters" className="flex max-w-full shrink-0 flex-wrap gap-2">
                 {(Object.keys(taskFilterLabels) as TaskFilter[]).map(filter => {

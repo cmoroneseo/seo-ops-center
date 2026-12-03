@@ -139,17 +139,21 @@ export function ClientDeliverablesTab({ organizationId, clientId, clientName, cl
                 <div className="flex items-center gap-2">
                     <div className="flex items-center gap-1 bg-background rounded-lg p-1 border border-border">
                         <button
+                            type="button"
+                            aria-label="Previous month"
                             onClick={() => setMonthOffset((o) => o - 1)}
                             className="p-1 rounded text-muted-foreground hover:text-foreground transition-colors"
                         >
-                            <ChevronLeft className="h-3.5 w-3.5" />
+                            <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
                         </button>
                         <span className="text-xs font-medium px-1 min-w-[110px] text-center">{monthDisplay(month)}</span>
                         <button
+                            type="button"
+                            aria-label="Next month"
                             onClick={() => setMonthOffset((o) => o + 1)}
                             className="p-1 rounded text-muted-foreground hover:text-foreground transition-colors"
                         >
-                            <ChevronRight className="h-3.5 w-3.5" />
+                            <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
                         </button>
                     </div>
                     <button

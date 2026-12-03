@@ -1,7 +1,10 @@
 'use client';
 
+import Link from 'next/link';
+
 export interface OverviewItem {
     id: string;
+    taskId?: string;
     title: string;
     done: boolean;
 }
@@ -66,14 +69,22 @@ export function OverviewCommand({
                     </div>
                     {onboarding.status === 'ready' && onboardingItems.length > 0 && (
                         <ul className="divide-y divide-border">
-                            {onboardingItems.map(item => (
-                                <li key={item.id}>
-                                    <button type="button" onClick={onOpenPlan} className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm hover:text-primary">
-                                        <span className={item.done ? 'text-muted-foreground' : 'font-medium'}>{item.title}</span>
-                                        <span className="text-xs text-muted-foreground">{item.done ? 'Done' : 'Open'}</span>
-                                    </button>
-                                </li>
-                            ))}
+                            {onboardingItems.map(item => {
+                                const className = 'flex w-full items-center justify-between gap-3 py-3 text-left text-sm hover:text-primary';
+                                const content = <>
+                                    <span className={item.done ? 'text-muted-foreground' : 'font-medium'}>{item.title}</span>
+                                    <span className="text-xs text-muted-foreground">{item.done ? 'Done' : 'Open'}</span>
+                                </>;
+                                return (
+                                    <li key={item.id}>
+                                        {item.taskId ? (
+                                            <Link href={`/tasks?task=${encodeURIComponent(item.taskId)}`} className={className}>{content}</Link>
+                                        ) : (
+                                            <button type="button" onClick={onOpenPlan} className={className}>{content}</button>
+                                        )}
+                                    </li>
+                                );
+                            })}
                         </ul>
                     )}
                 </section>
