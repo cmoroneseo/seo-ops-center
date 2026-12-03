@@ -22,6 +22,10 @@ export interface RankTrackerRow {
     traffic: number | null;
     /** Keyword Difficulty on Ahrefs' 0–100 scale. Null when unmeasured. */
     keywordDifficulty: number | null;
+    /** Optional detail used by the standalone Position Tracking report. */
+    locationPrevious?: string | null;
+    checkedAt?: string | null;
+    checkedAtPrevious?: string | null;
 }
 
 export type RankTrackerResult =
@@ -38,6 +42,9 @@ export interface RankTrackerOptions {
     sortDir?: 'asc' | 'desc';
     /** Extra optional columns to fetch beyond the always-included core set. */
     columns?: ('traffic' | 'keyword_difficulty')[];
+    /** Explicitly scope the credentials query when the caller knows the authorized organization. */
+    organizationId?: string;
+    includeSnapshotDetails?: boolean;
 }
 
 /**
@@ -67,12 +74,15 @@ export async function fetchAhrefsRankTracker(
     // No sync_status filter — that field reflects the domain-metrics fetch
     // (fetchAhrefs.ts), a separate feature. Rank Tracker just needs its own
     // credentials to be present, regardless of whether the other one is erroring.
-    const { data: row } = await admin
+    const integration = admin
         .from('client_integrations')
         .select('credentials')
         .eq('client_id', clientId)
-        .eq('service', 'ahrefs')
-        .maybeSingle();
+        .eq('service', 'ahrefs');
+    const { data: row, error } = await (opts.organizationId
+        ? integration.eq('organization_id', opts.organizationId)
+        : integration).maybeSingle();
+    if (error) return { status: 'error', message: 'Could not read the Rank Tracker connection.' };
 
     const creds = (row?.credentials ?? {}) as Record<string, any>;
     const apiKey = creds.api_key as string | undefined;
@@ -85,7 +95,10 @@ export async function fetchAhrefsRankTracker(
     const sortDir = opts.sortDir ?? 'desc';
     const extraColumns = opts.columns ?? [];
 
-    const select = ['keyword', 'position', 'position_prev', 'volume', 'url', 'location', ...extraColumns].join(',');
+    const snapshotColumns = opts.includeSnapshotDetails
+        ? ['location_prev', 'serp_updated', 'serp_updated_prev']
+        : [];
+    const select = ['keyword', 'position', 'position_prev', 'volume', 'url', 'location', ...extraColumns, ...snapshotColumns].join(',');
 
     const params = new URLSearchParams({
         date: dateEnd,
@@ -99,6 +112,7 @@ export async function fetchAhrefsRankTracker(
 
     const res = await fetch(`https://api.ahrefs.com/v3/rank-tracker/overview?${params}`, {
         headers: { Authorization: `Bearer ${apiKey}` },
+        ...(opts.includeSnapshotDetails ? { signal: AbortSignal.timeout(15_000) } : {}),
     });
 
     if (!res.ok) {
@@ -122,6 +136,11 @@ export async function fetchAhrefsRankTracker(
             url: k.url ?? null,
             location: k.location ?? null,
             traffic: k.traffic ?? null,
+            ...(opts.includeSnapshotDetails ? {
+                locationPrevious: k.location_prev ?? null,
+                checkedAt: k.serp_updated ?? null,
+                checkedAtPrevious: k.serp_updated_prev ?? null,
+            } : {}),
         };
     });
 

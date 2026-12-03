@@ -13,6 +13,7 @@ import { reportsNavHref } from '@/lib/reports/close-nav';
 import { STOCK_TEMPLATES } from '@/lib/reports/reportTemplates';
 import { cn } from '@/lib/utils';
 import { searchReportingEnabled } from '@/lib/search-reporting/flag';
+import { POSITION_TRACKING_PATH } from '@/lib/reports/position-tracking';
 
 type PageTab = 'reports' | 'templates';
 
@@ -90,9 +91,10 @@ export function ReportsIndex() {
                 <div>
                     <h2 className="text-3xl font-bold tracking-tight neon-gradient-text">Report Builder</h2>
                     <p className="text-muted-foreground mt-1">Build branded client reports from a template or from scratch.</p>
-                    {searchReportingEnabled() && (
-                        <Link href={reportsNavHref()} className="mt-2 inline-block text-sm text-primary">Month close</Link>
-                    )}
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-primary">
+                        {searchReportingEnabled() && <Link href={reportsNavHref()} className="hover:underline">Month close</Link>}
+                        <Link href={POSITION_TRACKING_PATH} className="hover:underline">Position Tracking Report</Link>
+                    </div>
                 </div>
                 <button
                     onClick={() => buildReport(STOCK_TEMPLATES[0].build())}

@@ -271,6 +271,8 @@ export async function loadTrackedKeywordGsc(input: {
     compare: GscReadWindow;
     /** Injected in tests. Omitted uses the signed-in browser client. */
     client?: SearchReportingAdmin | null;
+    /** Reports may restrict rollups to days Search Console marked final. */
+    finalizedOnly?: boolean;
 }): Promise<KeywordGscLoadResult> {
     if (!keywordTrackingEnabled()) return { enabled: false };
     if (!validGscWindow(input.current) || !validGscWindow(input.compare)) {
@@ -316,15 +318,18 @@ export async function loadTrackedKeywordGsc(input: {
 
         const spanStart = input.current.start < input.compare.start ? input.current.start : input.compare.start;
         const spanEnd = input.current.end > input.compare.end ? input.current.end : input.compare.end;
-        const dayRows = await readPages(() => admin.from('gsc_history_days')
-            .select('id, data_date')
-            .eq('organization_id', input.organizationId)
-            .eq('client_id', input.clientId)
-            .eq('property', property)
-            .eq('search_type', 'web')
-            .gte('data_date', spanStart)
-            .lte('data_date', spanEnd)
-            .order('data_date', { ascending: true }));
+        const dayRows = await readPages(() => {
+            const days = admin.from('gsc_history_days')
+                .select('id, data_date')
+                .eq('organization_id', input.organizationId)
+                .eq('client_id', input.clientId)
+                .eq('property', property)
+                .eq('search_type', 'web')
+                .gte('data_date', spanStart)
+                .lte('data_date', spanEnd)
+                .order('data_date', { ascending: true });
+            return input.finalizedOnly ? days.eq('is_incomplete', false) : days;
+        });
         const dayDates = new Map<string, string>();
         for (const row of dayRows) {
             const id = typeof row.id === 'string' ? row.id : '';

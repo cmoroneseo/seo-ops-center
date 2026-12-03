@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { reportsBuilderHref } from '@/lib/reports/close-nav';
+import { POSITION_TRACKING_PATH } from '@/lib/reports/position-tracking';
 import {
     closeMonthName,
     filterCloseBoard,
@@ -105,7 +106,7 @@ export function CloseBoard({
                         <span className="hidden sm:inline"> · Drafts appear once a client’s {board.monthName} Google Search Console days are final</span>
                     </p>
                 </div>
-                <div className="flex items-center gap-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
                     {board.previousMonth && (
                         <Link href={`/reports/close?month=${board.previousMonth}`} className="rounded-md border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground">
                             {closeMonthName(board.previousMonth)}
@@ -118,6 +119,7 @@ export function CloseBoard({
                         </Link>
                     )}
                     <Link href={reportsBuilderHref()} className="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground">Builder</Link>
+                    <Link href={POSITION_TRACKING_PATH} className="rounded-md px-3 py-1.5 text-primary hover:underline">Position Tracking Report</Link>
                 </div>
             </div>
 
