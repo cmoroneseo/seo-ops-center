@@ -6,24 +6,23 @@ import Link from 'next/link';
 import { dateOffset } from '@/lib/gsc/history';
 import {
     SEMRUSH_HISTORY_DAYS,
+    SEMRUSH_MAX_LOCATIONS,
     SEMRUSH_POSITION_MAX_OFFSET,
     SEMRUSH_POSITION_PAGE_SIZE,
     SEMRUSH_POSITION_UNITS_PER_ROW,
     semrushPositionCsv,
     type SemrushPositionCampaign,
-    type SemrushPositionPage,
     type SemrushPositionResponse,
 } from '@/lib/reports/position-tracking-semrush';
 
 const button = 'inline-flex min-h-10 items-center gap-2 rounded-md border border-border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50';
 const control = 'min-h-10 w-full rounded-md border border-border bg-background px-3 text-sm';
-const maxUnits = SEMRUSH_POSITION_PAGE_SIZE * SEMRUSH_POSITION_UNITS_PER_ROW;
 
 function display(value: string | null) {
     return value ? value.toLowerCase().replace(/_/g, ' ').replace(/^./, initial => initial.toUpperCase()) : 'Not stated';
 }
 function campaignLabel(campaign: SemrushPositionCampaign) {
-    return `${campaign.title} · ${campaign.location ?? 'Location unavailable'} · ${display(campaign.device)} · ${display(campaign.engine)}${campaign.language ? ` · ${campaign.language.toUpperCase()}` : ''}`;
+    return `${campaign.location ?? campaign.title} · ${display(campaign.device)} · ${display(campaign.engine)}`;
 }
 function suggestedPrior(available: string[], current: string) {
     if (!current) return '';
@@ -36,18 +35,26 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
     download: (csv: string, name: string) => void;
 }) {
     const [campaigns, setCampaigns] = useState<SemrushPositionCampaign[] | null>(null);
-    const [campaignId, setCampaignId] = useState('');
+    const [campaignIds, setCampaignIds] = useState<string[]>([]);
     const [dates, setDates] = useState<string[] | null>(null);
     const [priorDate, setPriorDate] = useState('');
     const [currentDate, setCurrentDate] = useState('');
-    const [result, setResult] = useState<SemrushPositionPage | null>(null);
+    const [result, setResult] = useState<Extract<SemrushPositionResponse, { state: 'positions' }> | null>(null);
     const [notConfigured, setNotConfigured] = useState(false);
     const [busy, setBusy] = useState<'campaigns' | 'dates' | 'positions' | null>(null);
     const [error, setError] = useState('');
     const active = useRef<AbortController | null>(null);
     useEffect(() => () => active.current?.abort(), []);
 
-    const selectedCampaign = campaigns?.find(campaign => campaign.id === campaignId);
+    const multipleSelected = campaignIds.length > 1;
+    const tooManySelected = campaignIds.length > SEMRUSH_MAX_LOCATIONS;
+    const hasMultipleLocations = (campaigns?.length ?? 0) > 1;
+    const campaignLabels = campaigns?.map(campaignLabel) ?? [];
+    const selectedCampaign = campaignIds.length === 1 ? campaigns?.find(campaign => campaign.id === campaignIds[0]) : undefined;
+    const maxUnits = SEMRUSH_POSITION_PAGE_SIZE * SEMRUSH_POSITION_UNITS_PER_ROW * campaignIds.length;
+    const firstPage = result?.pages[0];
+    const visibleRows = Math.max(0, ...(result?.pages.map(page => page.rows.length) ?? []));
+    const nextOffset = result?.nextOffset;
     const valid = dates?.includes(currentDate) && dates.includes(priorDate) && priorDate < currentDate;
 
     async function request(action: NonNullable<typeof busy>, args?: { offset?: number }) {
@@ -67,7 +74,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action, team: organizationId, client: clientId,
-                    campaignId, priorDate, currentDate, offset: args?.offset ?? 0,
+                    ...(action !== 'campaigns' && { campaignIds, priorDate, currentDate, offset: args?.offset ?? 0 }),
                 }),
             });
             const body = await response.json().catch(() => null);
@@ -80,12 +87,12 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
             if (output.state === 'not_configured') {
                 setNotConfigured(true);
                 setCampaigns(null);
-                setCampaignId('');
+                setCampaignIds([]);
                 setDates(null);
                 setResult(null);
             } else if (output.state === 'campaigns') {
                 setCampaigns(output.campaigns);
-                setCampaignId(output.campaigns.find(campaign => campaign.id === campaignId)?.id ?? output.campaigns[0]?.id ?? '');
+                setCampaignIds(output.campaigns.map(campaign => campaign.id));
             } else if (output.state === 'dates') {
                 const latest = output.dates[0] ?? '';
                 setDates(output.dates);
@@ -116,15 +123,34 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                         </button>
                         {campaigns && campaigns.length > 0 && (
                             <>
-                                <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-medium">
-                                    Tracking setup
-                                    <select value={campaignId} className={control} disabled={busy != null} onChange={event => {
-                                        setCampaignId(event.target.value); setDates(null); setResult(null); setError('');
-                                    }}>
-                                        {campaigns.map(campaign => <option key={campaign.id} value={campaign.id}>{campaignLabel(campaign)}</option>)}
-                                    </select>
-                                </label>
-                                <button type="button" className={button} disabled={!campaignId || busy != null} onClick={() => void request('dates')}>
+                                {hasMultipleLocations && (
+                                    <fieldset className="min-w-0 flex-1 rounded-md border border-border px-3 pb-2" disabled={busy != null}>
+                                        <legend className="px-1 text-xs font-medium">Locations</legend>
+                                        <div className="flex flex-wrap gap-x-4 gap-y-1">
+                                            {campaigns.map((campaign, index) => {
+                                                const label = campaignLabels[index];
+                                                const duplicate = campaignLabels.indexOf(label) !== campaignLabels.lastIndexOf(label);
+                                                return (
+                                                    <label key={campaign.id} className="inline-flex items-center gap-2 py-1 text-sm">
+                                                        <input type="checkbox" checked={campaignIds.includes(campaign.id)} onChange={event => {
+                                                            const checked = event.currentTarget.checked;
+                                                            setCampaignIds(ids => checked ? [...ids, campaign.id] : ids.filter(id => id !== campaign.id));
+                                                            setDates(null);
+                                                            setPriorDate('');
+                                                            setCurrentDate('');
+                                                            setResult(null);
+                                                            setError('');
+                                                        }} />
+                                                        {label}{duplicate && campaign.language ? ` · ${campaign.language.toUpperCase()}` : ''}
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                        {campaignIds.length === 0 && <p role="status" className="mt-1 text-xs text-muted-foreground">Choose at least one location.</p>}
+                                        {tooManySelected && <p role="status" className="mt-1 text-xs text-muted-foreground">Choose up to {SEMRUSH_MAX_LOCATIONS} locations at once.</p>}
+                                    </fieldset>
+                                )}
+                                <button type="button" className={button} disabled={campaignIds.length === 0 || tooManySelected || busy != null} onClick={() => void request('dates')}>
                                     {busy === 'dates' ? 'Looking up dates…' : 'Find saved check dates'}
                                 </button>
                             </>
@@ -137,7 +163,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                 </p>}
                 {campaigns?.length === 0 && <p className="text-sm text-muted-foreground">There are no tracking setups for the linked Semrush project.</p>}
                 {dates && dates.length < 2 && (
-                    <p className="text-sm text-muted-foreground">You need two saved checks to compare rankings. This tracking setup has fewer than two in the last {SEMRUSH_HISTORY_DAYS} days.</p>
+                    <p className="text-sm text-muted-foreground">To compare rankings, you need two saved checks that every selected location shares. There are fewer than two in the last {SEMRUSH_HISTORY_DAYS} days.</p>
                 )}
                 {dates && dates.length >= 2 && (
                     <>
@@ -163,51 +189,66 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                             </button>
                         </div>
                         <p className="text-xs text-muted-foreground">
-                            Each page shows up to {SEMRUSH_POSITION_PAGE_SIZE} keywords and uses some of your Semrush allowance, up to {maxUnits} per page. Checking setups and dates is free. Pages load when you ask.
+                            Each page shows up to {SEMRUSH_POSITION_PAGE_SIZE} keywords{multipleSelected ? ' per location' : ''} and uses some of your Semrush allowance, up to {maxUnits} per page. Checking setups and dates is free. Pages load when you ask.
                         </p>
                     </>
                 )}
                 {busy && <p role="status" className="sr-only">Loading Semrush data…</p>}
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             </div>
-            {result && (
+            {result && firstPage && (
                 <>
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4 sm:px-5">
                         <div>
                             <p className="text-sm font-medium">{result.currentDate} vs {result.priorDate}</p>
                             <p className="mt-0.5 text-xs text-muted-foreground">
-                                {result.rows.length > 0 ? `Keywords ${result.offset + 1}–${result.offset + result.rows.length} of ${result.total}. ` : 'Semrush has no rankings for these dates. '}
-                                {result.nextOffset === null && result.offset >= SEMRUSH_POSITION_MAX_OFFSET && result.total > result.offset + result.rows.length && 'The report shows up to 1,000 matching keywords.'}
+                                {visibleRows > 0
+                                    ? `Keywords ${result.offset + 1}–${result.offset + visibleRows}${multipleSelected ? ' across the selected locations' : ` of ${firstPage.total}`}. `
+                                    : 'Semrush has no rankings for these dates. '}
+                                {result.offset >= SEMRUSH_POSITION_MAX_OFFSET && result.pages.some(page => page.total > page.offset + page.rows.length)
+                                    && `The report shows up to 1,000 matching keywords${multipleSelected ? ' per location' : ''}.`}
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                            <button type="button" className={button} disabled={!result.rows.length || busy != null}
-                                onClick={() => download(semrushPositionCsv(result, clientName), `semrush-positions-${result.currentDate}-page-${1 + result.offset / SEMRUSH_POSITION_PAGE_SIZE}.csv`)}>
+                            <button type="button" className={button} disabled={!visibleRows || busy != null}
+                                onClick={() => download(semrushPositionCsv(result.pages, clientName), `semrush-positions-${result.currentDate}-page-${1 + result.offset / SEMRUSH_POSITION_PAGE_SIZE}.csv`)}>
                                 <Download aria-hidden="true" className="h-4 w-4" /> Export this page
                             </button>
                             {result.offset > 0 && <button type="button" className={button} disabled={busy != null} onClick={() => void request('positions', { offset: result.offset - SEMRUSH_POSITION_PAGE_SIZE })}>Load previous page</button>}
-                            {result.nextOffset !== null && <button type="button" className={button} disabled={busy != null} onClick={() => void request('positions', { offset: result.nextOffset! })}>Load next page</button>}
+                            {nextOffset != null && <button type="button" className={button} disabled={busy != null} onClick={() => void request('positions', { offset: nextOffset })}>Load next page</button>}
                         </div>
                     </div>
-                    {result.rows.length > 0 && <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Semrush keyword rankings">
-                        <table className="w-full min-w-[43rem] border-collapse border-t border-border text-left text-sm">
-                            <caption className="sr-only">Semrush keyword rankings for this tracking setup</caption>
-                            <thead className="bg-muted/40 text-xs text-muted-foreground"><tr>
-                                {['Keyword', 'Current position', 'Earlier position', 'Change', 'Current ranking page'].map(header => (
-                                    <th key={header} scope="col" className="px-4 py-3 font-medium">{header}</th>
-                                ))}
-                            </tr></thead>
-                            <tbody>{result.rows.map((row, index) => (
-                                <tr key={`${row.keyword}:${index}`} className="border-t border-border">
-                                    <th scope="row" className="max-w-64 break-words px-4 py-3 font-medium">{row.keyword}</th>
-                                    <td className="px-4 py-3 tabular-nums">{row.position ?? '—'}</td>
-                                    <td className="px-4 py-3 tabular-nums">{row.priorPosition ?? '—'}</td>
-                                    <td className="px-4 py-3 tabular-nums">{row.movement === null ? '—' : row.movement > 0 ? `Up ${row.movement}` : row.movement < 0 ? `Down ${-row.movement}` : 'Unchanged'}</td>
-                                    <td className="max-w-64 break-all px-4 py-3">{row.url ? <a href={row.url} aria-label={`Open ${row.url} in a new tab`} target="_blank" rel="noopener noreferrer" className="text-primary underline">{row.url}</a> : '—'}</td>
-                                </tr>
-                            ))}</tbody>
-                        </table>
-                    </div>}
+                    {result.pages.map(page => (
+                        <div key={page.campaign.id}>
+                            {multipleSelected && (
+                                <h3 className="border-t border-border px-4 py-3 text-sm font-medium sm:px-5">
+                                    {campaignLabel(page.campaign)}{page.campaign.trackedTarget ? ` · ${page.campaign.trackedTarget}` : ''}
+                                </h3>
+                            )}
+                            {multipleSelected && visibleRows > 0 && page.rows.length === 0 && (
+                                <p className="px-4 pb-3 text-sm text-muted-foreground sm:px-5">No keywords for this location on this page.</p>
+                            )}
+                            {page.rows.length > 0 && <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`Semrush keyword rankings for ${campaignLabel(page.campaign)}`}>
+                                <table className="w-full min-w-[43rem] border-collapse border-t border-border text-left text-sm">
+                                    <caption className="sr-only">Semrush keyword rankings for {campaignLabel(page.campaign)}</caption>
+                                    <thead className="bg-muted/40 text-xs text-muted-foreground"><tr>
+                                        {['Keyword', 'Current position', 'Earlier position', 'Change', 'Current ranking page'].map(header => (
+                                            <th key={header} scope="col" className="px-4 py-3 font-medium">{header}</th>
+                                        ))}
+                                    </tr></thead>
+                                    <tbody>{page.rows.map((row, index) => (
+                                        <tr key={`${row.keyword}:${index}`} className="border-t border-border">
+                                            <th scope="row" className="max-w-64 break-words px-4 py-3 font-medium">{row.keyword}</th>
+                                            <td className="px-4 py-3 tabular-nums">{row.position ?? '—'}</td>
+                                            <td className="px-4 py-3 tabular-nums">{row.priorPosition ?? '—'}</td>
+                                            <td className="px-4 py-3 tabular-nums">{row.movement === null ? '—' : row.movement > 0 ? `Up ${row.movement}` : row.movement < 0 ? `Down ${-row.movement}` : 'Unchanged'}</td>
+                                            <td className="max-w-64 break-all px-4 py-3">{row.url ? <a href={row.url} aria-label={`Open ${row.url} in a new tab`} target="_blank" rel="noopener noreferrer" className="text-primary underline">{row.url}</a> : '—'}</td>
+                                        </tr>
+                                    ))}</tbody>
+                                </table>
+                            </div>}
+                        </div>
+                    ))}
                     <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">A dash means Semrush has no ranking to show for that date. A missing ranking alone can’t confirm a drop.</p>
                 </>
             )}
