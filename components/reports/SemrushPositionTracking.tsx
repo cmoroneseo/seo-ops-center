@@ -23,7 +23,7 @@ function display(value: string | null) {
     return value ? value.toLowerCase().replace(/_/g, ' ').replace(/^./, initial => initial.toUpperCase()) : 'Not stated';
 }
 function campaignLabel(campaign: SemrushPositionCampaign) {
-    return `${campaign.title} · ${campaign.location ?? 'Location not stated'} · ${display(campaign.device)} · ${display(campaign.engine)}${campaign.language ? ` · ${campaign.language.toUpperCase()}` : ''}`;
+    return `${campaign.title} · ${campaign.location ?? 'Location unavailable'} · ${display(campaign.device)} · ${display(campaign.engine)}${campaign.language ? ` · ${campaign.language.toUpperCase()}` : ''}`;
 }
 function suggestedPrior(available: string[], current: string) {
     if (!current) return '';
@@ -73,7 +73,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
             const body = await response.json().catch(() => null);
             if (controller.signal.aborted) return;
             if (!response.ok || !body?.state) {
-                setError(typeof body?.error === 'string' ? body.error : 'Could not load Semrush Position Tracking.');
+                setError(typeof body?.error === 'string' ? body.error : 'Could not load Semrush rankings.');
                 return;
             }
             const output = body as SemrushPositionResponse;
@@ -95,7 +95,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                 setResult(output);
             }
         } catch {
-            if (!controller.signal.aborted) setError('Could not load Semrush Position Tracking. Try again.');
+            if (!controller.signal.aborted) setError('Could not load Semrush rankings. Try again.');
         } finally {
             active.current = null;
             if (!controller.signal.aborted) setBusy(null);
@@ -107,17 +107,17 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
             <div className="space-y-4 p-4 sm:p-5">
                 <header>
                     <h2 id="semrush-position-heading" className="font-semibold">Semrush Position Tracking</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">Compare saved organic positions from this client’s existing Semrush project. Each campaign has its own search engine, device and location.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Compare rankings from saved Semrush checks. Each tracking setup has its own search engine, device, and location.</p>
                 </header>
-                {viewer ? <p className="text-sm text-muted-foreground">Organization staff can load Semrush data.</p> : (
+                {viewer ? <p className="text-sm text-muted-foreground">Only staff can load Semrush rankings.</p> : (
                     <div className="flex flex-wrap items-end gap-3">
                         <button type="button" className={button} disabled={busy != null} onClick={() => void request('campaigns')}>
-                            {busy === 'campaigns' ? 'Loading campaigns…' : campaigns ? 'Refresh campaigns' : 'Load Semrush campaigns'}
+                            {busy === 'campaigns' ? 'Loading tracking setups…' : campaigns ? 'Refresh tracking setups' : 'Load Semrush tracking setups'}
                         </button>
                         {campaigns && campaigns.length > 0 && (
                             <>
                                 <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-medium">
-                                    Campaign
+                                    Tracking setup
                                     <select value={campaignId} className={control} disabled={busy != null} onChange={event => {
                                         setCampaignId(event.target.value); setDates(null); setResult(null); setError('');
                                     }}>
@@ -125,7 +125,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                                     </select>
                                 </label>
                                 <button type="button" className={button} disabled={!campaignId || busy != null} onClick={() => void request('dates')}>
-                                    {busy === 'dates' ? 'Looking up dates…' : 'Find snapshot dates'}
+                                    {busy === 'dates' ? 'Looking up dates…' : 'Find saved check dates'}
                                 </button>
                             </>
                         )}
@@ -133,17 +133,17 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                 )}
                 {selectedCampaign && <p className="text-sm text-muted-foreground">{campaignLabel(selectedCampaign)}{selectedCampaign.trackedTarget ? ` · ${selectedCampaign.trackedTarget}` : ''}</p>}
                 {notConfigured && <p className="rounded-md border border-border p-3 text-sm">
-                    The organization’s Semrush v4 API key or this client’s project mapping is missing. An admin can verify the client’s <Link href={`/workspace/${clientId}?tab=integrations`} className="text-primary underline">integration settings</Link>.
+                    Semrush isn’t connected for this client yet. An admin can link it in the client’s <Link href={`/workspace/${clientId}?tab=integrations`} className="text-primary underline">integration settings</Link>.
                 </p>}
-                {campaigns?.length === 0 && <p className="text-sm text-muted-foreground">No Position Tracking campaigns were returned for the mapped project.</p>}
+                {campaigns?.length === 0 && <p className="text-sm text-muted-foreground">There are no tracking setups for the linked Semrush project.</p>}
                 {dates && dates.length < 2 && (
-                    <p className="text-sm text-muted-foreground">Fewer than two stored Semrush snapshots are available in the last {SEMRUSH_HISTORY_DAYS} days for this campaign.</p>
+                    <p className="text-sm text-muted-foreground">You need two saved checks to compare rankings. This tracking setup has fewer than two in the last {SEMRUSH_HISTORY_DAYS} days.</p>
                 )}
                 {dates && dates.length >= 2 && (
                     <>
                         <div className="flex flex-wrap items-end gap-3">
                             <label className="flex flex-col gap-1 text-xs font-medium">
-                                Current snapshot
+                                Current check date
                                 <select className={control} value={currentDate} disabled={busy != null} onChange={event => {
                                     setCurrentDate(event.target.value); setPriorDate(suggestedPrior(dates, event.target.value)); setResult(null); setError('');
                                 }}>
@@ -159,15 +159,15 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                                 </select>
                             </label>
                             <button type="button" disabled={!valid || busy != null} onClick={() => void request('positions')} className={`${button} border-transparent bg-primary text-primary-foreground hover:bg-primary/90`}>
-                                {busy === 'positions' ? 'Loading Semrush ranks…' : 'Load Semrush ranks'}
+                                {busy === 'positions' ? 'Loading Semrush rankings…' : 'Load Semrush rankings'}
                             </button>
                         </div>
                         <p className="text-xs text-muted-foreground">
-                            Loading ranks or another page requests up to {SEMRUSH_POSITION_PAGE_SIZE} keywords and uses up to {maxUnits} Semrush API units. Campaign and date lookups do not use units. No automatic loads.
+                            Each page shows up to {SEMRUSH_POSITION_PAGE_SIZE} keywords and uses some of your Semrush allowance, up to {maxUnits} per page. Checking setups and dates is free. Pages load when you ask.
                         </p>
                     </>
                 )}
-                {busy && <p role="status" className="sr-only">Loading Semrush {busy}</p>}
+                {busy && <p role="status" className="sr-only">Loading Semrush data…</p>}
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             </div>
             {result && (
@@ -176,8 +176,8 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                         <div>
                             <p className="text-sm font-medium">{result.currentDate} vs {result.priorDate}</p>
                             <p className="mt-0.5 text-xs text-muted-foreground">
-                                {result.rows.length > 0 ? `Rows ${result.offset + 1}–${result.offset + result.rows.length} of ${result.total}. ` : 'No keyword rankings were returned. '}
-                                {result.nextOffset === null && result.offset >= SEMRUSH_POSITION_MAX_OFFSET && result.total > result.offset + result.rows.length && 'The report stops at 1,000 matching rows.'}
+                                {result.rows.length > 0 ? `Keywords ${result.offset + 1}–${result.offset + result.rows.length} of ${result.total}. ` : 'Semrush has no rankings for these dates. '}
+                                {result.nextOffset === null && result.offset >= SEMRUSH_POSITION_MAX_OFFSET && result.total > result.offset + result.rows.length && 'The report shows up to 1,000 matching keywords.'}
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -189,11 +189,11 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                             {result.nextOffset !== null && <button type="button" className={button} disabled={busy != null} onClick={() => void request('positions', { offset: result.nextOffset! })}>Load next page</button>}
                         </div>
                     </div>
-                    {result.rows.length > 0 && <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable Semrush positions">
+                    {result.rows.length > 0 && <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Semrush keyword rankings">
                         <table className="w-full min-w-[43rem] border-collapse border-t border-border text-left text-sm">
-                            <caption className="sr-only">Semrush organic positions by tracked keyword for the selected campaign</caption>
+                            <caption className="sr-only">Semrush keyword rankings for this tracking setup</caption>
                             <thead className="bg-muted/40 text-xs text-muted-foreground"><tr>
-                                {['Keyword', 'Current position', 'Prior position', 'Movement', 'Current ranking URL'].map(header => (
+                                {['Keyword', 'Current position', 'Earlier position', 'Change', 'Current ranking page'].map(header => (
                                     <th key={header} scope="col" className="px-4 py-3 font-medium">{header}</th>
                                 ))}
                             </tr></thead>
@@ -208,7 +208,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                             ))}</tbody>
                         </table>
                     </div>}
-                    <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">A dash means Semrush did not return a measurable position for that snapshot. It is not position zero or a confirmed ranking loss.</p>
+                    <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">A dash means Semrush has no ranking to show for that date. A missing ranking alone can’t confirm a drop.</p>
                 </>
             )}
         </section>

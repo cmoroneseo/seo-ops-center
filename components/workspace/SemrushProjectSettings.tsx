@@ -34,7 +34,7 @@ export function SemrushProjectSettings({ clientId, organizationId }: { clientId:
                 setState({ status: 'ready', projectId: config.projectId ?? null, accountConfigured: config.accountConfigured === true });
                 setProjectId(config.projectId ?? '');
             } catch {
-                if (!controller.signal.aborted) setState({ status: 'error', error: 'Could not load Semrush settings. Reload to try again.' });
+                if (!controller.signal.aborted) setState({ status: 'error', error: 'Could not load Semrush settings. Refresh this page to try again.' });
             }
         }
         void load();
@@ -53,12 +53,12 @@ export function SemrushProjectSettings({ clientId, organizationId }: { clientId:
                 body: JSON.stringify({ client: clientId, team: organizationId, projectId: projectId.trim() }),
             });
             const data = await response.json().catch(() => null);
-            if (!response.ok || typeof data?.projectId !== 'string') throw new Error(data?.error || 'Could not save the Semrush project.');
+            if (!response.ok || typeof data?.projectId !== 'string') throw new Error(data?.error || 'Could not save the Semrush connection.');
             setProjectId(data.projectId);
             setState(current => current.status === 'ready' ? { ...current, projectId: data.projectId } : current);
-            setNotice({ tone: 'success', text: 'Semrush project saved. Open Position Tracking to load its campaigns.' });
+            setNotice({ tone: 'success', text: 'Semrush project linked. Open Position Tracking to see its tracking setups.' });
         } catch (error) {
-            setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not save the Semrush project.' });
+            setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not save the Semrush connection.' });
         } finally {
             setSaving(false);
         }
@@ -67,18 +67,18 @@ export function SemrushProjectSettings({ clientId, organizationId }: { clientId:
     return (
         <section id="semrush-position-tracking" aria-labelledby="semrush-project-title" className="scroll-mt-20 rounded-xl border border-border bg-card p-4 sm:p-5">
             <h3 id="semrush-project-title" className="flex items-center gap-2 text-sm font-semibold"><BarChart3 aria-hidden className="size-4 text-primary" />Semrush Position Tracking</h3>
-            <p className="mt-2 text-sm text-muted-foreground">Link the client’s existing Semrush project. The report reads its tracking campaigns without creating or changing anything in Semrush.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Link this client’s Semrush project to see its keyword rankings in the report.</p>
             {state.status === 'loading' && <p role="status" className="mt-3 text-sm">Loading project settings…</p>}
-            {state.status === 'read-only' && <p className="mt-3 text-sm text-muted-foreground">Ask your integration manager to link this client’s Semrush project.</p>}
+            {state.status === 'read-only' && <p className="mt-3 text-sm text-muted-foreground">Ask an admin to link this client’s Semrush project.</p>}
             {state.status === 'error' && <p role="alert" className="mt-3 text-sm text-destructive">{state.error}</p>}
             {state.status === 'ready' && (
                 <>
-                    {!state.accountConfigured && <p className="mt-3 rounded-md bg-muted p-3 text-sm">An administrator still needs to configure this organization’s server-side Semrush API access. No API key is needed in this form.</p>}
+                    {!state.accountConfigured && <p className="mt-3 rounded-md bg-muted p-3 text-sm">An admin needs to connect Semrush for your organization before rankings can load.</p>}
                     <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-2">
                         <div className="min-w-48 flex-1">
-                            <label htmlFor="semrush-project-id" className="mb-1 block text-xs font-medium">Semrush project ID</label>
+                            <label htmlFor="semrush-project-id" className="mb-1 block text-xs font-medium">Semrush project number</label>
                             <Input id="semrush-project-id" value={projectId} onChange={event => setProjectId(event.target.value)}
-                                inputMode="numeric" placeholder="e.g. 12345678" maxLength={16} pattern="[1-9][0-9]{0,15}" required disabled={saving} />
+                                inputMode="numeric" placeholder="Example: 12345678" maxLength={16} pattern="[1-9][0-9]{0,15}" required disabled={saving} />
                         </div>
                         <Button type="submit" disabled={saving || !/^[1-9]\d{0,15}$/.test(projectId.trim()) || projectId.trim() === state.projectId}>
                             {saving ? 'Saving…' : 'Save project'}

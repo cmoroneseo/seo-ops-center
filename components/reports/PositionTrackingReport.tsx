@@ -77,32 +77,32 @@ function Scorecard({ model }: { model: PositionTrackingModel }) {
     const { current, prior, comparable, queryLimitedDays, summary, distribution } = model;
     return (
         <>
-            <section aria-label="Reporting dates and data coverage" className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2">
+            <section aria-label="Report dates and days with data" className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2">
                 {([['Current period', current], ['Comparison period', prior]] as const).map(([label, period]) => {
                     return <div key={label}>
                         <p className="text-xs font-medium text-muted-foreground">{label}</p>
                         <p className="mt-1 text-sm font-semibold">{formatDay(period.start)} to {formatDay(period.end)}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">{period.finalDays} of {period.daysExpected} final days available</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{period.finalDays} of {period.daysExpected} days with complete data</p>
                     </div>;
                 })}
                 {(!comparable || queryLimitedDays > 0) && (
                     <p className="border-t border-border pt-3 text-sm text-muted-foreground sm:col-span-2">
-                        {!comparable && 'Movement is hidden because the periods are missing finalized days. '}
-                        {queryLimitedDays > 0 && `Stored query data was capped on ${queryLimitedDays} final day${queryLimitedDays === 1 ? '' : 's'}. Missing terms are not counted as gained or lost. `}
-                        Positions still reflect the final data received.
+                        {!comparable && 'Ranking changes are unavailable because some days are missing complete data. '}
+                        {queryLimitedDays > 0 && `Search Console data covers only some search terms on ${queryLimitedDays} day${queryLimitedDays === 1 ? '' : 's'}. Changes for missing terms are left out. `}
+                        The rankings use the complete days available.
                     </p>
                 )}
             </section>
             <dl aria-label="Position tracking summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Stat label="Tracked keywords" value={summary.tracked} detail={`${summary.measured} measurable this period`} />
+                <Stat label="Tracked keywords" value={summary.tracked} detail={`${summary.measured} with rankings this period`} />
                 <Stat label="Top 3" value={summary.top3} detail="Average position 1–3" />
                 <Stat label="Top 10" value={summary.top10} detail="Includes top 3" />
-                <Stat label="Improved" value={summary.improved} detail={summary.declined == null ? 'A comparison needs measurable data' : `${summary.declined} declined`} />
+                <Stat label="Improved" value={summary.improved} detail={summary.declined == null ? 'Ranking changes are unavailable' : `${summary.declined} declined`} />
             </dl>
             {distribution && (
                 <section className="rounded-xl border border-border bg-card p-4" aria-labelledby="position-distribution-title">
-                    <h2 id="position-distribution-title" className="text-sm font-semibold">Position distribution</h2>
-                    <p className="mt-1 text-xs text-muted-foreground">Measurable keywords with an average position between 1 and 100.</p>
+                    <h2 id="position-distribution-title" className="text-sm font-semibold">Keywords by average position</h2>
+                    <p className="mt-1 text-xs text-muted-foreground">Counts keywords with an average position from 1 to 100.</p>
                     <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
                         {distribution.map(band => (
                             <li key={band.id} className="min-w-0">
@@ -121,6 +121,14 @@ function Scorecard({ model }: { model: PositionTrackingModel }) {
     );
 }
 
+const movementLabels = {
+    Improved: 'Improved',
+    Declined: 'Declined',
+    Unchanged: 'Unchanged',
+    'Newly measurable': 'Ranking now available',
+    'No longer measurable': 'Ranking now unavailable',
+};
+
 function KeywordTable({ model, clientName }: { model: PositionTrackingModel; clientName: string }) {
     const [search, setSearch] = useState('');
     const [sort, setSort] = useState<Sort>('position');
@@ -137,7 +145,7 @@ function KeywordTable({ model, clientName }: { model: PositionTrackingModel; cli
                         Filter keywords
                         <span className="relative">
                             <Search aria-hidden="true" className="absolute left-3 top-3.5 h-3.5 w-3.5 text-muted-foreground" />
-                            <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Keyword or URL" className={`${control} pl-8`} />
+                            <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Keyword or page address" className={`${control} pl-8`} />
                         </span>
                     </label>
                     <label className="flex flex-col gap-1 text-xs font-medium">
@@ -150,20 +158,20 @@ function KeywordTable({ model, clientName }: { model: PositionTrackingModel; cli
                         </select>
                     </label>
                     <button type="button" disabled={!rows.length} onClick={() => savedReportCsv(model, rows, clientName)} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50">
-                        <Download aria-hidden="true" className="h-4 w-4" /> Export CSV
+                        <Download aria-hidden="true" className="h-4 w-4" /> Download spreadsheet file
                     </button>
                 </div>
             </div>
             {!model.summary.measured && (
-                <p className="px-4 pb-4 text-sm text-muted-foreground">None of these keywords have a measurable current average position. Missing query data is not a zero or evidence that a page stopped ranking.</p>
+                <p className="px-4 pb-4 text-sm text-muted-foreground">Search Console has no average rankings for these keywords in the current period. Missing data alone can’t confirm a drop.</p>
             )}
             {!rows.length ? <p className="border-t border-border p-4 text-sm text-muted-foreground">No keywords match the filter.</p> : (
-                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable position tracking table">
+                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Keyword rankings table">
                     <table className="w-full min-w-[51rem] border-collapse border-t border-border text-left text-sm">
-                        <caption className="sr-only">Tracked keyword average positions, movement and best measured URL</caption>
+                        <caption className="sr-only">Average keyword rankings, changes, and top pages</caption>
                         <thead className="bg-muted/40 text-xs text-muted-foreground">
                             <tr>
-                                {['Keyword', 'Current avg. position', 'Prior avg. position', 'Movement', 'Clicks', 'Impressions', 'Best measured URL'].map(label =>
+                                {['Keyword', 'Current average position', 'Earlier average position', 'Change', 'Clicks', 'Times shown', 'Top page'].map(label =>
                                     <th key={label} scope="col" className="px-4 py-3 font-medium">{label}</th>)}
                             </tr>
                         </thead>
@@ -174,7 +182,7 @@ function KeywordTable({ model, clientName }: { model: PositionTrackingModel; cli
                                     <td className="px-4 py-3 tabular-nums">{positionReportText(row.currentPosition)}</td>
                                     <td className="px-4 py-3 tabular-nums text-muted-foreground">{positionReportText(row.priorPosition)}</td>
                                     <td className="px-4 py-3">
-                                        {row.movement ?? '—'}
+                                        {row.movement ? movementLabels[row.movement] : '—'}
                                         {row.positionDelta != null && row.positionDelta !== 0 && <span className="ml-1 whitespace-nowrap tabular-nums text-muted-foreground">({Math.abs(row.positionDelta).toFixed(1)})</span>}
                                     </td>
                                     <td className="px-4 py-3 tabular-nums">{formatCount(row.clicks)}</td>
@@ -187,7 +195,7 @@ function KeywordTable({ model, clientName }: { model: PositionTrackingModel; cli
                 </div>
             )}
             <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-                Lower average position is better. Best measured URL means the page with the strongest impression-weighted average position for the keyword, not a live ranking check.
+                A lower number means a better ranking. The top page had the best average position for the keyword in the current period. Each time the page appeared in search counts toward the average.
             </p>
         </section>
     );
@@ -237,36 +245,36 @@ function ReportControls({ organizationId, initialClientId, gscEnabled, viewer }:
                     </select>
                 </label>
                 <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
-                    Position source
+                    Ranking source
                     <select value={source} onChange={event => {
                         const value = event.target.value;
                         if (value === 'semrush' || value === 'ahrefs' || (value === 'gsc' && gscEnabled)) setSource(value);
                     }} className={control}>
                         <option value="semrush">Semrush Position Tracking</option>
-                        <option value="gsc" disabled={!gscEnabled}>Search Console averages{!gscEnabled ? ' (disabled)' : ''}</option>
+                        <option value="gsc" disabled={!gscEnabled}>Search Console averages{!gscEnabled ? ' (unavailable)' : ''}</option>
                         <option value="ahrefs">Ahrefs Rank Tracker</option>
                     </select>
                 </label>
                 {source !== 'semrush' && <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
-                    {source === 'gsc' ? 'Comparison window' : 'Compare with'}
+                    {source === 'gsc' ? 'Date range' : 'Compare with'}
                     <select className={control} value={range} onChange={event => {
                         if (isPositionTrackingRange(event.target.value)) setRange(event.target.value);
                     }}>
                         {POSITION_TRACKING_RANGES.map(days => (
-                            <option key={days} value={days}>{source === 'gsc' ? `Last ${days} days vs prior ${days} days` : `${days} days earlier`}</option>
+                            <option key={days} value={days}>{source === 'gsc' ? `Last ${days} days vs. previous ${days} days` : `${days} days earlier`}</option>
                         ))}
                     </select>
                 </label>}
             </div>
             {isLoading ? <p role="status" className="text-sm text-muted-foreground">Loading clients…</p> :
-                !client ? <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">{clients.length ? 'Choose a client to compare its tracked keywords.' : 'There are no available clients in this organization.'}</p> :
+                !client ? <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">{clients.length ? 'Choose a client to compare its tracked keywords.' : 'No clients are available.'}</p> :
                 source === 'semrush' ? <SemrushPositionTracking key={clientId} organizationId={organizationId} clientId={clientId} clientName={client.clientName} viewer={viewer} download={downloadCsv} /> :
                 source === 'ahrefs' ? <AhrefsPositionTracking key={key} organizationId={organizationId} clientId={clientId} clientName={client.clientName} range={range} viewer={viewer} download={downloadCsv} /> :
-                data.state === 'loading' ? <p role="status" className="text-sm text-muted-foreground">Loading stored keyword positions…</p> :
+                data.state === 'loading' ? <p role="status" className="text-sm text-muted-foreground">Loading saved keyword rankings…</p> :
                 data.state === 'error' ? <div className="rounded-xl border border-border bg-card p-4 text-sm"><p role="alert">{data.message}</p><button type="button" onClick={() => setRetry(value => value + 1)} className="mt-2 text-primary underline">Try again</button></div> :
-                data.state === 'no_keywords' ? <p className="rounded-xl border border-border bg-card p-4 text-sm">No keywords tracked. Add terms from the client’s <Link href={`/workspace/${clientId}?tab=insights`} className="text-primary underline">search workspace</Link> and return here.</p> :
+                data.state === 'no_keywords' ? <p className="rounded-xl border border-border bg-card p-4 text-sm">No keywords are being tracked yet. Add them in the client’s <Link href={`/workspace/${clientId}?tab=insights`} className="text-primary underline">search workspace</Link>.</p> :
                 data.state === 'disconnected' ? <p className="rounded-xl border border-border bg-card p-4 text-sm">Search Console isn’t connected. <Link href={`/workspace/${clientId}?tab=integrations&setup=search-console`} className="text-primary underline">Open the client’s integration settings</Link>.</p> :
-                data.state === 'no_history' ? <p className="rounded-xl border border-border bg-card p-4 text-sm">Search Console is connected, but no finalized web-search history is stored yet. Check back after the client’s history sync completes.</p> :
+                data.state === 'no_history' ? <p className="rounded-xl border border-border bg-card p-4 text-sm">Search Console is connected. Rankings will appear once the client’s search history finishes loading.</p> :
                 <><Scorecard model={data.model} /><KeywordTable key={key} model={data.model} clientName={client.clientName} /></>}
         </>
     );
@@ -283,7 +291,7 @@ export function PositionTrackingReport({ enabled, initialClientId }: { enabled: 
             <header>
                 <p className="flex items-center gap-2 text-xs font-medium text-primary"><BarChart3 aria-hidden="true" className="h-4 w-4" /> Search reporting</p>
                 <h1 id="position-report-heading" className="mt-2 text-3xl font-bold tracking-tight">Position Tracking Report</h1>
-                <p className="mt-2 max-w-3xl text-sm text-muted-foreground">Compare ranks from your existing Semrush Position Tracking projects. Search Console averages and Ahrefs Rank Tracker remain separate sources.</p>
+                <p className="mt-2 max-w-3xl text-sm text-muted-foreground">Compare keyword rankings from Semrush, Google Search Console, or Ahrefs.</p>
             </header>
             {isLoading ? (
                 <p role="status" className="text-sm text-muted-foreground">Loading the organization…</p>
@@ -293,14 +301,14 @@ export function PositionTrackingReport({ enabled, initialClientId }: { enabled: 
             <aside className="rounded-xl border border-border bg-muted/25 p-4 text-sm">
                 <p className="font-medium">About the sources</p>
                 <p className="mt-1 text-muted-foreground">
-                    Semrush uses the campaign’s tracking settings and saved comparison dates. Follow the unit estimate before loading a page of ranking data.
+                    Semrush compares saved checks for the selected tracking setup. Each page shows how much of your Semrush allowance it may use.
                 </p>
                 <p className="mt-1 text-muted-foreground">
-                    {POSITION_TRACKING_METHOD}. The current window ends on the latest stored final day. These impression-weighted averages are not ranks for a specific city or device.
-                    {!enabled && ' Search Console keyword tracking is disabled on this deployment.'}
+                    {POSITION_TRACKING_METHOD}. The date range ends on the latest day with complete data. Each time a page appeared in search counts toward the average.
+                    {!enabled && ' Search Console keyword tracking is currently unavailable.'}
                 </p>
                 <p className="mt-2 text-muted-foreground">
-                    Ahrefs uses the locations configured in the client’s Rank Tracker project. To include ranks in a saved report, use <strong>All keywords rankings</strong> in the <Link href={reportsBuilderHref()} className="text-primary underline underline-offset-2">Report Builder</Link>.
+                    Ahrefs uses the locations set up for this client. To include rankings in a saved report, use <strong>All keywords rankings</strong> in the <Link href={reportsBuilderHref()} className="text-primary underline underline-offset-2">Report Builder</Link>.
                 </p>
             </aside>
         </section>
