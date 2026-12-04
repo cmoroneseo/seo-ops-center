@@ -617,7 +617,7 @@ export interface ClientAssignment {
     notes?: string;           // optional reason for change
 }
 
-export type IntegrationService = 'ga4' | 'gsc' | 'gbp' | 'ahrefs' | 'gtm';
+export type IntegrationService = 'ga4' | 'gsc' | 'gbp' | 'ahrefs' | 'gtm' | 'semrush';
 export type IntegrationSyncStatus = 'active' | 'pending_setup' | 'error' | 'disconnected';
 
 export interface ClientIntegration {

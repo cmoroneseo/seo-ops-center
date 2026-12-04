@@ -254,6 +254,7 @@ export function agencyLinks(options: { agencyDashboard: boolean }): AgencyLink[]
 }
 
 export const FOOTER_LINKS: StaffLink[] = [
+    { id: 'page-templates', label: 'Page Templates', href: '/page-templates' },
     { id: 'training', label: 'Training', href: '/training' },
     { id: 'settings', label: 'Settings', href: '/settings' },
 ];
