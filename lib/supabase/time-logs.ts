@@ -24,6 +24,7 @@ import {
     attachWorkedWindow,
     recordManualTimeLog,
     timeLogInsertRow,
+    type TimeLogEditPatch,
 } from '../timer/manual-segment';
 
 /**
@@ -187,6 +188,17 @@ export async function getTimeLogs(
     }
 }
 
+const TIME_LOG_WITH_SEGMENTS = '*, clients(name), tasks(title), time_log_segments!time_log_segments_time_log_id_fkey(*)';
+
+/** Read an entry and its segments with the signed-in client's RLS. */
+export async function getTimeLogById(id: string): Promise<TimerAttempt | null> {
+    const supabase = createClient();
+    if (!supabase) return null;
+    const { data, error } = await supabase.from('time_logs').select(TIME_LOG_WITH_SEGMENTS).eq('id', id).maybeSingle();
+    if (error) throw error;
+    return data ? timerAttemptFromRow(data) : null;
+}
+
 /**
  * Finalized time for one task, with its recorded segments, for the task
  * detail panel's Time Logged section. Ordered newest first.
@@ -198,7 +210,7 @@ export async function getTaskTimeLogs(taskId: string, alsoTaskIds: string[] = []
     try {
         const { data, error } = await supabase
             .from('time_logs')
-            .select('*, clients(name), tasks(title), time_log_segments!time_log_segments_time_log_id_fkey(*)')
+            .select(TIME_LOG_WITH_SEGMENTS)
             .in('task_id', taskIds)
             .or('status.eq.logged,status.eq.paused,and(status.eq.in_progress,bot_key_id.not.is.null)')
             // Voided and still-in-review imports are not time the task has
@@ -495,11 +507,8 @@ export async function reconcilePlannerEventTimeLog(
 
 export async function updateTimeLog(
     id: string,
-    patch: Partial<Pick<TimeLog, 'hours' | 'description' | 'date' | 'billable' | 'category' | 'sessionNotes'>> & {
-        /** Accepting a capped bot timer. No other status can be written here. */
-        status?: 'logged';
-    },
-): Promise<{ success: boolean; error?: string }> {
+    patch: TimeLogEditPatch,
+): Promise<{ success: boolean; error?: string; basecamp?: Promise<ClientBasecampSyncResult> }> {
     const supabase = createClient();
     if (!supabase) return { success: false, error: 'Supabase not initialized' };
     try {
@@ -512,8 +521,8 @@ export async function updateTimeLog(
         // RLS filters a refused update to zero rows instead of raising an error.
         if (!data?.length) return { success: false, error: TIME_LOG_NOT_WRITABLE };
         // Keep an already-synced Basecamp entry in step (no-op otherwise)
-        pushTimeLogToBasecamp(id, false);
-        return noteTimeLogSaved({ success: true });
+        const basecamp = pushTimeLogToBasecamp(id, false);
+        return noteTimeLogSaved({ success: true, basecamp });
     } catch (err: any) {
         console.error('Error updating time log:', err);
         return { success: false, error: err.message };

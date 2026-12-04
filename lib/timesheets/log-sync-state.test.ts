@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { timeLogSyncState, canPushToBasecamp, timeLogBasecampCopy } from './log-sync-state.ts';
+import { BASECAMP_CONFLICT_MESSAGE } from '../basecamp/timesheet-conflict.ts';
 
 test('a log that landed reports as synced', () => {
     assert.equal(timeLogSyncState({ basecampSyncedAt: '2026-08-27T00:00:00Z' }, true), 'synced');
@@ -49,4 +50,11 @@ test('the row shows the stored reason, and a skip stays readable', () => {
     const live = timeLogBasecampCopy({}, true, 'Send the task to Basecamp first');
     assert.equal(live.status, 'Send the task to Basecamp first');
     assert.equal(live.canPush, true);
+});
+
+test('the row explains a Basecamp conflict from storage or a just-finished edit', () => {
+    const expected = 'Saved in SEO Ops. Basecamp was changed separately, so it was not overwritten.';
+    assert.equal(timeLogBasecampCopy({ basecampEntryId: 9, basecampSyncError: BASECAMP_CONFLICT_MESSAGE }, true).status, expected);
+    assert.equal(timeLogBasecampCopy({ basecampEntryId: 9 }, true, BASECAMP_CONFLICT_MESSAGE).status, expected);
+    assert.equal(timeLogBasecampCopy({ basecampEntryId: 9 }, true, 'Basecamp sync failed.').status, 'Basecamp sync failed.');
 });

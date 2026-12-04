@@ -1,3 +1,5 @@
+import { BASECAMP_EDIT_CONFLICT_MESSAGE, isBasecampConflict } from '../basecamp/timesheet-conflict';
+
 /**
  * How a time log's Basecamp push should be described, and whether it can be
  * pushed by hand.
@@ -58,20 +60,21 @@ export function timeLogBasecampCopy(
 ): TimeLogBasecampCopy {
     const skipped = notice?.startsWith('Skipped:') ? notice : null;
     const liveFailure = notice && !skipped ? notice : null;
-    const state = timeLogSyncState(log, basecampAvailable);
+    const error = liveFailure || log.basecampSyncError;
+    const state = timeLogSyncState({ ...log, basecampSyncError: error }, basecampAvailable);
     if (state === 'synced') {
         return { status: 'Synced to Basecamp', detail: skipped, canPush: false };
     }
     if (state === 'failed') {
         return {
-            status: liveFailure || log.basecampSyncError || 'Basecamp sync failed',
+            status: isBasecampConflict(error) ? BASECAMP_EDIT_CONFLICT_MESSAGE : error || 'Basecamp sync failed',
             detail: skipped,
             canPush: true,
         };
     }
     if (state === 'unsent') {
         return {
-            status: liveFailure || 'Not sent to Basecamp',
+            status: 'Not sent to Basecamp',
             detail: skipped,
             canPush: true,
         };
