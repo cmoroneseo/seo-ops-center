@@ -283,6 +283,7 @@ test('the cannibalization view shows health, competing URLs, and the empty rule'
     assert.equal(html.includes('vs Sep 8'), false);
     assert.equal(html.includes('>Distribution<'), false);
     assert.equal(html.includes('Position distribution'), false);
+    assert.equal(html.includes('Keywords by average position'), false);
     assert.match(html, new RegExp(CANNIBAL_DEFINITION.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.equal(html.includes('NEXT_PUBLIC'), false);
     assert.equal(/semrush|google ads/i.test(html), false);

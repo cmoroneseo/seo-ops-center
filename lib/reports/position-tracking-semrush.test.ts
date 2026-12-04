@@ -137,7 +137,7 @@ test('Semrush is the default source; provider calls remain explicit and the unit
     const route = readFileSync(new URL('../../app/api/reports/position-tracking/semrush/route.ts', import.meta.url), 'utf8');
     assert.match(shell, /useState<[^>]+>\('semrush'\)/);
     for (const action of ['campaigns', 'dates', 'positions']) assert.match(component, new RegExp(`onClick=\\{\\(\\) => void request\\('${action}'`));
-    assert.match(component, /uses up to \{maxUnits\} Semrush API units/);
+    assert.match(component, /uses some of your Semrush allowance, up to \{maxUnits\} per page/);
     assert.match(route, /export const POST/);
     assert.doesNotMatch(route, /export const GET/);
 });
