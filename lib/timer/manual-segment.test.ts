@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     attachWorkedWindow,
+    buildTimeLogEditPatch,
     manualWorkedWindow,
     recordManualTimeLog,
     saveTimeLogEdit,
@@ -11,6 +12,7 @@ import {
     type ManualLogStore,
     type WorkedWindowStore,
 } from './manual-segment.ts';
+import type { TimeLog } from '../types';
 
 const LA = 'America/Los_Angeles';
 const AFTER = new Date('2026-12-01T00:00:00.000Z');
@@ -308,12 +310,57 @@ test('back-fill refuses a log that already has segments and a log owned by someo
     assert.equal(foreign.inserts, 0);
 });
 
-test('editing hours to match a new window updates in place and does not create a Basecamp entry', async () => {
+const editLog = {
+    description: '  First stretch\n\nSecond stretch  ',
+    hours: 1.2,
+    billable: true,
+    category: 'legacy-bot-category',
+    date: '2026-07-15T00:00:00.000Z',
+    sessionNotes: [{ id: 'note', text: 'Outline', createdAt: '2026-07-15T19:42:00.000Z' }],
+    status: 'logged',
+} satisfies Partial<TimeLog>;
+
+const editForm = { ...editLog, date: '2026-07-15' };
+
+test('changing 72 minutes to 43 sends only hours and preserves notes, category, multiline description and date', () => {
+    assert.deepEqual(buildTimeLogEditPatch(editLog, { ...editForm, hours: 43 / 60 }), { hours: 0.72 });
+});
+
+test('a duration edit works for an empty description and skips a duration that rounds to the stored value', () => {
+    const log = { ...editLog, description: '' };
+    const form = { ...editForm, description: '', sessionNotes: log.sessionNotes.map(note => ({ ...note })) };
+    assert.deepEqual(buildTimeLogEditPatch(log, { ...form, hours: 1.201 }), {});
+    assert.deepEqual(buildTimeLogEditPatch(log, { ...form, hours: 0.5 }), { hours: 0.5 });
+});
+
+test('intentional field changes and capped timer acceptance are included in the patch', () => {
+    const form = {
+        ...editForm,
+        description: '  Revised outline\nSecond stretch  ',
+        billable: false,
+        category: '',
+        date: '2026-07-16',
+        sessionNotes: [{ ...editLog.sessionNotes[0], text: 'Updated note' }],
+    };
+    assert.deepEqual(buildTimeLogEditPatch({ ...editLog, status: 'needs_review' }, form), {
+        description: form.description,
+        billable: false,
+        category: null,
+        date: form.date,
+        sessionNotes: form.sessionNotes,
+        status: 'logged',
+    });
+    assert.deepEqual(buildTimeLogEditPatch({ ...editLog, status: 'needs_review' }, editForm), { status: 'logged' });
+});
+
+test('editing hours to match a new window forwards the in-place Basecamp promise and only attaches one segment', async () => {
     const calls: string[] = [];
+    const basecamp = Promise.resolve({ success: false, error: 'Changed in Basecamp — not overwritten' });
     const result = await saveTimeLogEdit({
-        async updateLog(_id, patch) {
-            calls.push(`update:${patch.hours}`);
-            return { success: true };
+        async updateLog(...args) {
+            assert.deepEqual(args, ['log-1', { hours: 0.82 }]);
+            calls.push('update');
+            return { success: true, basecamp };
         },
         async attachWindow() {
             calls.push('attach');
@@ -321,19 +368,36 @@ test('editing hours to match a new window updates in place and does not create a
         },
     }, {
         id: 'log-1',
-        patch: {
-            description: 'Outline',
-            hours: 1.5,
-            billable: true,
-            date: '2026-07-15',
-            sessionNotes: [],
-        },
-        workedWindow: { ...window, hours: 0.82 },
+        patch: buildTimeLogEditPatch(editLog, { ...editForm, hours: 0.82 }),
+        workedWindow: window,
     });
     assert.equal(result.success, true);
-    assert.equal(result.hours, 0.82);
-    assert.equal(result.basecampCreateIfMissing, false);
-    assert.deepEqual(calls, ['update:0.82', 'attach']);
+    assert.equal(result.basecamp, basecamp);
+    assert.deepEqual(calls, ['update', 'attach']);
+});
+
+test('a duration-only save forwards the Basecamp promise without attaching a segment', async () => {
+    const basecamp = Promise.resolve({ success: true });
+    const result = await saveTimeLogEdit({
+        async updateLog(...args) {
+            assert.deepEqual(args, ['log-1', { hours: 0.72 }]);
+            return { success: true, basecamp };
+        },
+        async attachWindow() { assert.fail('a duration edit cannot attach a segment'); },
+    }, { id: 'log-1', patch: { hours: 0.72 }, workedWindow: null });
+    assert.equal(result.basecamp, basecamp);
+});
+
+test('an empty edit never updates or syncs, including when only a worked window is attached', async () => {
+    let attached = 0;
+    const deps = {
+        async updateLog() { assert.fail('an unchanged entry cannot update'); },
+        async attachWindow() { attached++; return { success: true }; },
+    };
+    assert.deepEqual(await saveTimeLogEdit(deps, { id: 'log-1', patch: {}, workedWindow: null }), { success: true });
+    assert.equal(attached, 0);
+    assert.deepEqual(await saveTimeLogEdit(deps, { id: 'log-1', patch: {}, workedWindow: window }), { success: true });
+    assert.equal(attached, 1);
 });
 
 test('a failed hours update does not insert a segment, and a failed segment keeps the new hours', async () => {
@@ -342,31 +406,27 @@ test('a failed hours update does not insert a segment, and a failed segment keep
         async attachWindow() { throw new Error('segment insert should not run'); },
     }, {
         id: 'log-1',
-        patch: {
-            description: 'Outline', hours: 1.5, billable: true, date: '2026-07-15', sessionNotes: [],
-        },
-        workedWindow: { ...window, hours: 0.82 },
+        patch: { hours: 0.82 },
+        workedWindow: window,
     });
-    assert.equal(skipped.success, false);
-    assert.equal(skipped.basecampCreateIfMissing, false);
+    assert.deepEqual(skipped, { success: false, error: 'denied' });
 
     let attached = false;
     const warned = await saveTimeLogEdit({
-        async updateLog() { return { success: true }; },
+        async updateLog(_id, patch) {
+            assert.deepEqual(patch, { hours: 0.82 });
+            return { success: true };
+        },
         async attachWindow() {
             attached = true;
             return { success: false, error: 'already has worked time' };
         },
     }, {
         id: 'log-1',
-        patch: {
-            description: 'Outline', hours: 1.5, billable: true, date: '2026-07-15', sessionNotes: [],
-        },
-        workedWindow: { ...window, hours: 0.82 },
+        patch: { hours: 0.82 },
+        workedWindow: window,
     });
     assert.equal(attached, true);
     assert.equal(warned.success, true);
-    assert.equal(warned.hours, 0.82);
-    assert.equal(warned.basecampCreateIfMissing, false);
     assert.match(warned.segmentWarning ?? '', /could not place them on the calendar/);
 });

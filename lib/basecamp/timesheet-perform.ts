@@ -49,7 +49,7 @@ export interface TimesheetSyncIO {
 }
 
 async function syncTimeLogComment(
-    io: TimesheetSyncIO, log: CanonicalTimeLog, projectId: string, entryCreated: boolean,
+    io: TimesheetSyncIO, log: CanonicalTimeLog, projectId: string, entryCreated: boolean, allowCreate: boolean,
 ) {
     const todoId = commentTargetFor(log, projectId);
     if (!todoId) return;
@@ -72,7 +72,7 @@ async function syncTimeLogComment(
             return;
         }
 
-        if (content) {
+        if (content && allowCreate) {
             const id = await io.createComment(projectId, todoId, content);
             if (id != null) await io.saveCommentId(log, id);
         }
@@ -95,6 +95,7 @@ export function createTimesheetPerformer(io: TimesheetSyncIO) {
         }
 
         const { log } = context;
+        const allowCreate = body.createIfMissing === true;
         if (body.action === 'remove') {
             const ok = await io.deleteEntry(context.entryId!);
             if (ok) await io.clearProviderLink(log);
@@ -149,13 +150,14 @@ export function createTimesheetPerformer(io: TimesheetSyncIO) {
                     recordingId: context.recordingId!,
                 });
                 await stampIdentity(log.basecampEntryId);
-                await syncTimeLogComment(io, log, projectId, false);
+                await syncTimeLogComment(io, log, projectId, false, allowCreate);
                 return Response.json({ success: true, entryId: log.basecampEntryId });
             }
             if (result === 'error') {
                 return failSync('Basecamp rejected the update — check the entry in Basecamp.');
             }
-        } else if (body.createIfMissing !== true) {
+            if (!allowCreate) return failSync('The linked time entry is missing in Basecamp.');
+        } else if (!allowCreate) {
             return Response.json({ skipped: true, reason: 'not synced yet' });
         }
 
@@ -200,7 +202,7 @@ export function createTimesheetPerformer(io: TimesheetSyncIO) {
         });
         await stampIdentity(created.id);
 
-        await syncTimeLogComment(io, log, projectId, true);
+        await syncTimeLogComment(io, log, projectId, true, allowCreate);
 
         return Response.json({ success: true, entryId: created.id, appUrl: created.appUrl });
     };

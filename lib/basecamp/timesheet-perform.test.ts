@@ -113,6 +113,30 @@ test('timesheet updates with no comment id or unchanged comment content do not w
     }
 });
 
+test('a duration-only edit updates the existing Basecamp entry with the same date and description', async () => {
+    const w = setup('55', '66');
+    const { date, description } = w.context.log;
+    w.provider.entry = { ...lastSyncedEntry, date, description };
+    w.context.log.hours = 0.72;
+    w.io.readComment = async () => ({ content: comment });
+
+    assert.deepEqual(await w.sync(false), { success: true, entryId: '55' });
+    assert.deepEqual(w.calls.filter(([operation]) => operation === 'updateEntry'), [
+        ['updateEntry', '55', { date, hours: 0.72, description, personId: undefined }],
+    ]);
+    assert.deepEqual(commentTestWrites(w.calls), [['updateEntry', '55']]);
+});
+
+test('a duration-only edit reports a remote conflict before writing an entry or comment', async () => {
+    const w = setup('55', '66');
+    w.provider.entry = { ...lastSyncedEntry, hours: 1.5 };
+    w.context.log.hours = 0.72;
+
+    assert.deepEqual(await w.sync(false), { success: false, conflict: true, error: conflictMessage });
+    assert.deepEqual(commentTestWrites(w.calls), []);
+    assert.equal(w.context.log.basecampSyncError, conflictMessage);
+});
+
 test('only a missing saved comment is replaced and its new id is saved', async () => {
     for (const missingAt of ['read', 'update']) {
         const w = setup('55', '65');
@@ -120,6 +144,16 @@ test('only a missing saved comment is replaced and its new id is saved', async (
         else w.io.updateComment = async () => 'not_found';
         assert.equal((await w.sync()).success, true);
         assert.deepEqual(commentTestWrites(w.calls), [['updateEntry', '55'], ['createComment', '33', '44', comment], ['saveCommentId', 'log', 66]]);
+    }
+});
+
+test('an in-place edit never replaces a missing saved comment', async () => {
+    for (const missingAt of ['read', 'update']) {
+        const w = setup('55', '65');
+        if (missingAt === 'read') w.io.readComment = async () => 'not_found';
+        else w.io.updateComment = async () => 'not_found';
+        assert.equal((await w.sync(false)).success, true);
+        assert.deepEqual(commentTestWrites(w.calls), [['updateEntry', '55']]);
     }
 });
 
@@ -261,17 +295,20 @@ test('an unavailable or thrown read fails closed with a retryable error even on 
     }
 });
 
-test('a missing read still lets the existing update-not-found path recreate the entry', async () => {
-    for (const createIfMissing of [false, true]) {
-        const w = setup('54', null);
-        w.provider.entry = null;
+test('an explicit send can replace a missing entry but an in-place edit cannot', async () => {
+    const w = setup('54', null);
+    w.provider.entry = null;
 
-        assert.deepEqual(await w.sync(createIfMissing), { success: true, entryId: 55 });
-        assert.deepEqual(w.calls.map(([name]) => name), [
-            'isConfigured', 'readEntry', 'updateEntry', 'cacheRecording', 'createEntry', 'markSynced',
-            'readEntry', 'writeFingerprint', 'readCommentId', 'createComment', 'saveCommentId',
-        ]);
-    }
+    const failure = await w.sync(false);
+    assert.equal(failure.success, false);
+    assert.match(failure.error, /missing in Basecamp/);
+    assert.deepEqual(w.calls.map(([name]) => name), ['isConfigured', 'readEntry', 'updateEntry', 'recordError']);
+
+    w.calls.length = 0;
+    assert.deepEqual(await w.sync(true), { success: true, entryId: 55 });
+    assert.deepEqual(commentTestWrites(w.calls), [
+        ['updateEntry', '54'], ['createEntry', 44], ['createComment', '33', '44', comment], ['saveCommentId', 'log', 66],
+    ]);
 });
 
 test('a conflict persists across retries until the remote again matches the stored fingerprint', async () => {

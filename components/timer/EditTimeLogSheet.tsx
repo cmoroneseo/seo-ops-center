@@ -2,11 +2,13 @@
 
 import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState, useRef, useEffect, KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Clock, CheckCircle2, StickyNote, ChevronDown, ChevronUp, Pencil, Check, Plus, Trash2, AlertTriangle, Send } from 'lucide-react';
-import { TimeLog, SessionNote, TimeLogSegment } from '@/lib/types';
-import { updateTimeLog, setTimeLogWorkedWindow, getClientTimesheetSyncEnabled } from '@/lib/supabase/time-logs';
-import { BASECAMP_CONFLICT_MESSAGE, isBasecampConflict } from '@/lib/basecamp/timesheet-conflict';
-import { localTimeZone, saveTimeLogEdit, workedWindowForEdit } from '@/lib/timer/manual-segment';
+import { TimeLog, SessionNote } from '@/lib/types';
+import { updateTimeLog, setTimeLogWorkedWindow, getClientTimesheetSyncEnabled, pushTimeLogToBasecamp } from '@/lib/supabase/time-logs';
+import type { ClientBasecampSyncResult } from '@/lib/basecamp/client-sync';
+import { BASECAMP_CONFLICT_MESSAGE, BASECAMP_EDIT_CONFLICT_MESSAGE, isBasecampConflict } from '@/lib/basecamp/timesheet-conflict';
+import { buildTimeLogEditPatch, localTimeZone, roundLoggedHours, saveTimeLogEdit, workedWindowForEdit } from '@/lib/timer/manual-segment';
 import { cn } from '@/lib/utils';
 import { isExternalHref, safeHref } from '@/lib/links/safe-href';
 
@@ -56,10 +58,10 @@ function EditableNoteRow({
     const ref = useRef<HTMLTextAreaElement>(null);
 
     useEffect(() => {
-        if (editing) {
-            ref.current?.focus();
-            const l = draft.length;
-            ref.current?.setSelectionRange(l, l);
+        const input = ref.current;
+        if (editing && input) {
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
         }
     }, [editing]);
 
@@ -108,15 +110,15 @@ function EditableNoteRow({
 
             <div className="flex flex-col gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity mt-0.5">
                 {editing ? (
-                    <button onClick={confirm} className="text-green-500 hover:text-green-400 transition-colors">
+                    <button type="button" onClick={confirm} className="text-green-500 hover:text-green-400 transition-colors">
                         <Check className="h-3 w-3" />
                     </button>
                 ) : (
-                    <button onClick={() => setEditing(true)} className="text-muted-foreground hover:text-foreground transition-colors">
+                    <button type="button" onClick={() => setEditing(true)} className="text-muted-foreground hover:text-foreground transition-colors">
                         <Pencil className="h-3 w-3" />
                     </button>
                 )}
-                <button onClick={onDelete} className="text-muted-foreground hover:text-destructive transition-colors">
+                <button type="button" onClick={onDelete} className="text-muted-foreground hover:text-destructive transition-colors">
                     <Trash2 className="h-3 w-3" />
                 </button>
             </div>
@@ -125,6 +127,28 @@ function EditableNoteRow({
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
+
+const CATEGORIES = ['Content', 'Technical', 'Strategy', 'Reporting', 'Calls'];
+const BASECAMP_SYNC_TIMEOUT_MS = 15_000;
+
+async function waitForBasecamp(basecamp: Promise<ClientBasecampSyncResult>): Promise<ClientBasecampSyncResult> {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await Promise.race([
+            basecamp,
+            new Promise<ClientBasecampSyncResult>(resolve => {
+                timeout = setTimeout(() => resolve({
+                    success: false,
+                    error: 'Basecamp sync is still pending. Check the entry again shortly.',
+                }), BASECAMP_SYNC_TIMEOUT_MS);
+            }),
+        ]);
+    } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : 'Basecamp sync failed.' };
+    } finally {
+        clearTimeout(timeout);
+    }
+}
 
 interface EditTimeLogSheetProps {
     log: TimeLog;
@@ -135,6 +159,7 @@ interface EditTimeLogSheetProps {
 export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProps) {
     const [description, setDescription] = useState(log.description);
     const [hours, setHours] = useState(String(log.hours));
+    const [minutes, setMinutes] = useState(String(Math.round(log.hours * 60)));
     const [startTime, setStartTime] = useState('');
     const [finishTime, setFinishTime] = useState('');
     const [billable, setBillable] = useState(log.billable);
@@ -144,8 +169,8 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
     const [showNotes, setShowNotes] = useState((log.sessionNotes?.length ?? 0) > 0);
     const [newNoteText, setNewNoteText] = useState('');
     const [isSaving, setIsSaving] = useState(false);
+    const [isSyncing, setIsSyncing] = useState(false);
     const [formError, setFormError] = useState('');
-    const [showSuccess, setShowSuccess] = useState(false);
     const [pendingSaved, setPendingSaved] = useState<TimeLog | null>(null);
     const canPlaceWindow = (log.segments?.length ?? 0) === 0;
     // Basecamp sync state: 'synced' | 'error' | 'available' (can send) | 'off'
@@ -166,12 +191,7 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
     const sendToBasecamp = async () => {
         setBcSending(true);
         try {
-            const res = await fetch('/api/integrations/basecamp/timesheet', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'sync', timeLogId: log.id, createIfMissing: true }),
-            });
-            const data = await res.json();
+            const data = await pushTimeLogToBasecamp(log.id, !log.basecampEntryId);
             if (data.success) {
                 if (log.status === 'needs_review') {
                     await updateTimeLog(log.id, { status: 'logged' });
@@ -201,66 +221,70 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
         : { window: null, error: null };
     const hoursLocked = Boolean(placement.window);
     const hoursValue = placement.window ? String(placement.window.hours) : hours;
+    const minutesValue = placement.window ? String(Math.round(placement.window.hours * 60)) : minutes;
+
+    useEffect(() => {
+        if (!pendingSaved || formError) return;
+        const timeout = setTimeout(() => onSaved(pendingSaved), 900);
+        return () => clearTimeout(timeout);
+    }, [pendingSaved, formError, onSaved]);
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!description.trim() || placement.error) return;
+        if (isSaving || bcSending || placement.error) return;
+        const patch = buildTimeLogEditPatch(log, {
+            description,
+            hours: hoursValue === '' ? log.hours : Number(hoursValue),
+            billable,
+            category,
+            date,
+            sessionNotes: notes,
+        });
+        if (!Object.keys(patch).length && !placement.window) {
+            onClose();
+            return;
+        }
         setIsSaving(true);
         setFormError('');
 
-        const result = await saveTimeLogEdit({
-            updateLog: updateTimeLog,
-            attachWindow: setTimeLogWorkedWindow,
-        }, {
+        const result = await saveTimeLogEdit({ updateLog: updateTimeLog, attachWindow: setTimeLogWorkedWindow }, {
             id: log.id,
-            patch: {
-                description: description.trim(),
-                hours: parseFloat(hoursValue) || log.hours,
-                billable,
-                category: category || undefined,
-                date,
-                sessionNotes: notes,
-                ...(log.status === 'needs_review' ? { status: 'logged' as const } : {}),
-            },
-            // updateTimeLog syncs Basecamp in place. The segment insert does not
-            // push, so an edit never creates a second timesheet entry.
+            patch,
             workedWindow: placement.window,
         });
 
-        if (result.success) {
-            const placedSegment: TimeLogSegment[] = placement.window && !result.segmentWarning
-                ? [...(log.segments ?? []), {
+        if (!result.success) {
+            setFormError(result.error || 'Could not save this entry.');
+        } else {
+            const saved: TimeLog = {
+                ...log,
+                ...patch,
+                category: patch.category === null ? undefined : patch.category ?? log.category,
+            };
+            if (placement.window && !result.segmentWarning) {
+                saved.segments = [{
                     id: `placed:${log.id}`,
                     timeLogId: log.id,
                     organizationId: log.organizationId,
                     userId: log.userId,
                     startedAt: placement.window.startedAt,
                     endedAt: placement.window.endedAt,
-                }]
-                : (log.segments ?? []);
-            const saved = {
-                ...log,
-                description: description.trim(),
-                hours: result.hours,
-                billable,
-                category: category || undefined,
-                date,
-                sessionNotes: notes,
-                segments: placedSegment,
-                ...(log.status === 'needs_review' ? { status: 'logged' as const } : {}),
-            };
-            if (result.segmentWarning) setFormError(result.segmentWarning);
-            setShowSuccess(true);
-            if (result.segmentWarning) {
-                setPendingSaved(saved);
-            } else {
-                setTimeout(() => {
-                    setShowSuccess(false);
-                    onSaved(saved);
-                }, 900);
+                }];
             }
-        } else {
-            setFormError(result.error || 'Could not save this entry.');
+            let syncWarning = '';
+            if (log.basecampEntryId && result.basecamp) {
+                setIsSyncing(true);
+                const sync = await waitForBasecamp(result.basecamp);
+                setIsSyncing(false);
+                saved.basecampSyncError = sync.success ? undefined : sync.error || 'Basecamp sync failed.';
+                if (saved.basecampSyncError) {
+                    syncWarning = isBasecampConflict(saved.basecampSyncError)
+                        ? BASECAMP_EDIT_CONFLICT_MESSAGE
+                        : `Saved in SEO Ops. Basecamp sync did not complete. ${saved.basecampSyncError}`;
+                }
+            }
+            setFormError([result.segmentWarning, syncWarning].filter(Boolean).join('\n'));
+            setPendingSaved(saved);
         }
         setIsSaving(false);
     };
@@ -281,13 +305,12 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
     };
 
     const close = () => {
-        if (pendingSaved) onSaved(pendingSaved);
-        else onClose();
+        if (!isSaving && !bcSending && !pendingSaved) onClose();
     };
 
-    return (
+    return createPortal(
         <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm"
+            className="fixed inset-0 z-[150] flex items-end justify-center bg-black/40 backdrop-blur-sm"
             onClick={close}
         >
             <ModalFocusScope label="Edit time entry" onEscape={close}>
@@ -309,32 +332,31 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
                             {new Date(log.date.includes('T') ? log.date : log.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                         </span>
                     </div>
-                    <button onClick={close} className="text-muted-foreground hover:text-foreground transition-colors">
-                        <X className="h-4 w-4" />
-                    </button>
+                    {!pendingSaved && (
+                        <button type="button" onClick={close} disabled={isSaving || bcSending} aria-label="Close time entry editor" className="text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50">
+                            <X className="h-4 w-4" />
+                        </button>
+                    )}
                 </div>
 
-                {showSuccess ? (
+                {pendingSaved ? (
                     <div className="px-5 py-10 flex flex-col items-center gap-3 animate-in fade-in">
                         <div className="w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center text-green-500">
                             <CheckCircle2 className="h-6 w-6" />
                         </div>
                         <p className="font-semibold">Entry updated!</p>
                         {formError && (
-                            <p className="text-xs text-center text-destructive max-w-xs">{formError}</p>
-                        )}
-                        {pendingSaved && (
-                            <button
-                                type="button"
-                                onClick={close}
-                                className="text-sm font-medium text-primary hover:underline"
-                            >
-                                Done
-                            </button>
+                            <>
+                                <p role="alert" className="text-xs text-center text-destructive max-w-xs whitespace-pre-line">{formError}</p>
+                                <button type="button" autoFocus onClick={() => onSaved(pendingSaved)} className="text-sm font-medium text-primary hover:underline">
+                                    Done
+                                </button>
+                            </>
                         )}
                     </div>
                 ) : (
-                    <form onSubmit={handleSave} className="px-5 py-4 space-y-4 max-h-[80vh] overflow-y-auto">
+                    <form onSubmit={handleSave} className="px-5 py-4 max-h-[80vh] overflow-y-auto">
+                        <fieldset disabled={isSaving || bcSending} className="min-w-0 space-y-4">
                         {/* Client context */}
                         {log.clientName && (
                             <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -391,10 +413,13 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
 
                         {/* Description */}
                         <div className="space-y-1.5">
-                            <label className="text-xs font-medium text-muted-foreground">Description *</label>
+                            <label htmlFor="edit-log-description" className="text-xs font-medium text-muted-foreground">
+                                Description{log.description.trim() !== '' ? ' *' : ''}
+                            </label>
                             <textarea
+                                id="edit-log-description"
+                                required={log.description.trim() !== ''}
                                 autoFocus
-                                required
                                 rows={2}
                                 value={description}
                                 onChange={e => setDescription(e.target.value)}
@@ -436,7 +461,7 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
                             <p className="text-xs text-destructive">{placement.error || formError}</p>
                         )}
 
-                        <div className="grid grid-cols-3 gap-3">
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                             {/* Hours */}
                             <div className="space-y-1.5">
                                 <label htmlFor="edit-log-hours" className="text-xs font-medium text-muted-foreground">Hours</label>
@@ -445,18 +470,44 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
                                     type="number"
                                     step="any"
                                     min="0"
+                                    max="999.99"
                                     readOnly={hoursLocked}
                                     value={hoursValue}
-                                    onChange={e => setHours(e.target.value)}
+                                    onChange={e => {
+                                        const value = e.target.value;
+                                        setHours(value);
+                                        setMinutes(value === '' ? '' : String(Math.round(roundLoggedHours(Number(value)) * 60)));
+                                    }}
+                                    onBlur={() => { if (!hoursLocked && hours !== '') setHours(String(roundLoggedHours(Number(hours)))); }}
+                                    className="w-full p-2 rounded-lg bg-background border border-border text-sm focus:ring-2 focus:ring-primary/50 outline-none transition-all read-only:bg-muted/40"
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <label htmlFor="edit-log-minutes" className="text-xs font-medium text-muted-foreground">Minutes</label>
+                                <input
+                                    id="edit-log-minutes"
+                                    type="number"
+                                    step={1}
+                                    min="0"
+                                    max="59999"
+                                    readOnly={hoursLocked}
+                                    value={minutesValue}
+                                    onChange={e => {
+                                        const value = e.target.value;
+                                        setMinutes(value);
+                                        setHours(value === '' ? '' : String(roundLoggedHours(Number(value) / 60)));
+                                    }}
                                     className="w-full p-2 rounded-lg bg-background border border-border text-sm focus:ring-2 focus:ring-primary/50 outline-none transition-all read-only:bg-muted/40"
                                 />
                             </div>
 
                             {/* Date */}
                             <div className="space-y-1.5">
-                                <label className="text-xs font-medium text-muted-foreground">Date</label>
+                                <label htmlFor="edit-log-date" className="text-xs font-medium text-muted-foreground">Date</label>
                                 <input
+                                    id="edit-log-date"
                                     type="date"
+                                    required
                                     value={date}
                                     onChange={e => setDate(e.target.value)}
                                     className="w-full p-2 rounded-lg bg-background border border-border text-sm focus:ring-2 focus:ring-primary/50 outline-none transition-all"
@@ -465,18 +516,16 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
 
                             {/* Category */}
                             <div className="space-y-1.5">
-                                <label className="text-xs font-medium text-muted-foreground">Category</label>
+                                <label htmlFor="edit-log-category" className="text-xs font-medium text-muted-foreground">Category</label>
                                 <select
+                                    id="edit-log-category"
                                     value={category}
                                     onChange={e => setCategory(e.target.value)}
                                     className="w-full p-2 rounded-lg bg-background border border-border text-sm focus:ring-2 focus:ring-primary/50 outline-none transition-all"
                                 >
                                     <option value="">General</option>
-                                    <option value="Content">Content</option>
-                                    <option value="Technical">Technical</option>
-                                    <option value="Strategy">Strategy</option>
-                                    <option value="Reporting">Reporting</option>
-                                    <option value="Calls">Calls</option>
+                                    {log.category && !CATEGORIES.includes(log.category) && <option value={log.category}>{log.category}</option>}
+                                    {CATEGORIES.map(value => <option key={value} value={value}>{value}</option>)}
                                 </select>
                             </div>
                         </div>
@@ -568,18 +617,19 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
                             </button>
                             <button
                                 type="submit"
-                                disabled={isSaving || !description.trim() || Boolean(placement.error)}
+                                disabled={Boolean(placement.error)}
                                 className="flex-[2] py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                             >
-                                {isSaving ? (
-                                    <div className="h-4 w-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                                ) : 'Save Changes'}
+                                {isSyncing ? 'Saving to Basecamp...' : isSaving ? 'Saving…' : 'Save Changes'}
                             </button>
                         </div>
+                        </fieldset>
+                        {isSyncing && <p role="status" className="sr-only">Saving to Basecamp...</p>}
                     </form>
                 )}
             </div>
             </ModalFocusScope>
-        </div>
+        </div>,
+        document.body,
     );
 }

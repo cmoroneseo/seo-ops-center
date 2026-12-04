@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { X, CheckCircle2, AlertTriangle, ExternalLink, Plus } from 'lucide-react';
+import { X, CheckCircle2, AlertTriangle, ExternalLink, Pencil, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatHourAmount } from '@/lib/hour-format';
 import { formatDayHeading, formatDuration, formatSourceLabel } from '@/lib/timesheets/format';
@@ -17,6 +17,8 @@ interface LedgerInspectorProps {
     onClose: () => void;
     onAddTime: () => void;
     onMap?: (timeLogId: string) => void;
+    canEditEntry?: (entry: LedgerLog) => boolean;
+    onEditEntry?: (entryId: string) => void;
     onPausedTrimSaved?: () => void;
     onNeedsReviewResolved?: () => Promise<void> | void;
 }
@@ -183,6 +185,8 @@ export function LedgerInspector({
     onClose,
     onAddTime,
     onMap,
+    canEditEntry,
+    onEditEntry,
     onPausedTrimSaved,
     onNeedsReviewResolved,
 }: LedgerInspectorProps) {
@@ -272,9 +276,16 @@ export function LedgerInspector({
                                         />
                                         {heading.weekday}, {heading.date}
                                     </span>
-                                    <span className="text-sm font-medium tabular-nums text-foreground">
-                                        {formatDuration(ledgerLogMinutes(entry), { zero: '0m' })}
-                                    </span>
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-sm font-medium tabular-nums text-foreground">
+                                            {formatDuration(ledgerLogMinutes(entry), { zero: '0m' })}
+                                        </span>
+                                        {entry.status === 'logged' && onEditEntry && canEditEntry?.(entry) && (
+                                            <button type="button" aria-label="Edit time entry" onClick={() => onEditEntry(entry.id)} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+                                                <Pencil className="h-3.5 w-3.5" aria-hidden />
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
 
                                 {splitNote && (

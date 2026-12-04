@@ -8,20 +8,22 @@ import { useTimer } from '@/components/providers/timer-provider';
 import { OpenTimerStrip } from '@/components/timer/OpenTimerStrip';
 import { openTimerRows } from '@/lib/timer/attempt-state';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
+import { canEditTimeLog } from '@/lib/time-logs/edit-permission';
 import { formatDuration, formatWeekRange, percentOf } from '@/lib/timesheets/format';
 import { weekStartFor, type WeeklyLedger, type LedgerLog } from '@/lib/timesheets/ledger';
 import { manualLogDate } from '@/lib/timesheets/manual-log';
 import { formatLocalDate, parseLocalDate } from '@/lib/planner/local-date';
 import { getOrganizationMembers } from '@/lib/supabase/organizations';
 import { getClients } from '@/lib/supabase/clients';
-import { createTimeLog, getClientTimesheetSyncEnabled } from '@/lib/supabase/time-logs';
-import type { ClientProject } from '@/lib/types';
+import { createTimeLog, getClientTimesheetSyncEnabled, getTimeLogById } from '@/lib/supabase/time-logs';
+import type { ClientProject, TimerAttempt } from '@/lib/types';
 import { WeeklyLedgerGrid } from './WeeklyLedgerGrid';
 import { LedgerInspector } from './LedgerInspector';
 import { TeamTimesheetView } from './TeamTimesheetView';
 import { ClientReviewView } from './ClientReviewView';
 import { ImportReviewView } from './ImportReviewView';
 import { TimeLogModal } from '@/components/workspace/TimeLogModal';
+import { EditTimeLogSheet } from '@/components/timer/EditTimeLogSheet';
 
 type Tab = 'mine' | 'imports' | 'team' | 'review';
 
@@ -67,7 +69,7 @@ export function TimesheetsShell({
 }) {
     const { organization } = useOrganization();
     const { runningTimer, pausedTimers, getElapsedSeconds, resume } = useTimer();
-    const { userId, isLoading: memberLoading } = useCurrentMember();
+    const { role, userId, isLoading: memberLoading } = useCurrentMember();
     const [members, setMembers] = useState<TeamMember[]>([]);
 
     const today = useMemo(() => formatLocalDate(new Date()), []);
@@ -75,6 +77,7 @@ export function TimesheetsShell({
     const [weekStart, setWeekStart] = useState(() => weekStartFor(formatLocalDate(new Date())));
     const [viewUserId, setViewUserId] = useState<string | null>(null);
     const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null);
+    const [entryEdit, setEntryEdit] = useState<{ log: TimerAttempt | null; error?: string } | null>(null);
     const [data, setData] = useState<LedgerResponse | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -131,6 +134,7 @@ export function TimesheetsShell({
 
     // Changing the week invalidates the selected row's identity.
     useEffect(() => { setSelectedRowKey(null); }, [weekStart, targetUserId]);
+    useEffect(() => { setEntryEdit(null); }, [organizationId, weekStart, targetUserId, tab, selectedRowKey]);
 
     // The Team attention rail hands off to the import queue.
     useEffect(() => {
@@ -177,6 +181,33 @@ export function TimesheetsShell({
             return;
         }
         void load();
+    }
+
+    function canEditEntry(entry: Pick<LedgerLog, 'userId' | 'isBotTimer' | 'status' | 'importStatus'>) {
+        return entry.status === 'logged' && entry.importStatus === 'mapped' && canEditTimeLog({
+            role,
+            currentUserId: userId,
+            entry: { userId: entry.userId, isBot: Boolean(entry.isBotTimer), status: entry.status },
+        });
+    }
+
+    async function openEntryEditor(entryId: string) {
+        if (entryEdit && !entryEdit.error) return;
+        const request = { log: null };
+        setEntryEdit(request);
+        let log: TimerAttempt | null = null;
+        try {
+            const entry = await getTimeLogById(entryId);
+            if (entry?.organizationId === organizationId && canEditEntry({ ...entry, isBotTimer: Boolean(entry.botKeyId) })) {
+                log = entry;
+            }
+        } catch {
+            // The entry may have been removed or become unreadable since the ledger loaded.
+        }
+        setEntryEdit(current => current !== request ? current : log ? { log } : {
+            log: null,
+            error: 'Could not open this time entry for editing.',
+        });
     }
 
     const ledger = data?.ledger ?? null;
@@ -391,10 +422,17 @@ export function TimesheetsShell({
 
                         {selected && (
                             <div className="w-[400px] shrink-0">
+                                {entryEdit?.error ? (
+                                    <p role="alert" className="mb-2 text-sm text-destructive">{entryEdit.error}</p>
+                                ) : entryEdit && !entryEdit.log && (
+                                    <p role="status" className="mb-2 text-sm text-muted-foreground">Loading time entry…</p>
+                                )}
                                 <LedgerInspector
                                     group={selected.group}
                                     row={selected.row}
                                     entries={data?.entries ?? []}
+                                    canEditEntry={canEditEntry}
+                                    onEditEntry={entryId => void openEntryEditor(entryId)}
                                     onPausedTrimSaved={isManager ? load : undefined}
                                     onNeedsReviewResolved={isManager ? load : undefined}
                                     onClose={() => setSelectedRowKey(null)}
@@ -405,6 +443,17 @@ export function TimesheetsShell({
                         )}
                     </div>
                 </div>
+            )}
+            {entryEdit?.log && (
+                <EditTimeLogSheet
+                    key={entryEdit.log.id}
+                    log={entryEdit.log}
+                    onClose={() => setEntryEdit(null)}
+                    onSaved={() => {
+                        setEntryEdit(null);
+                        void load();
+                    }}
+                />
             )}
             <TimeLogModal
                 isOpen={manualOpen}
