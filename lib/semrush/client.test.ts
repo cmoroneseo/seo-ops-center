@@ -72,6 +72,37 @@ test('treats ERROR 132 as a valid key with zero units', async () => {
     assert.deepEqual(await checkSemrushApiKey({ env, fetchImpl }), { ok: true, unitsRemaining: 0 });
 });
 
+for (const errors of [
+    [{ field: 'key', message: `invalid api key: ${key}` }],
+    [{ field: 'key' }],
+    [null, { message: `Invalid API key: ${key}` }],
+]) {
+    test('recognizes a JSON key error without returning the key', async () => {
+        const fetchImpl: typeof fetch = async () => new Response(JSON.stringify({ errors }) + '\n', {
+            status: 400,
+            headers: { 'content-type': 'application/json' },
+        });
+        const result = await checkSemrushApiKey({ env, fetchImpl });
+        assert.deepEqual(result, { ok: false, reason: 'invalid_key' });
+        assert.ok(!JSON.stringify(result).includes(key));
+    });
+}
+
+for (const [body, unitsRemaining] of [
+    ['1000', 1000],
+    ['"1,000"', 1000],
+    ['{"units":0}', 0],
+    ['{"api_units":"1,000"}', 1000],
+    ['\uFEFF{"apiUnits":1000}', 1000],
+] as const) {
+    test(`parses JSON balance ${body}`, async () => {
+        const fetchImpl: typeof fetch = async () => new Response(body, {
+            headers: { 'content-type': 'application/json' },
+        });
+        assert.deepEqual(await checkSemrushApiKey({ env, fetchImpl }), { ok: true, unitsRemaining });
+    });
+}
+
 test('remaps network and abort errors to unreachable', async () => {
     for (const error of [new TypeError('Fetch failed'), new DOMException('Aborted', 'AbortError')]) {
         const fetchImpl: typeof fetch = async () => { throw error; };
@@ -79,10 +110,22 @@ test('remaps network and abort errors to unreachable', async () => {
     }
 });
 
-for (const [status, body] of [[500, 'Service error'], [302, 'ERROR 132 :: API UNITS BALANCE IS ZERO'], [200, 'garbage']] as const) {
+for (const [status, body, header, contentType] of [
+    [500, 'Service error', 'text/html; charset=utf-8', 'text/html'],
+    [302, 'ERROR 132 :: API UNITS BALANCE IS ZERO', null, null],
+    [200, 'garbage', 'text/plain', 'text/plain'],
+    [400, '{"errors":[{"field":"account","message":"Unavailable"}]}', 'application/json', 'application/json'],
+    [400, 'Service error', `application/${key}`, null],
+] as const) {
     test(`rejects an unexpected response with HTTP ${status}`, async () => {
-        const fetchImpl: typeof fetch = async () => new Response(body, { status });
-        assert.deepEqual(await checkSemrushApiKey({ env, fetchImpl }), { ok: false, reason: 'unexpected_response' });
+        const fetchImpl: typeof fetch = async () => new Response(new TextEncoder().encode(body), {
+            status,
+            headers: header ? { 'content-type': header } : undefined,
+        });
+        const result = await checkSemrushApiKey({ env, fetchImpl });
+        assert.deepEqual(result, { ok: false, reason: 'unexpected_response', status, contentType });
+        assert.ok(!JSON.stringify(result).includes(body));
+        assert.ok(!JSON.stringify(result).includes(key));
     });
 }
 
