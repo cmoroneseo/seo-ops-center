@@ -7,13 +7,10 @@ type KeyDiagnostics = {
 };
 
 type SemrushKeyCheck = KeyDiagnostics & (
-    | { ok: true; unitsRemaining: number }
+    | { ok: true }
     | { ok: false; reason: 'missing_key' | 'unreachable' }
     | { ok: false; reason: 'invalid_key'; status: number; detail: string }
     | { ok: false; reason: 'unexpected_response'; status: number; contentType: string | null });
-
-const keyErrorCodes = new Set(['70', '110', '120', '121', '122', '130', '402']);
-const csvNumber = /^(?:\d+|\d{1,3}(?:,\d{3})+)$/;
 
 function normalizeKey(raw: string) {
     const trimmed = raw.trim();
@@ -31,25 +28,15 @@ function keyEchoPattern(raw: string, key: string): RegExp {
     const echoes = new Set<string>();
     for (const value of [raw, raw.trim(), key]) {
         if (!value) continue;
-        const params = new URLSearchParams({ key: value });
-        // Read back the Unicode scalar value used on the wire before URI encoding it.
-        const wireValue = params.get('key') ?? value;
         echoes.add(value);
-        echoes.add(wireValue);
-        echoes.add(encodeURIComponent(wireValue));
-        echoes.add(params.toString().slice('key='.length));
+        if (value.isWellFormed()) echoes.add(encodeURIComponent(value));
     }
+    echoes.add(`Apikey ${key}`);
+    echoes.add(`Authorization: Apikey ${key}`);
     const pattern = [...echoes].sort((a, b) => b.length - a.length)
         .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
         .join('|');
     return new RegExp(pattern, 'g');
-}
-
-function parseUnits(value: unknown): number | undefined {
-    const units = typeof value === 'string' && csvNumber.test(value)
-        ? Number(value.replace(/,/g, ''))
-        : value;
-    if (typeof units === 'number' && Number.isSafeInteger(units) && units >= 0) return units;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -75,69 +62,48 @@ export async function checkSemrushApiKey({
     const { key, diagnostics } = normalizeKey(raw);
     if (!key) return { ok: false, reason: 'missing_key', ...diagnostics };
 
-    const url = new URL('https://www.semrush.com/users/countapiunits.html');
-    url.searchParams.set('key', key);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8_000);
 
     try {
-        const response = await fetchImpl(url, {
+        const response = await fetchImpl('https://api.semrush.com/apis/v4/position-tracking/v1/seo/campaigns', {
             method: 'GET',
+            headers: { Authorization: `Apikey ${key}`, Accept: 'application/json' },
             cache: 'no-store',
             redirect: 'manual',
             signal: controller.signal,
         });
         const echoes = keyEchoPattern(raw, key);
-        const invalidKey = (reason: string): SemrushKeyCheck => ({
-            ok: false,
-            reason: 'invalid_key',
-            status: response.status,
-            detail: reason.replace(echoes, '[redacted]').slice(0, 200),
-            ...diagnostics,
-        });
+        const rejected = response.status === 401 || response.status === 403;
+        if (rejected || response.status === 200) {
+            const json = parseJson((await response.text()).trim());
+            if (rejected) {
+                const message = isObject(json) && isObject(json.error) ? json.error.message : undefined;
+                const detail = typeof message === 'string' && message.trim() ? message : `HTTP ${response.status}`;
+                return {
+                    ok: false,
+                    reason: 'invalid_key',
+                    status: response.status,
+                    detail: detail.replace(echoes, '[redacted]').slice(0, 200),
+                    ...diagnostics,
+                };
+            }
+            if (isObject(json) && isObject(json.meta) && json.meta.success === true) {
+                return { ok: true, ...diagnostics };
+            }
+        } else {
+            controller.abort();
+        }
+
         const mediaType = response.headers.get('content-type')?.split(';', 1)[0].trim();
-        const unexpectedResponse = {
+        return {
             ...diagnostics,
             ok: false,
             reason: 'unexpected_response',
             status: response.status,
             contentType: mediaType && /^[\w!#$%&'*+.^`|~-]+\/[\w!#$%&'*+.^`|~-]+$/.test(mediaType)
                 && mediaType.search(echoes) === -1 ? mediaType : null,
-        } as const;
-        if (response.status >= 300 && response.status < 400) {
-            controller.abort();
-            return unexpectedResponse;
-        }
-
-        const body = (await response.text()).trim(); // Also strips a leading UTF-8 BOM.
-        const errorCode = /^ERROR (\d+)\s*::[^\r\n]*$/.exec(body)?.[1];
-        if (errorCode === '132') return { ok: true, unitsRemaining: 0, ...diagnostics };
-        if (errorCode && keyErrorCodes.has(errorCode)) return invalidKey(body);
-
-        if (response.ok) {
-            const unitsRemaining = parseUnits(body);
-            if (unitsRemaining !== undefined) return { ok: true, unitsRemaining, ...diagnostics };
-        }
-
-        const json = parseJson(body);
-        if (isObject(json) && Array.isArray(json.errors) && json.errors.some((entry: unknown) =>
-            isObject(entry) && (entry.field === 'key'
-                || (typeof entry.message === 'string' && /invalid api key/i.test(entry.message)))
-        )) {
-            const messages = json.errors.flatMap((entry: unknown) =>
-                isObject(entry) && typeof entry.message === 'string' && entry.message.trim()
-                    ? [entry.message] : []
-            );
-            return invalidKey(messages.join('; ') || `HTTP ${response.status}`);
-        }
-
-        if (response.ok) {
-            const unitsRemaining = isObject(json)
-                ? parseUnits(json.units) ?? parseUnits(json.api_units) ?? parseUnits(json.apiUnits)
-                : parseUnits(json);
-            if (unitsRemaining !== undefined) return { ok: true, unitsRemaining, ...diagnostics };
-        }
-        return unexpectedResponse;
+        };
     } catch {
         return { ok: false, reason: 'unreachable', ...diagnostics };
     } finally {
