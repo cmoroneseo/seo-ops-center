@@ -1,4 +1,5 @@
 import type { SessionNote, TimeLog } from '../types';
+import type { ClientBasecampSyncResult } from '../basecamp/client-sync';
 
 /**
  * A hand-logged block of work, placed by the clock the person actually worked.
@@ -406,15 +407,37 @@ export async function attachWorkedWindow(
     return { success: true };
 }
 
-export interface TimeLogEditPatch {
+export type TimeLogEditPatch = Partial<{
     description: string;
     hours: number;
     billable: boolean;
-    category?: string;
+    category: string | null;
     date: string;
     sessionNotes: SessionNote[];
     /** Set when the owner accepts a bot timer that was stopped at the cap. */
-    status?: 'logged';
+    status: 'logged';
+}>;
+
+export function buildTimeLogEditPatch(
+    log: Pick<TimeLog, 'hours' | 'description' | 'billable' | 'category' | 'date' | 'sessionNotes' | 'status'>,
+    form: { hours: number; description: string; billable: boolean; category: string; date: string; sessionNotes: SessionNote[] },
+): TimeLogEditPatch {
+    const patch: TimeLogEditPatch = {};
+    const hours = roundLoggedHours(form.hours);
+    const originalNotes = log.sessionNotes ?? [];
+    if (hours !== roundLoggedHours(log.hours)) patch.hours = hours;
+    if (form.description !== log.description) patch.description = form.description;
+    if (form.billable !== log.billable) patch.billable = form.billable;
+    if (form.category !== (log.category ?? '')) patch.category = form.category || null;
+    if (form.date !== log.date.slice(0, 10)) patch.date = form.date;
+    if (form.sessionNotes.length !== originalNotes.length || form.sessionNotes.some((note, index) => {
+        const original = originalNotes[index];
+        return note.id !== original.id || note.text !== original.text || note.createdAt !== original.createdAt;
+    })) {
+        patch.sessionNotes = form.sessionNotes;
+    }
+    if (log.status === 'needs_review') patch.status = 'logged';
+    return patch;
 }
 
 /**
@@ -428,7 +451,11 @@ export interface TimeLogEditPatch {
  */
 export async function saveTimeLogEdit(
     deps: {
-        updateLog: (id: string, patch: TimeLogEditPatch) => Promise<{ success: boolean; error?: string }>;
+        updateLog: (id: string, patch: TimeLogEditPatch) => Promise<{
+            success: boolean;
+            error?: string;
+            basecamp?: Promise<ClientBasecampSyncResult>;
+        }>;
         attachWindow: (
             id: string,
             window: { startedAt: string; endedAt: string },
@@ -437,41 +464,28 @@ export async function saveTimeLogEdit(
     input: {
         id: string;
         patch: TimeLogEditPatch;
-        workedWindow: { startedAt: string; endedAt: string; hours: number } | null;
+        workedWindow: { startedAt: string; endedAt: string } | null;
     },
 ): Promise<{
     success: boolean;
     error?: string;
     segmentWarning?: string;
-    hours: number;
-    basecampCreateIfMissing: false;
+    basecamp?: Promise<ClientBasecampSyncResult>;
 }> {
-    const hours = input.workedWindow ? input.workedWindow.hours : input.patch.hours;
-    const updated = await deps.updateLog(input.id, { ...input.patch, hours });
-    if (!updated.success) {
-        return {
-            success: false,
-            error: updated.error,
-            hours,
-            basecampCreateIfMissing: false,
-        };
-    }
-    if (!input.workedWindow) {
-        return { success: true, hours, basecampCreateIfMissing: false };
-    }
-    const attached = await deps.attachWindow(input.id, {
-        startedAt: input.workedWindow.startedAt,
-        endedAt: input.workedWindow.endedAt,
-    });
+    const updated = Object.keys(input.patch).length
+        ? await deps.updateLog(input.id, input.patch)
+        : { success: true };
+    if (!updated.success || !input.workedWindow) return updated;
+
+    const { startedAt, endedAt } = input.workedWindow;
+    const attached = await deps.attachWindow(input.id, { startedAt, endedAt });
     if (!attached.success) {
         return {
-            success: true,
-            hours,
-            basecampCreateIfMissing: false,
+            ...updated,
             segmentWarning: attached.error
                 ? `${SEGMENT_WARNING} ${attached.error}`
                 : SEGMENT_WARNING,
         };
     }
-    return { success: true, hours, basecampCreateIfMissing: false };
+    return updated;
 }

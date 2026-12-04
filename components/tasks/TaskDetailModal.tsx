@@ -26,6 +26,8 @@ import { getTask, updateTask, createTask, deleteTask, getTaskComments, createTas
 import { PUSH_OUTCOME_MESSAGE, pushOutcomeFor, type PushOutcome } from '@/lib/timesheets/push-outcome';
 import { getOrganizationMembers } from '@/lib/supabase/organizations';
 import { useOrganization } from '@/components/providers/organization-provider';
+import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
+import { canEditTimeLog } from '@/lib/time-logs/edit-permission';
 import { useTimer } from '@/components/providers/timer-provider';
 import { RESUMED_OPEN_TIMER_MESSAGE, REVIEWING_TIMER_MESSAGE } from '@/lib/timer/attempt-state';
 import { groupSegmentsForDisplay, sumActiveSeconds } from '@/lib/timer/segments';
@@ -42,6 +44,7 @@ import { PILLAR_TIME_BEHAVIOR, timeTrackingTaskId } from '@/lib/tasks/pillars';
 import { queuePlanBasecampPush } from '@/lib/seo-plan/basecamp-push-queue';
 import { LiveUrlControl } from './LiveUrlControl';
 import { StopConfirmSheet } from '@/components/timer/StopConfirmSheet';
+import { EditTimeLogSheet } from '@/components/timer/EditTimeLogSheet';
 import { localTimeZone, workedWindowForEdit } from '@/lib/timer/manual-segment';
 import { localDateKey } from '@/lib/tasks/my-tasks';
 import { formatLoggedTotal } from '@/lib/tasks/logged-total';
@@ -122,6 +125,7 @@ function TaskTimeLogRow({
     loggerName,
     retrying,
     onRetryBasecamp,
+    onEdit,
     basecampAvailable,
     syncNotice,
 }: {
@@ -129,6 +133,7 @@ function TaskTimeLogRow({
     loggerName?: string;
     retrying: boolean;
     onRetryBasecamp: (log: TimerAttempt) => void;
+    onEdit?: () => void;
     /** Whether this client syncs timesheets at all. */
     basecampAvailable: boolean;
     /** Live send result, including a skip the row has not stored yet. */
@@ -149,9 +154,16 @@ function TaskTimeLogRow({
                         </span>
                     )}
                 </p>
-                <span className="text-[11px] text-muted-foreground">
-                    {log.status === 'paused' ? 'Paused' : log.date.slice(0, 10)}
-                </span>
+                <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-muted-foreground">
+                        {log.status === 'paused' ? 'Paused' : log.date.slice(0, 10)}
+                    </span>
+                    {onEdit && (
+                        <button type="button" onClick={onEdit} aria-label="Edit time entry" className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+                            <PenLine className="h-3.5 w-3.5" aria-hidden />
+                        </button>
+                    )}
+                </div>
             </div>
             <p className="text-[11px] text-muted-foreground">
                 {loggerName ?? 'Team member'}
@@ -219,6 +231,7 @@ function TaskTimeLogRow({
 
 export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, currentUserId, initialCompletion = false, embedded = false, hideBasecampSend = false, saveTimeLog = createTimeLog, taskReaders, saveTask = updateTask }: TaskDetailModalProps) {
     const { organization, memberships } = useOrganization();
+    const { role, userId } = useCurrentMember();
     const { runningTimer, pausedTimers, startTask, pause, resume, beginStop } = useTimer();
     const [timerPending, setTimerPending] = useState(false);
     const [timerNotice, setTimerNotice] = useState<string | null>(null);
@@ -231,6 +244,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
     const [loggedHours, setLoggedHours] = useState(0);
     const [loadingTaskTime, setLoadingTaskTime] = useState(false);
     const [timeLogs, setTimeLogs] = useState<TimerAttempt[]>([]);
+    const [editingLog, setEditingLog] = useState<TimerAttempt | null>(null);
     const [retryingLogId, setRetryingLogId] = useState<string | null>(null);
     const [syncNotices, setSyncNotices] = useState<Record<string, string>>({});
     // Whether this client syncs timesheets. Needed as state, not on demand,
@@ -555,6 +569,8 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
     useEffect(() => {
         if (isOpen && task) loadTaskData();
     }, [isOpen, task?.id, loadTaskData]);
+
+    useEffect(() => { setEditingLog(null); }, [isOpen, task?.id]);
 
     const wasOpen = useRef(isOpen);
     useEffect(() => {
@@ -1486,6 +1502,11 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                             loggerName={orgMembers.find(m => m.id === log.userId)?.name}
                                             retrying={retryingLogId === log.id}
                                             onRetryBasecamp={handleRetryBasecamp}
+                                            onEdit={canEditTimeLog({
+                                                role,
+                                                currentUserId: userId,
+                                                entry: { userId: log.userId, isBot: Boolean(log.botKeyId), status: log.status },
+                                            }) ? () => setEditingLog(log) : undefined}
                                             basecampAvailable={basecampAvailable}
                                             syncNotice={syncNotices[log.id]}
                                         />
@@ -1763,6 +1784,19 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                     <ModalFocusScope label="Task details" onEscape={closePanel}>{panel}</ModalFocusScope>
                 ) : panel}
             </div>
+
+            {isOpen && editingLog && (
+                <EditTimeLogSheet
+                    key={editingLog.id}
+                    log={editingLog}
+                    onClose={() => setEditingLog(null)}
+                    onSaved={saved => {
+                        rememberSyncNotice(saved.id, saved.basecampSyncError ?? null);
+                        setEditingLog(null);
+                        void loadTaskData();
+                    }}
+                />
+            )}
 
             {completionReviewAttemptId && (
                 <StopConfirmSheet
