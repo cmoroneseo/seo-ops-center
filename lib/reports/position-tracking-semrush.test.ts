@@ -63,7 +63,9 @@ test('v4 adapter scopes requests by project, uses an Apikey header, and only rea
         { keyword: 'heating fall', priorPosition: null, position: null, movement: null, url: null },
     ] });
     const csv = semrushPositionCsv({ state: 'positions', campaign, priorDate, currentDate, offset: 25, nextOffset: null, total: 33, rows: result.rows }, 'Demo');
-    assert.ok(csv.includes(`"Corona, California",en,2026-11-01,2026-11-28,'=example,8,5,3,https://example.com/furnace`));
+    const [, firstRow] = csv.split(/\r?\n/);
+    assert.ok(firstRow.includes(`"Corona, California",en,2026-11-01,2026-11-28,'=example,8,5,3,`));
+    assert.equal(new URL(firstRow.split(',').at(-1) ?? '').href, 'https://example.com/furnace');
 });
 
 test('adapter rejects advisory HTTP 200 failures, wrong campaign responses, and empty project selectors', async () => {

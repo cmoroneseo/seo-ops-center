@@ -39,7 +39,14 @@ test('the export substitutes useful placeholders without inventing rank or bypas
     assert.match(city, /Recent work near Murrieta/);
     assert.match(city, /genuine local evidence/);
     assert.match(city, /exact Google ranks/);
-    assert.ok(city.includes('staigerplumbing.org'));
+    assert.ok(city.split(/\s+/).some(token => {
+        try {
+            const url = new URL(token);
+            return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname === 'staigerplumbing.org';
+        } catch {
+            return false;
+        }
+    }));
     assert.match(city, /Title tag:/);
     assert.match(city, /Pre-publication/);
     const service = buildTemplateBrief(pageTemplateById(), { city: 'Not needed' });

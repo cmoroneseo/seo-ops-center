@@ -45,7 +45,14 @@ test('the city wireframe switches view and copies a research-backed writer brief
         await act(async () => button('Copy brief').click());
         assert.equal(writes.length, 1);
         assert.match(writes[0], /City service-area hub brief/);
-        assert.ok(writes[0].includes('staigerplumbing.org'));
+        assert.ok(writes[0].split(/\s+/).some(token => {
+            try {
+                const url = new URL(token);
+                return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname === 'staigerplumbing.org';
+            } catch {
+                return false;
+            }
+        }));
         assert.match(dom.window.document.querySelector('[role="status"]')?.textContent ?? '', /Brief copied/);
     } finally {
         await act(async () => root.unmount());

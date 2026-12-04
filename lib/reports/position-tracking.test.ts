@@ -60,7 +60,8 @@ test('CSV carries source, period coverage, and formula-safe keywords; unsafe lin
     const csv = positionReportCsv(model, model.rows, 'Client, Inc.');
     assert.match(csv, /"Client, Inc\.",'=1\+1,Google Search Console,Web,All,All,2026-11-22,2026-11-28,7,7/);
     assert.match(csv, /Prior expected days,Query-limited days/);
-    assert.ok(csv.includes('https://example.com/service/'));
+    const [, firstRow] = csv.split(/\r?\n/);
+    assert.equal(new URL(firstRow.split(',').at(-1) ?? '').href, 'https://example.com/service/');
     assert.equal(safeReportUrl('javascript:alert(1)'), null);
     assert.equal(safeReportUrl('https://name:secret@example.com/'), null);
 });
