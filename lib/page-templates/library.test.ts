@@ -39,7 +39,7 @@ test('the export substitutes useful placeholders without inventing rank or bypas
     assert.match(city, /Recent work near Murrieta/);
     assert.match(city, /genuine local evidence/);
     assert.match(city, /exact Google ranks/);
-    assert.match(city, /staigerplumbing.org/);
+    assert.ok(city.includes('staigerplumbing.org'));
     assert.match(city, /Title tag:/);
     assert.match(city, /Pre-publication/);
     const service = buildTemplateBrief(pageTemplateById(), { city: 'Not needed' });

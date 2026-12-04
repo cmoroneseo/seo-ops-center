@@ -45,7 +45,7 @@ test('the city wireframe switches view and copies a research-backed writer brief
         await act(async () => button('Copy brief').click());
         assert.equal(writes.length, 1);
         assert.match(writes[0], /City service-area hub brief/);
-        assert.match(writes[0], /staigerplumbing\.org/);
+        assert.ok(writes[0].includes('staigerplumbing.org'));
         assert.match(dom.window.document.querySelector('[role="status"]')?.textContent ?? '', /Brief copied/);
     } finally {
         await act(async () => root.unmount());
