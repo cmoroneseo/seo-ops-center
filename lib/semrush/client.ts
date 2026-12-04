@@ -1,12 +1,30 @@
 import 'server-only';
 
-type SemrushKeyCheck =
+type KeyDiagnostics = {
+    keyLength: number;
+    hadWhitespace: boolean;
+    hadWrappingQuotes: boolean;
+};
+
+type SemrushKeyCheck = KeyDiagnostics & (
     | { ok: true; unitsRemaining: number }
     | { ok: false; reason: 'missing_key' | 'invalid_key' | 'unreachable' }
-    | { ok: false; reason: 'unexpected_response'; status: number; contentType: string | null };
+    | { ok: false; reason: 'unexpected_response'; status: number; contentType: string | null });
 
 const keyErrorCodes = new Set(['70', '110', '120', '121', '122', '130', '402']);
 const csvNumber = /^(?:\d+|\d{1,3}(?:,\d{3})+)$/;
+
+function normalizeKey(raw: string) {
+    const trimmed = raw.trim();
+    const wrappingQuotes = /^(?:"[\s\S]*"|'[\s\S]*'|“[\s\S]*”|‘[\s\S]*’)$/.test(trimmed);
+    const key = wrappingQuotes ? trimmed.slice(1, -1).trim() : trimmed;
+    const diagnostics: KeyDiagnostics = {
+        keyLength: key.length,
+        hadWhitespace: raw !== trimmed,
+        hadWrappingQuotes: wrappingQuotes,
+    };
+    return { key, diagnostics };
+}
 
 function parseUnits(value: unknown): number | undefined {
     const units = typeof value === 'string' && csvNumber.test(value)
@@ -34,8 +52,8 @@ export async function checkSemrushApiKey({
     env?: Readonly<Record<string, string | undefined>>;
     fetchImpl?: typeof fetch;
 } = {}): Promise<SemrushKeyCheck> {
-    const key = env.SEMRUSH_API_KEY?.trim();
-    if (!key) return { ok: false, reason: 'missing_key' };
+    const { key, diagnostics } = normalizeKey(env.SEMRUSH_API_KEY ?? '');
+    if (!key) return { ok: false, reason: 'missing_key', ...diagnostics };
 
     const url = new URL('https://www.semrush.com/users/countapiunits.html');
     url.searchParams.set('key', key);
@@ -51,6 +69,7 @@ export async function checkSemrushApiKey({
         });
         const mediaType = response.headers.get('content-type')?.split(';', 1)[0].trim();
         const unexpectedResponse = {
+            ...diagnostics,
             ok: false,
             reason: 'unexpected_response',
             status: response.status,
@@ -64,12 +83,12 @@ export async function checkSemrushApiKey({
 
         const body = (await response.text()).trim(); // Also strips a leading UTF-8 BOM.
         const errorCode = /^ERROR (\d+)\s*::[^\r\n]*$/.exec(body)?.[1];
-        if (errorCode === '132') return { ok: true, unitsRemaining: 0 };
-        if (errorCode && keyErrorCodes.has(errorCode)) return { ok: false, reason: 'invalid_key' };
+        if (errorCode === '132') return { ok: true, unitsRemaining: 0, ...diagnostics };
+        if (errorCode && keyErrorCodes.has(errorCode)) return { ok: false, reason: 'invalid_key', ...diagnostics };
 
         if (response.ok) {
             const unitsRemaining = parseUnits(body);
-            if (unitsRemaining !== undefined) return { ok: true, unitsRemaining };
+            if (unitsRemaining !== undefined) return { ok: true, unitsRemaining, ...diagnostics };
         }
 
         const json = parseJson(body);
@@ -77,18 +96,18 @@ export async function checkSemrushApiKey({
             isObject(entry) && (entry.field === 'key'
                 || (typeof entry.message === 'string' && /invalid api key/i.test(entry.message)))
         )) {
-            return { ok: false, reason: 'invalid_key' };
+            return { ok: false, reason: 'invalid_key', ...diagnostics };
         }
 
         if (response.ok) {
             const unitsRemaining = isObject(json)
                 ? parseUnits(json.units) ?? parseUnits(json.api_units) ?? parseUnits(json.apiUnits)
                 : parseUnits(json);
-            if (unitsRemaining !== undefined) return { ok: true, unitsRemaining };
+            if (unitsRemaining !== undefined) return { ok: true, unitsRemaining, ...diagnostics };
         }
         return unexpectedResponse;
     } catch {
-        return { ok: false, reason: 'unreachable' };
+        return { ok: false, reason: 'unreachable', ...diagnostics };
     } finally {
         clearTimeout(timeout);
     }
