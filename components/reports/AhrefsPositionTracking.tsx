@@ -62,10 +62,10 @@ export function AhrefsPositionTracking({
             const body = await response.json().catch(() => null);
             if (controller.signal.aborted) return;
             if (!response.ok || (body?.state !== 'ready' && body?.state !== 'not_configured')) {
-                setError(typeof body?.error === 'string' ? body.error : 'Could not load Ahrefs ranks.');
+                setError(typeof body?.error === 'string' ? body.error : 'Could not load Ahrefs rankings.');
             } else setResult(body);
         } catch {
-            if (!controller.signal.aborted) setError('Could not load Ahrefs ranks. Try again.');
+            if (!controller.signal.aborted) setError('Could not load Ahrefs rankings. Try again.');
         } finally {
             if (!controller.signal.aborted) setRunning(false);
         }
@@ -76,11 +76,11 @@ export function AhrefsPositionTracking({
             <div className="p-4">
                 <h2 id="ahrefs-position-heading" className="font-semibold">Ahrefs Rank Tracker</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    Tracked Google organic positions from this client’s connected Ahrefs project. The two dates select retained snapshots, not a new live search. Last checked dates show when Ahrefs saw the results.
+                    Compare Google rankings from two saved Ahrefs checks. The last checked dates show when Ahrefs saw each result.
                 </p>
                 <div className="mt-4 flex flex-wrap items-end gap-3">
                     <label className="flex flex-col gap-1 text-xs font-medium">
-                        Current snapshot date
+                        Current check date
                         <input type="date" value={currentDate} min={minDate} max={today} disabled={running || viewer} onChange={event => { setCurrentDate(event.target.value); clear(); }} className={control} />
                     </label>
                     <label className="flex flex-col gap-1 text-xs font-medium">
@@ -91,43 +91,43 @@ export function AhrefsPositionTracking({
                         </select>
                     </label>
                     <button type="button" onClick={() => void load()} disabled={running || !priorDate || viewer} className="min-h-10 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-                        {running ? 'Loading Ahrefs ranks…' : 'Load Ahrefs ranks'}
+                        {running ? 'Loading Ahrefs rankings…' : 'Load Ahrefs rankings'}
                     </button>
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground">{viewer ? 'Only organization staff can request Ahrefs data.' : priorDate ? `Comparison snapshot date: ${priorDate}` : 'Choose a valid date within the last 180 days.'}</p>
-                {running && <p role="status" className="sr-only">Loading Rank Tracker snapshots</p>}
+                <p className="mt-2 text-xs text-muted-foreground">{viewer ? 'Only staff can load Ahrefs rankings.' : priorDate ? `Earlier check: ${priorDate}` : 'Choose a date within the last 180 days.'}</p>
+                {running && <p role="status" className="sr-only">Loading saved Ahrefs rankings…</p>}
                 {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
                 {result?.state === 'not_configured' && <p className="mt-3 text-sm">
-                    No Ahrefs Rank Tracker project is configured for this client. <Link className="text-primary underline" href={`/workspace/${clientId}?tab=integrations`}>Open integrations</Link>.
+                    Ahrefs isn’t connected for this client yet. <Link className="text-primary underline" href={`/workspace/${clientId}?tab=integrations`}>Open the client’s integration settings</Link>.
                 </p>}
-                {result?.state === 'ready' && !result.rows.length && <p className="mt-3 text-sm">Ahrefs returned no tracked keywords for those dates and device.</p>}
+                {result?.state === 'ready' && !result.rows.length && <p className="mt-3 text-sm">Ahrefs has no rankings for these dates and this device.</p>}
             </div>
             {result?.state === 'ready' && result.rows.length > 0 && (
                 <>
                     <div className="flex flex-wrap items-end justify-between gap-3 border-t border-border p-4">
                         <p className="max-w-xl text-sm text-muted-foreground">
-                            {result.currentDate} vs {result.priorDate} · {result.device} · {shown.length} of {result.rows.length} returned.
-                            {' '}Up to {result.rowLimit} rows from the project, ordered by position.
-                            {result.rows.length === result.rowLimit && ' This may be a subset of the project.'}
+                            {result.currentDate} vs {result.priorDate} · {result.device} · Showing {shown.length} of {result.rows.length} results.
+                            {' '}Shows up to {result.rowLimit} results, with the best rankings first.
+                            {result.rows.length === result.rowLimit && ' There may be more results in Ahrefs.'}
                         </p>
                         <div className="flex flex-wrap items-end gap-2">
                             {choices.length > 0 && <label className="flex flex-col gap-1 text-xs font-medium">
-                                Filter returned locations
+                                Filter by location
                                 <select value={location} onChange={event => setLocation(event.target.value)} className={control}>
-                                    <option value="">All returned locations</option>
+                                    <option value="">All locations</option>
                                     {choices.map(item => <option key={item}>{item}</option>)}
                                 </select>
                             </label>}
                             <button type="button" onClick={() => download(ahrefsPositionCsv(result, shown, clientName), `ahrefs-positions-${result.currentDate}.csv`)} className="inline-flex min-h-10 items-center gap-2 rounded-md border border-border px-3 text-sm hover:bg-muted">
-                                <Download aria-hidden="true" className="h-4 w-4" /> Export CSV
+                                <Download aria-hidden="true" className="h-4 w-4" /> Download spreadsheet file
                             </button>
                         </div>
                     </div>
-                    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable Ahrefs rankings table">
+                    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Ahrefs keyword rankings">
                         <table className="w-full min-w-[55rem] border-collapse border-t border-border text-left text-sm">
-                            <caption className="sr-only">Ahrefs Google positions, tracked locations and last checked dates</caption>
+                            <caption className="sr-only">Google rankings, locations, and check dates from Ahrefs</caption>
                             <thead className="bg-muted/40 text-xs text-muted-foreground"><tr>
-                                {['Keyword', 'Tracked location', 'Position', 'Prior position', 'Movement', 'Last checked (current / prior)', 'Ranking URL'].map(header =>
+                                {['Keyword', 'Location', 'Current position', 'Earlier position', 'Change', 'Last checked (current / earlier)', 'Ranking page'].map(header =>
                                     <th key={header} scope="col" className="px-4 py-3 font-medium">{header}</th>)}
                             </tr></thead>
                             <tbody>
@@ -135,7 +135,7 @@ export function AhrefsPositionTracking({
                                     const differentLocation = row.location && row.priorLocation && row.location !== row.priorLocation;
                                     return <tr key={`${row.keyword}|${row.location}|${index}`} className="border-t border-border">
                                         <th scope="row" className="max-w-56 break-words px-4 py-3 font-medium">{row.keyword}</th>
-                                        <td className="px-4 py-3">{row.location ?? 'Not returned'}{differentLocation && <span className="block text-xs text-muted-foreground">Prior: {row.priorLocation}</span>}</td>
+                                        <td className="px-4 py-3">{row.location ?? 'Unavailable'}{differentLocation && <span className="block text-xs text-muted-foreground">Earlier: {row.priorLocation}</span>}</td>
                                         <td className="px-4 py-3 tabular-nums">{row.position ?? '—'}</td>
                                         <td className="px-4 py-3 tabular-nums">{row.priorPosition ?? '—'}</td>
                                         <td className="px-4 py-3 tabular-nums">{row.movement === null ? '—' : row.movement > 0 ? `Up ${row.movement}` : row.movement < 0 ? `Down ${-row.movement}` : 'Unchanged'}</td>
@@ -148,7 +148,7 @@ export function AhrefsPositionTracking({
                             </tbody>
                         </table>
                     </div>
-                    <p className="border-t border-border p-4 text-xs text-muted-foreground">A dash means no position or no comparable movement was returned. A change in tracked location is not reported as movement.</p>
+                    <p className="border-t border-border p-4 text-xs text-muted-foreground">A dash means the ranking or change is unavailable. Changes are hidden when the locations differ.</p>
                 </>
             )}
         </section>

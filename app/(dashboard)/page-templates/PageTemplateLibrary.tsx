@@ -140,8 +140,8 @@ export default function PageTemplateLibrary({ template }: { template: PageTempla
                         <p role="status" className="mt-2 min-h-5 text-sm text-muted-foreground">{notice?.templateId === template.id ? notice.message : ''}</p>
                     </section>
                     <section aria-labelledby="references-title" className="rounded-2xl border border-border bg-card p-5">
-                        <h2 id="references-title" className="flex items-center gap-2 text-lg font-semibold"><BookOpen aria-hidden className="size-4" />SERP references</h2>
-                        <p className="mt-2 text-sm leading-6 text-muted-foreground">Observed in public web search on {RESEARCH_DATE}. These are examples of layouts that surfaced for the listed queries. Exact Google positions, searcher location, and device were not verified. These observations cannot show what caused a result.</p>
+                        <h2 id="references-title" className="flex items-center gap-2 text-lg font-semibold"><BookOpen aria-hidden className="size-4" />Real-world examples</h2>
+                        <p className="mt-2 text-sm leading-6 text-muted-foreground">We found these page layouts in public web searches on {RESEARCH_DATE}. Each example includes the search terms used. The exact Google rankings, location, and device are unverified. The examples can’t explain why those pages appeared.</p>
                         <div className="mt-4 space-y-4">
                             {references.map(ref => (
                                 <article key={ref.url} className="border-t border-border pt-3">

@@ -5,7 +5,7 @@ import { dateOffset } from '../gsc/history';
 import { buildCsv } from '../site-inventory/csv';
 
 export const POSITION_TRACKING_PATH = '/reports/position-tracking';
-export const POSITION_TRACKING_METHOD = 'Google Search Console · Web · All locations and devices';
+export const POSITION_TRACKING_METHOD = 'Google Search Console averages web search rankings across all locations and devices';
 export const POSITION_TRACKING_RANGES = ['7', '14', '28'] as const;
 export type PositionTrackingRange = (typeof POSITION_TRACKING_RANGES)[number];
 export type PositionMovement = 'Improved' | 'Declined' | 'Unchanged' | 'Newly measurable' | 'No longer measurable';
