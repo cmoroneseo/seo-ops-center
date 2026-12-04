@@ -8,7 +8,8 @@ type KeyDiagnostics = {
 
 type SemrushKeyCheck = KeyDiagnostics & (
     | { ok: true; unitsRemaining: number }
-    | { ok: false; reason: 'missing_key' | 'invalid_key' | 'unreachable' }
+    | { ok: false; reason: 'missing_key' | 'unreachable' }
+    | { ok: false; reason: 'invalid_key'; status: number; detail: string }
     | { ok: false; reason: 'unexpected_response'; status: number; contentType: string | null });
 
 const keyErrorCodes = new Set(['70', '110', '120', '121', '122', '130', '402']);
@@ -24,6 +25,24 @@ function normalizeKey(raw: string) {
         hadWrappingQuotes: wrappingQuotes,
     };
     return { key, diagnostics };
+}
+
+function keyEchoPattern(raw: string, key: string): RegExp {
+    const echoes = new Set<string>();
+    for (const value of [raw, raw.trim(), key]) {
+        if (!value) continue;
+        const params = new URLSearchParams({ key: value });
+        // Read back the Unicode scalar value used on the wire before URI encoding it.
+        const wireValue = params.get('key') ?? value;
+        echoes.add(value);
+        echoes.add(wireValue);
+        echoes.add(encodeURIComponent(wireValue));
+        echoes.add(params.toString().slice('key='.length));
+    }
+    const pattern = [...echoes].sort((a, b) => b.length - a.length)
+        .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join('|');
+    return new RegExp(pattern, 'g');
 }
 
 function parseUnits(value: unknown): number | undefined {
@@ -52,7 +71,8 @@ export async function checkSemrushApiKey({
     env?: Readonly<Record<string, string | undefined>>;
     fetchImpl?: typeof fetch;
 } = {}): Promise<SemrushKeyCheck> {
-    const { key, diagnostics } = normalizeKey(env.SEMRUSH_API_KEY ?? '');
+    const raw = env.SEMRUSH_API_KEY ?? '';
+    const { key, diagnostics } = normalizeKey(raw);
     if (!key) return { ok: false, reason: 'missing_key', ...diagnostics };
 
     const url = new URL('https://www.semrush.com/users/countapiunits.html');
@@ -67,6 +87,14 @@ export async function checkSemrushApiKey({
             redirect: 'manual',
             signal: controller.signal,
         });
+        const echoes = keyEchoPattern(raw, key);
+        const invalidKey = (reason: string): SemrushKeyCheck => ({
+            ok: false,
+            reason: 'invalid_key',
+            status: response.status,
+            detail: reason.replace(echoes, '[redacted]').slice(0, 200),
+            ...diagnostics,
+        });
         const mediaType = response.headers.get('content-type')?.split(';', 1)[0].trim();
         const unexpectedResponse = {
             ...diagnostics,
@@ -74,7 +102,7 @@ export async function checkSemrushApiKey({
             reason: 'unexpected_response',
             status: response.status,
             contentType: mediaType && /^[\w!#$%&'*+.^`|~-]+\/[\w!#$%&'*+.^`|~-]+$/.test(mediaType)
-                && !mediaType.includes(key) ? mediaType : null,
+                && mediaType.search(echoes) === -1 ? mediaType : null,
         } as const;
         if (response.status >= 300 && response.status < 400) {
             controller.abort();
@@ -84,7 +112,7 @@ export async function checkSemrushApiKey({
         const body = (await response.text()).trim(); // Also strips a leading UTF-8 BOM.
         const errorCode = /^ERROR (\d+)\s*::[^\r\n]*$/.exec(body)?.[1];
         if (errorCode === '132') return { ok: true, unitsRemaining: 0, ...diagnostics };
-        if (errorCode && keyErrorCodes.has(errorCode)) return { ok: false, reason: 'invalid_key', ...diagnostics };
+        if (errorCode && keyErrorCodes.has(errorCode)) return invalidKey(body);
 
         if (response.ok) {
             const unitsRemaining = parseUnits(body);
@@ -96,7 +124,11 @@ export async function checkSemrushApiKey({
             isObject(entry) && (entry.field === 'key'
                 || (typeof entry.message === 'string' && /invalid api key/i.test(entry.message)))
         )) {
-            return { ok: false, reason: 'invalid_key', ...diagnostics };
+            const messages = json.errors.flatMap((entry: unknown) =>
+                isObject(entry) && typeof entry.message === 'string' && entry.message.trim()
+                    ? [entry.message] : []
+            );
+            return invalidKey(messages.join('; ') || `HTTP ${response.status}`);
         }
 
         if (response.ok) {

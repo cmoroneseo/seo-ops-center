@@ -100,8 +100,11 @@ for (const [body, unitsRemaining] of [['1,000', 1000], ['10000', 10000], ['0', 0
 
 for (const code of [70, 110, 120, 121, 122, 130, 402]) {
     test(`maps ERROR ${code} to invalid_key`, async () => {
-        const fetchImpl: typeof fetch = async () => new Response(`ERROR ${code} :: Key rejected`, { status: 403 });
-        assert.deepEqual(await checkSemrushApiKey({ env, fetchImpl }), { ok: false, reason: 'invalid_key', ...diagnostics });
+        const fetchImpl: typeof fetch = async () => new Response(`ERROR ${code} :: Key rejected: ${key}`, { status: 403 });
+        assert.deepEqual(await checkSemrushApiKey({ env, fetchImpl }), {
+            ok: false, reason: 'invalid_key', status: 403,
+            detail: `ERROR ${code} :: Key rejected: [redacted]`, ...diagnostics,
+        });
     });
 }
 
@@ -110,21 +113,46 @@ test('treats ERROR 132 as a valid key with zero units', async () => {
     assert.deepEqual(await checkSemrushApiKey({ env, fetchImpl }), { ok: true, unitsRemaining: 0, ...diagnostics });
 });
 
-for (const errors of [
-    [{ field: 'key', message: `invalid api key: ${key}` }],
-    [{ field: 'key' }],
-    [null, { message: `Invalid API key: ${key}` }],
-]) {
+const rawMessage = `invalid api key: ${key}`;
+for (const [errors, detail] of [
+    [[{ field: 'key', message: rawMessage }], 'invalid api key: [redacted]'],
+    [[{ field: 'key' }, { message: '  ' }], 'HTTP 400'],
+    [[null, { message: rawMessage }, { message: 'Check the saved key.' }],
+        'invalid api key: [redacted]; Check the saved key.'],
+] as const) {
     test('recognizes a JSON key error without returning the key', async () => {
         const fetchImpl: typeof fetch = async () => new Response(JSON.stringify({ errors }) + '\n', {
             status: 400,
             headers: { 'content-type': 'application/json' },
         });
         const result = await checkSemrushApiKey({ env, fetchImpl });
-        assert.deepEqual(result, { ok: false, reason: 'invalid_key', ...diagnostics });
-        assert.ok(!JSON.stringify(result).includes(key));
+        assert.deepEqual(result, { ok: false, reason: 'invalid_key', status: 400, detail, ...diagnostics });
+        const serialized = JSON.stringify(result);
+        assert.ok(!serialized.includes(key));
+        assert.ok(!serialized.includes(rawMessage));
+        assert.equal(serialized.includes('[redacted]'), detail !== 'HTTP 400');
     });
 }
+
+test('redacts each key form before capping a long rejection', async () => {
+    const normalized = `${key} &suffix=value`;
+    const trimmed = `“ ${normalized} ”`;
+    const raw = ` ${trimmed}\n`;
+    const echoes = [raw, trimmed, normalized, ...[raw, trimmed, normalized].map(encodeURIComponent)];
+    const formEncoded = new URLSearchParams({ key: normalized }).toString().slice('key='.length);
+    const message = `${[...echoes, formEncoded, normalized].join(' / ')} / ${'x'.repeat(250)}`;
+    const fetchImpl: typeof fetch = async () => new Response(
+        JSON.stringify({ errors: [{ field: 'key', message }] }), { status: 400 },
+    );
+    const result = await checkSemrushApiKey({ env: { SEMRUSH_API_KEY: raw }, fetchImpl });
+    const prefix = '[redacted] / '.repeat(8);
+    assert.deepEqual(result, {
+        ok: false, reason: 'invalid_key', status: 400,
+        detail: prefix + 'x'.repeat(200 - prefix.length),
+        keyLength: normalized.length, hadWhitespace: true, hadWrappingQuotes: true,
+    });
+    assert.ok(!JSON.stringify(result).includes(key));
+});
 
 for (const [body, unitsRemaining] of [
     ['1000', 1000],
