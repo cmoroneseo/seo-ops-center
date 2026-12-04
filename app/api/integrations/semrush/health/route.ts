@@ -25,5 +25,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
         ok: result.ok,
         message: result.ok ? 'The API key is working.' : failureMessages[result.reason],
+        ...(!result.ok && result.reason === 'unexpected_response'
+            ? { status: result.status, contentType: result.contentType }
+            : {}),
     });
 }
