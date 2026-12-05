@@ -1,6 +1,14 @@
 import { RANGE_PRESET_LABELS, type RangePreset } from './position-tracking-semrush-range';
 import type { SemrushPositionCampaign, SemrushPositionRow } from './position-tracking-semrush';
 
+/** Keep every loaded location when All is selected; otherwise one already-fetched location. */
+export function locationsForSelection<T extends { campaign: { id: string } }>(
+    locations: readonly T[], selectedId: string | null,
+): readonly T[] {
+    return selectedId ? locations.filter(location => location.campaign.id === selectedId) : locations;
+}
+
+
 export type CheckRange = { currentDate: string; priorDate: string };
 
 export function locationsTriggerLabel(selectedId: string | null, campaigns: readonly SemrushPositionCampaign[]) {

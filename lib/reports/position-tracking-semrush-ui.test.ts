@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { averagePositionTrend, changeDisplay, columnDate, generatedLabel, reportSubtitle, locationsTriggerLabel, rangeTriggerLabel, rankingsPrintTitle } from './position-tracking-semrush-ui';
+import { averagePositionTrend, changeDisplay, columnDate, generatedLabel, locationsForSelection, reportSubtitle, locationsTriggerLabel, rangeTriggerLabel, rankingsPrintTitle } from './position-tracking-semrush-ui';
 
 const campaigns = ['Corona, California', 'Riverside', 'San Bernardino', 'Orange County'].map((location, index) => ({
     id: String(index), title: location, location, device: 'Mobile', engine: 'Google', language: 'en', trackedTarget: 'example.com', businessName: null,
@@ -58,4 +58,29 @@ test('print titles describe the months and years of the saved checks', () => {
     assert.equal(title('2026-11-01', '2026-11-30'), `${client} – Keyword rankings – November 2026`);
     assert.equal(title('2026-09-01', '2026-11-30'), `${client} – Keyword rankings – September–November 2026`);
     assert.equal(title('2026-12-15', '2027-01-15'), `${client} – Keyword rankings – December 2026–January 2027`);
+});
+
+
+test('location switches reuse already-loaded rows and do not drop the rest', () => {
+    const locations = [
+        { campaign: { id: 'corona' }, rows: [1] },
+        { campaign: { id: 'riverside' }, rows: [2, 3] },
+    ];
+    assert.equal(locationsForSelection(locations, null), locations);
+    assert.deepEqual(locationsForSelection(locations, 'riverside').map(location => location.campaign.id), ['riverside']);
+    assert.deepEqual(locationsForSelection(locations, 'missing'), []);
+});
+
+test('filtering a loaded report is synchronous, so a location switch does not wait on another fetch', () => {
+    const locations = [
+        { campaign: { id: 'corona' }, rows: Array.from({ length: 10 }, (_, i) => i) },
+        { campaign: { id: 'riverside' }, rows: [1, 2, 3, 4] },
+        { campaign: { id: 'san-bernardino' }, rows: [1, 2, 3] },
+        { campaign: { id: 'orange-county' }, rows: Array.from({ length: 14 }, (_, i) => i) },
+    ];
+    const start = process.hrtime.bigint();
+    for (let i = 0; i < 1_000; i++) locationsForSelection(locations, 'corona');
+    const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
+    assert.ok(elapsedMs < 50, `1,000 filters took ${elapsedMs}ms; expected a local filter, not a refetch`);
+    assert.equal(locationsForSelection(locations, 'corona')[0].rows.length, 10);
 });
