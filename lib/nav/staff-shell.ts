@@ -55,6 +55,7 @@ type WorkspaceModule =
     | 'deliverables'
     | 'search'
     | 'changes'
+    | 'keyword-rankings'
     | 'rankings'
     | 'topical-map'
     | 'content'
@@ -100,6 +101,8 @@ function moduleOf(tab: string | null): WorkspaceModule | null {
             return 'search';
         case 'changes':
             return 'changes';
+        case 'keyword-rankings':
+            return 'keyword-rankings';
         case 'rankings':
             return 'rankings';
         case 'topical-map':
@@ -148,6 +151,7 @@ export function clientSections(
     const search: StaffLink[] = [
         link('search', 'Search', 'search'),
         link('changes', 'Changes', 'changes'),
+        link('keyword-rankings', 'Keyword rankings', 'keyword-rankings'),
     ];
     if (options.keywordTracking) search.push(link('rankings', 'Rankings', 'rankings'));
 
@@ -202,7 +206,10 @@ function pipelineClientSections(
     });
 
     const opportunities = link('opportunities', 'Opportunities', 'search');
-    const nested: StaffLink[] = [link('inventory', 'Site pages', 'inventory')];
+    const nested: StaffLink[] = [
+        link('inventory', 'Site pages', 'inventory'),
+        link('keyword-rankings', 'Keyword rankings', 'keyword-rankings'),
+    ];
     if (options.keywordTracking) nested.push(link('rankings', 'Rankings', 'rankings'));
     opportunities.children = nested;
 

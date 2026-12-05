@@ -13,8 +13,8 @@ export const SEMRUSH_RANKINGS_CACHE_TTL_PAST = 2_592_000;
 export const SEMRUSH_RANKINGS_CACHE_TTL_TODAY = 21_600;
 
 const namespace = 'semrush-rankings';
-// Bump when the parsed values change so older cached pages are not served. v2: local pack matching by business name.
-const CACHE_VERSION = 2;
+// Bump when the parsed values change so older cached pages are not served. v3: local pack flags, volume and history.
+const CACHE_VERSION = 3;
 
 async function runtimeCache() {
     if (process.env.VERCEL !== '1') return undefined;
@@ -95,5 +95,9 @@ export function isSemrushRankingsPage(value: unknown): value is Awaited<ReturnTy
         && value.rows.length <= SEMRUSH_POSITION_PAGE_SIZE
         && value.rows.every(row => isRecord(row) && typeof row.keyword === 'string'
             && isNullableInteger(row.priorPosition) && isNullableInteger(row.position)
+            && typeof row.priorLocalPack === 'boolean' && typeof row.localPack === 'boolean'
+            && (row.volume === null || (typeof row.volume === 'number' && Number.isInteger(row.volume) && row.volume >= 0))
+            && Array.isArray(row.history) && row.history.every(point =>
+                isRecord(point) && typeof point.date === 'string' && isNullableInteger(point.position))
             && isNullableInteger(row.movement) && (row.url === null || typeof row.url === 'string'));
 }

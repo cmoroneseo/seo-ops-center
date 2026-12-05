@@ -136,8 +136,18 @@ export async function getSemrushPositionPage(config: SemrushProjectConfig, input
         };
         const priorPosition = rank(before);
         const position = rank(after);
+        const inLocalPack = (point: typeof before, position: number | null) =>
+            position !== null && Array.isArray(point?.serp_features) && point.serp_features.includes('LOCAL_PACK');
+        const history = points.flatMap(point => {
+            const date = point?.date;
+            return point?.is_crawled === true && semrushValidSnapshotDate(date) && date >= priorDate && date <= currentDate
+                ? [{ date, position: rank(point) }] : [];
+        }).sort((a, b) => a.date.localeCompare(b.date));
+        const volume = typeof row.volume === 'number' && Number.isInteger(row.volume) && row.volume >= 0 ? row.volume : null;
         return [{
-            keyword, priorPosition, position,
+            keyword, priorPosition, position, volume, history,
+            priorLocalPack: inLocalPack(before, priorPosition),
+            localPack: inLocalPack(after, position),
             movement: priorPosition != null && position != null ? priorPosition - position : null,
             url: position != null ? safeReportUrl(label(after?.url)) : null,
         }];

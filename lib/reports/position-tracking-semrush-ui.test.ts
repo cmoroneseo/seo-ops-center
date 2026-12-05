@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changeKind, locationsTriggerLabel, rangeTriggerLabel, rankingsPrintTitle } from './position-tracking-semrush-ui';
+import { averagePositionTrend, changeDisplay, columnDate, generatedLabel, reportSubtitle, locationsTriggerLabel, rangeTriggerLabel, rankingsPrintTitle } from './position-tracking-semrush-ui';
 
 const campaigns = ['Corona, California', 'Riverside', 'San Bernardino', 'Orange County'].map((location, index) => ({
     id: String(index), title: location, location, device: 'Mobile', engine: 'Google', language: 'en', trackedTarget: 'example.com', businessName: null,
 }));
 
 test('location labels describe the selection', () => {
-    assert.equal(locationsTriggerLabel([], campaigns), 'Choose locations');
-    assert.equal(locationsTriggerLabel(['0'], campaigns), 'Corona, California');
-    assert.equal(locationsTriggerLabel(['0', '2'], campaigns), '2 of 4 locations');
-    assert.equal(locationsTriggerLabel(campaigns.map(campaign => campaign.id), campaigns), 'All locations');
+    assert.equal(locationsTriggerLabel(null, campaigns), 'All locations');
+    assert.equal(locationsTriggerLabel('0', campaigns), 'Corona, California (Google · Mobile)');
 });
 
 test('range labels show saved check dates without repeating the year', () => {
@@ -23,12 +21,35 @@ test('range labels show saved check dates without repeating the year', () => {
 
 test('change labels distinguish movement from missing rankings', () => {
     const examples = [
-        [3, 1, 'up'], [2, 4, 'down'], [5, 5, 'same'],
-        [null, 3, 'new'], [7, null, 'lost'], [null, null, 'none'],
+        [3, 1, '+2', 'up'], [2, 4, '−2', 'down'], [5, 5, '0', 'same'],
+        [null, 3, 'New', 'up'], [7, null, 'Dropped out', 'down'], [null, null, '—', 'muted'],
     ] as const;
-    for (const [priorPosition, position, kind] of examples) {
-        assert.equal(changeKind({ priorPosition, position }), kind);
+    for (const [priorPosition, position, text, tone] of examples) {
+        assert.deepEqual(changeDisplay({ priorPosition, position }), { text, tone });
     }
+});
+
+test('column dates use the UTC day and short month', () => {
+    assert.equal(columnDate('2026-11-01'), '01 Nov');
+});
+
+test('report subtitles distinguish calendar-start ranges from other ranges', () => {
+    assert.equal(reportSubtitle('2026-11-01', '2026-11-30'), 'November Keyword Report');
+    assert.equal(reportSubtitle('2026-11-03', '2026-11-28'), 'Keyword Report, Nov 3 – Nov 28, 2026');
+});
+
+test('generated labels use the date in Los Angeles', () => {
+    assert.equal(generatedLabel(new Date('2026-12-05T04:00:00Z')), 'Generated on December 4, 2026');
+});
+
+test('the average uses common dates and counts unranked keywords as 100', () => {
+    const rows = [5, 5, 7, 13, 18, 18, 22, 24, 31, null].map(position => ({
+        history: [{ date: '2026-11-30', position }],
+    }));
+    rows[0].history.push({ date: '2026-11-01', position: 3 });
+    assert.deepEqual(averagePositionTrend(rows), [{ date: '2026-11-30', position: 24.3 }]);
+    assert.deepEqual(averagePositionTrend([]), []);
+    assert.deepEqual(averagePositionTrend([...rows, { history: [] }]), []);
 });
 
 test('print titles describe the months and years of the saved checks', () => {
