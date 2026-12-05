@@ -43,10 +43,11 @@ test('client sections follow the approved groups and omit concept rows', () => {
     assert.deepEqual(on[0].links.map(link => link.label), [
         'Summary', 'SEO Plan', 'All tasks', 'Deliverables',
     ]);
-    assert.deepEqual(on[1].links.map(link => link.label), ['Search', 'Changes', 'Rankings']);
+    assert.deepEqual(on[1].links.map(link => link.label), ['Search', 'Changes', 'Keyword rankings', 'Rankings']);
     assert.equal(on[1].links[0].href, '/workspace/summit?tab=insights');
     assert.equal(on[1].links[1].href, '/workspace/summit?tab=changes');
-    assert.equal(on[1].links[2].href, '/workspace/summit?tab=rankings');
+    assert.equal(on[1].links[2].href, '/workspace/summit?tab=keyword-rankings');
+    assert.equal(on[1].links[3].href, '/workspace/summit?tab=rankings');
     assert.ok(on[1].links.findIndex(link => link.label === 'Search') < on[1].links.findIndex(link => link.label === 'Changes'));
     assert.ok(on[1].links.findIndex(link => link.label === 'Changes') < on[1].links.findIndex(link => link.label === 'Rankings'));
 
@@ -229,6 +230,7 @@ function legacySections(options: { keywordTracking: boolean; vault: boolean; cam
     const search: StaffLink[] = [
         workspaceLink('search', 'Search', 'insights'),
         workspaceLink('changes', 'Changes', 'changes'),
+        workspaceLink('keyword-rankings', 'Keyword rankings', 'keyword-rankings'),
     ];
     if (options.keywordTracking) search.push(workspaceLink('rankings', 'Rankings', 'rankings'));
     const overflow: StaffLink[] = [
@@ -304,9 +306,10 @@ test('pipeline nav on regroups the same routes and lists Content', () => {
     const opportunities = on[1].links[3];
     assert.equal(opportunities.href, '/workspace/summit?tab=insights');
     assert.equal(opportunities.tab, 'insights');
-    assert.deepEqual(opportunities.children?.map(link => link.label), ['Site pages', 'Rankings']);
+    assert.deepEqual(opportunities.children?.map(link => link.label), ['Site pages', 'Keyword rankings', 'Rankings']);
     assert.equal(opportunities.children?.[0].href, '/workspace/summit?tab=inventory');
-    assert.equal(opportunities.children?.[1].href, '/workspace/summit?tab=rankings');
+    assert.equal(opportunities.children?.[1].href, '/workspace/summit?tab=keyword-rankings');
+    assert.equal(opportunities.children?.[2].href, '/workspace/summit?tab=rankings');
 
     assert.deepEqual(on[2].links.map(link => ({ label: link.label, tab: link.tab, href: link.href })), [
         { label: 'Roadmap', tab: 'campaign-workspace', href: '/workspace/summit?tab=campaign-workspace' },
@@ -346,7 +349,7 @@ test('pipeline nav on regroups the same routes and lists Content', () => {
         campaignWorkspace: false,
         pipelineNav: true,
     });
-    assert.deepEqual(noRankings[1].links[3].children?.map(link => link.label), ['Site pages']);
+    assert.deepEqual(noRankings[1].links[3].children?.map(link => link.label), ['Site pages', 'Keyword rankings']);
     assert.equal(flatLinks(noRankings).some(link => link.label === 'Rankings' || link.id === 'vault'), false);
     assert.deepEqual(noRankings[2].links.map(link => link.label), ['SEO Plan', 'All tasks']);
     assert.equal(noRankings[2].links[0].href, '/workspace/summit?tab=campaign');
@@ -362,7 +365,8 @@ test('pipeline nav on regroups the same routes and lists Content', () => {
     assert.equal(isClientLinkActive('/workspace/summit', 'tab=insights', opportunities, flagsOn), true);
     assert.equal(isClientLinkActive('/workspace/summit', 'tab=inventory', opportunities, flagsOn), false);
     assert.equal(isClientLinkActive('/workspace/summit', 'tab=inventory', opportunities.children![0], flagsOn), true);
-    assert.equal(isClientLinkActive('/workspace/summit', 'tab=rankings', opportunities.children![1], flagsOn), true);
+    assert.equal(isClientLinkActive('/workspace/summit', 'tab=keyword-rankings', opportunities.children![1], { ...flagsOn, keywordTracking: false }), true);
+    assert.equal(isClientLinkActive('/workspace/summit', 'tab=rankings', opportunities.children![2], flagsOn), true);
     assert.equal(isClientLinkActive('/workspace/summit', 'tab=campaign-workspace&campaignView=roadmap', on[2].links[0], flagsOn), true);
     assert.equal(isClientLinkActive('/workspace/summit', 'tab=campaign-workspace&campaignView=work', on[2].links[0], flagsOn), true);
     assert.equal(isClientLinkActive('/workspace/summit', 'tab=campaign-workspace&campaignView=results', on[2].links[0], flagsOn), true);
@@ -384,6 +388,7 @@ test('pipeline nav on regroups the same routes and lists Content', () => {
         ['tab=vault', '/workspace/maya?tab=vault'],
         ['tab=rankings', '/workspace/maya?tab=rankings'],
         ['tab=changes', '/workspace/maya?tab=changes'],
+        ['tab=keyword-rankings', '/workspace/maya?tab=keyword-rankings'],
     ] as const;
     for (const [fromSearch, href] of kept) {
         assert.equal(switchClientHref({
@@ -449,7 +454,7 @@ test('Opportunities children appear only when the parent or a child is active', 
         const visible = (tab: string, pathname = '/workspace/summit') =>
             visibleStaffChildren(opportunities, link => isClientLinkActive(pathname, `tab=${tab}`, link, options))
                 .map(link => link.label);
-        const labels = keywordTracking ? ['Site pages', 'Rankings'] : ['Site pages'];
+        const labels = keywordTracking ? ['Site pages', 'Keyword rankings', 'Rankings'] : ['Site pages', 'Keyword rankings'];
         assert.deepEqual(visible('overview'), []);
         assert.deepEqual(visible('insights'), labels);
         assert.deepEqual(visible('inventory'), labels);

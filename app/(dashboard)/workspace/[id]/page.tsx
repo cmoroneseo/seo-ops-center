@@ -1,5 +1,7 @@
 'use client';
 
+import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
+import { downloadCsv } from '@/lib/reports/download-csv';
 import { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react';
 import { useSuppressPlanToasts } from '@/components/providers/toast-gate';
 import { seoPlanTabHidesToasts } from '@/lib/toasts/plan-tab';
@@ -86,7 +88,7 @@ import { ChangeLogTab } from '@/components/change-log/ChangeLogTab';
 import { ContentBoard } from '@/components/content/ContentBoard';
 import { canEditContent } from '@/lib/content/access';
 
-type Tab = 'overview' | 'projects' | 'campaign' | 'tasks' | 'deliverables' | 'integrations' | 'insights' | 'changes' | 'rankings' | 'inventory' | 'topical-map' | 'content' | 'approvals' | 'portal' | 'vault' | 'campaign-workspace';
+type Tab = 'overview' | 'projects' | 'campaign' | 'tasks' | 'deliverables' | 'integrations' | 'insights' | 'changes' | 'keyword-rankings' | 'rankings' | 'inventory' | 'topical-map' | 'content' | 'approvals' | 'portal' | 'vault' | 'campaign-workspace';
 
 export default function ClientDetailPage() {
     const params = useParams();
@@ -179,7 +181,7 @@ export default function ClientDetailPage() {
             }
             return;
         }
-        const knownTabs = ['overview', 'projects', 'campaign', 'tasks', 'deliverables', 'integrations', 'insights', 'changes', 'inventory', 'topical-map', 'content', 'portal'];
+        const knownTabs = ['overview', 'projects', 'campaign', 'tasks', 'deliverables', 'integrations', 'insights', 'changes', 'keyword-rankings', 'inventory', 'topical-map', 'content', 'portal'];
         if (keywordTrackingEnabled()) knownTabs.push('rankings');
         if (campaignWorkspaceEnabled()) knownTabs.push(CAMPAIGN_WORKSPACE_TAB);
         const opportunity = readOpportunityRoute(searchKey, { keywordTracking: keywordTrackingEnabled() });
@@ -662,6 +664,18 @@ export default function ClientDetailPage() {
                     clientId={client.id}
                     clientName={client.clientName}
                     clientDomain={client.domain ?? null}
+                />
+            )}
+
+            {activeTab === 'keyword-rankings' && client.organizationId === organization?.id && (
+                <SemrushPositionTracking
+                    key={`${organization.id}:${client.id}`}
+                    organizationId={organization.id}
+                    clientId={client.id}
+                    clientName={client.clientName}
+                    site={client.domain ?? undefined}
+                    viewer={membership?.role === 'viewer'}
+                    download={downloadCsv}
                 />
             )}
 

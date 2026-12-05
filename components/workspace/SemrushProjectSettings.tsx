@@ -140,7 +140,7 @@ export function SemrushProjectSettings({ clientId, organizationId }: { clientId:
                     {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={notice.tone === 'error' ? 'mt-2 text-sm text-destructive' : 'mt-2 text-sm text-muted-foreground'}>{notice.text}</p>}
                 </>
             )}
-            <Link href={'/reports/position-tracking?client=' + encodeURIComponent(clientId)} className="mt-4 inline-block text-sm text-primary underline underline-offset-2">Open Position Tracking Report</Link>
+            <Link href={`/workspace/${encodeURIComponent(clientId)}?tab=keyword-rankings`} className="mt-4 inline-block text-sm text-primary underline underline-offset-2">Open keyword rankings</Link>
         </section>
     );
 }
