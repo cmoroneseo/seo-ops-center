@@ -89,6 +89,7 @@ function printCss(generated: string) {
     .rankings-print tbody td + td { border-left: 1px solid #e5e5e5; }
     .rankings-print .end-position { background: #f0f7fd; }
     .rankings-print .rank { font-weight: 700; color: #1e90d6; }
+    .rankings-print .unranked { font-size: 6pt; font-weight: 400; color: #888; letter-spacing: -0.02em; white-space: nowrap; }
     .rankings-print .rank svg { display: inline-block; width: 7px; height: 10px; margin-left: 3px; vertical-align: -1px; }
     .rankings-print .diff-up { color: #3a9b3a; }
     .rankings-print .diff-down { color: #e0393e; }
@@ -106,7 +107,7 @@ function PrintPin() {
 }
 
 function Position({ value, map, print = false }: { value: number | null; map: boolean; print?: boolean }) {
-    if (value === null) return print ? null : <span className="text-muted-foreground">Not in the top 100</span>;
+    if (value === null) return <span className={print ? 'unranked' : 'text-muted-foreground'}>Not in the top 100</span>;
     return (
         <span className={print ? 'rank' : 'inline-flex items-center gap-1 tabular-nums'}>
             {value}
