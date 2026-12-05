@@ -1,6 +1,6 @@
 # Semrush Position Tracking setup
 
-Position Tracking uses Semrush Projects API v4 and reads the campaigns that already run in Semrush. It does not create projects, edit campaigns, or add keywords. Search Console remains a separate average-position view.
+Position Tracking uses Semrush Projects API v4 and reads the campaigns that already run in Semrush. It does not create projects, edit campaigns, or add keywords. Search Console remains a separate average-position view. Average position follows Semrush: a keyword that is not in the top 100 counts as position 100.
 
 ## Set up an environment
 
