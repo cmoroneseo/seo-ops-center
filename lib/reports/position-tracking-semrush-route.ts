@@ -102,11 +102,14 @@ export function createSemrushPositionTrackingHandler(deps: {
             return json({ state: 'positions', priorDate, currentDate, locations });
         } catch (error) {
             if (error instanceof SemrushPositionProviderError) {
+                if (error.kind === 'units' || error.status === 402) {
+                    return json({ error: 'Semrush reported that no API units are left. Check the unit balance and try again later.' }, 429);
+                }
+                if (error.kind === 'rate_limit' || error.status === 429) {
+                    return json({ error: 'Semrush is receiving too many requests right now. Wait a moment and try again.' }, 429);
+                }
                 if (error.status === 401 || error.status === 403) {
                     return json({ error: 'Semrush denied access to the configured project. Check the v4 key and project permissions.' }, 502);
-                }
-                if (error.status === 402 || error.status === 429) {
-                    return json({ error: 'Semrush reported a usage limit. Check API units or try again later.' }, 429);
                 }
             }
             return json({ error: 'Semrush Position Tracking could not return data. Try again later.' }, 502);
