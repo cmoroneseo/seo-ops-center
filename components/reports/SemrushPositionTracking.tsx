@@ -7,7 +7,7 @@ import { SEMRUSH_MAX_LOCATIONS, semrushPositionCsv, type SemrushPositionResponse
 import { ptToday } from '@/lib/sync/months';
 import { snapRange, type RangePreset } from '@/lib/reports/position-tracking-semrush-range';
 import { buildSemrushReport } from '@/lib/reports/position-tracking-semrush-summary';
-import { generatedLabel, rankingsPrintTitle, type CheckRange } from '@/lib/reports/position-tracking-semrush-ui';
+import { generatedLabel, locationsForSelection, rankingsPrintTitle, type CheckRange } from '@/lib/reports/position-tracking-semrush-ui';
 import { ReportToolbar } from './semrush/ReportToolbar';
 import { RankingsReport } from './semrush/RankingsReport';
 import { ReportSkeleton } from './semrush/ReportSkeleton';
@@ -89,10 +89,9 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
     const campaignsRequest = useMemo<RequestBody | null>(() => viewer ? null : { ...scope, action: 'campaigns' }, [scope, viewer]);
     const campaignsResult = useSemrushRequest(campaignsRequest);
     const campaigns = campaignsResult.output?.state === 'campaigns' ? campaignsResult.output.campaigns : undefined;
-    const campaignIds = useMemo(() => selectedId ? [selectedId]
-        : campaigns?.slice(0, SEMRUSH_MAX_LOCATIONS).map(campaign => campaign.id) ?? [], [campaigns, selectedId]);
+    const campaignIds = useMemo(() => campaigns?.slice(0, SEMRUSH_MAX_LOCATIONS).map(campaign => campaign.id) ?? [], [campaigns]);
     const validSelection = !viewer && campaignIds.length > 0;
-    const datesRequest = useMemo<RequestBody | null>(() => validSelection ? { ...scope, action: 'dates', campaignIds: campaignIds } : null,
+    const datesRequest = useMemo<RequestBody | null>(() => validSelection ? { ...scope, action: 'dates', campaignIds } : null,
         [scope, campaignIds, validSelection]);
     const datesResult = useSemrushRequest(datesRequest);
     const dates = datesResult.output?.state === 'dates' ? datesResult.output.dates : undefined;
@@ -102,16 +101,20 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
     const priorDate = range?.priorDate;
     const currentDate = range?.currentDate;
     const positionsRequest = useMemo<RequestBody | null>(() => priorDate && currentDate
-        ? { ...scope, action: 'positions', campaignIds: campaignIds, priorDate, currentDate } : null,
+        ? { ...scope, action: 'positions', campaignIds, priorDate, currentDate } : null,
         [scope, campaignIds, priorDate, currentDate]);
     const positionsResult = useSemrushRequest(positionsRequest);
     const responses = [campaignsResult, datesResult, positionsResult];
     const error = responses.find(({ output }) => output?.state === 'error')?.output;
     const notConfigured = responses.some(({ output }) => output?.state === 'not_configured');
     const result = positionsResult.output?.state === 'positions' ? positionsResult.output : null;
-    const report = useMemo(() => result ? buildSemrushReport({
-        ...result, clientName, site: site || result.locations.find(location => location.campaign.trackedTarget)?.campaign.trackedTarget || '',
-    }) : null, [result, clientName, site]);
+    const visible = useMemo(() => result ? {
+        ...result,
+        locations: locationsForSelection(result.locations, selectedId),
+    } : null, [result, selectedId]);
+    const report = useMemo(() => visible ? buildSemrushReport({
+        ...visible, clientName, site: site || visible.locations.find(location => location.campaign.trackedTarget)?.campaign.trackedTarget || '',
+    }) : null, [visible, clientName, site]);
 
     if (viewer) return <EmptyState icon={LockKeyhole} title="Only staff can load keyword rankings." hint="Ask a staff member to download the report for you." />;
     if (notConfigured) return (
@@ -130,10 +133,10 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                 setPreset(next);
             }}
             onRangeChange={setCustom}
-            onSpreadsheet={canDownload ? () => download(
-                semrushPositionCsv(result.locations, clientName, result.priorDate, result.currentDate), report.fileName + '.csv',
+            onSpreadsheet={canDownload && visible ? () => download(
+                semrushPositionCsv([...visible.locations], clientName, visible.priorDate, visible.currentDate), report.fileName + '.csv',
             ) : undefined}
-            onPdf={canDownload ? () => printReport(rankingsPrintTitle(clientName, result.priorDate, result.currentDate)) : undefined} />
+            onPdf={canDownload && visible ? () => printReport(rankingsPrintTitle(clientName, visible.priorDate, visible.currentDate)) : undefined} />
     );
     const fallback = responses.some(response => response.loading) ? <ReportSkeleton />
         : error?.state === 'error' ? <EmptyState icon={CircleAlert} title="Could not load keyword rankings." hint={error.message} alert />
@@ -143,7 +146,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
     return (
         <section aria-label="Keyword rankings" className="min-w-0">
             <RankingsReport report={report} generated={generatedLabel(new Date())} controls={controls} fallback={fallback}
-                truncatedIds={result?.locations.filter(location => location.truncated).map(location => location.campaign.id)} />
+                truncatedIds={visible?.locations.filter(location => location.truncated).map(location => location.campaign.id)} />
         </section>
     );
 }
