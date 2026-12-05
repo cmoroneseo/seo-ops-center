@@ -23,6 +23,7 @@ const stats = [
 // A normal-flow print area lets the browser paginate long keyword tables.
 const printCss = REPORT_PRINT_CSS + `
 @media print {
+    @page { size: Letter; margin: 0; }
     html:has(#report-print-area.semrush-print) { color-scheme: light !important; background: white !important; }
     body:has(#report-print-area.semrush-print) :not(script, style):not(:has(#report-print-area.semrush-print)):not(#report-print-area.semrush-print, #report-print-area.semrush-print *) {
         display: none !important;
@@ -40,13 +41,19 @@ const printCss = REPORT_PRINT_CSS + `
         transform: none !important;
         background: white !important;
     }
-    #report-print-area.semrush-print { position: static; background: white !important; color: black; max-width: none; }
+    #report-print-area.semrush-print { position: static; background: white !important; color: black; max-width: none; padding: 0.6in !important; }
     #report-print-area.semrush-print .semrush-inactive-location { display: block !important; }
     #report-print-area.semrush-print [data-slot="table-container"] { overflow: visible; }
-    #report-print-area.semrush-print thead { display: table-header-group; }
-    #report-print-area.semrush-print table { min-width: 0; }
+    #report-print-area.semrush-print thead { display: table-header-group; break-after: avoid; }
+    #report-print-area.semrush-print table { min-width: 0; break-before: avoid; }
     #report-print-area.semrush-print tr, #report-print-area.semrush-print .semrush-summary-card { break-inside: avoid; }
     #report-print-area.semrush-print h3 { break-after: avoid; }
+    #report-print-area.semrush-print h3 + div { break-before: avoid; }
+    #report-print-area.semrush-print [data-slot="badge"],
+    #report-print-area.semrush-print .semrush-summary-card {
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
 }
 `;
 

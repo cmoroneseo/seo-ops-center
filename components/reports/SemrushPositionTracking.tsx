@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CalendarDays, CircleAlert, Link2, LockKeyhole, MapPin, Search, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { SEMRUSH_MAX_LOCATIONS, semrushPositionCsv, type SemrushPositionResponse } from '@/lib/reports/position-tracking-semrush';
+import { ptToday } from '@/lib/sync/months';
 import { snapRange, type RangePreset } from '@/lib/reports/position-tracking-semrush-range';
 import { buildSemrushReport } from '@/lib/reports/position-tracking-semrush-summary';
-import { checkRangeLabel, type CheckRange } from '@/lib/reports/position-tracking-semrush-ui';
+import { checkRangeLabel, rankingsPrintTitle, type CheckRange } from '@/lib/reports/position-tracking-semrush-ui';
 import { ReportToolbar } from './semrush/ReportToolbar';
 import { SemrushReportView } from './semrush/SemrushReportView';
 import { ReportSkeleton } from './semrush/ReportSkeleton';
@@ -61,14 +62,14 @@ function EmptyState({ icon: Icon, title, hint, alert }: { icon: LucideIcon; titl
 
 const preparedFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
 
-function printReport(fileName: string) {
+function printReport(printTitle: string) {
     const title = document.title;
     const restore = () => {
         document.title = title;
         window.removeEventListener('afterprint', restore);
     };
     window.addEventListener('afterprint', restore, { once: true });
-    document.title = fileName;
+    document.title = printTitle;
     try {
         window.print();
     } catch (error) {
@@ -81,6 +82,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
     organizationId: string; clientId: string; clientName: string; site?: string; viewer: boolean;
     download: (csv: string, name: string) => void;
 }) {
+    const [today] = useState(() => ptToday(new Date()));
     const [selection, setSelection] = useState<string[]>();
     const [preset, setPreset] = useState<RangePreset>('last_month');
     const [custom, setCustom] = useState<CheckRange | null>(null);
@@ -97,7 +99,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
     const dates = datesResult.output?.state === 'dates' ? datesResult.output.dates : undefined;
     const customAvailable = custom && dates?.includes(custom.currentDate) && dates.includes(custom.priorDate);
     const range = preset === 'custom' && customAvailable ? custom
-        : dates ? snapRange(dates, preset === 'custom' ? 'last_month' : preset) : null;
+        : dates ? snapRange(dates, preset === 'custom' ? 'last_month' : preset, today) : null;
     const priorDate = range?.priorDate;
     const currentDate = range?.currentDate;
     const positionsRequest = useMemo<RequestBody | null>(() => priorDate && currentDate
@@ -132,7 +134,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                 onSpreadsheet={canDownload ? () => download(
                     semrushPositionCsv(result.locations, clientName, result.priorDate, result.currentDate), report.fileName + '.csv',
                 ) : undefined}
-                onPdf={canDownload ? () => printReport(report.fileName) : undefined} />
+                onPdf={canDownload ? () => printReport(rankingsPrintTitle(clientName, result.priorDate, result.currentDate)) : undefined} />
             {responses.some(response => response.loading) ? <ReportSkeleton />
                 : error?.state === 'error' ? <EmptyState icon={CircleAlert} title="Could not load Semrush rankings." hint={error.message} alert />
                 : campaigns?.length === 0 ? <EmptyState icon={MapPin} title="No tracking locations yet." hint="Add a location to the linked Semrush project." />

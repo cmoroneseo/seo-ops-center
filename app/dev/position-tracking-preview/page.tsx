@@ -5,9 +5,19 @@ import { ReportToolbar } from '@/components/reports/semrush/ReportToolbar';
 import { SemrushReportView } from '@/components/reports/semrush/SemrushReportView';
 import { snapRange } from '@/lib/reports/position-tracking-semrush-range';
 import { buildSemrushReport } from '@/lib/reports/position-tracking-semrush-summary';
-import { checkRangeLabel } from '@/lib/reports/position-tracking-semrush-ui';
+import { checkRangeLabel, rankingsPrintTitle } from '@/lib/reports/position-tracking-semrush-ui';
 
 type PreviewParams = { print?: string; state?: string; locations?: string };
+
+function previewRange() {
+    return snapRange(fixtureDates, 'last_month', '2026-12-04');
+}
+
+export async function generateMetadata() {
+    if (process.env.NODE_ENV === 'production') return {};
+    const range = previewRange();
+    return { title: range ? rankingsPrintTitle(fixtureClient, range.priorDate, range.currentDate) : 'Position Tracking preview' };
+}
 
 export default async function PositionTrackingPreview({ searchParams }: { searchParams: Promise<PreviewParams> }) {
     if (process.env.NODE_ENV === 'production') notFound();
@@ -16,7 +26,7 @@ export default async function PositionTrackingPreview({ searchParams }: { search
     const locations = params.locations === '1' ? fixtureLocations.slice(0, 1) : fixtureLocations;
     const campaigns = locations.map(location => location.campaign);
     const preset = 'last_month';
-    const range = snapRange(fixtureDates, preset);
+    const range = previewRange();
     if (!range) notFound();
     const report = buildSemrushReport({ clientName: fixtureClient, site: fixtureSite, ...range, locations });
 

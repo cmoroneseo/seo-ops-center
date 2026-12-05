@@ -2,7 +2,7 @@ import type { SemrushPositionLocation } from '@/lib/reports/position-tracking-se
 
 export const fixtureClient = 'Sample Client (fake data)';
 export const fixtureSite = 'example.com';
-export const fixtureDates = ['2026-11-28', '2026-11-21', '2026-10-28', '2026-08-28'];
+export const fixtureDates = ['2026-11-30', '2026-11-28', '2026-11-21', '2026-11-01', '2026-10-28', '2026-08-28'];
 export const fixturePrepared = 'Dec 4, 2026';
 
 const examples = [

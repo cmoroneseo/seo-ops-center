@@ -38,6 +38,10 @@ export type PositionTrackingReport =
     | { state: 'no_history' }
     | { state: 'ready'; model: PositionTrackingModel };
 
+export function preferredClientId(initialClientId: string, clients: readonly { id: string }[]): string {
+    return initialClientId || (clients.length === 1 ? clients[0].id : '');
+}
+
 export function isPositionTrackingRange(value: string): value is PositionTrackingRange {
     return POSITION_TRACKING_RANGES.some(range => range === value);
 }
