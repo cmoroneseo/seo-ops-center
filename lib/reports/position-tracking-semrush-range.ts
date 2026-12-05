@@ -7,27 +7,32 @@ export const RANGE_PRESET_LABELS: Record<RangePreset, string> = {
     custom: 'Custom',
 };
 
-export function snapRange(dates: readonly string[], preset: RangePreset): { currentDate: string; priorDate: string } | null {
-    const [currentDate, ...earlier] = [...new Set(dates)].sort().reverse();
-    if (!earlier.length || preset === 'custom') return null;
-    if (preset === 'last_check') return { currentDate, priorDate: earlier[0] };
-
-    const target = new Date(currentDate);
-    const day = target.getUTCDate();
-    const months = preset === 'last_month' ? 1 : 3;
-    // Day zero of the following month is the last day of the target month.
-    target.setUTCMonth(target.getUTCMonth() - months + 1, 0);
-    target.setUTCDate(Math.min(day, target.getUTCDate()));
-
-    let priorDate = earlier[0];
+function nearestCheck(dates: readonly string[], target: Date) {
+    let bestIndex = 0;
     let nearest = Infinity;
-    for (const date of earlier) {
+    for (const [index, date] of dates.entries()) {
         const distance = Math.abs(Date.parse(date) - target.getTime());
-        // Dates are newest first, so a later iteration wins an equal-distance tie.
-        if (distance <= nearest) {
+        // Dates are oldest first, so the first check at this distance wins.
+        if (distance < nearest) {
             nearest = distance;
-            priorDate = date;
+            bestIndex = index;
         }
     }
-    return { currentDate, priorDate };
+    return bestIndex;
+}
+
+export function snapRange(dates: readonly string[], preset: RangePreset, today: string): { currentDate: string; priorDate: string } | null {
+    const sorted = [...new Set(dates)].sort();
+    if (sorted.length < 2 || preset === 'custom') return null;
+    if (preset === 'last_check') return { currentDate: sorted[sorted.length - 1], priorDate: sorted[sorted.length - 2] };
+
+    const end = new Date(today);
+    const start = new Date(today);
+    const month = end.getUTCMonth();
+    end.setUTCMonth(month, 0);
+    start.setUTCMonth(month - (preset === 'last_month' ? 1 : 3), 1);
+
+    const current = nearestCheck(sorted, end);
+    const prior = Math.min(nearestCheck(sorted, start), current - 1);
+    return prior < 0 ? null : { currentDate: sorted[current], priorDate: sorted[prior] };
 }

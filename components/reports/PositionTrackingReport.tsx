@@ -14,6 +14,7 @@ import {
     POSITION_TRACKING_RANGES,
     positionReportCsv,
     positionReportText,
+    preferredClientId,
     type PositionTrackingModel,
     type PositionTrackingRange,
     type PositionTrackingReport as Report,
@@ -205,12 +206,13 @@ function ReportControls({ organizationId, initialClientId, gscEnabled, viewer }:
     organizationId: string; initialClientId: string; gscEnabled: boolean; viewer: boolean;
 }) {
     const { clients, isLoading } = useClients({ statuses: ['Active', 'Onboarding', 'Paused'] });
-    const [selection, setSelection] = useState(initialClientId);
+    const [selection, setSelection] = useState<string>();
     const [source, setSource] = useState<'semrush' | 'gsc' | 'ahrefs'>('semrush');
     const [range, setRange] = useState<PositionTrackingRange>('28');
     const [retry, setRetry] = useState(0);
     const [loaded, setLoaded] = useState<{ key: string; value: FetchState }>();
-    const client = !isLoading && clients.find(candidate => candidate.id === selection);
+    const selectedId = selection ?? preferredClientId(initialClientId, clients);
+    const client = !isLoading && clients.find(candidate => candidate.id === selectedId);
     const clientId = client ? client.id : '';
     const key = `${clientId}:${range}:${retry}`;
     const data: FetchState = loaded?.key === key ? loaded.value : { state: 'loading' };

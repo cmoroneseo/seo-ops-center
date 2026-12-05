@@ -14,9 +14,24 @@ export function locationsTriggerLabel(selectedIds: readonly string[], campaigns:
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const fullDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
+const month = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' });
+const monthAndYear = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
 export function checkRangeLabel({ priorDate, currentDate }: CheckRange) {
-    const formatter = priorDate.slice(0, 4) === currentDate.slice(0, 4) ? day : fullDay;
-    return `${formatter.format(new Date(priorDate))} – ${fullDay.format(new Date(currentDate))}`;
+    const start = priorDate.slice(0, 4) === currentDate.slice(0, 4) ? day : fullDay;
+    const end = priorDate.slice(0, 7) === currentDate.slice(0, 7)
+        ? `${Number(currentDate.slice(8))}, ${currentDate.slice(0, 4)}`
+        : fullDay.format(new Date(currentDate));
+    return `${start.format(new Date(priorDate))} – ${end}`;
+}
+
+export function rankingsPrintTitle(clientName: string, priorDate: string, currentDate: string) {
+    const end = monthAndYear.format(new Date(currentDate));
+    const prefix = `${clientName} – Keyword rankings – `;
+    if (priorDate.slice(0, 7) === currentDate.slice(0, 7)) return prefix + end;
+
+    const start = priorDate.slice(0, 4) === currentDate.slice(0, 4) ? month : monthAndYear;
+    return `${prefix}${start.format(new Date(priorDate))}–${end}`;
 }
 
 export function rangeTriggerLabel(preset: RangePreset, range: CheckRange | null) {

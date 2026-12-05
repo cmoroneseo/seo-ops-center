@@ -6,7 +6,7 @@ import { GSC_NOT_MEASURABLE, type KeywordGscWindow } from '../keyword-tracking/g
 import { dateOffset } from '../gsc/history';
 import { createPositionTrackingHandler } from './position-tracking-route';
 import { loadPositionTrackingReport } from './position-tracking-load';
-import { positionReportCsv, positionTrackingModel, positionTrackingWindows, safeReportUrl } from './position-tracking';
+import { preferredClientId, positionReportCsv, positionTrackingModel, positionTrackingWindows, safeReportUrl } from './position-tracking';
 
 const today = '2026-11-30';
 const orgId = '00000000-0000-4000-8000-000000000001';
@@ -148,4 +148,10 @@ test('both reports entry points expose the position report independently of Sear
         const jsx = readFileSync(new URL(`../../components/reports/${file}`, import.meta.url), 'utf8');
         assert.match(jsx, /href=\{POSITION_TRACKING_PATH\}.*Position Tracking Report/);
     }
+});
+
+test('the requested client takes precedence over a sole-client default', () => {
+    assert.equal(preferredClientId('requested', [{ id: 'one' }]), 'requested');
+    assert.equal(preferredClientId('', [{ id: 'one' }]), 'one');
+    assert.equal(preferredClientId('', [{ id: 'one' }, { id: 'two' }]), '');
 });
