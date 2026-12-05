@@ -19,27 +19,26 @@ const tones = {
 };
 const emptyLocation = 'No keywords are tracked for this location.';
 
-function printCss(generated: string) {
-    const date = JSON.stringify(generated).replaceAll('<', '\\3c ');
+function printCss() {
     return `
 @media print {
     @page {
         size: A4;
-        margin: 0.9in 0.45in 0.75in;
-        @top-left {
-            content: '';
-            background: url('/brand/meg-mark.png') no-repeat left center / contain;
-            width: 0.27in;
-        }
-        @bottom-left { content: ${date}; font: 8pt Inter, Arial, sans-serif; color: #555; }
-        @bottom-right { content: counter(page); font: 9pt Inter, Arial, sans-serif; }
+        margin: 0;
+        @top-left { content: none; }
+        @top-center { content: none; }
+        @top-right { content: none; }
+        @bottom-left { content: none; }
+        @bottom-center { content: none; }
+        @bottom-right { content: none; }
     }
     @page :first {
-        margin-bottom: 1in;
         @top-left { content: none; }
+        @top-center { content: none; }
+        @top-right { content: none; }
         @bottom-left { content: none; }
+        @bottom-center { content: none; }
         @bottom-right { content: none; }
-        @bottom-center { content: ${date}; font: 10pt Inter, Arial, sans-serif; color: #999; }
     }
     html:has(#report-print-area.rankings-print), body:has(#report-print-area.rankings-print) { color-scheme: light !important; background: transparent !important; }
     body:has(#report-print-area.rankings-print) :not(script, style):not(:has(#report-print-area.rankings-print)):not(#report-print-area.rankings-print, #report-print-area.rankings-print *) {
@@ -67,10 +66,48 @@ function printCss(generated: string) {
         print-color-adjust: exact;
         -webkit-print-color-adjust: exact;
     }
-    .rankings-cover { text-align: center; break-after: page; padding-top: 1.55in; }
+    .rankings-cover {
+        text-align: center;
+        break-after: page;
+        padding: 2.45in 0.45in 1in;
+        position: relative;
+        height: 11.69in;
+        box-sizing: border-box;
+        background: white;
+        z-index: 2;
+    }
     .rankings-cover img { width: 2.95in; height: auto; margin: 0 auto; }
     .rankings-cover h2 { margin-top: 1.85in; font-size: 33pt; font-weight: 400; line-height: 1.2; }
     .rankings-cover p { font-size: 15pt; color: #888; margin-top: 0.05in; }
+    .rankings-cover .rankings-generated {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0.45in;
+        font: 10pt Inter, Arial, sans-serif;
+        color: #999;
+    }
+    .rankings-sheets {
+        position: relative;
+        padding: 0.9in 0.45in 0.75in;
+    }
+    .rankings-mark {
+        position: absolute;
+        top: 0.35in;
+        left: 0.45in;
+        width: 0.27in;
+        height: auto;
+    }
+    .rankings-footer-date {
+        position: fixed;
+        left: 0.45in;
+        bottom: 0.35in;
+        font: 8pt Inter, Arial, sans-serif;
+        color: #555;
+        z-index: 1;
+        background: white;
+        padding-right: 0.2in;
+    }
     .rankings-print section { break-inside: avoid-page; }
     .rankings-print section + section { margin-top: 0.18in; }
     .rankings-print h3 { break-after: avoid; break-inside: avoid; font-size: 10.5pt; font-weight: 700; margin: 0.12in 0 0.16in; }
@@ -212,12 +249,16 @@ export function RankingsReport({ report, generated, controls, fallback, truncate
                 )}
             </div>
             <article id="report-print-area" className={`rankings-print hidden print:block ${inter.className}`}>
-                <style>{printCss(generated)}</style>
+                <style>{printCss()}</style>
                 <header className="rankings-cover">
                     <Image src="/brand/meg-logo.png" alt="Marketing Empire Group" width={569} height={227} loading="eager" unoptimized />
                     <h2>{clientName}</h2>
                     <p>{subtitle}</p>
+                    <p className="rankings-generated">{generated}</p>
                 </header>
+                <p className="rankings-footer-date">{generated}</p>
+                <div className="rankings-sheets">
+                    <Image src="/brand/meg-mark.png" alt="" width={134} height={221} className="rankings-mark" loading="eager" unoptimized />
                 {sections.map(section => (
                     <section key={section.id}>
                         <h3>
@@ -248,6 +289,7 @@ export function RankingsReport({ report, generated, controls, fallback, truncate
                         ) : <p className="text-xs">{emptyLocation}</p>}
                     </section>
                 ))}
+                </div>
             </article>
         </>
     );
