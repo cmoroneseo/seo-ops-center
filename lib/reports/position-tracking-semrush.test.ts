@@ -45,8 +45,10 @@ test('v4 adapter scopes requests by project, uses an Apikey header, and only rea
                 { date: '2026-11-02', is_crawled: true, position: 2 },
                 { date: currentDate, is_crawled: true, position: 5, url: 'https://example.com/furnace' },
             ] },
-            { keyword: 'heating fall', tracking_points: [
-                { date: priorDate, is_crawled: true, position: 0 },
+            { keyword: 'heating fall', volume: -1, tracking_points: [
+                { date: priorDate, is_crawled: true, position: 0, serp_features: ['LOCAL_PACK'] },
+                { date: '2026-10-31', is_crawled: true, position: 2 },
+                { date: '2026-11-7', is_crawled: true, position: 2 },
                 { date: currentDate, is_crawled: false, position: 3, url: 'javascript:alert(1)' },
             ] },
         ] });
@@ -60,8 +62,8 @@ test('v4 adapter scopes requests by project, uses an Apikey header, and only rea
         channel: 'ORGANIC', date_from: priorDate, date_to: currentDate, order_by: 'ORDER_BY_KEYWORD', direction: 'ASC', limit: '25', offset: '25',
     });
     assert.deepEqual(result, { total: 33, consumedRows: 2, rows: [
-        { keyword: '=example', priorPosition: 8, position: 5, movement: 3, url: 'https://example.com/furnace' },
-        { keyword: 'heating fall', priorPosition: null, position: null, movement: null, url: null },
+        { keyword: '=example', priorLocalPack: false, localPack: false, volume: null, history: [{ date: priorDate, position: 8 }, { date: '2026-11-02', position: 2 }, { date: currentDate, position: 5 }], priorPosition: 8, position: 5, movement: 3, url: 'https://example.com/furnace' },
+        { keyword: 'heating fall', priorLocalPack: false, localPack: false, volume: null, history: [{ date: priorDate, position: null }], priorPosition: null, position: null, movement: null, url: null },
     ] });
     const csv = semrushPositionCsv([{ campaign, total: 33, truncated: false, rows: result.rows }], 'Demo', priorDate, currentDate);
     const [, firstRow] = csv.split(/\r?\n/);
@@ -102,7 +104,7 @@ test('route authenticates staff and client/project ownership, and a page request
             assert.deepEqual(connection, config);
             assert.deepEqual(input, { campaignId: campaign.id, priorDate, currentDate, offset: 0, businessName: null });
             charged += 1;
-            return { total: 25, rows: Array.from({ length: 25 }, () => ({ keyword: 'x', position: 2, priorPosition: 3, movement: 1, url: null })), consumedRows: 25 };
+            return { total: 25, rows: Array.from({ length: 25 }, () => ({ keyword: 'x', priorLocalPack: false, localPack: false, volume: null, history: [], position: 2, priorPosition: 3, movement: 1, url: null })), consumedRows: 25 };
         },
         now: () => new Date('2026-12-01T20:00:00Z'),
     });
@@ -223,6 +225,7 @@ test('positions page selected locations in parallel and stop at each total or ca
             const consumedRows = Math.min(25, total - input.offset);
             return { total, consumedRows, rows: Array.from({ length: consumedRows }, (_, index) => ({
                 keyword: `fake keyword ${input.offset + index}`, position: 2, priorPosition: 3, movement: 1, url: null,
+                priorLocalPack: false, localPack: false, volume: null, history: [],
             })) };
         },
     });
@@ -314,6 +317,7 @@ test('rankings cache reuses each page and isolates organizations, campaigns, dat
             const consumedRows = Math.min(25, 26 - offset);
             return { total: 26, consumedRows, rows: Array.from({ length: consumedRows }, (_, index) => ({
                 keyword: `keyword ${offset + index}`, position: 2, priorPosition: 3, movement: 1, url: null,
+                priorLocalPack: false, localPack: false, volume: null, history: [],
             })) };
         },
     });
@@ -419,7 +423,7 @@ test('the campaign business name is read from the campaign and sent as target_bu
         }
         // Shaped like the documented extended overview: the target ranks inside the local pack on the first date.
         return Response.json({ meta: { ...meta, campaign_id: '42_7', channel: 'ORGANIC', date_from: priorDate, date_to: currentDate, total: 1, offset: 0 }, data: [
-            { keyword: 'fake local keyword', tracking_points: [
+            { keyword: 'fake local keyword', volume: 120, tracking_points: [
                 { date: priorDate, is_crawled: true, position: 3, url: 'https://example.com/corona/', serp_page_features: ['LOCAL_PACK', 'ORG'], serp_features: ['LOCAL_PACK'] },
                 { date: currentDate, is_crawled: true, position: 5, url: 'https://example.com/corona/', serp_page_features: ['LOCAL_PACK', 'ORG'], serp_features: ['ORG'] },
             ] },
@@ -431,7 +435,7 @@ test('the campaign business name is read from the campaign and sent as target_bu
         campaignId: '42_7', priorDate, currentDate, offset: 0, businessName: campaigns[0].businessName,
     }, mock);
     assert.equal(seen.at(-1)?.searchParams.get('target_business_name'), 'Fake Heating & Air');
-    assert.deepEqual(result.rows, [{ keyword: 'fake local keyword', priorPosition: 3, position: 5, movement: -2, url: 'https://example.com/corona/' }]);
+    assert.deepEqual(result.rows, [{ keyword: 'fake local keyword', priorLocalPack: true, localPack: false, volume: 120, history: [{ date: priorDate, position: 3 }, { date: currentDate, position: 5 }], priorPosition: 3, position: 5, movement: -2, url: 'https://example.com/corona/' }]);
     await getSemrushPositionPage(config, { campaignId: '42_7', priorDate, currentDate, offset: 0, businessName: null }, mock);
     assert.equal(seen.at(-1)?.searchParams.has('target_business_name'), false);
 });

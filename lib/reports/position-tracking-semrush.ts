@@ -21,6 +21,10 @@ export interface SemrushPositionCampaign {
 export interface SemrushPositionRow {
     keyword: string;
     priorPosition: number | null;
+    priorLocalPack: boolean;
+    localPack: boolean;
+    volume: number | null;
+    history: { date: string; position: number | null }[];
     position: number | null;
     movement: number | null;
     url: string | null;

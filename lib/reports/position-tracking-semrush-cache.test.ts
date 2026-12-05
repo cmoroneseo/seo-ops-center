@@ -24,7 +24,7 @@ test('cache keys include every page parameter and exclude credentials', () => {
 });
 
 test('cache keys carry a version so values cached before a parsing change are never served', () => {
-    assert.equal(JSON.parse(semrushRankingsCacheKey(input))[0], 2);
+    assert.equal(JSON.parse(semrushRankingsCacheKey(input))[0], 3);
 });
 
 test('TTL is 30 days for past snapshots, six hours for today, and absent for future snapshots', () => {
@@ -57,5 +57,22 @@ test('page validation rejects malformed cache values', () => {
         { ...page, consumedRows: 1 }, { ...page, consumedRows: 1, rows: [{}] },
     ]) {
         assert.equal(isSemrushRankingsPage(invalid), false);
+    }
+});
+
+test('page validation requires map flags, volume and parsed history', () => {
+    const row = {
+        keyword: 'test', priorPosition: null, position: 4, movement: null, url: null,
+        priorLocalPack: false, localPack: true, volume: 0,
+        history: [{ date: input.currentDate, position: 4 }],
+    };
+    const page = { rows: [row], total: 1, consumedRows: 1 };
+    assert.ok(isSemrushRankingsPage(page));
+    for (const change of [
+        { priorLocalPack: undefined }, { localPack: 1 }, { volume: -1 }, { volume: 1.5 }, { volume: undefined },
+        { history: undefined }, { history: [{ date: 0, position: 4 }] },
+        { history: [{ date: input.currentDate, position: 4.5 }] },
+    ]) {
+        assert.equal(isSemrushRankingsPage({ ...page, rows: [{ ...row, ...change }] }), false);
     }
 });
