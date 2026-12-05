@@ -8,7 +8,10 @@ import {
     SemrushPositionProviderError,
     type SemrushProjectConfig,
 } from './position-tracking-semrush-provider';
-import { SEMRUSH_HISTORY_DAYS, SEMRUSH_POSITION_MAX_OFFSET, SEMRUSH_POSITION_PAGE_SIZE, semrushValidCampaignId, semrushValidSnapshotDate } from './position-tracking-semrush';
+import {
+    SEMRUSH_HISTORY_DAYS, SEMRUSH_MAX_LOCATIONS, SEMRUSH_POSITION_MAX_OFFSET,
+    SEMRUSH_POSITION_PAGE_SIZE, semrushValidCampaignId, semrushValidSnapshotDate, type SemrushPositionPage,
+} from './position-tracking-semrush';
 import type { SessionOrganization } from './session-org';
 
 export function createSemrushPositionTrackingHandler(deps: {
@@ -42,7 +45,18 @@ export function createSemrushPositionTrackingHandler(deps: {
             return json({ error: 'Choose a client and a Semrush report action.' }, 400);
         }
         if (body.team !== auth.organizationId) return json({ error: 'The organization changed. Reopen the report and try again.' }, 409);
-        if (body.action !== 'campaigns' && !semrushValidCampaignId(body.campaignId)) return json({ error: 'Choose a campaign.' }, 400);
+        const campaignIds: unknown = body.campaignIds;
+        const selectedIds = new Set<string>();
+        if (body.action !== 'campaigns') {
+            if (Array.isArray(campaignIds) && campaignIds.length > SEMRUSH_MAX_LOCATIONS) {
+                return json({ error: `Choose up to ${SEMRUSH_MAX_LOCATIONS} locations at once.` }, 400);
+            }
+            if (!Array.isArray(campaignIds) || !campaignIds.length || !campaignIds.every(semrushValidCampaignId)
+                || new Set(campaignIds).size !== campaignIds.length) {
+                return json({ error: 'Choose at least one location.' }, 400);
+            }
+            for (const id of campaignIds) selectedIds.add(id);
+        }
         const today = ptToday(deps.now());
         const earliest = dateOffset(today, -SEMRUSH_HISTORY_DAYS);
         if (body.action === 'positions' && (
@@ -60,23 +74,33 @@ export function createSemrushPositionTrackingHandler(deps: {
             if (body.action === 'campaigns') return json({ state: 'campaigns', campaigns: availableCampaigns });
 
             // Never pass a campaign ID to Semrush until it is confirmed under this client's mapped project.
-            const campaign = availableCampaigns.find(candidate => candidate.id === body.campaignId);
-            if (!campaign) return json({ error: 'Campaign not found for this client.' }, 404);
-            if (body.action === 'dates') {
-                return json({ state: 'dates', dates: await dates(config, campaign.id, earliest, today) });
-            }
+            const selected = availableCampaigns.filter(campaign => selectedIds.has(campaign.id));
+            if (selected.length !== selectedIds.size) return json({ error: 'Campaign not found for this client.' }, 404);
+
             const { priorDate, currentDate, offset } = body;
-            const availableDates = await dates(config, campaign.id, priorDate, currentDate);
-            if (!availableDates.includes(priorDate) || !availableDates.includes(currentDate)) {
+            if (body.action === 'dates') {
+                const [first, ...others] = await Promise.all(selected.map(campaign => dates(config, campaign.id, earliest, today)));
+                const shared = first.filter(date => others.every(list => list.includes(date))).sort().reverse();
+                return json({ state: 'dates', dates: shared });
+            }
+            const availableDates = await Promise.all(selected.map(campaign => dates(config, campaign.id, priorDate, currentDate)));
+            if (!availableDates.every(list => list.includes(priorDate) && list.includes(currentDate))) {
                 return json({ error: 'Semrush does not have both snapshots for these dates. Reload available dates.' }, 400);
             }
 
-            const result = await page(config, { campaignId: campaign.id, priorDate, currentDate, offset });
             const next = offset + SEMRUSH_POSITION_PAGE_SIZE;
+            const pages = await Promise.all(selected.map(async (campaign): Promise<SemrushPositionPage> => {
+                const result = await page(config, { campaignId: campaign.id, priorDate, currentDate, offset });
+                return {
+                    campaign, priorDate, currentDate, offset, rows: result.rows, total: result.total,
+                    nextOffset: result.consumedRows === SEMRUSH_POSITION_PAGE_SIZE && next < result.total && next <= SEMRUSH_POSITION_MAX_OFFSET
+                        ? next : null,
+                };
+            }));
+
             return json({
-                state: 'positions', campaign, priorDate, currentDate, offset, rows: result.rows, total: result.total,
-                nextOffset: result.consumedRows === SEMRUSH_POSITION_PAGE_SIZE && next < result.total && next <= SEMRUSH_POSITION_MAX_OFFSET
-                    ? next : null,
+                state: 'positions', priorDate, currentDate, offset, pages,
+                nextOffset: next <= SEMRUSH_POSITION_MAX_OFFSET && pages.some(result => next < result.total) ? next : null,
             });
         } catch (error) {
             if (error instanceof SemrushPositionProviderError) {

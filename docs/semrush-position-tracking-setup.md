@@ -15,6 +15,6 @@ In the client's **Integrations → Semrush Position Tracking**, save the numeric
 
 ## Run the report
 
-In **Reports → Position Tracking**, choose the client, Semrush, an existing campaign, and its available comparison dates. Use **Load positions** after reviewing the request size. The page shows the campaign context and uses the provider's recorded organic rankings, not a new ad hoc search. API access and units can depend on the Semrush plan. No scheduled Semrush data pulls are added here.
+In **Reports → Position Tracking**, choose the client and load its Semrush tracking setups. If the project has multiple locations, all are checked by default in the **Locations** checklist. Uncheck any you want to leave out and select up to 10. Find saved check dates, pick two that every selected location shares, then select **Load Semrush rankings**. Each page uses up to 250 API units per location, so multiply by the number of locations you select.
 
 For rollout, link one sandbox or demo project first. Check several comparison rows against that project in Semrush before linking the rest of the client roster. Use Search Console when you want impression-weighted averages rather than location- and device-specific rank snapshots.
