@@ -99,6 +99,7 @@ export function SemrushReportView({ report, locations, dateLabel, prepared, prin
                     <Card key={key} className="semrush-summary-card rounded-xl border-border bg-card p-3 shadow-none print:bg-white">
                         <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
                         <dd className={`mt-1 text-2xl font-semibold tabular-nums ${tint}`}>{report.overall[key] == null ? '—' : number.format(report.overall[key])}</dd>
+                        {key === 'averagePosition' && <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">Keywords not ranking count as 100</p>}
                     </Card>
                 ))}
             </dl>

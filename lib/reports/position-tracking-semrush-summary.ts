@@ -1,6 +1,9 @@
 import { safeReportUrl } from './position-tracking';
 import type { SemrushPositionLocation, SemrushPositionRow } from './position-tracking-semrush';
 
+// Semrush counts a keyword with no ranking as position 100 in its average.
+export const NOT_RANKING_POSITION = 100;
+
 export function summarizeKeywords(rows: readonly SemrushPositionRow[]) {
     let improved = 0;
     let declined = 0;
@@ -15,18 +18,17 @@ export function summarizeKeywords(rows: readonly SemrushPositionRow[]) {
             else if (movement < 0) declined++;
             else if (movement === 0) unchanged++;
         }
+        positionSum += position ?? NOT_RANKING_POSITION;
         if (position == null) {
             notRanked++;
             continue;
         }
-        positionSum += position;
         if (position <= 3) top3++;
         if (position <= 10) top10++;
     }
-    const ranked = rows.length - notRanked;
     return {
         keywords: rows.length, improved, declined, unchanged, notRanked,
-        averagePosition: ranked ? Math.round(positionSum * 10 / ranked) / 10 : null,
+        averagePosition: rows.length ? Math.round(positionSum * 100 / rows.length) / 100 : null,
         top3, top10,
     };
 }
