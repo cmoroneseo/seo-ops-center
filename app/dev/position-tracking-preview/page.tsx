@@ -2,12 +2,12 @@ import { notFound } from 'next/navigation';
 import { fixtureClient, fixtureDates, fixtureLocations, fixturePrepared, fixtureSite } from '@/components/reports/semrush/fixture';
 import { ReportSkeleton } from '@/components/reports/semrush/ReportSkeleton';
 import { ReportToolbar } from '@/components/reports/semrush/ReportToolbar';
-import { SemrushReportView } from '@/components/reports/semrush/SemrushReportView';
+import { RankingsReport } from '@/components/reports/semrush/RankingsReport';
 import { snapRange } from '@/lib/reports/position-tracking-semrush-range';
 import { buildSemrushReport } from '@/lib/reports/position-tracking-semrush-summary';
-import { checkRangeLabel, rankingsPrintTitle } from '@/lib/reports/position-tracking-semrush-ui';
+import { rankingsPrintTitle } from '@/lib/reports/position-tracking-semrush-ui';
 
-type PreviewParams = { print?: string; state?: string; locations?: string };
+type PreviewParams = { state?: string; locations?: string };
 
 function previewRange() {
     return snapRange(fixtureDates, 'last_month', '2026-12-04');
@@ -22,7 +22,6 @@ export async function generateMetadata() {
 export default async function PositionTrackingPreview({ searchParams }: { searchParams: Promise<PreviewParams> }) {
     if (process.env.NODE_ENV === 'production') notFound();
     const params = await searchParams;
-    const print = params.print === '1';
     const locations = params.locations === '1' ? fixtureLocations.slice(0, 1) : fixtureLocations;
     const campaigns = locations.map(location => location.campaign);
     const preset = 'last_month';
@@ -33,9 +32,11 @@ export default async function PositionTrackingPreview({ searchParams }: { search
     return (
         <main className="staff-canvas min-h-screen">
             <div className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
-                {!print && <ReportToolbar campaigns={campaigns} selectedIds={campaigns.map(campaign => campaign.id)} dates={fixtureDates} preset={preset} range={range} />}
                 {params.state === 'loading' ? <ReportSkeleton />
-                    : <SemrushReportView report={report} locations={locations} dateLabel={checkRangeLabel(range)} prepared={fixturePrepared} print={print} />}
+                    : <RankingsReport report={report} generated={fixturePrepared} controls={
+                        <ReportToolbar key="controls" site={fixtureSite} keywordCount={locations.reduce((count, location) => count + location.rows.length, 0)}
+                            campaigns={campaigns} selectedId={null} dates={fixtureDates} preset={preset} range={range} />
+                    } />}
             </div>
         </main>
     );

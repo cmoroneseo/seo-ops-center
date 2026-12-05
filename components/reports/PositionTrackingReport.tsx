@@ -7,6 +7,7 @@ import { useOrganization } from '@/components/providers/organization-provider';
 import { useClients } from '@/lib/hooks/use-clients';
 import { reportsBuilderHref, reportsNavHref } from '@/lib/reports/close-nav';
 import { AhrefsPositionTracking } from '@/components/reports/AhrefsPositionTracking';
+import { downloadCsv } from '@/lib/reports/download-csv';
 import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
 import {
     isPositionTrackingRange,
@@ -34,16 +35,6 @@ function formatDay(date: string) {
 
 function formatCount(count: number | null) {
     return count == null ? '—' : number.format(count);
-}
-
-function downloadCsv(csv: string, name: string) {
-    const file = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 function savedReportCsv(model: PositionTrackingModel, rows: PositionTrackingRow[], clientName: string) {

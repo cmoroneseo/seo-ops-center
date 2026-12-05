@@ -1,42 +1,51 @@
-import type { SemrushPositionLocation } from '@/lib/reports/position-tracking-semrush';
+import type { SemrushPositionLocation, SemrushPositionRow } from '@/lib/reports/position-tracking-semrush';
+import { generatedLabel } from '@/lib/reports/position-tracking-semrush-ui';
 
-export const fixtureClient = 'Sample Client (fake data)';
-export const fixtureSite = 'example.com';
-export const fixtureDates = ['2026-11-30', '2026-11-28', '2026-11-21', '2026-11-01', '2026-10-28', '2026-08-28'];
-export const fixturePrepared = 'Dec 4, 2026';
+export const fixtureClient = 'Ecoworkz';
+export const fixtureSite = 'ecoworkz.net';
+export const fixturePrepared = generatedLabel(new Date('2026-12-04T20:00:00Z'));
+export const fixtureDates = Array.from({ length: 30 }, (_, index) => `2026-11-${String(30 - index).padStart(2, '0')}`);
 
-const examples = [
-    ['sample field guides', 7, 2],
-    ['example nature walks', 4, 8],
-    ['fictional trail maps', 3, 3],
-    ['sample sunset hikes', null, 6],
-    ['example outdoor classes', 15, null],
-    ['fictional bird watching', 14, 9],
-    ['sample park trails', 5, 1],
-    ['example visitor guides', 16, 16],
-    ['fictional walking tours', 9, 13],
-    ['sample picnic spots', 20, 12],
-    ['example family hikes', null, 15],
-    ['fictional canyon paths', null, null],
-] as const;
+type FixtureRow = [keyword: string, priorPosition: number | null, position: number | null, priorLocalPack?: boolean, path?: string];
 
-export const fixtureLocations: SemrushPositionLocation[] = ['Corona', 'Riverside', 'San Bernardino', 'Orange County'].map((city, index) => ({
-    campaign: {
-        id: city.toLowerCase().replaceAll(' ', '-'),
-        title: city,
-        location: `${city}, California`,
-        device: 'Mobile',
-        engine: 'Google',
-        language: 'en',
-        trackedTarget: fixtureSite, businessName: null,
-    },
-    total: examples.length,
-    truncated: false,
-    rows: examples.map(([keyword, previous, current]) => ({
-        keyword,
-        priorPosition: previous == null ? null : previous + index,
-        position: current == null ? null : current + index,
-        movement: previous == null || current == null ? null : previous - current,
-        url: current == null ? null : `https://example.com/guides/${keyword.replaceAll(' ', '-')}`,
-    })),
-}));
+function examples(location: string, ranks: [number | null, number | null][]): FixtureRow[] {
+    return ranks.map(([start, end], index) => [`Example ${location} keyword ${String.fromCharCode(65 + index)}`, start, end]);
+}
+
+function location(name: string, id: string, entries: FixtureRow[]): SemrushPositionLocation {
+    const label = `${name}, California`;
+    const rows = entries.map(([keyword, priorPosition, position, priorLocalPack = false, path]): SemrushPositionRow => ({
+        keyword, priorPosition, position, priorLocalPack, localPack: false, volume: null,
+        url: path && position !== null ? `https://www.ecoworkz.net${path}` : null,
+        movement: priorPosition === null || position === null ? null : priorPosition - position,
+        // Synthetic fixture history for rendering only.
+        history: [...fixtureDates].reverse().map(date => ({ date, position: date < '2026-11-15' ? priorPosition : position })),
+    }));
+    return {
+        campaign: { id, title: label, location: label, device: 'Mobile', engine: 'Google', language: 'en', trackedTarget: fixtureSite, businessName: null },
+        rows, total: rows.length, truncated: false,
+    };
+}
+
+// Placeholder rows: only Corona's first five rows (keyword, Nov 1 and Nov 30 ranks, map pin, page) are real Ecoworkz data.
+// Every location's counts and average match the real Nov 1 – 30 report.
+export const fixtureLocations = [
+    location('Corona', '42_1', [
+        ['hardscape contractors', 3, 5, true, '/corona-ca/'],
+        ['hardscape contractors corona', 4, 5, false, '/corona-ca/'],
+        ['corona ca patio pavers', 7, 7, false, '/corona-ca/'],
+        ['artificial grass installation company corona', 7, 13, false, '/'],
+        ['corona artificial grass installers', 19, 18, false, '/corona-ca/'],
+        ['Example keyword A', 18, 18],
+        ['Example keyword B', 20, 22],
+        ['Example keyword C', 26, 24],
+        ['Example keyword D', 27, 31],
+        ['Example keyword E', 41, null],
+    ]),
+    location('Riverside', '42_2', examples('Riverside', [[11, 11], [null, null], [null, null], [null, null]])),
+    location('San Bernardino', '42_3', examples('San Bernardino', [[20, 14], [null, null], [null, null]])),
+    location('Orange County', '42_4', examples('Orange County', [
+        [16, 11], [14, 11], [13, 12], [10, 11], [11, 12],
+        ...Array.from({ length: 9 }, (): [null, null] => [null, null]),
+    ])),
+];
