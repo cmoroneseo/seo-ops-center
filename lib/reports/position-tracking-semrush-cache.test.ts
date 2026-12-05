@@ -17,10 +17,14 @@ test('cache keys include every page parameter and exclude credentials', () => {
     assert.ok(!key.includes(config.projectId));
     for (const change of [
         { organizationId: 'org-2' }, { campaignId: '42_8' }, { priorDate: '2026-11-02' },
-        { currentDate: '2026-11-29' }, { offset: 25 }, { limit: 20 }, { channel: 'PAID' },
+        { currentDate: '2026-11-29' }, { offset: 25 }, { businessName: 'Fake Business' }, { limit: 20 }, { channel: 'PAID' },
     ]) {
         assert.notEqual(semrushRankingsCacheKey({ ...input, ...change }), key);
     }
+});
+
+test('cache keys carry a version so values cached before a parsing change are never served', () => {
+    assert.equal(JSON.parse(semrushRankingsCacheKey(input))[0], 2);
 });
 
 test('TTL is 30 days for past snapshots, six hours for today, and absent for future snapshots', () => {

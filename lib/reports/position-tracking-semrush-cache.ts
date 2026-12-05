@@ -13,6 +13,8 @@ export const SEMRUSH_RANKINGS_CACHE_TTL_PAST = 2_592_000;
 export const SEMRUSH_RANKINGS_CACHE_TTL_TODAY = 21_600;
 
 const namespace = 'semrush-rankings';
+// Bump when the parsed values change so older cached pages are not served. v2: local pack matching by business name.
+const CACHE_VERSION = 2;
 
 async function runtimeCache() {
     if (process.env.VERCEL !== '1') return undefined;
@@ -60,7 +62,7 @@ export function createMemoryRankingsCache(now: () => number = Date.now): Semrush
 }
 
 export function semrushRankingsCacheKey({
-    organizationId, campaignId, priorDate, currentDate, offset,
+    organizationId, campaignId, priorDate, currentDate, offset, businessName = null,
     limit = SEMRUSH_POSITION_PAGE_SIZE, channel = 'ORGANIC',
 }: {
     organizationId: string;
@@ -68,10 +70,11 @@ export function semrushRankingsCacheKey({
     priorDate: string;
     currentDate: string;
     offset: number;
+    businessName?: string | null;
     limit?: number;
     channel?: string;
 }): string {
-    return JSON.stringify([organizationId, campaignId, priorDate, currentDate, offset, limit, channel]);
+    return JSON.stringify([CACHE_VERSION, organizationId, campaignId, priorDate, currentDate, offset, limit, channel, businessName]);
 }
 
 export function semrushRankingsCacheTtl(priorDate: string, currentDate: string, today: string): number | null {
