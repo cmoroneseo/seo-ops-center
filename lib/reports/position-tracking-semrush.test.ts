@@ -12,7 +12,7 @@ const team = '00000000-0000-4000-8000-000000000001';
 const client = '00000000-0000-4000-8000-000000000002';
 const other = '00000000-0000-4000-8000-000000000003';
 const config = { apiKey: 'fixture-key', projectId: '42' };
-const campaign = { id: '42_7', title: 'HVAC', trackedTarget: 'example.com', engine: 'GOOGLE', device: 'MOBILE', location: 'Corona, California', language: 'en' };
+const campaign = { id: '42_7', title: 'HVAC', trackedTarget: 'example.com', businessName: null, engine: 'GOOGLE', device: 'MOBILE', location: 'Corona, California', language: 'en' };
 const priorDate = '2026-11-01';
 const currentDate = '2026-11-28';
 const endpoint = 'https://example.com/api/reports/position-tracking/semrush';
@@ -100,7 +100,7 @@ test('route authenticates staff and client/project ownership, and a page request
         listDates: async () => hasPrior ? [currentDate, priorDate] : [currentDate],
         getPage: async (connection, input) => {
             assert.deepEqual(connection, config);
-            assert.deepEqual(input, { campaignId: campaign.id, priorDate, currentDate, offset: 0 });
+            assert.deepEqual(input, { campaignId: campaign.id, priorDate, currentDate, offset: 0, businessName: null });
             charged += 1;
             return { total: 25, rows: Array.from({ length: 25 }, () => ({ keyword: 'x', position: 2, priorPosition: 3, movement: 1, url: null })), consumedRows: 25 };
         },
@@ -404,4 +404,51 @@ test('rankings still load after cache read and write failures', async () => {
     assert.deepEqual((await response.json()).locations, [
         { campaign: locations[0], rows: [], total: 0, truncated: false },
     ]);
+});
+
+test('the campaign business name is read from the campaign and sent as target_business_name', async () => {
+    const seen: URL[] = [];
+    const mock: typeof fetch = async input => {
+        const url = new URL(String(input));
+        seen.push(url);
+        if (url.pathname.endsWith('/campaigns')) {
+            return Response.json({ meta, data: { campaigns: [
+                { project_id: 42, campaign_id: '42_7', title: 'HVAC', business_name: '  Fake Heating & Air  ' },
+                { project_id: 42, campaign_id: '42_8', title: 'No name', business_name: '' },
+            ] } });
+        }
+        // Shaped like the documented extended overview: the target ranks inside the local pack on the first date.
+        return Response.json({ meta: { ...meta, campaign_id: '42_7', channel: 'ORGANIC', date_from: priorDate, date_to: currentDate, total: 1, offset: 0 }, data: [
+            { keyword: 'fake local keyword', tracking_points: [
+                { date: priorDate, is_crawled: true, position: 3, url: 'https://example.com/corona/', serp_page_features: ['LOCAL_PACK', 'ORG'], serp_features: ['LOCAL_PACK'] },
+                { date: currentDate, is_crawled: true, position: 5, url: 'https://example.com/corona/', serp_page_features: ['LOCAL_PACK', 'ORG'], serp_features: ['ORG'] },
+            ] },
+        ] });
+    };
+    const campaigns = await getSemrushCampaigns(config, mock);
+    assert.deepEqual(campaigns.map(item => item.businessName), ['Fake Heating & Air', null]);
+    const result = await getSemrushPositionPage(config, {
+        campaignId: '42_7', priorDate, currentDate, offset: 0, businessName: campaigns[0].businessName,
+    }, mock);
+    assert.equal(seen.at(-1)?.searchParams.get('target_business_name'), 'Fake Heating & Air');
+    assert.deepEqual(result.rows, [{ keyword: 'fake local keyword', priorPosition: 3, position: 5, movement: -2, url: 'https://example.com/corona/' }]);
+    await getSemrushPositionPage(config, { campaignId: '42_7', priorDate, currentDate, offset: 0, businessName: null }, mock);
+    assert.equal(seen.at(-1)?.searchParams.has('target_business_name'), false);
+});
+
+test('rankings use the campaign business name, then the client name, and cache separately by name', async () => {
+    const memory = createMemoryRankingsCache();
+    const names: Array<string | null | undefined> = [];
+    const handler = locationsHandler({
+        listCampaigns: async () => [{ ...locations[0], businessName: 'Saved Name' }, locations[1]],
+        clientName: async () => 'Client Name',
+        rankingsCache: memory,
+        getPage: async (_connection, input) => {
+            names.push(input.businessName);
+            return { total: 0, consumedRows: 0, rows: [] };
+        },
+    });
+    const response = await handler(request({ campaignIds: [locations[0].id, locations[1].id] }));
+    assert.equal(response.status, 200);
+    assert.deepEqual(names, ['Saved Name', 'Client Name']);
 });

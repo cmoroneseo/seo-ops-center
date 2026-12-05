@@ -22,6 +22,8 @@ export function createSemrushPositionTrackingHandler(deps: {
     authorize: () => Promise<SessionOrganization>;
     clientExists: (organizationId: string, clientId: string) => Promise<boolean>;
     loadConfig: (organizationId: string, clientId: string) => Promise<SemrushProjectConfig | null>;
+    /** Used as the business name when the Semrush campaign has none saved. */
+    clientName?: (organizationId: string, clientId: string) => Promise<string | null>;
     listCampaigns?: typeof getSemrushCampaigns;
     listDates?: typeof getSemrushDates;
     getPage?: typeof getSemrushPositionPage;
@@ -82,6 +84,8 @@ export function createSemrushPositionTrackingHandler(deps: {
             if (selected.length !== selectedIds.size) return json({ error: 'Campaign not found for this client.' }, 404);
 
             const { priorDate, currentDate } = body;
+            const fallbackName = selected.some(campaign => !campaign.businessName) && deps.clientName
+                ? await deps.clientName(auth.organizationId, body.client) : null;
             if (body.action === 'dates') {
                 const [first, ...others] = await Promise.all(selected.map(campaign => dates(config, campaign.id, earliest, today)));
                 const shared = first.filter(date => others.every(list => list.includes(date))).sort().reverse();
@@ -98,7 +102,7 @@ export function createSemrushPositionTrackingHandler(deps: {
                 let total: number;
                 let offset = 0;
                 do {
-                    const input = { campaignId: campaign.id, priorDate, currentDate, offset };
+                    const input = { campaignId: campaign.id, priorDate, currentDate, offset, businessName: campaign.businessName ?? fallbackName };
                     let result;
                     if (rankingsCache && ttl !== null) {
                         const key = semrushRankingsCacheKey({ organizationId: auth.organizationId, ...input });

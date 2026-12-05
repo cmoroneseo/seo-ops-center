@@ -14,6 +14,8 @@ export interface SemrushPositionCampaign {
     location: string | null;
     language: string | null;
     trackedTarget: string | null;
+    /** Lets Semrush match the business in local pack results that list no URL. */
+    businessName: string | null;
 }
 
 export interface SemrushPositionRow {

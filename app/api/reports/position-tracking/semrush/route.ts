@@ -14,6 +14,11 @@ export const POST = createSemrushPositionTrackingHandler({
         if (error) throw new Error('Unable to verify the client.');
         return data != null;
     },
+    clientName: async (organizationId, clientId) => {
+        const { data } = await createAdminClient().from('clients').select('name')
+            .eq('organization_id', organizationId).eq('id', clientId).maybeSingle();
+        return typeof data?.name === 'string' && data.name.trim() ? data.name.trim() : null;
+    },
     loadConfig: loadSemrushClientConfig,
     now: () => new Date(),
 });

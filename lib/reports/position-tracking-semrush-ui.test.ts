@@ -3,7 +3,7 @@ import test from 'node:test';
 import { changeKind, locationsTriggerLabel, rangeTriggerLabel, rankingsPrintTitle } from './position-tracking-semrush-ui';
 
 const campaigns = ['Corona, California', 'Riverside', 'San Bernardino', 'Orange County'].map((location, index) => ({
-    id: String(index), title: location, location, device: 'Mobile', engine: 'Google', language: 'en', trackedTarget: 'example.com',
+    id: String(index), title: location, location, device: 'Mobile', engine: 'Google', language: 'en', trackedTarget: 'example.com', businessName: null,
 }));
 
 test('location labels describe the selection', () => {
