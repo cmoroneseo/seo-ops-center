@@ -131,13 +131,17 @@ test('route authenticates staff and client/project ownership, and a page request
     assert.equal(charged, 1);
 });
 
-test('Semrush is the default source; provider calls remain explicit and the unit ceiling is displayed', () => {
+test('Semrush is the default source and the automatic report displays its per-keyword cost', () => {
     const shell = readFileSync(new URL('../../components/reports/PositionTrackingReport.tsx', import.meta.url), 'utf8');
     const component = readFileSync(new URL('../../components/reports/SemrushPositionTracking.tsx', import.meta.url), 'utf8');
+    const toolbar = readFileSync(new URL('../../components/reports/semrush/ReportToolbar.tsx', import.meta.url), 'utf8');
     const route = readFileSync(new URL('../../app/api/reports/position-tracking/semrush/route.ts', import.meta.url), 'utf8');
     assert.match(shell, /useState<[^>]+>\('semrush'\)/);
-    for (const action of ['campaigns', 'dates', 'positions']) assert.match(component, new RegExp(`onClick=\\{\\(\\) => void request\\('${action}'`));
-    assert.match(component, /uses some of your Semrush allowance, up to \{maxUnits\} per report/);
+    assert.match(component, /viewer \? null : \{ \.\.\.scope, action: 'campaigns'/);
+    assert.match(component, /validSelection \? \{ \.\.\.scope, action: 'dates'/);
+    assert.match(component, /priorDate && currentDate\s+\? \{ \.\.\.scope, action: 'positions'/);
+    assert.match(toolbar, /Each report uses about 10 Semrush units per keyword per location\./);
+    assert.doesNotMatch(component + toolbar, /Load Semrush tracking setups|Find saved check dates|Load Semrush rankings/);
     assert.match(route, /export const POST/);
     assert.match(route, /export const maxDuration = 60/);
     assert.doesNotMatch(route, /export const GET/);
