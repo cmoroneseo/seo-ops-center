@@ -11,10 +11,10 @@ Position Tracking uses Semrush Projects API v4 and reads the campaigns that alre
 
 ## Link each client
 
-In the client's **Integrations → Semrush Position Tracking**, save the numeric ID of the client's existing Semrush project. Save the project ID, not a specific location's campaign ID. Existing device, location, language and search engine choices come from the campaigns in that project. Verify the project belongs to the correct client before saving. The ID is the only Semrush value stored in the client integration row; the API key remains on the server.
+In the client's **Integrations → Semrush Position Tracking**, pick the client's Semrush project from the searchable list (if the list can't load, type the numeric project ID instead). Save the project ID, not a specific location's campaign ID. Existing device, location, language and search engine choices come from the campaigns in that project. Verify the project belongs to the correct client before saving. The ID is the only Semrush value stored in the client integration row; the API key remains on the server.
 
 ## Run the report
 
-In **Reports → Position Tracking**, choose the client and load its Semrush tracking setups. If the project has multiple locations, all are checked by default in the **Locations** checklist. Uncheck any you want to leave out and select up to 10. Find saved check dates, pick two that every selected location shares, then select **Load Semrush rankings**. Each page uses up to 250 API units per location, so multiply by the number of locations you select.
+In **Reports → Position Tracking**, choose the client. The report loads on its own with every location selected and **Last month** as the date range; presets snap to the nearest saved Semrush checks that all selected locations share. Use **Locations** to leave some out (up to 10 at once) and the date control for **Since last check**, **Last 3 months**, or a custom pair. Each load reads every tracked keyword (up to 1,000 per location) and uses about 10 API units per keyword per location. **Download spreadsheet** saves a CSV; **Download PDF** opens the print dialog with a client-ready layout (choose Save as PDF).
 
 For rollout, link one sandbox or demo project first. Check several comparison rows against that project in Semrush before linking the rest of the client roster. Use Search Console when you want impression-weighted averages rather than location- and device-specific rank snapshots.

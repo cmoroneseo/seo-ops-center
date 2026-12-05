@@ -10,7 +10,7 @@ import {
 } from './position-tracking-semrush-provider';
 import {
     SEMRUSH_HISTORY_DAYS, SEMRUSH_MAX_LOCATIONS, SEMRUSH_POSITION_MAX_OFFSET,
-    SEMRUSH_POSITION_PAGE_SIZE, semrushValidCampaignId, semrushValidSnapshotDate, type SemrushPositionPage,
+    SEMRUSH_POSITION_PAGE_SIZE, semrushValidCampaignId, semrushValidSnapshotDate, type SemrushPositionLocation,
 } from './position-tracking-semrush';
 import type { SessionOrganization } from './session-org';
 
@@ -62,9 +62,7 @@ export function createSemrushPositionTrackingHandler(deps: {
         if (body.action === 'positions' && (
             !semrushValidSnapshotDate(body.priorDate) || !semrushValidSnapshotDate(body.currentDate)
             || body.priorDate < earliest || body.currentDate > today || body.priorDate >= body.currentDate
-            || !Number.isInteger(body.offset) || body.offset < 0 || body.offset > SEMRUSH_POSITION_MAX_OFFSET
-            || body.offset % SEMRUSH_POSITION_PAGE_SIZE !== 0
-        )) return json({ error: 'Choose two different available snapshot dates and a valid results page.' }, 400);
+        )) return json({ error: 'Choose two different available snapshot dates.' }, 400);
 
         try {
             if (!await deps.clientExists(auth.organizationId, body.client)) return json({ error: 'Client not found.' }, 404);
@@ -77,7 +75,7 @@ export function createSemrushPositionTrackingHandler(deps: {
             const selected = availableCampaigns.filter(campaign => selectedIds.has(campaign.id));
             if (selected.length !== selectedIds.size) return json({ error: 'Campaign not found for this client.' }, 404);
 
-            const { priorDate, currentDate, offset } = body;
+            const { priorDate, currentDate } = body;
             if (body.action === 'dates') {
                 const [first, ...others] = await Promise.all(selected.map(campaign => dates(config, campaign.id, earliest, today)));
                 const shared = first.filter(date => others.every(list => list.includes(date))).sort().reverse();
@@ -88,20 +86,20 @@ export function createSemrushPositionTrackingHandler(deps: {
                 return json({ error: 'Semrush does not have both snapshots for these dates. Reload available dates.' }, 400);
             }
 
-            const next = offset + SEMRUSH_POSITION_PAGE_SIZE;
-            const pages = await Promise.all(selected.map(async (campaign): Promise<SemrushPositionPage> => {
-                const result = await page(config, { campaignId: campaign.id, priorDate, currentDate, offset });
-                return {
-                    campaign, priorDate, currentDate, offset, rows: result.rows, total: result.total,
-                    nextOffset: result.consumedRows === SEMRUSH_POSITION_PAGE_SIZE && next < result.total && next <= SEMRUSH_POSITION_MAX_OFFSET
-                        ? next : null,
-                };
+            const locations = await Promise.all(selected.map(async (campaign): Promise<SemrushPositionLocation> => {
+                const rows: SemrushPositionLocation['rows'] = [];
+                let total: number;
+                let offset = 0;
+                do {
+                    const result = await page(config, { campaignId: campaign.id, priorDate, currentDate, offset });
+                    rows.push(...result.rows);
+                    total = result.total;
+                    offset += SEMRUSH_POSITION_PAGE_SIZE;
+                } while (offset < total && offset <= SEMRUSH_POSITION_MAX_OFFSET);
+                return { campaign, rows, total, truncated: offset < total };
             }));
 
-            return json({
-                state: 'positions', priorDate, currentDate, offset, pages,
-                nextOffset: next <= SEMRUSH_POSITION_MAX_OFFSET && pages.some(result => next < result.total) ? next : null,
-            });
+            return json({ state: 'positions', priorDate, currentDate, locations });
         } catch (error) {
             if (error instanceof SemrushPositionProviderError) {
                 if (error.status === 401 || error.status === 403) {

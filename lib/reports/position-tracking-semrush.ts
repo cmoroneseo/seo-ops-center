@@ -24,13 +24,10 @@ export interface SemrushPositionRow {
     url: string | null;
 }
 
-export interface SemrushPositionPage {
+export interface SemrushPositionLocation {
     campaign: SemrushPositionCampaign;
-    priorDate: string;
-    currentDate: string;
-    offset: number;
-    nextOffset: number | null;
     total: number;
+    truncated: boolean;
     rows: SemrushPositionRow[];
 }
 
@@ -38,17 +35,17 @@ export type SemrushPositionResponse =
     | { state: 'not_configured' }
     | { state: 'campaigns'; campaigns: SemrushPositionCampaign[] }
     | { state: 'dates'; dates: string[] }
-    | { state: 'positions'; priorDate: string; currentDate: string; offset: number; nextOffset: number | null; pages: SemrushPositionPage[] };
+    | { state: 'positions'; priorDate: string; currentDate: string; locations: SemrushPositionLocation[] };
 
-export function semrushPositionCsv(pages: SemrushPositionPage[], client: string): string {
+export function semrushPositionCsv(locations: SemrushPositionLocation[], client: string, priorDate: string, currentDate: string): string {
     return buildCsv(
         ['Client', 'Source', 'Target campaign', 'Tracked target', 'Engine', 'Channel', 'Device', 'Location',
             'Language', 'Prior snapshot date', 'Current snapshot date', 'Keyword', 'Prior position', 'Current position',
             'Position improvement', 'Ranking URL'],
-        pages.flatMap(report => report.rows.map(row => [
+        locations.flatMap(report => report.rows.map(row => [
             client, 'Semrush Position Tracking', report.campaign.title, report.campaign.trackedTarget,
             report.campaign.engine, 'Organic', report.campaign.device, report.campaign.location, report.campaign.language,
-            report.priorDate, report.currentDate, row.keyword, row.priorPosition, row.position, row.movement, row.url,
+            priorDate, currentDate, row.keyword, row.priorPosition, row.position, row.movement, row.url,
         ])),
     );
 }

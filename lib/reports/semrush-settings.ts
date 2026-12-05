@@ -1,3 +1,5 @@
+import type { SemrushProject } from './position-tracking-semrush-provider';
+
 export function parseSemrushProjectId(value: unknown): string | null {
     if (typeof value !== 'string') return null;
     const cleaned = value.trim();
@@ -18,6 +20,7 @@ type Authorization = ({ ok: true } & SemrushSettingsScope) | { ok: false; error:
 export function createSemrushSettingsHandler(deps: {
     authorize: (clientId: string, assertedOrganizationId: string) => Promise<Authorization>;
     read: (scope: SemrushSettingsScope) => Promise<{ projectId: string | null; accountConfigured: boolean }>;
+    listProjects: (scope: SemrushSettingsScope) => Promise<SemrushProject[] | null>;
     save: (scope: SemrushSettingsScope, projectId: string) => Promise<boolean>;
 }) {
     const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -35,7 +38,15 @@ export function createSemrushSettingsHandler(deps: {
                 const access = await deps.authorize(ids.clientId, ids.organizationId);
                 if (!access.ok) return json({ error: access.error }, access.status);
                 const { organizationId, clientId, userId } = access;
-                const config = await deps.read({ organizationId, clientId, userId });
+                const authorized = { organizationId, clientId, userId };
+                if (url.searchParams.get('list') === 'projects') {
+                    try {
+                        return json({ projects: await deps.listProjects(authorized) });
+                    } catch {
+                        return json({ projects: null });
+                    }
+                }
+                const config = await deps.read(authorized);
                 // Whitelist exactly the nonsecret fields even if the storage adapter grows later.
                 return json({ projectId: config.projectId, accountConfigured: config.accountConfigured });
             } catch {

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { upsertIntegration } from '@/lib/supabase/integrations';
+import { listSemrushProjects } from './position-tracking-semrush-provider';
 import { parseSemrushProjectId, semrushApiKeyForOrganization, type SemrushSettingsScope } from './semrush-settings';
 
 async function readProjectId(organizationId: string, clientId: string) {
@@ -25,6 +26,11 @@ export async function readSemrushSettings({ organizationId, clientId }: SemrushS
         projectId: await readProjectId(organizationId, clientId),
         accountConfigured: !!semrushApiKeyForOrganization(organizationId, process.env),
     };
+}
+
+export async function listSemrushProjectsForOrganization({ organizationId }: SemrushSettingsScope) {
+    const apiKey = semrushApiKeyForOrganization(organizationId, process.env);
+    return apiKey ? listSemrushProjects(apiKey) : null;
 }
 
 export async function saveSemrushSettings(scope: SemrushSettingsScope, projectId: string) {

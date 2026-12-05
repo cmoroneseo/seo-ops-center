@@ -268,7 +268,7 @@ function ReportControls({ organizationId, initialClientId, gscEnabled, viewer }:
             </div>
             {isLoading ? <p role="status" className="text-sm text-muted-foreground">Loading clients…</p> :
                 !client ? <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">{clients.length ? 'Choose a client to compare its tracked keywords.' : 'No clients are available.'}</p> :
-                source === 'semrush' ? <SemrushPositionTracking key={clientId} organizationId={organizationId} clientId={clientId} clientName={client.clientName} viewer={viewer} download={downloadCsv} /> :
+                source === 'semrush' ? <SemrushPositionTracking key={clientId} organizationId={organizationId} clientId={clientId} clientName={client.clientName} site={client.domain} viewer={viewer} download={downloadCsv} /> :
                 source === 'ahrefs' ? <AhrefsPositionTracking key={key} organizationId={organizationId} clientId={clientId} clientName={client.clientName} range={range} viewer={viewer} download={downloadCsv} /> :
                 data.state === 'loading' ? <p role="status" className="text-sm text-muted-foreground">Loading saved keyword rankings…</p> :
                 data.state === 'error' ? <div className="rounded-xl border border-border bg-card p-4 text-sm"><p role="alert">{data.message}</p><button type="button" onClick={() => setRetry(value => value + 1)} className="mt-2 text-primary underline">Try again</button></div> :
@@ -301,7 +301,7 @@ export function PositionTrackingReport({ enabled, initialClientId }: { enabled: 
             <aside className="rounded-xl border border-border bg-muted/25 p-4 text-sm">
                 <p className="font-medium">About the sources</p>
                 <p className="mt-1 text-muted-foreground">
-                    Semrush compares saved checks for the selected tracking setup. Each page shows how much of your Semrush allowance it may use.
+                    Semrush compares keyword positions from saved checks shared by the selected locations.
                 </p>
                 <p className="mt-1 text-muted-foreground">
                     {POSITION_TRACKING_METHOD}. The date range ends on the latest day with complete data. Each time a page appeared in search counts toward the average.

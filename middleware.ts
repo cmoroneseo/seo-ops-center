@@ -40,6 +40,7 @@ export async function middleware(request: NextRequest) {
     const isDevShowcase = pathname === '/dev/gbp-approvals'
         || pathname === '/dev/gbp-approvals/sample.mp4'
         || pathname === '/dev/agency-approvals'
+        || pathname === '/dev/position-tracking-preview'
     if (isDevShowcase && process.env.NODE_ENV !== 'production') {
         return NextResponse.next()
     }
