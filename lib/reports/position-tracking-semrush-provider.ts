@@ -1,3 +1,4 @@
+import semrushGet, { SemrushRequestError, type SemrushRequestErrorKind } from '../semrush/request';
 import { safeReportUrl } from './position-tracking';
 import {
     SEMRUSH_POSITION_PAGE_SIZE,
@@ -21,21 +22,17 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
 const label = (value: unknown): string | null => typeof value === 'string' && value.trim() ? value.trim() : null;
 
 export class SemrushPositionProviderError extends Error {
-    constructor(readonly status: number) {
+    constructor(readonly status: number, readonly kind?: SemrushRequestErrorKind) {
         super('Semrush Position Tracking request did not return a usable result.');
     }
 }
 
 async function providerGet(apiKey: string, url: string, params: URLSearchParams, request: Fetch) {
-    const response = await request(`${url}?${params}`, {
-        method: 'GET',
-        headers: { Authorization: `Apikey ${apiKey}`, Accept: 'application/json' },
-        cache: 'no-store',
-        redirect: 'error',
-        signal: AbortSignal.timeout(12_000),
+    const data = await semrushGet(`${url}?${params}`, apiKey, request).catch((error: unknown) => {
+        if (error instanceof SemrushRequestError) throw new SemrushPositionProviderError(error.status, error.kind);
+        throw error;
     });
-    if (!response.ok) throw new SemrushPositionProviderError(response.status);
-    const envelope = asRecord(await response.json().catch(() => null));
+    const envelope = asRecord(data);
     const meta = asRecord(envelope?.meta);
     if (!meta || meta.success !== true || meta.status_code !== 200) throw new SemrushPositionProviderError(502);
     return { meta, data: envelope?.data };
