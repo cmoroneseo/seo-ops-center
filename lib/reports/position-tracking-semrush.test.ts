@@ -5,7 +5,7 @@ import {
     getSemrushCampaigns, getSemrushDates, getSemrushPositionPage, SemrushPositionProviderError,
 } from './position-tracking-semrush-provider';
 import { createSemrushPositionTrackingHandler } from './position-tracking-semrush-route';
-import { semrushPositionCsv, type SemrushPositionPage } from './position-tracking-semrush';
+import { semrushPositionCsv, type SemrushPositionLocation } from './position-tracking-semrush';
 
 const team = '00000000-0000-4000-8000-000000000001';
 const client = '00000000-0000-4000-8000-000000000002';
@@ -62,7 +62,7 @@ test('v4 adapter scopes requests by project, uses an Apikey header, and only rea
         { keyword: '=example', priorPosition: 8, position: 5, movement: 3, url: 'https://example.com/furnace' },
         { keyword: 'heating fall', priorPosition: null, position: null, movement: null, url: null },
     ] });
-    const csv = semrushPositionCsv([{ campaign, priorDate, currentDate, offset: 25, nextOffset: null, total: 33, rows: result.rows }], 'Demo');
+    const csv = semrushPositionCsv([{ campaign, total: 33, truncated: false, rows: result.rows }], 'Demo', priorDate, currentDate);
     const [, firstRow] = csv.split(/\r?\n/);
     assert.ok(firstRow.includes(`"Corona, California",en,2026-11-01,2026-11-28,'=example,8,5,3,`));
     assert.equal(new URL(firstRow.split(',').at(-1) ?? '').href, 'https://example.com/furnace');
@@ -79,7 +79,7 @@ test('adapter rejects advisory HTTP 200 failures, wrong campaign responses, and 
 function request(override: Record<string, unknown> = {}, origin = 'https://example.com') {
     return new Request(endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json', origin },
-        body: JSON.stringify({ action: 'positions', team, client, campaignIds: [campaign.id], priorDate, currentDate, offset: 0, ...override }),
+        body: JSON.stringify({ action: 'positions', team, client, campaignIds: [campaign.id], priorDate, currentDate, ...override }),
     });
 }
 
@@ -101,7 +101,7 @@ test('route authenticates staff and client/project ownership, and a page request
             assert.deepEqual(connection, config);
             assert.deepEqual(input, { campaignId: campaign.id, priorDate, currentDate, offset: 0 });
             charged += 1;
-            return { total: 28, rows: Array.from({ length: 25 }, () => ({ keyword: 'x', position: 2, priorPosition: 3, movement: 1, url: null })), consumedRows: 25 };
+            return { total: 25, rows: Array.from({ length: 25 }, () => ({ keyword: 'x', position: 2, priorPosition: 3, movement: 1, url: null })), consumedRows: 25 };
         },
         now: () => new Date('2026-12-01T20:00:00Z'),
     });
@@ -115,8 +115,6 @@ test('route authenticates staff and client/project ownership, and a page request
     assert.deepEqual(await (await handler(request())).json(), { state: 'not_configured' });
     configured = true;
     assert.equal((await handler(request({ campaignIds: ['43_7'] }))).status, 404);
-    assert.equal((await handler(request({ offset: 1000 }))).status, 400);
-    assert.equal((await handler(request({ offset: 1 }))).status, 400);
     assert.equal((await handler(request({ currentDate: '2026-11-31' }))).status, 400);
     assert.equal((await handler(request())).status, 400);
     assert.deepEqual(await (await handler(request({ action: 'campaigns', campaignIds: undefined }))).json(), { state: 'campaigns', campaigns: [campaign] });
@@ -127,9 +125,9 @@ test('route authenticates staff and client/project ownership, and a page request
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     const result = await response.json();
     assert.equal(result.state, 'positions');
-    assert.equal(result.pages.length, 1);
-    assert.equal(result.pages[0].rows.length, 25);
-    assert.equal(result.nextOffset, 25);
+    assert.equal(result.locations.length, 1);
+    assert.equal(result.locations[0].rows.length, 25);
+    assert.equal(result.locations[0].truncated, false);
     assert.equal(charged, 1);
 });
 
@@ -139,8 +137,9 @@ test('Semrush is the default source; provider calls remain explicit and the unit
     const route = readFileSync(new URL('../../app/api/reports/position-tracking/semrush/route.ts', import.meta.url), 'utf8');
     assert.match(shell, /useState<[^>]+>\('semrush'\)/);
     for (const action of ['campaigns', 'dates', 'positions']) assert.match(component, new RegExp(`onClick=\\{\\(\\) => void request\\('${action}'`));
-    assert.match(component, /uses some of your Semrush allowance, up to \{maxUnits\} per page/);
+    assert.match(component, /uses some of your Semrush allowance, up to \{maxUnits\} per report/);
     assert.match(route, /export const POST/);
+    assert.match(route, /export const maxDuration = 60/);
     assert.doesNotMatch(route, /export const GET/);
 });
 
@@ -192,43 +191,53 @@ test('dates intersect only the selected locations and are sorted newest first', 
     assert.deepEqual(seen, selectedLocations.map(location => location.id));
 });
 
-test('positions request only two of four locations, page in project order, and export both', async () => {
-    const seen: string[] = [];
+test('positions page selected locations in parallel and stop at each total or cap', async () => {
+    const offsets = new Map<string, number[]>();
+    const [firstId, secondId] = selectedLocations.map(location => location.id);
+    let releaseFirstPage!: () => void;
+    const firstPageGate = new Promise<void>(resolve => { releaseFirstPage = resolve; });
     const handler = locationsHandler({
+        listDates: async (_connection, id) => {
+            assert.ok(selectedIds.includes(id));
+            return [currentDate, priorDate];
+        },
         getPage: async (connection, input) => {
             assert.deepEqual(connection, config);
             assert.deepEqual([input.priorDate, input.currentDate], [priorDate, currentDate]);
-            seen.push(input.campaignId);
-            const total = input.campaignId === '42_3' ? (input.offset === 975 ? 1100 : 26) : 1;
-            const consumedRows = Math.max(0, Math.min(25, total - input.offset));
-            return { total, consumedRows, rows: Array.from({ length: consumedRows }, () => ({
-                keyword: input.campaignId, position: 2, priorPosition: 3, movement: 1, url: null,
+            assert.ok(selectedIds.includes(input.campaignId));
+            const calls = offsets.get(input.campaignId) ?? [];
+            offsets.set(input.campaignId, calls);
+            assert.equal(input.offset, calls.length * 25);
+            calls.push(input.offset);
+            if (input.campaignId === firstId && input.offset === 0) await firstPageGate;
+            if (input.campaignId === secondId && input.offset === 0) {
+                assert.deepEqual(offsets.get(firstId), [0]);
+                releaseFirstPage();
+            }
+            const total = input.campaignId === firstId ? 26 : 1100;
+            const consumedRows = Math.min(25, total - input.offset);
+            return { total, consumedRows, rows: Array.from({ length: consumedRows }, (_, index) => ({
+                keyword: `fake keyword ${input.offset + index}`, position: 2, priorPosition: 3, movement: 1, url: null,
             })) };
         },
     });
 
-    for (const [offset, nextOffset] of [[0, 25], [25, null], [975, null]]) {
-        seen.length = 0;
-        const response = await handler(request({ campaignIds: selectedIds, offset }));
-        assert.equal(response.status, 200);
-        const result = await response.json();
-        assert.deepEqual(
-            { state: result.state, priorDate: result.priorDate, currentDate: result.currentDate, offset: result.offset, nextOffset: result.nextOffset },
-            { state: 'positions', priorDate, currentDate, offset, nextOffset },
-        );
-        const pages = result.pages as SemrushPositionPage[];
-        assert.deepEqual(pages.map(page => page.campaign), selectedLocations);
-        assert.ok(pages.every(page => page.offset === offset));
-        assert.deepEqual(seen, selectedLocations.map(location => location.id));
-        if (offset === 0) {
-            const [header, ...rows] = semrushPositionCsv(pages, 'Demo').trimEnd().split(/\r?\n/);
-            assert.equal(header, semrushPositionCsv([pages[0]], 'Demo').split(/\r?\n/)[0]);
-            assert.ok(header.split(',').includes('Location'));
-            assert.deepEqual(rows, pages.flatMap(page => semrushPositionCsv([page], 'Demo').trimEnd().split(/\r?\n/).slice(1)));
-            for (const location of selectedLocations) {
-                assert.ok(rows.some(row => row.includes(`,"${location.location}",en,`) && row.includes(`,${location.id},3,2,`)));
-            }
-        }
+    const response = await handler(request({ campaignIds: selectedIds }));
+    assert.equal(response.status, 200);
+    const { locations: reports, ...range } = await response.json() as {
+        state: string; priorDate: string; currentDate: string; locations: SemrushPositionLocation[];
+    };
+    assert.deepEqual(range, { state: 'positions', priorDate, currentDate });
+    assert.deepEqual(reports.map(report => report.campaign), selectedLocations);
+    assert.deepEqual(reports.map(({ rows, total, truncated }) => [rows.length, total, truncated]), [[26, 26, false], [1000, 1100, true]]);
+    assert.deepEqual(offsets.get(firstId), [0, 25]);
+    assert.deepEqual(offsets.get(secondId), Array.from({ length: 40 }, (_, index) => index * 25));
+    assert.deepEqual(reports[0].rows.map(row => row.keyword), Array.from({ length: 26 }, (_, index) => `fake keyword ${index}`));
+    const [header, ...rows] = semrushPositionCsv(reports, 'Demo', priorDate, currentDate).trimEnd().split(/\r?\n/);
+    assert.ok(header.split(',').includes('Location'));
+    assert.equal(rows.length, 1026);
+    for (const location of selectedLocations) {
+        assert.ok(rows.some(row => row.includes(`,"${location.location}",en,`) && row.includes(',fake keyword 0,3,2,')));
     }
 });
 

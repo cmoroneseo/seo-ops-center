@@ -51,13 +51,12 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
     const hasMultipleLocations = (campaigns?.length ?? 0) > 1;
     const campaignLabels = campaigns?.map(campaignLabel) ?? [];
     const selectedCampaign = campaignIds.length === 1 ? campaigns?.find(campaign => campaign.id === campaignIds[0]) : undefined;
-    const maxUnits = SEMRUSH_POSITION_PAGE_SIZE * SEMRUSH_POSITION_UNITS_PER_ROW * campaignIds.length;
-    const firstPage = result?.pages[0];
-    const visibleRows = Math.max(0, ...(result?.pages.map(page => page.rows.length) ?? []));
-    const nextOffset = result?.nextOffset;
+    const maxKeywords = SEMRUSH_POSITION_MAX_OFFSET + SEMRUSH_POSITION_PAGE_SIZE;
+    const maxUnits = maxKeywords * SEMRUSH_POSITION_UNITS_PER_ROW * campaignIds.length;
+    const visibleRows = result?.locations.reduce((sum, location) => sum + location.rows.length, 0) ?? 0;
     const valid = dates?.includes(currentDate) && dates.includes(priorDate) && priorDate < currentDate;
 
-    async function request(action: NonNullable<typeof busy>, args?: { offset?: number }) {
+    async function request(action: NonNullable<typeof busy>) {
         if (active.current || viewer) return;
         const controller = new AbortController();
         active.current = controller;
@@ -74,7 +73,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action, team: organizationId, client: clientId,
-                    ...(action !== 'campaigns' && { campaignIds, priorDate, currentDate, offset: args?.offset ?? 0 }),
+                    ...(action !== 'campaigns' && { campaignIds, priorDate, currentDate }),
                 }),
             });
             const body = await response.json().catch(() => null);
@@ -189,54 +188,52 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
                             </button>
                         </div>
                         <p className="text-xs text-muted-foreground">
-                            Each page shows up to {SEMRUSH_POSITION_PAGE_SIZE} keywords{multipleSelected ? ' per location' : ''} and uses some of your Semrush allowance, up to {maxUnits} per page. Checking setups and dates is free. Pages load when you ask.
+                            Each report shows up to {maxKeywords.toLocaleString('en-US')} keywords{multipleSelected ? ' per location' : ''} and uses some of your Semrush allowance, up to {maxUnits} per report. Checking setups and dates is free.
                         </p>
                     </>
                 )}
                 {busy && <p role="status" className="sr-only">Loading Semrush data…</p>}
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             </div>
-            {result && firstPage && (
+            {result && (
                 <>
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4 sm:px-5">
                         <div>
                             <p className="text-sm font-medium">{result.currentDate} vs {result.priorDate}</p>
                             <p className="mt-0.5 text-xs text-muted-foreground">
                                 {visibleRows > 0
-                                    ? `Keywords ${result.offset + 1}–${result.offset + visibleRows}${multipleSelected ? ' across the selected locations' : ` of ${firstPage.total}`}. `
+                                    ? `${visibleRows} keywords. `
                                     : 'Semrush has no rankings for these dates. '}
-                                {result.offset >= SEMRUSH_POSITION_MAX_OFFSET && result.pages.some(page => page.total > page.offset + page.rows.length)
+                                {result.locations.some(location => location.truncated)
                                     && `The report shows up to 1,000 matching keywords${multipleSelected ? ' per location' : ''}.`}
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
                             <button type="button" className={button} disabled={!visibleRows || busy != null}
-                                onClick={() => download(semrushPositionCsv(result.pages, clientName), `semrush-positions-${result.currentDate}-page-${1 + result.offset / SEMRUSH_POSITION_PAGE_SIZE}.csv`)}>
-                                <Download aria-hidden="true" className="h-4 w-4" /> Export this page
+                                onClick={() => download(semrushPositionCsv(result.locations, clientName, result.priorDate, result.currentDate), `semrush-positions-${result.currentDate}.csv`)}>
+                                <Download aria-hidden="true" className="h-4 w-4" /> Export report
                             </button>
-                            {result.offset > 0 && <button type="button" className={button} disabled={busy != null} onClick={() => void request('positions', { offset: result.offset - SEMRUSH_POSITION_PAGE_SIZE })}>Load previous page</button>}
-                            {nextOffset != null && <button type="button" className={button} disabled={busy != null} onClick={() => void request('positions', { offset: nextOffset })}>Load next page</button>}
                         </div>
                     </div>
-                    {result.pages.map(page => (
-                        <div key={page.campaign.id}>
+                    {result.locations.map(location => (
+                        <div key={location.campaign.id}>
                             {multipleSelected && (
                                 <h3 className="border-t border-border px-4 py-3 text-sm font-medium sm:px-5">
-                                    {campaignLabel(page.campaign)}{page.campaign.trackedTarget ? ` · ${page.campaign.trackedTarget}` : ''}
+                                    {campaignLabel(location.campaign)}{location.campaign.trackedTarget ? ` · ${location.campaign.trackedTarget}` : ''}
                                 </h3>
                             )}
-                            {multipleSelected && visibleRows > 0 && page.rows.length === 0 && (
-                                <p className="px-4 pb-3 text-sm text-muted-foreground sm:px-5">No keywords for this location on this page.</p>
+                            {multipleSelected && visibleRows > 0 && location.rows.length === 0 && (
+                                <p className="px-4 pb-3 text-sm text-muted-foreground sm:px-5">No keywords for this location.</p>
                             )}
-                            {page.rows.length > 0 && <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`Semrush keyword rankings for ${campaignLabel(page.campaign)}`}>
+                            {location.rows.length > 0 && <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`Semrush keyword rankings for ${campaignLabel(location.campaign)}`}>
                                 <table className="w-full min-w-[43rem] border-collapse border-t border-border text-left text-sm">
-                                    <caption className="sr-only">Semrush keyword rankings for {campaignLabel(page.campaign)}</caption>
+                                    <caption className="sr-only">Semrush keyword rankings for {campaignLabel(location.campaign)}</caption>
                                     <thead className="bg-muted/40 text-xs text-muted-foreground"><tr>
                                         {['Keyword', 'Current position', 'Earlier position', 'Change', 'Current ranking page'].map(header => (
                                             <th key={header} scope="col" className="px-4 py-3 font-medium">{header}</th>
                                         ))}
                                     </tr></thead>
-                                    <tbody>{page.rows.map((row, index) => (
+                                    <tbody>{location.rows.map((row, index) => (
                                         <tr key={`${row.keyword}:${index}`} className="border-t border-border">
                                             <th scope="row" className="max-w-64 break-words px-4 py-3 font-medium">{row.keyword}</th>
                                             <td className="px-4 py-3 tabular-nums">{row.position ?? '—'}</td>

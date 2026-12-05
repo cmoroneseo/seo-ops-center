@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { listSemrushProjects } from './position-tracking-semrush-provider';
 import { createSemrushSettingsHandler, parseSemrushProjectId, semrushApiKeyForOrganization } from './semrush-settings.ts';
 
 const team = '11111111-1111-4111-8111-111111111111';
@@ -32,6 +33,7 @@ test('settings never echo the API key or trust a cross-organization write', asyn
         authorize: async (clientId, organizationId) => clientId === client && organizationId === team
             ? { ok: true, ...scope } : { ok: false, status: 403, error: 'Forbidden' },
         read: async () => ({ projectId: '1234', accountConfigured: true, apiKey: 'do-not-return' }),
+        listProjects: async () => assert.fail('Settings GET does not list projects'),
         save: async (authorized, projectId) => { saved.push({ ...authorized, projectId }); return true; },
     });
     const get = await handler.GET(new Request(base + '?client=' + client + '&team=' + team));
@@ -71,4 +73,59 @@ test('the migration preserves existing integration services and allows the Semru
     } finally {
         await db.close();
     }
+});
+
+test('project list uses the authorized scope and returns null for a missing key or a provider failure', async () => {
+    const apiKey = 'fake-project-key';
+    let configured = true;
+    let fail = false;
+    let calls = 0;
+    const fakeFetch: typeof fetch = async (input, init) => {
+        calls++;
+        assert.equal(String(input), 'https://api.semrush.com/apis/v4/projects/v1/projects?scope=ALL&limit=1000&offset=0');
+        assert.ok(!String(input).includes(apiKey));
+        assert.equal(new Headers(init?.headers).get('authorization'), `Apikey ${apiKey}`);
+        assert.equal(init?.method, 'GET');
+        assert.equal(init?.redirect, 'error');
+        assert.ok(init?.signal instanceof AbortSignal);
+        if (fail) return Response.json({ meta: { success: true, status_code: 403 }, error: apiKey });
+        return Response.json({
+            meta: { success: true, status_code: 200 },
+            data: [
+                { project_id: 41, project_name: 'Fake A', domain: 'a.example.test', tools: [{ name: 'site_audit' }] },
+                { project_id: '42', project_name: 'Fake Z', domain: 'z.example.test', tools: [{ name: 'position_tracking' }] },
+                { project_id: 43, project_name: 'Fake B', domain: 'b.example.test', tools: [{ name: 'position_tracking' }] },
+                ...['0', '00044', '12345678901234567', ' 45 ', '46_1', 47.1, true].map(project_id => ({
+                    project_id, project_name: 'Invalid fake ID', domain: 'invalid.example.test',
+                })),
+            ],
+        });
+    };
+    const handler = createSemrushSettingsHandler({
+        authorize: async (_client, organizationId) => organizationId === team
+            ? { ok: true, ...scope } : { ok: false, status: 403, error: 'Forbidden' },
+        read: async () => assert.fail('Listing does not require a saved project ID'),
+        save: async () => assert.fail('Listing is read-only'),
+        listProjects: async authorized => {
+            assert.deepEqual(authorized, scope);
+            return configured ? listSemrushProjects(apiKey, fakeFetch) : null;
+        },
+    });
+    const list = (organizationId = team) => handler.GET(new Request(`${base}?client=${client}&team=${organizationId}&list=projects`));
+    assert.equal((await list(otherTeam)).status, 403);
+    assert.equal(calls, 0);
+    const response = await list();
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await response.json(), { projects: [
+        { id: '43', name: 'Fake B', domain: 'b.example.test', hasPositionTracking: true },
+        { id: '42', name: 'Fake Z', domain: 'z.example.test', hasPositionTracking: true },
+        { id: '41', name: 'Fake A', domain: 'a.example.test', hasPositionTracking: false },
+    ] });
+    assert.equal(calls, 1);
+    fail = true;
+    assert.deepEqual(await (await list()).json(), { projects: null });
+    assert.equal(calls, 2);
+    configured = false;
+    assert.deepEqual(await (await list()).json(), { projects: null });
+    assert.equal(calls, 2);
 });

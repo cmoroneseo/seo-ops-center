@@ -7,7 +7,8 @@ import {
     type SemrushPositionRow,
 } from './position-tracking-semrush';
 
-const API = 'https://api.semrush.com/apis/v4/position-tracking/v1/seo/campaigns';
+const PROJECTS_API = 'https://api.semrush.com/apis/v4/projects/v1/projects';
+const CAMPAIGNS_API = 'https://api.semrush.com/apis/v4/position-tracking/v1/seo/campaigns';
 
 export interface SemrushProjectConfig {
     apiKey: string;
@@ -25,10 +26,10 @@ export class SemrushPositionProviderError extends Error {
     }
 }
 
-async function providerGet(config: SemrushProjectConfig, path: string, params: URLSearchParams, request: Fetch) {
-    const response = await request(`${API}${path}?${params}`, {
+async function providerGet(apiKey: string, url: string, params: URLSearchParams, request: Fetch) {
+    const response = await request(`${url}?${params}`, {
         method: 'GET',
-        headers: { Authorization: `Apikey ${config.apiKey}`, Accept: 'application/json' },
+        headers: { Authorization: `Apikey ${apiKey}`, Accept: 'application/json' },
         cache: 'no-store',
         redirect: 'error',
         signal: AbortSignal.timeout(12_000),
@@ -40,10 +41,41 @@ async function providerGet(config: SemrushProjectConfig, path: string, params: U
     return { meta, data: envelope?.data };
 }
 
+export interface SemrushProject {
+    id: string;
+    name: string;
+    domain: string;
+    hasPositionTracking: boolean;
+}
+
+export async function listSemrushProjects(apiKey: string, request: Fetch = fetch): Promise<SemrushProject[]> {
+    const params = new URLSearchParams({ scope: 'ALL', limit: '1000', offset: '0' });
+    const { data } = await providerGet(apiKey, PROJECTS_API, params, request);
+    if (!Array.isArray(data)) throw new SemrushPositionProviderError(502);
+    const projects: SemrushProject[] = [];
+    for (const item of data) {
+        const row = asRecord(item);
+        if (!row) continue;
+        const value = row.project_id;
+        const id = typeof value === 'string' ? value : Number.isSafeInteger(value) ? String(value) : '';
+        if (!/^[1-9]\d{0,15}$/.test(id)) continue;
+        const domain = label(row.domain) ?? '';
+        projects.push({
+            id,
+            name: label(row.project_name) ?? (domain || id),
+            domain,
+            hasPositionTracking: Array.isArray(row.tools)
+                && row.tools.some(tool => tool === 'position_tracking' || asRecord(tool)?.name === 'position_tracking'),
+        });
+    }
+    return projects.sort((a, b) =>
+        Number(b.hasPositionTracking) - Number(a.hasPositionTracking) || a.name.localeCompare(b.name, 'en-US'));
+}
+
 export async function getSemrushCampaigns(config: SemrushProjectConfig, request: Fetch = fetch): Promise<SemrushPositionCampaign[]> {
     // Omitting the project filter would expose the account-wide campaign list.
     if (!/^[1-9]\d{0,15}$/.test(config.projectId)) throw new SemrushPositionProviderError(400);
-    const { data } = await providerGet(config, '', new URLSearchParams({ project_id: config.projectId }), request);
+    const { data } = await providerGet(config.apiKey, CAMPAIGNS_API, new URLSearchParams({ project_id: config.projectId }), request);
     const campaigns = asRecord(data)?.campaigns;
     if (!Array.isArray(campaigns)) throw new SemrushPositionProviderError(502);
     const mapped = new Map<string, SemrushPositionCampaign>();
@@ -66,7 +98,7 @@ export async function getSemrushCampaigns(config: SemrushProjectConfig, request:
 
 export async function getSemrushDates(config: SemrushProjectConfig, campaignId: string, prior: string, current: string, request: Fetch = fetch): Promise<string[]> {
     if (!semrushValidCampaignId(campaignId)) throw new SemrushPositionProviderError(400);
-    const { data, meta } = await providerGet(config, `/${encodeURIComponent(campaignId)}/tracking-points`,
+    const { data, meta } = await providerGet(config.apiKey, `${CAMPAIGNS_API}/${encodeURIComponent(campaignId)}/tracking-points`,
         new URLSearchParams({ date_from: prior, date_to: current }), request);
     const points = asRecord(data)?.tracking_points;
     if (meta.campaign_id !== campaignId || !Array.isArray(points)) throw new SemrushPositionProviderError(502);
@@ -85,7 +117,7 @@ export async function getSemrushPositionPage(config: SemrushProjectConfig, input
         order_by: 'ORDER_BY_KEYWORD', direction: 'ASC',
         limit: String(SEMRUSH_POSITION_PAGE_SIZE), offset: String(offset),
     });
-    const { data, meta } = await providerGet(config, `/${encodeURIComponent(campaignId)}/reports/overview/extended`, params, request);
+    const { data, meta } = await providerGet(config.apiKey, `${CAMPAIGNS_API}/${encodeURIComponent(campaignId)}/reports/overview/extended`, params, request);
     const total = meta.total;
     if (!Array.isArray(data) || data.length > SEMRUSH_POSITION_PAGE_SIZE || typeof total !== 'number'
         || !Number.isSafeInteger(total) || total < 0 || meta.offset !== offset
