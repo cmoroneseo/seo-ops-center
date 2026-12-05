@@ -2,6 +2,10 @@ import { dateOffset } from '../gsc/history';
 import { ptToday } from '../sync/months';
 import { isUuid } from './access';
 import {
+    isSemrushRankingsPage, semrushRankingsCacheKey, semrushRankingsCacheTtl,
+    vercelRankingsCache, type SemrushRankingsCache,
+} from './position-tracking-semrush-cache';
+import {
     getSemrushCampaigns,
     getSemrushDates,
     getSemrushPositionPage,
@@ -21,11 +25,13 @@ export function createSemrushPositionTrackingHandler(deps: {
     listCampaigns?: typeof getSemrushCampaigns;
     listDates?: typeof getSemrushDates;
     getPage?: typeof getSemrushPositionPage;
+    rankingsCache?: SemrushRankingsCache;
     now: () => Date;
 }) {
     const campaigns = deps.listCampaigns ?? getSemrushCampaigns;
     const dates = deps.listDates ?? getSemrushDates;
     const page = deps.getPage ?? getSemrushPositionPage;
+    const rankingsCache = deps.rankingsCache ?? (deps.getPage ? undefined : vercelRankingsCache);
     const json = (data: unknown, status = 200) => Response.json(data, {
         status, headers: { 'Cache-Control': 'private, no-store' },
     });
@@ -86,12 +92,35 @@ export function createSemrushPositionTrackingHandler(deps: {
                 return json({ error: 'Semrush does not have both snapshots for these dates. Reload available dates.' }, 400);
             }
 
+            const ttl = semrushRankingsCacheTtl(priorDate, currentDate, today);
             const locations = await Promise.all(selected.map(async (campaign): Promise<SemrushPositionLocation> => {
                 const rows: SemrushPositionLocation['rows'] = [];
                 let total: number;
                 let offset = 0;
                 do {
-                    const result = await page(config, { campaignId: campaign.id, priorDate, currentDate, offset });
+                    const input = { campaignId: campaign.id, priorDate, currentDate, offset };
+                    let result;
+                    if (rankingsCache && ttl !== null) {
+                        const key = semrushRankingsCacheKey({ organizationId: auth.organizationId, ...input });
+                        let cached: unknown;
+                        try {
+                            cached = await rankingsCache.get(key);
+                        } catch {
+                            // A cache read failure is a miss.
+                        }
+                        if (isSemrushRankingsPage(cached)) {
+                            result = cached;
+                        } else {
+                            result = await page(config, input);
+                            try {
+                                await rankingsCache.set(key, result, ttl);
+                            } catch {
+                                // The fetched page can still be returned.
+                            }
+                        }
+                    } else {
+                        result = await page(config, input);
+                    }
                     rows.push(...result.rows);
                     total = result.total;
                     offset += SEMRUSH_POSITION_PAGE_SIZE;

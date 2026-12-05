@@ -112,7 +112,7 @@ export function ReportToolbar({
                     <Button type="button" variant="outline" disabled={!onPdf} onClick={onPdf}><FileText aria-hidden />Download PDF</Button>
                 </div>
             </div>
-            <p className="text-xs text-muted-foreground">Each report uses about 10 Semrush units per keyword per location.</p>
+            <p className="text-xs text-muted-foreground">Each report uses about 10 Semrush units per keyword per location. Reopening a report you already loaded is free.</p>
         </div>
     );
 }

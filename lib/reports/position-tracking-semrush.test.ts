@@ -5,6 +5,7 @@ import {
     getSemrushCampaigns, getSemrushDates, getSemrushPositionPage, SemrushPositionProviderError,
 } from './position-tracking-semrush-provider';
 import { createSemrushPositionTrackingHandler } from './position-tracking-semrush-route';
+import { createMemoryRankingsCache, semrushRankingsCacheKey } from './position-tracking-semrush-cache';
 import { semrushPositionCsv, type SemrushPositionLocation } from './position-tracking-semrush';
 
 const team = '00000000-0000-4000-8000-000000000001';
@@ -140,7 +141,7 @@ test('Semrush is the default source and the automatic report displays its per-ke
     assert.match(component, /viewer \? null : \{ \.\.\.scope, action: 'campaigns'/);
     assert.match(component, /validSelection \? \{ \.\.\.scope, action: 'dates'/);
     assert.match(component, /priorDate && currentDate\s+\? \{ \.\.\.scope, action: 'positions'/);
-    assert.match(toolbar, /Each report uses about 10 Semrush units per keyword per location\./);
+    assert.match(toolbar, /Each report uses about 10 Semrush units per keyword per location\. Reopening a report you already loaded is free\./);
     assert.doesNotMatch(component + toolbar, /Load Semrush tracking setups|Find saved check dates|Load Semrush rankings/);
     assert.match(route, /export const POST/);
     assert.match(route, /export const maxDuration = 60/);
@@ -287,4 +288,120 @@ test('a location failure fails the entire request with the existing error', asyn
     const response = await handler(request({ campaignIds: locations.map(location => location.id) }));
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), { error: 'Semrush Position Tracking could not return data. Try again later.' });
+});
+
+test('rankings cache reuses each page and isolates organizations, campaigns, dates, and offsets', async () => {
+    const memory = createMemoryRankingsCache();
+    const writes: number[] = [];
+    const offsets: number[] = [];
+    let organizationId = team;
+    let campaignChecks = 0;
+    let dateChecks = 0;
+    const campaignId = locations[0].id;
+    const handler = locationsHandler({
+        authorize: async () => ({ ok: true, organizationId, userId: 'user', role: 'owner' }),
+        listCampaigns: async () => { campaignChecks++; return locations; },
+        listDates: async (_config, _id, from, to) => { dateChecks++; return [from, to]; },
+        rankingsCache: {
+            get: memory.get,
+            async set(key, value, ttl) {
+                writes.push(ttl);
+                await memory.set(key, value, ttl);
+            },
+        },
+        getPage: async (_config, { offset }) => {
+            offsets.push(offset);
+            const consumedRows = Math.min(25, 26 - offset);
+            return { total: 26, consumedRows, rows: Array.from({ length: consumedRows }, (_, index) => ({
+                keyword: `keyword ${offset + index}`, position: 2, priorPosition: 3, movement: 1, url: null,
+            })) };
+        },
+    });
+    const load = async (overrides: Record<string, unknown> = {}) => {
+        const response = await handler(request({ campaignIds: [campaignId], ...overrides }));
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('cache-control'), 'private, no-store');
+        return response.json();
+    };
+
+    const first = await load();
+    assert.equal(first.locations[0].rows.length, 26);
+    assert.deepEqual(offsets, [0, 25]);
+    assert.deepEqual(writes, [2_592_000, 2_592_000]);
+    assert.deepEqual(await load(), first);
+    assert.deepEqual(offsets, [0, 25]);
+    assert.equal(campaignChecks, 2);
+    assert.equal(dateChecks, 2);
+
+    await memory.set(semrushRankingsCacheKey({ organizationId, campaignId, priorDate, currentDate, offset: 25 }), {}, 60);
+    offsets.length = 0;
+    assert.deepEqual(await load(), first);
+    assert.deepEqual(offsets, [25]);
+
+    for (const overrides of [
+        { campaignIds: [locations[1].id] }, { priorDate: '2026-11-02' }, { currentDate: '2026-11-29' },
+    ]) {
+        offsets.length = 0;
+        await load(overrides);
+        assert.deepEqual(offsets, [0, 25]);
+    }
+    organizationId = other;
+    offsets.length = 0;
+    await load({ team: other });
+    assert.deepEqual(offsets, [0, 25]);
+});
+
+test('failed pages are retried, today uses a six-hour TTL, and invalid requests bypass the cache', async () => {
+    const memory = createMemoryRankingsCache();
+    let reads = 0;
+    const writes: number[] = [];
+    let attempts = 0;
+    const handler = locationsHandler({
+        now: () => new Date(`${currentDate}T20:00:00Z`),
+        rankingsCache: {
+            async get(key) {
+                reads++;
+                return memory.get(key);
+            },
+            async set(key, value, ttl) {
+                writes.push(ttl);
+                await memory.set(key, value, ttl);
+            },
+        },
+        getPage: async () => {
+            attempts++;
+            if (attempts === 1) throw new SemrushPositionProviderError(429);
+            if (attempts === 2) throw new Error('fixture failure');
+            return { total: 0, consumedRows: 0, rows: [] };
+        },
+    });
+
+    assert.equal((await handler(request({ campaignIds: ['43_1'] }))).status, 404);
+    assert.equal((await handler(request({ campaignIds: [locations[0].id], currentDate: '2026-11-29' }))).status, 400);
+    assert.equal(reads, 0);
+    assert.deepEqual(writes, []);
+    const load = () => handler(request({ campaignIds: [locations[0].id] }));
+    assert.equal((await load()).status, 429);
+    assert.equal((await load()).status, 502);
+    assert.deepEqual(writes, []);
+    assert.equal((await load()).status, 200);
+    assert.deepEqual(writes, [21_600]);
+    assert.equal((await load()).status, 200);
+    assert.equal(attempts, 3);
+});
+
+test('rankings still load after cache read and write failures', async () => {
+    const result = { total: 0, consumedRows: 0, rows: [] };
+    const handler = locationsHandler({
+        rankingsCache: {
+            get() { throw new Error('fixture read failure'); },
+            async set() { throw new Error('fixture write failure'); },
+        },
+        getPage: async () => result,
+    });
+    const response = await handler(request({ campaignIds: [locations[0].id] }));
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).locations, [
+        { campaign: locations[0], rows: [], total: 0, truncated: false },
+    ]);
 });
