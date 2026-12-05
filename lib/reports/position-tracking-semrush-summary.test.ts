@@ -32,7 +32,7 @@ test('builds a UTC-dated report across four fake locations and sorts a copy of e
     const locations: SemrushPositionLocation[] = ['corona', 'riverside', 'san bernardino', 'orange county'].map((city, index) => ({
         campaign: {
             id: `fake-${index}`, title: 'Fake campaign', location: `${city}, california`, device: 'MOBILE',
-            engine: 'GOOGLE', language: 'en', trackedTarget: 'example.test',
+            engine: 'GOOGLE', language: 'en', trackedTarget: 'example.test', businessName: null,
         },
         rows: groups[index], total: groups[index].length, truncated: false,
     }));

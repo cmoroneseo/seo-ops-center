@@ -28,7 +28,7 @@ export const fixtureLocations: SemrushPositionLocation[] = ['Corona', 'Riverside
         device: 'Mobile',
         engine: 'Google',
         language: 'en',
-        trackedTarget: fixtureSite,
+        trackedTarget: fixtureSite, businessName: null,
     },
     total: examples.length,
     truncated: false,

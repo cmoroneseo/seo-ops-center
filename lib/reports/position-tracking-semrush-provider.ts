@@ -87,6 +87,7 @@ export async function getSemrushCampaigns(config: SemrushProjectConfig, request:
             location: label(asRecord(row.location)?.name),
             language: label(row.language),
             trackedTarget: label(row.tracking_url),
+            businessName: label(row.business_name),
         });
     }
     if (campaigns.length > 0 && mapped.size === 0) throw new SemrushPositionProviderError(502);
@@ -105,15 +106,17 @@ export async function getSemrushDates(config: SemrushProjectConfig, campaignId: 
 
 /** Extended is 10 units per keyword and includes per-date positions without inferring previous rank from delta. */
 export async function getSemrushPositionPage(config: SemrushProjectConfig, input: {
-    campaignId: string; priorDate: string; currentDate: string; offset: number;
+    campaignId: string; priorDate: string; currentDate: string; offset: number; businessName?: string | null;
 }, request: Fetch = fetch): Promise<{ rows: SemrushPositionRow[]; total: number; consumedRows: number }> {
-    const { campaignId, priorDate, currentDate, offset } = input;
+    const { campaignId, priorDate, currentDate, offset, businessName } = input;
     if (!semrushValidCampaignId(campaignId)) throw new SemrushPositionProviderError(400);
     const params = new URLSearchParams({
         channel: 'ORGANIC', date_from: priorDate, date_to: currentDate,
         order_by: 'ORDER_BY_KEYWORD', direction: 'ASC',
         limit: String(SEMRUSH_POSITION_PAGE_SIZE), offset: String(offset),
     });
+    // Without the business name Semrush can't match the business in local pack results, so only the organic rank comes back.
+    if (businessName) params.set('target_business_name', businessName);
     const { data, meta } = await providerGet(config.apiKey, `${CAMPAIGNS_API}/${encodeURIComponent(campaignId)}/reports/overview/extended`, params, request);
     const total = meta.total;
     if (!Array.isArray(data) || data.length > SEMRUSH_POSITION_PAGE_SIZE || typeof total !== 'number'
