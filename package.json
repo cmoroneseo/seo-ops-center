@@ -37,6 +37,7 @@
     "@tiptap/pm": "^3.28.0",
     "@tiptap/react": "^3.28.0",
     "@tiptap/starter-kit": "^3.28.0",
+    "@vercel/functions": "^3.12.1",
     "@vercel/queue": "^0.8.0",
     "ai": "^7.0.137",
     "cheerio": "^1.1.2",
