@@ -1,7 +1,6 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Inter } from 'next/font/google';
 import Image from 'next/image';
 import { MapPin } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -9,7 +8,6 @@ import { safeReportUrl } from '@/lib/reports/position-tracking';
 import type { buildSemrushReport } from '@/lib/reports/position-tracking-semrush-summary';
 import { averagePositionTrend, changeDisplay, checkDayLabel, columnDate, reportSubtitle } from '@/lib/reports/position-tracking-semrush-ui';
 
-const inter = Inter({ subsets: ['latin'], weight: ['400', '600', '700'] });
 const number = new Intl.NumberFormat('en-US');
 const tones = {
     up: 'text-emerald-700 dark:text-emerald-400',
@@ -63,6 +61,7 @@ function printCss() {
         display: block !important;
         color: #333;
         background: white;
+        font-family: Inter, 'Helvetica Neue', Arial, sans-serif;
         print-color-adjust: exact;
         -webkit-print-color-adjust: exact;
     }
@@ -248,7 +247,7 @@ export function RankingsReport({ report, generated, controls, fallback, truncate
                     <p className="text-xs text-muted-foreground">Map pin: the business showed in Google&apos;s map results for that keyword.</p>
                 )}
             </div>
-            <article id="report-print-area" className={`rankings-print hidden print:block ${inter.className}`}>
+            <article id="report-print-area" className="rankings-print hidden print:block">
                 <style>{printCss()}</style>
                 <header className="rankings-cover">
                     <Image src="/brand/meg-logo.png" alt="Marketing Empire Group" width={569} height={227} loading="eager" unoptimized />
