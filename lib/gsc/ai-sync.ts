@@ -4,7 +4,7 @@ import { createGscAiRangeFetcher, GSC_AI_START_DATE, type GscAiDay, type GscAiRa
 import { dateOffset, finalHistoryDate, historyDates } from './history';
 
 type FetchRange = (range: GscAiRange) => Promise<GscAiDay[]>;
-type WriteDay = (day: GscAiDay) => Promise<void>;
+type WriteDay = (day: GscAiDay) => Promise<void | boolean>;
 
 export function dailyGscAiRange(now: Date): GscAiRange | null {
     const end = finalHistoryDate(now);

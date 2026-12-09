@@ -1,4 +1,4 @@
-/** Server flags. Both default off, so a deploy on Supabase Free does not ingest new grains. */
+/** Daily web v2 ingest defaults off. */
 
 export function gscHistoryV2Enabled(env: NodeJS.ProcessEnv = process.env): boolean {
     return env.GSC_HISTORY_V2_ENABLED === 'true';
@@ -11,4 +11,9 @@ export function gscHistoryV2BackfillEnabled(env: NodeJS.ProcessEnv = process.env
 
 export function gscAiSearchEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
     return env.GSC_HISTORY_ENABLED === 'true' && env.GSC_AI_SEARCH_ENABLED === 'true';
+}
+
+/** Historical AI Search coverage is filled independently of the card and web v2 flags. */
+export function gscAiBackfillEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+    return env.GSC_HISTORY_ENABLED === 'true' && env.GSC_AI_BACKFILL_ENABLED !== 'false';
 }

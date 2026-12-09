@@ -16,6 +16,7 @@ export function gscAiDayWriter(admin: Admin, scope: GscAiProperty, signal?: Abor
         const { data, error } = await (signal ? request.abortSignal(signal) : request);
         // False means a newer snapshot already won.
         if (error || typeof data !== 'boolean') throw new Error('Could not save AI Search data');
+        return data;
     };
 }
 
@@ -32,10 +33,20 @@ async function readPages<T>(load: ReadPage<T>): Promise<T[] | null> {
     }
 }
 
-export function connectedGscProperties(admin: Admin) {
-    return readPages((from, to) => admin.from('client_integrations')
-        .select('organization_id,client_id,property:credentials->>site_url')
-        .eq('service', 'gsc').in('sync_status', ['active', 'error']).order('id').range(from, to));
+export function connectedGscProperties(admin: Admin, signal?: AbortSignal) {
+    return readPages((from, to) => {
+        const query = admin.from('client_integrations').select('organization_id,client_id,property:credentials->>site_url')
+            .eq('service', 'gsc').in('sync_status', ['active', 'error']).order('id').range(from, to);
+        return signal ? query.abortSignal(signal) : query;
+    });
+}
+
+export async function loadGscAiSnapshotDates(admin: Admin, scope: GscAiProperty, range: GscAiRange, signal: AbortSignal) {
+    const rows = await readPages((from, to) => admin.from('gsc_ai_daily_snapshots').select('data_date')
+        .eq('organization_id', scope.organizationId).eq('client_id', scope.clientId).eq('property', scope.property)
+        .gte('data_date', range.start).lte('data_date', range.end).order('data_date').range(from, to).abortSignal(signal));
+    if (!rows) throw new Error('Could not read AI Search snapshots');
+    return new Set(rows.map(row => row.data_date));
 }
 
 async function loadAiFacts(admin: Admin, scope: GscAiProperty, grain: GscAiFact['grain'], range: GscAiRange): Promise<GscAiFactRow[] | null> {
