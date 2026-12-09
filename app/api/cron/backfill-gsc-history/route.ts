@@ -1,12 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { backfillWorkRemains } from '@/lib/gsc/backfill';
-import { backfillClientSummary, continueBackfill, runBackfillBatch } from '@/lib/gsc/backfill-session';
-import { gscHistoryV2BackfillEnabled } from '@/lib/gsc/flags';
+import { createGscBackfillHandler } from '@/lib/gsc/backfill-cron';
 import { cronAuthorized } from '@/lib/security/cron-auth';
-import {
-    closeStaleGscBackfillLocks, enqueueConnectedGscJobs, finishGscBackfillLock,
-    firstConnectedGscOrganizationId, gscBackfillLockIsHeld, listGscV2BackfillProgress, openGscBackfillLock,
-} from '@/lib/supabase/gsc-background';
 
 export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
@@ -35,43 +29,11 @@ export const dynamic = 'force-dynamic';
  *   where kind = 'v2_backfill'
  *   order by client_id;
  * The same snapshot is written to sync_runs.source_outcomes where service = 'gsc_v2_backfill'.
+ * The hourly wake also fills AI Search snapshots within its remaining time.
  */
+const handler = createGscBackfillHandler(maxDuration);
 
 export async function GET(req: NextRequest) {
     if (!cronAuthorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    if (process.env.GSC_HISTORY_ENABLED !== 'true' || !gscHistoryV2BackfillEnabled()) {
-        return NextResponse.json({ skipped: true, reason: 'backfill_disabled' });
-    }
-
-    try {
-        await closeStaleGscBackfillLocks();
-        if (await gscBackfillLockIsHeld()) return NextResponse.json({ skipped: true, reason: 'already_running' });
-        await enqueueConnectedGscJobs();
-        const queued = await listGscV2BackfillProgress();
-        if (!backfillWorkRemains(queued, Date.now())) {
-            return NextResponse.json({ skipped: true, reason: 'idle', clients: backfillClientSummary(queued) });
-        }
-        const organizationId = queued.find(row => row.daysDone < row.daysTotal)?.organizationId
-            ?? await firstConnectedGscOrganizationId();
-        if (!organizationId) return NextResponse.json({ skipped: true, reason: 'nothing_to_sync' });
-        const runId = await openGscBackfillLock(organizationId);
-        try {
-            const outcome = await runBackfillBatch(0);
-            const continued = await continueBackfill(0, runId, outcome);
-            return NextResponse.json({
-                imported: outcome.result.imported,
-                failed: outcome.result.failed,
-                skipped: outcome.result.skipped,
-                quotaPaused: outcome.result.quotaPaused,
-                chain: 0,
-                continued,
-                clients: backfillClientSummary(outcome.progress),
-            });
-        } catch {
-            await finishGscBackfillLock(runId, 'failed');
-            return NextResponse.json({ error: 'Search performance backfill will retry on the next run.' }, { status: 500 });
-        }
-    } catch {
-        return NextResponse.json({ error: 'Search performance backfill will retry on the next run.' }, { status: 500 });
-    }
+    return handler(req);
 }
