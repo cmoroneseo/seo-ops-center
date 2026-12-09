@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aiShareOfWebClicks, buildAiSearchCard, type GscAiFactRow } from './ai-card';
+import { aiSearchCardLabels, aiShareOfWebClicks, buildAiSearchCard, type GscAiFactRow } from './ai-card';
 import { buildGscAiRequest, createGscAiRangeFetcher, type GscAiFact } from './ai-scope';
 import { backfillGscAiProperty, dailyGscAiRange, syncGscAiRange } from './ai-sync';
 import { historyDates } from './history';
@@ -98,6 +98,28 @@ test('share is unavailable for zero or unknown web clicks and preserves values a
     assert.equal(aiShareOfWebClicks(0, 510), 0);
     assert.equal(aiShareOfWebClicks(42, 510), 42 / 510);
     assert.equal(aiShareOfWebClicks(42, 21), 2);
+});
+
+test('card labels a full 90-day stats window separately from the monthly history', () => {
+    const card = buildAiSearchCard(['2026-11-30'], [], []);
+    assert.equal(card.state, 'ready');
+    assert.deepEqual(aiSearchCardLabels(card), {
+        statsHeading: 'Last 90 days',
+        statsRange: 'Sep 2 – Nov 30, 2026',
+        monthlyHeading: 'Monthly since May 2026',
+        monthlySummary: 'View monthly values since May 2026',
+    });
+    const labels = aiSearchCardLabels({ ...card, months: card.months.slice(1) });
+    assert.equal(labels.monthlyHeading, 'Monthly since Jun 2026');
+    assert.equal(labels.monthlySummary, 'View monthly values since Jun 2026');
+});
+
+test('card labels a short stats window using its clamped start date', () => {
+    const card = buildAiSearchCard(['2026-06-02'], [], []);
+    assert.equal(card.state, 'ready');
+    const { statsHeading, statsRange } = aiSearchCardLabels(card);
+    assert.equal(statsHeading, 'Since May 18, 2026');
+    assert.equal(statsRange, 'May 18 – Jun 2, 2026');
 });
 
 test('the 90-day card uses property totals, ranks pages, and distinguishes low volume and missing coverage', () => {

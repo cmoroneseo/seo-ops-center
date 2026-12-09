@@ -3,6 +3,9 @@ import { GSC_AI_START_DATE, type GscAiFact, type GscAiRange } from './ai-scope';
 import { dateOffset, historyDates } from './history';
 
 export const AI_LOW_VOLUME_CLICKS = 20;
+const AI_CARD_WINDOW_DAYS = 90;
+const dayFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 export type GscAiFactRow = GscAiFact & { date: string };
 export type AiSearchCardModel =
@@ -23,8 +26,25 @@ export type AiSearchCardModel =
     };
 
 export function aiSearchCardRange(end: string): GscAiRange {
-    const start = dateOffset(end, -89);
+    const start = dateOffset(end, 1 - AI_CARD_WINDOW_DAYS);
     return { start: start < GSC_AI_START_DATE ? GSC_AI_START_DATE : start, end };
+}
+
+export function formatAiCardMonth(month: string): string {
+    return monthFormat.format(new Date(`${month}-01T00:00:00Z`));
+}
+
+export function aiSearchCardLabels({ range, daysExpected, months }: Pick<Extract<AiSearchCardModel, { state: 'ready' }>, 'range' | 'daysExpected' | 'months'>) {
+    const start = new Date(range.start);
+    const end = new Date(range.end);
+    const firstMonth = months[0];
+    const monthlySince = firstMonth ? ` since ${formatAiCardMonth(firstMonth.month)}` : '';
+    return {
+        statsHeading: daysExpected < AI_CARD_WINDOW_DAYS ? `Since ${dayFormat.format(start)}` : `Last ${AI_CARD_WINDOW_DAYS} days`,
+        statsRange: dayFormat.formatRange(start, end).replace(/\s*–\s*/g, ' – '),
+        monthlyHeading: firstMonth ? `Monthly${monthlySince}` : 'Monthly AI clicks',
+        monthlySummary: `View monthly values${monthlySince}`,
+    };
 }
 
 /** Keep the measured ratio intact. The card caps its display and explains the lag. */
@@ -49,7 +69,7 @@ export function buildAiSearchCard(
     const propertyRows = rows.filter(row => row.grain === 'property');
 
     const range = aiSearchCardRange(end);
-    const dates = historyDates(range.start, range.end, 90);
+    const dates = historyDates(range.start, range.end, AI_CARD_WINDOW_DAYS);
     const inRange = (row: { date: string }) => row.date >= range.start && row.date <= end;
     const { clicks, impressions } = sumAiMetrics(propertyRows.filter(inRange));
     const synced = new Set(syncedDates);
