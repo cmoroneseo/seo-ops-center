@@ -10,7 +10,10 @@ import {
     backfillLockStatusAfterContinuation,
     backfillLockIsLive, canStartBackfillDay, daysDoneFromCursor, isGscQuotaError, quotaDelaySeconds,
 } from '@/lib/gsc/backfill';
-import { gscHistoryV2BackfillEnabled, gscHistoryV2Enabled } from '@/lib/gsc/flags';
+import { gscAiSearchEnabled, gscHistoryV2BackfillEnabled, gscHistoryV2Enabled } from '@/lib/gsc/flags';
+import { createGscAiRangeFetcher } from '@/lib/gsc/ai-scope';
+import { dailyGscAiRange, syncGscAiRange } from '@/lib/gsc/ai-sync';
+import { gscAiDayWriter } from './gsc-ai';
 import { refreshClientLiveUrls } from '@/lib/supabase/gsc-live-urls';
 
 const BACKFILL_LOCK_SERVICE = 'gsc_v2_backfill_lock';
@@ -72,10 +75,20 @@ async function landingUrlsFor(admin: ReturnType<typeof createAdminClient>, organ
     return gbpLandingUrlsFromCustomFields(data?.custom_fields);
 }
 
+const dailyWorkerDeps = { createAdminClient, getGoogleAccessToken, fetchGscDay, refreshClientLiveUrls, createGscAiRangeFetcher };
+
+const AI_SYNC_BUDGET_MS = 10_000;
+
 /** Leased batches survive request cancellation, crashes, retries, and overlapping workers. */
-export async function runGscSyncWorker(options: { clientId?: string; budgetMs?: number } = {}) {
+export async function runGscSyncWorker(
+    options: { clientId?: string; budgetMs?: number } = {},
+    deps = dailyWorkerDeps,
+) {
     const deadline = Date.now() + (options.budgetMs ?? 240000);
-    const admin = createAdminClient();
+    const admin = deps.createAdminClient();
+    const aiEnabled = !options.clientId && gscAiSearchEnabled();
+    const aiAttempted = new Set<string>();
+    let aiQuotaPaused = false;
     let imported = 0;
     let failed = 0;
     let olderRecheckAttempted = false;
@@ -88,11 +101,12 @@ export async function runGscSyncWorker(options: { clientId?: string; budgetMs?: 
         let remaining = false;
         let delay = 0;
         let succeeded = false;
+        let aiToken: string | null = null;
         try {
             const now = new Date();
             const dates = backgroundHistoryDates(now, backgroundWindowLength());
             const v2 = gscHistoryV2Enabled();
-            const auth = await getGoogleAccessToken(job.clientId, 'gsc');
+            const auth = await deps.getGoogleAccessToken(job.clientId, 'gsc');
             if (!auth || auth.creds.site_url !== job.property) throw new Error('Connection changed');
             const { data: days, error: coverageError } = await admin.from('gsc_history_days')
                 .select('data_date,imported_at,is_incomplete').eq('organization_id', job.organizationId)
@@ -104,7 +118,7 @@ export async function runGscSyncWorker(options: { clientId?: string; budgetMs?: 
             const coverage = new Map((days ?? []).map(day => [day.data_date, day]));
             const gbpLandingUrls = v2 ? await landingUrlsFor(admin, job.organizationId, job.clientId) : [];
             const importDay = async (date: string, signal: AbortSignal, minIntervalMs: number) => {
-                const day = await fetchGscDay(job.property, auth.token, date, {
+                const day = await deps.fetchGscDay(job.property, auth.token, date, {
                     signal, v2, gbpLandingUrls, minIntervalMs,
                 });
                 const { data: saved, error: saveError } = await admin.rpc('replace_gsc_history_day', {
@@ -132,7 +146,7 @@ export async function runGscSyncWorker(options: { clientId?: string; budgetMs?: 
             const liveBudget = deadline - Date.now() - 2000;
             if (liveBudget > 3000) {
                 try {
-                    await refreshClientLiveUrls({
+                    await deps.refreshClientLiveUrls({
                         admin,
                         organizationId: job.organizationId,
                         clientId: job.clientId,
@@ -161,6 +175,7 @@ export async function runGscSyncWorker(options: { clientId?: string; budgetMs?: 
             }
             succeeded = true;
             delay = remaining ? 0 : 3600;
+            aiToken = auth.token;
         } catch {
             // No raw API responses or tokens enter job records or client-visible errors.
             failed += 1;
@@ -173,6 +188,27 @@ export async function runGscSyncWorker(options: { clientId?: string; budgetMs?: 
             ...(succeeded ? { attempts: 0 } : {}),
         }).eq('id', job.id).eq('lease_token', job.leaseToken);
         if (finishError) throw new Error('Unable to release search performance work');
+
+        // Web work and its lease are settled before starting any optional AI work.
+        const aiBudget = Math.min(AI_SYNC_BUDGET_MS, deadline - Date.now() - 20_000);
+        if (aiEnabled && aiToken && !aiQuotaPaused && !aiAttempted.has(job.id) && aiBudget >= 3000) {
+            const range = dailyGscAiRange(new Date());
+            if (!range) continue;
+            aiAttempted.add(job.id);
+            const signal = AbortSignal.timeout(aiBudget);
+            try {
+                const fetchRange = deps.createGscAiRangeFetcher(job.property, aiToken, {
+                    signal, minIntervalMs: V2_REQUEST_GAP_MS,
+                });
+                // Refresh the latest dates first so a timeout retains the newest data.
+                await syncGscAiRange(range, async window => (await fetchRange(window)).reverse(), gscAiDayWriter(admin, job, signal), signal);
+            } catch (error) {
+                aiQuotaPaused = isGscQuotaError(error);
+                console.warn('AI Search sync will retry on the next run.', {
+                    clientId: job.clientId, reason: aiQuotaPaused ? 'quota' : 'import_failed',
+                });
+            }
+        }
     }
     return { imported, failed };
 }

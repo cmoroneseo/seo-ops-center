@@ -51,6 +51,12 @@ export interface FrozenReceipt {
     note: string | null;
 }
 
+export interface FrozenAiSearch {
+    clicks: number;
+    impressions: number;
+    webClicks: number | null;
+}
+
 export interface ReportVersionSnapshot {
     schemaVersion: 1;
     reportId: string;
@@ -68,6 +74,7 @@ export interface ReportVersionSnapshot {
     };
     metrics: FrozenMetric[];
     gscSeries: FrozenGscDay[];
+    aiSearch?: FrozenAiSearch;
     ledgerRows: FrozenLedgerRow[];
     receipts: FrozenReceipt[];
     portal: Record<string, unknown>;
@@ -104,6 +111,7 @@ export interface SnapshotInput {
     amNote: string | null;
     metrics: MetricInput[];
     gscDays: GscDayInput[];
+    aiSearch?: FrozenAiSearch | null;
     gscFinal: boolean;
     ledgerRows: FrozenLedgerRow[];
     /**
@@ -311,6 +319,7 @@ export function assembleReportSnapshot(input: SnapshotInput): ReportVersionSnaps
         },
         metrics,
         gscSeries: readout.series,
+        ...(input.aiSearch && input.aiSearch.impressions > 0 ? { aiSearch: input.aiSearch } : {}),
         ledgerRows: input.ledgerRows,
         receipts: receiptsFor(input, readout),
         portal,

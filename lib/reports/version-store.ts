@@ -1,3 +1,5 @@
+import { gscAiSearchEnabled } from '@/lib/gsc/flags';
+import { loadGscAiMonth } from '@/lib/supabase/gsc-ai';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { buildLedger } from '@/lib/search-reporting/ledger';
 import { loadLedger } from '@/lib/search-reporting/ledger-load';
@@ -166,6 +168,13 @@ export async function loadReviewContext(report: ReportRow): Promise<StoreResult<
     }
 
     const readout = gscMonthReadout(report.report_month, gscDays);
+    const aiTotals = gscAiSearchEnabled() && gsc?.connected && property
+        ? await loadGscAiMonth(admin, { organizationId, clientId, property }, bounds).catch(() => {
+            console.warn('Could not read AI Search for the report.', { clientId, month: report.report_month });
+            return null;
+        })
+        : null;
+    const aiSearch = aiTotals && { ...aiTotals, webClicks: readout.final ? readout.clicks : null };
     let hours = 0;
     for (const row of timeResult.data ?? []) {
         const value = count((row as { hours?: unknown }).hours);
@@ -215,6 +224,7 @@ export async function loadReviewContext(report: ReportRow): Promise<StoreResult<
                 errored: Boolean(gsc?.errored),
             },
             gscDays,
+            aiSearch,
             hours,
             tasksCompleted: taskResult.count ?? 0,
             shipped,
