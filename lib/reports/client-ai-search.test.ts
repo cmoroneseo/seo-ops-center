@@ -23,7 +23,7 @@ test('the client summary and HTML contain one plain AI Search line with the web 
     assert.doesNotMatch(sample, /\b(scope|generativeAi|GSC API|facts|grain|hours?)\b/i);
     const html = renderClientReportHtml(report, { audience: 'client', pages: 'summary' });
     assert.equal(html.match(/data-client-block="ai_search"/g)?.length, 1);
-    assert.ok(html.includes(sample.replace("'", '&#39;')));
+    assert.ok(html.includes(sample.replaceAll("'", '&#39;')));
 });
 
 test('zero impression months are omitted and low volume months still show', () => {
