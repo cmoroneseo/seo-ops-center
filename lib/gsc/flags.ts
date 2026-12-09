@@ -8,3 +8,7 @@ export function gscHistoryV2Enabled(env: NodeJS.ProcessEnv = process.env): boole
 export function gscHistoryV2BackfillEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
     return env.GSC_HISTORY_V2_BACKFILL_ENABLED === 'true';
 }
+
+export function gscAiSearchEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+    return env.GSC_HISTORY_ENABLED === 'true' && env.GSC_AI_SEARCH_ENABLED === 'true';
+}

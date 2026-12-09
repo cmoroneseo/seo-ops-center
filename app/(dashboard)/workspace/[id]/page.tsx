@@ -21,6 +21,7 @@ import { OpportunitiesTab } from '@/components/opportunities/OpportunitiesTab';
 import { TopicalMapTab } from '@/components/workspace/TopicalMapTab';
 import { IntegrationsTab } from '@/components/workspace/IntegrationsTab';
 import { ClientSetupScopeCard } from '@/components/workspace/ClientSetupScopeCard';
+import { ClientAiSearchCard } from '@/components/workspace/ClientAiSearchCard';
 import { ClientOverviewWidget } from '@/components/workspace/ClientOverviewWidget';
 import { ClientWorkspaceCanvas } from '@/components/workspace/canvas/ClientWorkspaceCanvas';
 import { workspaceCanvasEnabled } from '@/lib/workspace-canvas/flag';
@@ -776,6 +777,7 @@ export default function ClientDetailPage() {
                     onOpenPlan={() => setActiveTab('campaign', { phase: null })}
                     onOpenTasks={() => setActiveTab('tasks')}
                 />
+                <ClientAiSearchCard clientId={client.id} />
                 <div className="mt-8">
                     <ActivityFeed client={client} refreshKey={activityRefreshKey} />
                 </div>
@@ -812,6 +814,7 @@ export default function ClientDetailPage() {
 
             <ClientSetupScopeCard client={client} />
             <ClientOverviewWidget client={client} organizationId={organization?.id ?? ''} />
+            <ClientAiSearchCard clientId={client.id} />
 
             {/* Engagement & Stats */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

@@ -94,6 +94,13 @@ function BlockView({ block }: { block: ClientBlock }) {
                     {block.rows.map(row => <Glance key={row.id} row={row} />)}
                 </section>
             );
+        case 'ai_search':
+            return (
+                <section data-client-block="ai_search" className="client-report-card rounded-2xl border border-[#eceae6] bg-white p-4">
+                    <h2 className="text-xs font-semibold tracking-[0.14em] text-[#a8a29e]">AI SEARCH</h2>
+                    <p className="mt-2 text-sm leading-6 text-[#44403c]">{block.sentence}</p>
+                </section>
+            );
         case 'where_you_show_up':
             return (
                 <section data-client-block="where_you_show_up">

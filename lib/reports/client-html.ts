@@ -49,6 +49,8 @@ function blockHtml(block: ClientBlock): string {
             return `${open}<h1 class="client-report-hero">${piecesHtml(block.pieces)}</h1>${block.lede ? `<p>${escapeHtml(block.lede)}</p>` : ''}${block.comparison ? `<p>Prior times shown: <s>${escapeHtml(block.comparison.prior)}</s>. ${escapeHtml(block.comparison.reason)}</p>` : ''}</section>`;
         case 'at_a_glance':
             return `${open}<h2>At a glance</h2>${block.rows.map(row => `<div class="${row.audience === 'am' ? 'amonly-block' : ''}" data-glance="${row.id}"><p>${escapeHtml(row.question)}</p><p>${piecesHtml(row.pieces)}</p><p>${escapeHtml(row.pill)}</p></div>`).join('')}</section>`;
+        case 'ai_search':
+            return `${open}<h2>AI Search</h2><p>${escapeHtml(block.sentence)}</p></section>`;
         case 'where_you_show_up':
             return `${open}<h2>Where you show up</h2><p>${escapeHtml(block.intro)}</p>${block.empty ? `<p>${escapeHtml(block.empty)}</p>` : ''}<div class="client-report-cities">${block.cities.map(city => `<article><h3>${escapeHtml(city.name)}</h3><p><span style="color:var(--map)">Map</span> ${piecesHtml(city.mapPieces)}</p><p><span style="color:var(--chart-1)">Website</span> ${piecesHtml(city.websitePieces)}</p></article>`).join('')}</div></section>`;
         case 'work_completed':

@@ -20,6 +20,7 @@ import {
 import { WorkspaceAttentionPanel } from './WorkspaceAttentionPanel';
 import { WorkspaceHoursGauge } from './WorkspaceHoursGauge';
 import { WorkspaceMonthTimeline } from './WorkspaceMonthTimeline';
+import { ClientAiSearchCard } from '../ClientAiSearchCard';
 import { WorkspacePerformancePanel } from './WorkspacePerformancePanel';
 import { WorkspaceProjectRail } from './WorkspaceProjectRail';
 import { WorkspaceSchedulePicker } from './WorkspaceSchedulePicker';
@@ -253,6 +254,7 @@ export function ClientWorkspaceCanvas({
                                     <button type="button" aria-label="Next month" disabled={loading} onClick={() => changeMonth(1)} className="rounded-r-lg p-2 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"><ChevronRight className="h-4 w-4" /></button>
                                 </div>
                             } />
+                            <ClientAiSearchCard clientId={client.id} />
                             {projects && projectTasks && <WorkspaceProjectRail clientId={client.id} projects={projects} tasks={projectTasks} />}
                         </div>
                         <div className="space-y-4">

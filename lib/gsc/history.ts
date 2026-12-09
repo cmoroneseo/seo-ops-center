@@ -172,7 +172,7 @@ function metricValues(row: MetricRow) {
     return { clicks: clicks as number, impressions: impressions as number, position: position as number };
 }
 
-function dimensionKeys(row: MetricRow, dimensions: string[]) {
+export function dimensionKeys(row: MetricRow, dimensions: readonly string[]) {
     const keys = row.keys ?? [];
     if (!Array.isArray(keys) || keys.length !== dimensions.length || !keys.every(key => typeof key === 'string' && key.length > 0)) {
         throw new Error('Invalid GSC history dimensions');
@@ -180,9 +180,36 @@ function dimensionKeys(row: MetricRow, dimensions: string[]) {
     return keys as string[];
 }
 
+/** Share request pacing and quota classification across Search Analytics scopes. */
+export function createGscHistoryRequest(
+    property: string,
+    token: string,
+    options: Pick<FetchGscDayOptions, 'fetch' | 'signal' | 'minIntervalMs'> = {},
+) {
+    const request = options.fetch ?? fetch;
+    let lastRequestAt = 0;
+    const pause = async () => {
+        const gap = options.minIntervalMs ?? 0;
+        if (gap <= 0) return;
+        const wait = lastRequestAt + gap - Date.now();
+        if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+        lastRequestAt = Date.now();
+    };
+    return async (body: Record<string, unknown>) => {
+        await pause();
+        const response = await request(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(property)}/searchAnalytics/query`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+        });
+        if (!response.ok) throw await gscHistoryHttpError(response);
+        return response.json() as Promise<{ rows?: unknown; metadata?: { first_incomplete_date?: unknown }; responseAggregationType?: unknown }>;
+    };
+}
+
 export async function fetchGscDay(property: string, token: string, date: string, options: FetchGscDayOptions = {}): Promise<GscDay> {
     historyDates(date, date);
-    const request = options.fetch ?? fetch;
     const rowLimit = options.rowLimit ?? GSC_DAY_ROW_LIMIT;
     const maxPages = options.maxPages ?? GSC_DAY_MAX_PAGES;
     if (!Number.isInteger(rowLimit) || rowLimit < 1 || rowLimit > 25000 || !Number.isInteger(maxPages) || maxPages < 1 || rowLimit * maxPages > 50000) throw new Error('Invalid pagination limits');
@@ -198,25 +225,7 @@ export async function fetchGscDay(property: string, token: string, date: string,
         organicTotalsScope: null,
         organicTotalsLabel: null,
     };
-    let lastRequestAt = 0;
-    const pause = async () => {
-        const gap = options.minIntervalMs ?? 0;
-        if (gap <= 0) return;
-        const wait = lastRequestAt + gap - Date.now();
-        if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-        lastRequestAt = Date.now();
-    };
-    const load = async (body: Record<string, unknown>) => {
-        await pause();
-        const response = await request(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(property)}/searchAnalytics/query`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-            signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
-        });
-        if (!response.ok) throw await gscHistoryHttpError(response);
-        return response.json() as Promise<{ rows?: unknown; metadata?: { first_incomplete_date?: unknown }; responseAggregationType?: unknown }>;
-    };
+    const load = createGscHistoryRequest(property, token, options);
 
     for (const grain of ['property', 'page', 'query_page'] as const) {
         const dimensions = grain === 'property' ? ['date'] : grain === 'page' ? ['page'] : ['query', 'page'];

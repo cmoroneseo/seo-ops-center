@@ -7,6 +7,7 @@ import { snapshotLocked } from '@/lib/reporting/states-copy';
 import { closeMonthName } from './close-view';
 import type { ClientBlockKind } from './client-blocks';
 import { CLIENT_BLOCK_KINDS } from './client-blocks';
+import { assertClientCopy } from './copy-rules';
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const INTERNAL_CHORE = /extend search history|backfill|16 months|tracker noise|ahrefs error|retry sync/i;
@@ -53,6 +54,7 @@ export interface MonthChip {
 export type ClientBlock =
     | { kind: 'hero'; pieces: Piece[]; lede: string | null; comparison: { prior: string; reason: string } | null }
     | { kind: 'at_a_glance'; rows: GlanceRow[] }
+    | { kind: 'ai_search'; sentence: string }
     | { kind: 'where_you_show_up'; intro: string; cities: CityCard[]; empty: string | null }
     | { kind: 'work_completed'; items: { title: string; url: string; shippedOn: string; line: string }[] }
     | { kind: 'what_changed'; sentence: string }
@@ -352,6 +354,24 @@ function whatWeDid(snapshot: Record<string, unknown>): string | null {
     return text(copy?.whatWeDid);
 }
 
+function aiSearchBlock(value: unknown): Extract<ClientBlock, { kind: 'ai_search' }> | null {
+    const data = record(value) ?? undefined;
+    const clicks = countFrom(data, 'clicks');
+    const impressions = countFrom(data, 'impressions');
+    const webClicks = countFrom(data, 'webClicks');
+    if (clicks == null || impressions == null || impressions <= 0) return null;
+
+    const clickLabel = clicks === 1 ? 'click' : 'clicks';
+    const viewLabel = impressions === 1 ? 'view' : 'views';
+    const totals = `Google's AI features (AI Overviews and AI Mode) sent ${formatClientCount(clicks)} ${clickLabel} from ${formatClientCount(impressions)} ${viewLabel} this month.`;
+    const inclusion = webClicks != null && webClicks > 0 && webClicks >= clicks
+        ? `${clicks === 1 ? 'This click is' : 'These clicks are'} part of your ${formatClientCount(webClicks)} total web ${webClicks === 1 ? 'click' : 'clicks'}.`
+        : 'AI clicks are already included in your web clicks.';
+    const sentence = `${totals} ${inclusion}`;
+    assertClientCopy(sentence, ['gsc']);
+    return { kind: 'ai_search', sentence };
+}
+
 export function clientReportFromSnapshot(snapshot: unknown, context?: { reports?: ReportMonthLink[] }): ClientReportModel | null {
     const row = record(snapshot);
     const month = text(row?.reportMonth);
@@ -497,6 +517,9 @@ export function clientReportFromSnapshot(snapshot: unknown, context?: { reports?
 
     const clientName = extension.clientName ?? text(row.title) ?? 'Your business';
     const agencyName = extension.agencyName ?? 'Your agency';
+    const summary: ClientBlock[] = [hero, { kind: 'at_a_glance', rows: glanceRows }];
+    const aiSearch = aiSearchBlock(row.aiSearch);
+    if (aiSearch) summary.push(aiSearch);
     return {
         reportId: text(row.reportId) ?? '',
         clientName,
@@ -504,7 +527,7 @@ export function clientReportFromSnapshot(snapshot: unknown, context?: { reports?
         month,
         monthName: parts.name,
         year: String(parts.year),
-        summary: [hero, { kind: 'at_a_glance', rows: glanceRows }],
+        summary,
         detail,
         switcher: buildSwitcher(month, extension.partialMonths, context?.reports ?? []),
         staffBanner: 'Draft, not sent. This bar never prints or goes to the client.',
@@ -727,6 +750,7 @@ function blockStrings(block: ClientBlock): string[] {
             return [block.intro, block.empty ?? '', ...block.cities.flatMap(city => [city.name, joinPieces(city.mapPieces), joinPieces(city.websitePieces), ...receiptStrings(city.mapPieces), ...receiptStrings(city.websitePieces)])];
         case 'work_completed':
             return block.items.flatMap(item => [item.title, item.line, item.shippedOn]);
+        case 'ai_search':
         case 'what_changed':
             return [block.sentence];
         case 'whats_next':

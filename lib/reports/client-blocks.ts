@@ -7,6 +7,7 @@
 export const CLIENT_BLOCK_KINDS = [
     'hero',
     'at_a_glance',
+    'ai_search',
     'where_you_show_up',
     'work_completed',
     'what_changed',

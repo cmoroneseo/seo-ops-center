@@ -1,3 +1,5 @@
+import { AiSearchProvider } from '@/components/workspace/ClientAiSearchCard';
+import { gscAiSearchEnabled } from '@/lib/gsc/flags';
 import { SeoPlanStageListProvider } from '@/components/seo-plan/use-seo-plan-stage-list';
 import { SeoPlanV2Provider } from '@/components/seo-plan/use-seo-plan-v2';
 import { resolveSessionOrganization } from '@/lib/reports/session-org';
@@ -26,7 +28,9 @@ export default async function WorkspaceClientLayout({
     }
     return (
         <SeoPlanV2Provider enabled={enabled}>
-            <SeoPlanStageListProvider enabled={stageList}>{children}</SeoPlanStageListProvider>
+            <SeoPlanStageListProvider enabled={stageList}>
+                <AiSearchProvider value={gscAiSearchEnabled()}>{children}</AiSearchProvider>
+            </SeoPlanStageListProvider>
         </SeoPlanV2Provider>
     );
 }

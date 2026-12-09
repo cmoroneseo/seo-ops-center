@@ -60,7 +60,8 @@ const post = (body: unknown) => new Request('https://app.test/api/reports/x/appr
 });
 
 test('approve ignores browser org and user ids and freezes a snapshot without emailing', async () => {
-    const { api, saved } = handlers();
+    const aiSearch = { clicks: 12, impressions: 310, webClicks: 65 };
+    const { api, saved } = handlers('member', reviewContext({ aiSearch }));
     const response = await api.post(reportId, post({
         action: 'approve',
         orgId: '99999999-9999-4999-8999-999999999999',
@@ -79,6 +80,7 @@ test('approve ignores browser org and user ids and freezes a snapshot without em
     const snapshot = write.snapshot as ReportVersionSnapshot;
     assert.equal(snapshot.ledgerRows[0]?.title, 'Chino page');
     assert.equal(snapshot.metrics[0]?.data.organic_clicks, 65);
+    assert.deepEqual(snapshot.aiSearch, aiSearch);
     assert.equal(write.contentHash?.length, 64);
 });
 

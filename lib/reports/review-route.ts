@@ -12,6 +12,7 @@ import {
     assembleReportSnapshot,
     contentHash,
     copyTextForSnapshot,
+    type FrozenAiSearch,
     type FrozenLedgerRow,
     type GscDayInput,
     type MetricInput,
@@ -50,6 +51,7 @@ export interface ReviewContext {
     sources: SourceHealth[];
     gsc: GscReadout;
     gscDays: GscDayInput[];
+    aiSearch?: FrozenAiSearch | null;
     hours: number;
     tasksCompleted: number;
     shipped: number;
@@ -246,6 +248,7 @@ export function createReviewHandlers(deps: ReviewRouteDeps) {
                     amNote,
                     metrics: context.metrics,
                     gscDays: context.gscDays,
+                    aiSearch: context.aiSearch,
                     gscFinal: context.gsc.final,
                     ledgerRows: ledger,
                 });

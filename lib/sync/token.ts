@@ -50,12 +50,14 @@ const defaultTokenDeps: TokenDeps = {
  * A usable Google access token for a client and service.
  * `active` and `error` rows are both eligible so one failed sync does not
  * lock the integration out of the next attempt. `pending_setup` and
- * `disconnected` return null.
+ * `disconnected` return null. Read-only callers can use a fresh token without
+ * updating the stored credentials or connection health.
  */
 export async function getGoogleAccessToken(
     clientId: string,
     service: GoogleService,
     deps: TokenDeps = defaultTokenDeps,
+    { readOnly = false }: { readOnly?: boolean } = {},
 ): Promise<{ token: string; creds: Record<string, unknown> } | null> {
     const admin = deps.admin();
     const { data, error: readError } = await admin
@@ -83,13 +85,13 @@ export async function getGoogleAccessToken(
 
     const refreshToken = creds.refresh_token;
     if (typeof refreshToken !== 'string' || refreshToken.length === 0) {
-        await deps.markError(clientId, service, REAUTH_MESSAGE);
+        if (!readOnly) await deps.markError(clientId, service, REAUTH_MESSAGE);
         throw new GoogleAuthError(REAUTH_MESSAGE, 'reauth_required');
     }
 
     const fresh = await refreshGoogleToken(refreshToken, deps);
     if (fresh.kind === 'reauth') {
-        await deps.markError(clientId, service, REAUTH_MESSAGE);
+        if (!readOnly) await deps.markError(clientId, service, REAUTH_MESSAGE);
         throw new GoogleAuthError(REAUTH_MESSAGE, 'reauth_required');
     }
     if (fresh.kind === 'transient') {
@@ -98,6 +100,8 @@ export async function getGoogleAccessToken(
 
     const expiresIn = typeof fresh.expiresIn === 'number' && fresh.expiresIn > 0 ? fresh.expiresIn : 3600;
     const nextCreds = { ...creds, access_token: fresh.accessToken, expiry_date: deps.now() + expiresIn * 1000 };
+    if (readOnly) return { token: fresh.accessToken, creds: nextCreds };
+
     const { data: updated, error: updateError } = await admin
         .from('client_integrations')
         .update({ credentials: nextCreds })

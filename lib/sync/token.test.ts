@@ -98,3 +98,18 @@ test('a lost credential update re-reads a token another writer stored', async ()
     assert.equal(result?.token, 'other-writer');
     assert.deepEqual(marked, []);
 });
+
+test('read-only token refresh leaves credentials and connection health untouched', async () => {
+    const { deps, filters, marked } = harness({
+        sync_status: 'active', credentials: { refresh_token: 'refresh', access_token: 'old', expiry_date: 1 },
+    });
+    const result = await getGoogleAccessToken('client', 'gsc', deps, { readOnly: true });
+    assert.equal(result?.token, 'fresh-token');
+    assert.deepEqual(filters, []);
+    assert.deepEqual(marked, []);
+
+    const expired = harness({ sync_status: 'active', credentials: { refresh_token: 'refresh' } });
+    expired.deps.fetch = async () => Response.json({ error: 'invalid_grant' }, { status: 400 });
+    await assert.rejects(() => getGoogleAccessToken('client', 'gsc', expired.deps, { readOnly: true }), GoogleAuthError);
+    assert.deepEqual(expired.marked, []);
+});
