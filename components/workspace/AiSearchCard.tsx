@@ -2,43 +2,42 @@
 
 import { useId } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { AiSearchCardModel } from '@/lib/gsc/ai-card';
+import { aiSearchCardLabels, formatAiCardMonth, type AiSearchCardModel } from '@/lib/gsc/ai-card';
 
 const count = new Intl.NumberFormat('en-US');
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 });
-const dayFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-
-function monthLabel(month: string) {
-    return monthFormat.format(new Date(`${month}-01T00:00:00Z`));
-}
 
 function formatPercent(value: number | null) {
     return value === null ? '—' : percent.format(value);
 }
 
-function MonthlyTrend({ months }: { months: Extract<AiSearchCardModel, { state: 'ready' }>['months'] }) {
+function MonthlyTrend({ months, heading, summary }: {
+    months: Extract<AiSearchCardModel, { state: 'ready' }>['months'];
+    heading: string;
+    summary: string;
+}) {
+    const headingId = useId();
     return (
         <div className="min-w-0">
-            <h3 className="text-sm font-semibold">Monthly AI clicks</h3>
+            <h3 id={headingId} className="text-sm font-semibold">{heading}</h3>
             <div className="mt-2 h-40" aria-hidden="true">
                 <ResponsiveContainer width="100%" height="100%">
                     <BarChart accessibilityLayer={false} data={months} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
                         <CartesianGrid vertical={false} stroke="var(--border)" />
-                        <XAxis dataKey="month" tickFormatter={value => monthLabel(String(value)).split(' ')[0]} axisLine={false} tickLine={false}
+                        <XAxis dataKey="month" tickFormatter={value => formatAiCardMonth(String(value)).split(' ')[0]} axisLine={false} tickLine={false}
                             stroke="var(--muted-foreground)" fontSize={11} minTickGap={16} />
                         <YAxis allowDecimals={false} width={36} axisLine={false} tickLine={false} stroke="var(--muted-foreground)" fontSize={11} />
-                        <Tooltip labelFormatter={label => monthLabel(String(label))} formatter={value => count.format(Number(value))}
+                        <Tooltip labelFormatter={label => formatAiCardMonth(String(label))} formatter={value => count.format(Number(value))}
                             contentStyle={{ background: 'var(--popover)', color: 'var(--popover-foreground)', borderColor: 'var(--border)', borderRadius: '0.5rem', fontSize: '0.75rem' }} />
                         <Bar dataKey="clicks" name="AI clicks" fill="var(--chart-1)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
                     </BarChart>
                 </ResponsiveContainer>
             </div>
             <details className="mt-2 text-xs">
-                <summary className="cursor-pointer text-muted-foreground">View monthly values</summary>
-                <table className="mt-2 w-full text-left tabular-nums">
+                <summary className="cursor-pointer text-muted-foreground">{summary}</summary>
+                <table aria-labelledby={headingId} className="mt-2 w-full text-left tabular-nums">
                     <thead><tr><th scope="col">Month</th><th scope="col" className="text-right">AI clicks</th></tr></thead>
-                    <tbody>{months.map(row => <tr key={row.month}><th scope="row" className="py-1 font-normal">{monthLabel(row.month)}</th>
+                    <tbody>{months.map(row => <tr key={row.month}><th scope="row" className="py-1 font-normal">{formatAiCardMonth(row.month)}</th>
                         <td className="text-right">{row.clicks === null ? '—' : count.format(row.clicks)}</td></tr>)}</tbody>
                 </table>
             </details>
@@ -48,6 +47,7 @@ function MonthlyTrend({ months }: { months: Extract<AiSearchCardModel, { state: 
 
 export function AiSearchCard({ model }: { model: AiSearchCardModel }) {
     const titleId = useId();
+    const labels = model.state === 'ready' ? aiSearchCardLabels(model) : null;
     return (
         <section aria-labelledby={titleId} className="min-w-0 rounded-xl border border-border bg-card p-5">
             <h2 id={titleId} className="text-lg font-semibold tracking-tight">AI Search</h2>
@@ -69,10 +69,11 @@ export function AiSearchCard({ model }: { model: AiSearchCardModel }) {
                     {model.state === 'disconnected' ? 'Connect Google Search Console to see AI Search data.' : 'No AI Search data is available yet.'}
                 </p>
             )}
-            {model.state === 'ready' && (
+            {model.state === 'ready' && labels && (
                 <>
                     <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <span>{dayFormat.format(new Date(model.range.start))} – {dayFormat.format(new Date(model.range.end))}</span>
+                        <h3 className="text-sm font-semibold text-foreground">{labels.statsHeading}</h3>
+                        <span><span aria-hidden="true">· </span>{labels.statsRange}</span>
                         {model.lowVolume && <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">Low volume</span>}
                     </div>
                     {model.daysSynced < model.daysExpected && <p className="mt-2 text-xs text-muted-foreground">AI data is available for {model.daysSynced} of {model.daysExpected} days in this period.</p>}
@@ -92,7 +93,7 @@ export function AiSearchCard({ model }: { model: AiSearchCardModel }) {
                     <p className="mt-3 text-xs text-muted-foreground">AI clicks are already included in your web clicks.</p>
                     {model.shareAboveWeb && <p className="mt-1 text-xs text-muted-foreground">AI clicks are higher than web clicks for this period. Web data may still be catching up.</p>}
                     <div className="mt-5 grid gap-5 border-t border-border pt-5 xl:grid-cols-2">
-                        <MonthlyTrend months={model.months} />
+                        <MonthlyTrend months={model.months} heading={labels.monthlyHeading} summary={labels.monthlySummary} />
                         <div className="min-w-0">
                             <h3 className="text-sm font-semibold">Top AI pages</h3>
                             {model.pages.length === 0 ? <p className="mt-2 text-xs text-muted-foreground">No page data for this period.</p> : (
