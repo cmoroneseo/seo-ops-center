@@ -1,6 +1,8 @@
-import { isBasecampConfigured, readBasecampTodo } from '@/lib/basecamp/api';
+import { isBasecampConfigured } from '@/lib/basecamp/api';
 import { reconcileBasecampTodos } from '@/lib/basecamp/todo-reconcile';
 import { createTodoSyncSource, createTodoSyncWriter } from '@/lib/basecamp/todo-sync-store';
+import { basecampSyncReadProvider } from '@/lib/basecamp/todo-sync-reader';
+import { basecampTodoSyncOptions } from '@/lib/basecamp/todo-sync-options';
 import { cronAuthorized } from '@/lib/security/cron-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -21,11 +23,11 @@ export async function GET(request: Request) {
         const admin = createAdminClient();
         const result = await reconcileBasecampTodos(enabled, {
             ...createTodoSyncSource(admin, true),
-            readTodo: (projectId, todoId) => readBasecampTodo(projectId, todoId, AbortSignal.timeout(5_000)),
+            ...basecampSyncReadProvider(),
             save: createTodoSyncWriter(admin),
             pause: () => new Promise(resolve => setTimeout(resolve, 100)),
             now: () => new Date().toISOString(),
-        });
+        }, basecampTodoSyncOptions());
         return Response.json(result);
     } catch {
         return Response.json({ error: 'Basecamp reconcile failed' }, { status: 500 });

@@ -1,4 +1,14 @@
+import { planTaskIgnoresBasecampReopen } from '../seo-plan/basecamp-push';
 import { taskDescriptionText } from '../tasks/description';
+
+export interface BasecampTodoStepFields {
+    kind: 'step';
+    due_on: string | null;
+}
+
+export interface TodoSyncOptions {
+    clearAppDueDateWhenBasecampHasNone?: boolean;
+}
 
 export interface BasecampTodoFields {
     due_on: string | null;
@@ -27,22 +37,28 @@ export function taskDueDateUtcDay(value: string | null): string | null {
     return Number.isFinite(timestamp) ? new Date(timestamp).toISOString().slice(0, 10) : null;
 }
 
-export function applyBasecampTodoToTask(task: TaskTodoFields, todo: BasecampTodoFields): {
+export function applyBasecampTodoToTask(
+    task: TaskTodoFields,
+    todo: BasecampTodoFields | BasecampTodoStepFields,
+    options: TodoSyncOptions = {},
+): {
     patch: TodoSyncPatch;
     changes: TodoSyncChange[];
 } {
     const patch: TodoSyncPatch = {};
     const changes: TodoSyncChange[] = [];
-    // The ownership flag controls outbound edits. Inbound always mirrors the
-    // linked to-do, including after edits made directly in Basecamp.
+    // Dated Basecamp records win. An undated recording preserves the existing
+    // app date unless the operator has explicitly enabled clearing.
     const dueDate = basecampDueOnToTaskDueDate(todo.due_on);
     const dueDateChanged = todo.due_on === null
-        ? task.due_date !== null
+        ? options.clearAppDueDateWhenBasecampHasNone === true && task.due_date !== null
         : dueDate !== null && todo.due_on !== taskDueDateUtcDay(task.due_date);
     if (dueDateChanged) {
         patch.due_date = dueDate;
         changes.push('due_date');
     }
+    if ('kind' in todo) return { patch, changes };
+
     const html = todo.description || null;
     const description = taskDescriptionText(html) || null;
     if (task.description !== description) {
@@ -73,6 +89,24 @@ export interface LinkedTodoTask extends TaskTodoFields {
     basecampTodoId: string;
     basecampProjectId: string;
     lastSyncedAt: string | null;
+    parentTaskId: string | null;
+    basecampParentTodoId: string | null;
+    status: string;
+    statusHistory: unknown[];
+    basecampSyncState?: string | null;
+}
+
+export type TodoCompletionStatus = 'done' | 'todo';
+
+export function basecampCompletionStatus(
+    task: Pick<LinkedTodoTask, 'status' | 'basecampSyncState'>,
+    completed: boolean,
+    mode: 'webhook' | 'reconcile',
+): TodoCompletionStatus | 'plan-reopen' | null {
+    if (completed) return task.status === 'done' ? null : 'done';
+    if (mode === 'reconcile') return task.status === 'done' ? 'todo' : null;
+    if (planTaskIgnoresBasecampReopen(task.basecampSyncState)) return 'plan-reopen';
+    return task.status === 'todo' ? null : 'todo';
 }
 
 export type SaveTodoSync = (
@@ -81,4 +115,5 @@ export type SaveTodoSync = (
     changes: readonly TodoSyncChange[],
     now: string,
     actorName: string,
+    completion?: { status: TodoCompletionStatus; logReopen: boolean },
 ) => Promise<boolean>;

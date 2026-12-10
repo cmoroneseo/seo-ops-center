@@ -77,7 +77,6 @@ test('push rejects unauthenticated and cross-client task selectors before admin 
                 completeTodo: async () => { throw new Error('provider must not be reached'); },
                 reopenTodo: async () => { throw new Error('provider must not be reached'); },
                 createComment: async () => { throw new Error('provider must not be reached'); },
-                updateTodoDueDate: async () => { throw new Error('provider must not be reached'); },
                 updateTodoAssignees: async () => { throw new Error('provider must not be reached'); },
             },
             now: () => '2026-08-20T00:00:00.000Z',
@@ -116,7 +115,6 @@ test('push ignores caller provider IDs and completes the canonical task recordin
             },
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -151,7 +149,6 @@ test('push rejects a stored task link that no longer matches the canonical clien
             completeTodo: async () => { throw new Error('provider must not be reached'); },
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -181,7 +178,6 @@ test('push verifies the canonical todo belongs to the canonical project before m
             completeTodo: async () => { throw new Error('mutation must not run'); },
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -218,7 +214,6 @@ test('create push ignores a caller todolist override and uses only the protected
             completeTodo: async () => false,
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -261,7 +256,6 @@ test('create push uses canonical project and task content after verified list se
             completeTodo: async () => false,
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -326,7 +320,6 @@ test('Basecamp to-do creation forwards the description stored by bot create', as
             completeTodo: async () => false,
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -372,7 +365,6 @@ test('create push maps canonical SEO PM subtasks to Basecamp steps after creatin
             completeTodo: async () => false,
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -425,7 +417,6 @@ test('retrying a partial create reuses the linked parent and skips already-linke
             },
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -497,7 +488,6 @@ async function pushExistingTodo(input: {
             },
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -628,7 +618,6 @@ test('create push keeps imported Basecamp ids when nesting existing tasks', asyn
             completeTodo: async () => false,
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -682,7 +671,6 @@ test('create push does not recreate steps that were imported from Basecamp', asy
             completeTodo: async () => false,
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-10-16T21:00:00.000Z',
@@ -722,7 +710,6 @@ test('create push keeps the parent when the to-do does not accept nested subtask
             completeTodo: async () => false,
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -762,7 +749,6 @@ test('completing and reopening a stored step uses the step endpoint, not the to-
                 return true;
             },
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -806,7 +792,6 @@ test('completing and reopening a stored to-do still uses the to-do endpoint', as
             completeStep: async () => { throw new Error('a to-do must not use the step endpoint'); },
             reopenStep: async () => { throw new Error('a to-do must not use the step endpoint'); },
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -845,7 +830,6 @@ test('create push leaves an already-linked step in place and completes it when t
                 return true;
             },
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -891,7 +875,6 @@ test('creating a to-do for a task that is already done also completes that to-do
                 return true;
             },
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -929,7 +912,6 @@ test('creating a to-do for an open task does not complete it', async () => {
             completeTodo: async () => { completed = true; return true; },
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -966,7 +948,6 @@ test('creating a to-do moves project-timesheet time onto that to-do after the li
             completeTodo: async () => false,
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -996,7 +977,6 @@ test('a project-timesheet move that fails keeps the to-do and asks for another s
             completeTodo: async () => true,
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => false,
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',
@@ -1012,13 +992,7 @@ test('a project-timesheet move that fails keeps the to-do and asks for another s
     });
 });
 
-test('Basecamp ownership skips the existing due date write but still sends it on create', async t => {
-    const original = process.env.BASECAMP_DUE_DATE_OWNER;
-    t.after(() => {
-        if (original === undefined) delete process.env.BASECAMP_DUE_DATE_OWNER;
-        else process.env.BASECAMP_DUE_DATE_OWNER = original;
-    });
-    process.env.BASECAMP_DUE_DATE_OWNER = 'basecamp_after_create';
+test('the retired date action makes no provider call and creation still sends due_on', async () => {
     const { createBasecampPushPost } = await loadRouteModule();
     const dueDates: Array<string | undefined> = [];
     let linked = true;
@@ -1036,13 +1010,12 @@ test('Basecamp ownership skips the existing due date write but still sends it on
         createAccessSource: () => externalSource(),
         provider: {
             isConfigured: () => true,
-            getTodo: async () => ({ id: 77 }),
+            getTodo: async () => assert.fail('the retired date action must not read or write Basecamp'),
             listTodolists: async () => [{ id: 44 }],
             createTodo: async (_project, _list, params) => { dueDates.push(params.dueOn); return { id: 77 }; },
             completeTodo: async () => false,
             reopenTodo: async () => false,
             createComment: async () => null,
-            updateTodoDueDate: async () => { assert.fail('must preserve the provider date'); },
             updateTodoAssignees: async () => false,
         },
         now: () => '2026-08-20T00:00:00.000Z',

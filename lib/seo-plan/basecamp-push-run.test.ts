@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createPlanBasecampProvider } from '../basecamp/plan-push-provider';
 
 import {
     syncParentStepOrder,
@@ -78,10 +79,6 @@ function harness(snapshot: PlanPushSnapshot | null, providerOverrides: Partial<P
                 calls.push('create');
                 return { ok: true, todoId: '77', supportsSubtasks: true };
             },
-            async updateTodo() {
-                calls.push('update');
-                return ok();
-            },
             async getTodo() {
                 calls.push('get');
                 return { ok: true, completed: false };
@@ -137,7 +134,7 @@ test('assigning a project creates a to-do even without a due date', async () => 
     assert.deepEqual(calls, ['create']);
 });
 
-test('an imported task assigned to a project updates its existing to-do and does not create another', async () => {
+test('an imported task assigned to a project verifies its existing to-do without creating another', async () => {
     const { dependencies, calls, links } = harness({
         task: task({
             title: 'SEO Set Up',
@@ -157,64 +154,45 @@ test('an imported task assigned to a project updates its existing to-do and does
     assert.equal(outcome.status, 'ok');
     assert.equal(calls.includes('create'), false);
     assert.equal(calls.some(call => call.startsWith('step:')), false);
-    assert.equal(calls[0], 'update');
+    assert.equal(calls[0], 'get');
     assert.deepEqual(links, []);
 });
 
-test('a later change updates the existing to-do and does not create another', async () => {
+test('a later change syncs completion and steps without updating the existing to-do fields', async () => {
     const { dependencies, calls } = harness({
         task: task({
             dueDate: '2026-11-02',
             basecampTodoId: '77',
             status: 'done',
             assigneePersonIds: [4],
-            children: [{ id: 'child-1', title: 'Sources', basecampTodoId: null }],
-        }),
-        client: client(),
-        parent: null,
-    });
-    const outcome = await syncPlanTask('task-1', dependencies);
-    assert.equal(outcome.status, 'ok');
-    assert.equal(calls.includes('create'), false);
-    assert.deepEqual(calls.slice(0, 2), ['update', 'get']);
-    assert.equal(calls.includes('complete'), true);
-    assert.equal(calls.includes('step:Sources'), true);
-});
-
-test('a later update sends assignees with the content and records ok, clearing a stale error', async () => {
-    const updates: Array<{ title: string; assigneePersonIds: number[]; completionSubscriberPersonIds: number[] }> = [];
-    const { dependencies, calls, recorded } = harness({
-        task: task({
-            dueDate: '2026-11-30',
-            basecampTodoId: '10429396134',
-            description: 'Pick one page per service and city.',
-            assigneePersonIds: [4],
-            completionSubscriberPersonIds: [9],
+            children: [{ id: 'child-1', title: 'Sources', basecampTodoId: null, dueDate: '2026-11-03' }],
         }),
         client: client(),
         parent: null,
     }, {
-        async updateTodo(input) {
-            updates.push({
-                title: input.title,
-                assigneePersonIds: input.assigneePersonIds,
-                completionSubscriberPersonIds: input.completionSubscriberPersonIds,
-            });
-            return { ok: true };
+        async createStep(input) {
+            assert.equal(input.dueDate, '2026-11-03');
+            calls.push(`step:${input.title}`);
+            return { ok: true, todoId: '88' };
         },
     });
     const outcome = await syncPlanTask('task-1', dependencies);
     assert.equal(outcome.status, 'ok');
-    if (outcome.status !== 'ok') return;
-    assert.equal(outcome.sync.state, 'ok');
-    assert.equal(outcome.sync.error, null);
-    assert.equal(calls.includes('get'), true);
     assert.equal(calls.includes('create'), false);
-    assert.deepEqual(updates, [{
-        title: 'Blog: home addition cost',
-        assigneePersonIds: [4],
-        completionSubscriberPersonIds: [9],
-    }]);
+    assert.deepEqual(calls, ['get', 'complete', 'step:Sources']);
+    assert.equal(calls.includes('complete'), true);
+    assert.equal(calls.includes('step:Sources'), true);
+});
+
+test('successful verification of a linked to-do clears a stale error without a full update', async () => {
+    const { dependencies, calls, recorded } = harness({
+        task: task({ dueDate: '2026-11-30', basecampTodoId: '10429396134' }),
+        client: client(),
+        parent: null,
+    });
+    const outcome = await syncPlanTask('task-1', dependencies);
+    assert.equal(outcome.status, 'ok');
+    assert.deepEqual(calls, ['get']);
     assert.deepEqual(recorded, [{ id: 'task-1', state: 'ok', error: null }]);
 });
 
@@ -254,7 +232,7 @@ test('a revoked connection is one client-wide failure', async () => {
         client: client(),
         parent: null,
     }, {
-        async updateTodo() {
+        async getTodo() {
             return {
                 ok: false,
                 status: 401,
@@ -306,7 +284,6 @@ test('a qualifying child pushes the parent to-do instead of a second to-do', asy
                 calls.push(`create:${input.title}`);
                 return { ok: true, todoId: '77', supportsSubtasks: true };
             },
-            async updateTodo() { return { ok: true }; },
             async getTodo() { return { ok: true, completed: false }; },
             async completeTodo() { return { ok: true }; },
             async reopenTodo() { return { ok: true }; },
@@ -351,7 +328,6 @@ test('new subtasks are steps on the parent to-do and never their own to-dos', as
                 created.push(input.title);
                 return { ok: true, todoId: '999', supportsSubtasks: true };
             },
-            async updateTodo() { return { ok: true }; },
             async getTodo() { return { ok: true, completed: false, supportsSubtasks: true }; },
             async completeTodo() { return { ok: true }; },
             async reopenTodo() { return { ok: true }; },
@@ -403,7 +379,6 @@ test('a child of an unqualified parent becomes its own to-do when that child is 
                 created.push(input.title);
                 return { ok: true, todoId: '41', supportsSubtasks: true };
             },
-            async updateTodo() { return { ok: true }; },
             async getTodo() { return { ok: true, completed: false }; },
             async completeTodo() { return { ok: true }; },
             async reopenTodo() { return { ok: true }; },
@@ -462,24 +437,13 @@ test('a child push records the result on the child, and a later success clears i
         },
         provider: {
             async createTodo() {
-                throw new Error('an existing parent to-do must be updated, not created');
-            },
-            async updateTodo(input) {
-                calls.push(`update:${input.title}`);
-                assert.deepEqual(input.assigneePersonIds, []);
-                assert.deepEqual(input.completionSubscriberPersonIds, []);
-                if (fail) {
-                    return {
-                        ok: false,
-                        status: 422,
-                        scope: 'task',
-                        message: 'Basecamp returned 422: {"status":422,"error":"Unprocessable Entity"}',
-                    };
-                }
-                return { ok: true };
+                throw new Error('an existing parent to-do must be reused');
             },
             async getTodo() {
                 calls.push('get');
+                if (fail) {
+                    return { ok: false, status: 404, scope: 'task', message: 'Basecamp returned 404' };
+                }
                 return { ok: true, completed: false, supportsSubtasks: true };
             },
             async completeTodo() { return { ok: true }; },
@@ -493,9 +457,9 @@ test('a child push records the result on the child, and a later success clears i
 
     const failed = await syncPlanTask('child-1', dependencies);
     assert.equal(failed.status, 'failed');
-    assert.deepEqual(calls, ['update:Indexing + bloat triage']);
+    assert.deepEqual(calls, ['get']);
     assert.deepEqual(recorded.map(row => row.id), ['parent-1', 'child-1']);
-    assert.ok(recorded.every(row => row.state === 'failed' && /422/.test(row.error ?? '')));
+    assert.ok(recorded.every(row => row.state === 'failed' && /404/.test(row.error ?? '')));
 
     fail = false;
     recorded.length = 0;
@@ -504,7 +468,7 @@ test('a child push records the result on the child, and a later success clears i
     assert.equal(succeeded.status, 'ok');
     if (succeeded.status !== 'ok') return;
     assert.equal(succeeded.sync.error, null);
-    assert.deepEqual(calls, ['update:Indexing + bloat triage', 'get', 'step:Hide the duplicates']);
+    assert.deepEqual(calls, ['get', 'step:Hide the duplicates']);
     assert.deepEqual(recorded, [
         { id: 'parent-1', state: 'ok', error: null },
         { id: 'child-1', state: 'ok', error: null },
@@ -549,7 +513,6 @@ test('a parent push turns a flat child to-do into a subtask and trashes it only 
         },
         provider: {
             async createTodo() { return { ok: true, todoId: '77' }; },
-            async updateTodo() { calls.push('update'); return { ok: true }; },
             async getTodo() { calls.push('get'); return { ok: true, completed: false }; },
             async completeTodo() { return { ok: true }; },
             async reopenTodo() { return { ok: true }; },
@@ -581,7 +544,7 @@ test('a parent push turns a flat child to-do into a subtask and trashes it only 
     assert.ok(linkAt > calls.indexOf('step:Houzz'));
     assert.ok(trashAt > linkAt);
     assert.ok(calls.indexOf('clear:child-1') > trashAt);
-    assert.equal(calls.includes('update'), true);
+    assert.equal(calls.includes('get'), true);
     assert.equal(child.basecampTodoId, '200');
 });
 
@@ -636,7 +599,6 @@ test('a done parent push completes a done child step and then completes the pare
         },
         provider: {
             async createTodo() { return { ok: true, todoId: '77' }; },
-            async updateTodo() { calls.push('update'); return { ok: true }; },
             async getTodo() { calls.push('get'); return { ok: true, completed: true }; },
             async completeTodo(input) { calls.push(`complete-todo:${input.todoId}`); return { ok: true }; },
             async reopenTodo(input) { calls.push(`reopen:${input.todoId}`); return { ok: true }; },
@@ -704,7 +666,6 @@ test('a child under a parent that does not qualify is nested instead of updated 
         },
         provider: {
             async createTodo() { calls.push('create'); return { ok: true, todoId: '300' }; },
-            async updateTodo(input) { calls.push(`update:${input.todoId}`); return { ok: true }; },
             async getTodo() { return { ok: true, completed: false }; },
             async completeTodo() { return { ok: true }; },
             async reopenTodo() { return { ok: true }; },
@@ -720,7 +681,6 @@ test('a child under a parent that does not qualify is nested instead of updated 
     assert.equal(outcome.status, 'ok');
     assert.equal(calls.includes('step'), true);
     assert.equal(calls.includes('trash'), true);
-    assert.equal(calls.includes('update:100'), false);
     assert.equal(calls.includes('create'), false);
 });
 
@@ -741,7 +701,7 @@ test('an undated backlog task is not lifted out of a subtask', async () => {
     assert.deepEqual(calls, []);
 });
 
-test('a qualifying top-level task that is still a subtask becomes a to-do before it is updated', async () => {
+test('a qualifying top-level task that is still a subtask becomes a to-do before its completion is checked', async () => {
     const calls: string[] = [];
     const row = task({ initiativeId: 'initiative', basecampTodoId: '100', title: 'Houzz' });
     const { dependencies } = harness({ task: row, client: client(), parent: null }, {
@@ -760,8 +720,8 @@ test('a qualifying top-level task that is still a subtask becomes a to-do before
             calls.push(`create:${input.title}`);
             return { ok: true, todoId: '300' };
         },
-        async updateTodo(input) {
-            calls.push(`update:${input.todoId}`);
+        async getTodo(input) {
+            calls.push(`get:${input.todoId}`);
             return { ok: true };
         },
         async trashRecording(input) {
@@ -773,10 +733,10 @@ test('a qualifying top-level task that is still a subtask becomes a to-do before
     assert.equal(outcome.status, 'ok');
     const createAt = calls.indexOf('create:Houzz');
     const trashAt = calls.indexOf('trash:100');
-    const updateAt = calls.indexOf('update:300');
+    const verifyAt = calls.indexOf('get:300');
     assert.ok(createAt >= 0);
     assert.ok(trashAt > createAt);
-    assert.ok(updateAt > trashAt);
+    assert.ok(verifyAt > trashAt);
     assert.equal(row.basecampTodoId, '300');
 });
 
@@ -849,7 +809,7 @@ test('reordering children of an unqualified parent still moves the steps', async
             { id: 'list', title: 'List duplicate and junk pages', basecampTodoId: '11', position: 1, createdAt: '2026-10-01T00:00:00.000Z' },
         ],
     });
-    const { dependencies, calls, recorded } = harness({ task: parent, client: client(), parent: null }, {
+    const { dependencies, recorded } = harness({ task: parent, client: client(), parent: null }, {
         async listSteps() {
             return { ok: true, steps: [{ id: '44', title: 'Clean the sitemap' }, { id: '11', title: 'List duplicate and junk pages' }] };
         },
@@ -865,6 +825,34 @@ test('reordering children of an unqualified parent still moves the steps', async
     const ordered = await syncParentStepOrder(parent.id, dependencies);
     assert.equal(ordered.ok, true);
     assert.deepEqual(positions, ['11:1']);
-    assert.equal(calls.includes('update'), false);
     assert.equal(recorded.at(-1)?.state, 'ok');
+});
+
+test('the live plan provider only sends due_on when creating to-dos or steps', async t => {
+    const original = process.env;
+    t.after(() => { process.env = original; });
+    process.env = { ...original, BASECAMP_ACCOUNT_ID: '100', BASECAMP_ACCESS_TOKEN: 'fixture' };
+    const requests: Array<{ method: string; path: string; body?: Record<string, unknown> }> = [];
+    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+        const path = new URL(url).pathname;
+        const method = init.method ?? 'GET';
+        requests.push({ method, path, body: init.body ? JSON.parse(String(init.body)) : undefined });
+        if (path.endsWith('/subtasks.json')) return Response.json({ id: 81, title: 'Step' });
+        return Response.json({ id: 77, type: 'Todo', completed: false, due_on: '2026-12-11' });
+    });
+    const provider = createPlanBasecampProvider();
+    const dueDate = '2026-12-07';
+    const linked = harness({ task: task({ dueDate, basecampTodoId: '77' }), client: client(), parent: null }, provider);
+    assert.equal((await syncPlanTask('task-1', linked.dependencies)).status, 'ok');
+    assert.ok(requests.some(({ path }) => path.endsWith('/todos/77.json')));
+    assert.ok(requests.every(({ method, body }) => method === 'GET' && body === undefined));
+
+    requests.length = 0;
+    const unlinked = harness({ task: task({ dueDate }), client: client(), parent: null }, provider);
+    assert.equal((await syncPlanTask('task-1', unlinked.dependencies)).status, 'ok');
+    assert.deepEqual(requests.map(({ method, body }) => [method, body?.due_on]), [['POST', dueDate]]);
+    assert.equal((await provider.createStep({ projectId: '202', parentTodoId: '77', title: 'Step', dueDate })).ok, true);
+    assert.deepEqual(requests.at(-1), {
+        method: 'POST', path: '/100/recordings/77/subtasks.json', body: { title: 'Step', due_on: dueDate },
+    });
 });

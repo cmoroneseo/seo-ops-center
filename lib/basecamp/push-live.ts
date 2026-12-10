@@ -1,3 +1,4 @@
+import { taskDueDateUtcDay } from './todo-sync';
 import { createAdminClient } from '../supabase/admin.ts';
 import {
     isBasecampConfigured,
@@ -11,7 +12,6 @@ import {
     getBasecampRecording,
     createBasecampComment,
     updateBasecampTodoAssignees,
-    updateBasecampTodoDueDate,
     createBasecampTodoStep,
     listBasecampTodoSteps,
     basecampSubtaskSupport,
@@ -96,7 +96,7 @@ export function createLiveBasecampPushPost(authorizeTask: AuthorizeTask) {
                         clientId: data.client_id,
                         title: data.title,
                         description: data.description,
-                        dueDate: data.due_date,
+                        dueDate: taskDueDateUtcDay(data.due_date),
                         status: data.status,
                         basecampTodoId: data.basecamp_todo_id,
                         basecampProjectId: data.basecamp_project_id,
@@ -110,7 +110,7 @@ export function createLiveBasecampPushPost(authorizeTask: AuthorizeTask) {
                 async listSubtasks(taskId, organizationId, clientId) {
                     const { data, error } = await admin
                         .from('tasks')
-                        .select('id, title, status, basecamp_todo_id')
+                        .select('id, title, status, due_date, basecamp_todo_id')
                         .eq('parent_task_id', taskId)
                         .eq('organization_id', organizationId)
                         .eq('client_id', clientId)
@@ -120,6 +120,7 @@ export function createLiveBasecampPushPost(authorizeTask: AuthorizeTask) {
                         id: subtask.id,
                         title: subtask.title,
                         status: subtask.status,
+                        dueDate: taskDueDateUtcDay(subtask.due_date),
                         basecampTodoId: subtask.basecamp_todo_id,
                     }));
                 },
@@ -262,8 +263,8 @@ export function createLiveBasecampPushPost(authorizeTask: AuthorizeTask) {
                 createBasecampTodo(projectId, todolistId, params)
             ),
             listSteps: (projectId, todoId) => listBasecampTodoSteps(projectId, todoId, { strict: true }),
-            createStep: (projectId, parentTodoId, title) => (
-                createBasecampTodoStep(projectId, parentTodoId, title)
+            createStep: (projectId, parentTodoId, title, dueOn) => (
+                createBasecampTodoStep(projectId, parentTodoId, title, dueOn)
             ),
             recordingKind: basecampRecordingKind,
             completeTodo: (projectId, todoId) => completeBasecampTodo(projectId, todoId),
@@ -272,9 +273,6 @@ export function createLiveBasecampPushPost(authorizeTask: AuthorizeTask) {
             reopenStep: (_projectId, stepId) => reopenBasecampStep(stepId),
             createComment: (projectId, todoId, content) => (
                 createBasecampComment(projectId, todoId, content)
-            ),
-            updateTodoDueDate: (projectId, todoId, dueOn) => (
-                updateBasecampTodoDueDate(projectId, todoId, dueOn)
             ),
             updateTodoAssignees: (projectId, todoId, personIds) => (
                 updateBasecampTodoAssignees(projectId, todoId, personIds)

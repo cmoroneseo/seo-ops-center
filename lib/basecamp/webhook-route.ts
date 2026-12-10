@@ -1,11 +1,14 @@
-import { planTaskIgnoresBasecampReopen } from '../seo-plan/basecamp-push';
 import {
     applyBasecampTodoToTask,
+    basecampCompletionStatus,
     hasBasecampTodoFields,
     type BasecampTodoFields,
     type LinkedTodoTask,
     type SaveTodoSync,
 } from './todo-sync';
+
+import { basecampTodoSyncOptions } from './todo-sync-options';
+import { readLinkedBasecampRecording, type ReadSteps } from './todo-sync-reader';
 
 const COMPLETION_KINDS = new Set([
     'todo_completion_created',
@@ -29,13 +32,6 @@ const TODO_FIELD_KINDS = new Set([
 const BASECAMP_WEBHOOK_USER_AGENT = 'Basecamp3 Webhook';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export interface BasecampWebhookTask extends LinkedTodoTask {
-    status: string;
-    statusHistory: unknown[];
-    /** Recorded by the work plan Basecamp push. */
-    basecampSyncState?: string | null;
-}
-
 interface DeliveryReceipt {
     eventId: string;
     requestId: string;
@@ -46,13 +42,7 @@ interface DeliveryReceipt {
 interface WebhookStore {
     claimDelivery(delivery: DeliveryReceipt): Promise<'new' | 'retry' | 'processed'>;
     markDeliveryProcessed(eventId: string, result: string): Promise<void>;
-    getTaskByTodoId(todoId: string): Promise<BasecampWebhookTask | null>;
-    updateTaskStatus(
-        task: BasecampWebhookTask,
-        status: 'done' | 'todo',
-        actorName: string,
-        now: string,
-    ): Promise<boolean>;
+    getTaskByTodoId(todoId: string): Promise<LinkedTodoTask | null>;
 }
 
 interface Dependencies {
@@ -65,9 +55,9 @@ interface Dependencies {
             projectId: string,
             todoId: string,
         ): Promise<({ id: string | number; completed: boolean } & Partial<BasecampTodoFields>) | null>;
+        readSteps: ReadSteps;
     };
     syncTodoFields: SaveTodoSync;
-    logCompletion(task: BasecampWebhookTask, actorName: string, completedAt: string): Promise<void>;
 }
 
 interface ParsedPayload {
@@ -75,6 +65,7 @@ interface ParsedPayload {
     kind: string;
     recordingId: string;
     recordingUrl: string;
+    isStep: boolean;
     actorName: string;
 }
 
@@ -106,7 +97,7 @@ function parsePayload(value: unknown): ParsedPayload | null {
         ? String((creator as Record<string, unknown>).name)
         : 'Basecamp';
 
-    return { eventId, kind, recordingId, recordingUrl, actorName };
+    return { eventId, kind, recordingId, recordingUrl, isStep: recordingObject.type === 'Kanban::Step', actorName };
 }
 
 function hasCanonicalRecordingUrl(
@@ -114,10 +105,15 @@ function hasCanonicalRecordingUrl(
     accountId: string,
     projectId: string,
     todoId: string,
+    isStep: boolean,
 ) {
     try {
         const url = new URL(recordingUrl);
         if (url.protocol !== 'https:' || url.hostname !== '3.basecampapi.com') return false;
+        if (isStep) {
+            return url.pathname === `/${accountId}/subtasks/${todoId}.json`
+                || url.pathname === `/${accountId}/buckets/${projectId}/recordings/${todoId}.json`;
+        }
         return url.pathname === `/${accountId}/buckets/${projectId}/todos/${todoId}.json`;
     } catch {
         return false;
@@ -157,8 +153,10 @@ export function createBasecampWebhookPost(dependencies: Dependencies) {
             // Anything else, including timesheet_entry_*, is recorded as skipped.
             // Hours are logged in SEO Ops and pushed outbound, so this webhook
             // does not write time logs.
-            const syncFields = TODO_FIELD_KINDS.has(payload.kind);
-            const syncStatus = COMPLETION_KINDS.has(payload.kind) || REOPEN_KINDS.has(payload.kind);
+            // Step deliveries can use their recording type regardless of the event's
+            // spelling. Only the authenticated parent checklist supplies state.
+            const syncFields = payload.isStep || TODO_FIELD_KINDS.has(payload.kind);
+            const syncStatus = payload.isStep || COMPLETION_KINDS.has(payload.kind) || REOPEN_KINDS.has(payload.kind);
             if (!syncFields && !syncStatus) {
                 await dependencies.store.markDeliveryProcessed(payload.eventId, `skipped:${payload.kind}`);
                 return json({ ok: true, skipped: payload.kind });
@@ -175,76 +173,55 @@ export function createBasecampWebhookPost(dependencies: Dependencies) {
             }
             if (
                 task.basecampTodoId !== payload.recordingId
+                || (payload.isStep && !task.parentTaskId)
                 || !hasCanonicalRecordingUrl(
                     payload.recordingUrl,
                     dependencies.expectedAccountId,
                     task.basecampProjectId,
                     task.basecampTodoId,
+                    payload.isStep,
                 )
             ) {
                 return json({ error: 'Basecamp delivery provenance mismatch' }, 403);
             }
 
-            const providerTodo = await dependencies.provider.getTodo(
-                task.basecampProjectId,
-                task.basecampTodoId,
-            );
-            if (!providerTodo || String(providerTodo.id) !== task.basecampTodoId) {
-                return json({ error: 'Basecamp provider verification unavailable' }, 503);
+            const read = await readLinkedBasecampRecording(task, {
+                readSteps: dependencies.provider.readSteps,
+                readTodo: async (projectId, todoId) => {
+                    const todo = await dependencies.provider.getTodo(projectId, todoId);
+                    return todo ? { ok: true, todo } : { ok: false, status: 503 };
+                },
+            }, payload.isStep ? 'step' : 'todo');
+            if (!read.ok) return json({ error: 'Basecamp provider verification unavailable' }, 503);
+
+            const recording = read.recording;
+            const isStep = 'kind' in recording;
+            if (syncFields && !isStep && !hasBasecampTodoFields(recording)) {
+                return json({ error: 'Basecamp to-do fields unavailable' }, 503);
+            }
+            const { patch, changes } = syncFields && (isStep || hasBasecampTodoFields(recording))
+                ? applyBasecampTodoToTask(task, recording, basecampTodoSyncOptions())
+                : { patch: {}, changes: [] };
+            const status = syncStatus
+                ? basecampCompletionStatus(task, recording.completed, isStep ? 'reconcile' : 'webhook')
+                : null;
+            const completion = status && status !== 'plan-reopen' ? { status, logReopen: isStep } : undefined;
+            if (changes.length || completion) {
+                const changed = await dependencies.syncTodoFields(
+                    task, patch, changes, dependencies.now(), payload.actorName, completion,
+                );
+                if (!changed) return json({ error: 'Linked task changed during sync' }, 503);
+                const action = completion?.status === 'done' ? 'completed' : completion?.status === 'todo' ? 'reopened' : 'synced';
+                await dependencies.store.markDeliveryProcessed(payload.eventId, action);
+                return json({ ok: true, action, taskId: task.id });
             }
 
-            let fieldsChanged = false;
-            if (syncFields) {
-                if (!hasBasecampTodoFields(providerTodo)) {
-                    return json({ error: 'Basecamp to-do fields unavailable' }, 503);
-                }
-                const { patch, changes } = applyBasecampTodoToTask(task, providerTodo);
-                if (changes.length) {
-                    fieldsChanged = await dependencies.syncTodoFields(
-                        task, patch, changes, dependencies.now(), payload.actorName,
-                    );
-                    if (!fieldsChanged) return json({ error: 'Linked task changed during sync' }, 503);
-                }
+            if (status === 'plan-reopen') {
+                await dependencies.store.markDeliveryProcessed(payload.eventId, 'skipped:plan-reopen');
+                return json({ ok: true, skipped: 'plan reopen' });
             }
-
-            if (!syncStatus) {
-                await dependencies.store.markDeliveryProcessed(payload.eventId, fieldsChanged ? 'synced' : 'no-field-change');
-                return fieldsChanged
-                    ? json({ ok: true, action: 'synced', taskId: task.id })
-                    : json({ ok: true, skipped: 'no field change needed' });
-            }
-
-            const desiredStatus = providerTodo.completed ? 'done' : 'todo';
-            // Completion still applies to every linked task. Reopen is ignored
-            // for tasks whose plan push has recorded a sync state.
-            if (desiredStatus === 'todo' && planTaskIgnoresBasecampReopen(task.basecampSyncState)) {
-                await dependencies.store.markDeliveryProcessed(payload.eventId, fieldsChanged ? 'synced' : 'skipped:plan-reopen');
-                return fieldsChanged
-                    ? json({ ok: true, action: 'synced', taskId: task.id })
-                    : json({ ok: true, skipped: 'plan reopen' });
-            }
-            const action = providerTodo.completed ? 'completed' : 'reopened';
-            const completedAt = task.status !== desiredStatus ? dependencies.now() : null;
-            const changed = completedAt
-                ? await dependencies.store.updateTaskStatus(
-                    task,
-                    desiredStatus,
-                    payload.actorName,
-                    completedAt,
-                )
-                : false;
-
-            if (changed && desiredStatus === 'done' && completedAt) {
-                await dependencies.logCompletion(task, payload.actorName, completedAt);
-            }
-            await dependencies.store.markDeliveryProcessed(
-                payload.eventId,
-                changed ? action : fieldsChanged ? 'synced' : 'no-status-change',
-            );
-
-            return changed || fieldsChanged
-                ? json({ ok: true, action: changed ? action : 'synced', taskId: task.id })
-                : json({ ok: true, skipped: 'no status change needed' });
+            await dependencies.store.markDeliveryProcessed(payload.eventId, syncStatus ? 'no-status-change' : 'no-field-change');
+            return json({ ok: true, skipped: syncStatus ? 'no status change needed' : 'no field change needed' });
         } catch {
             return json({ error: 'Basecamp webhook processing failed' }, 500);
         }

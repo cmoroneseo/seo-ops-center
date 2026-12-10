@@ -114,7 +114,7 @@ export interface BasecampNestProvider {
         | { ok: true; todos: ListedRecording[] }
         | { ok: false; status: number; message: string; scope: NestScope }
     >;
-    createStep(input: { projectId: string; parentTodoId: string; title: string }): Promise<NestCall>;
+    createStep(input: { projectId: string; parentTodoId: string; title: string; dueDate?: string | null }): Promise<NestCall>;
     createTodo?(input: {
         projectId: string;
         todolistId: string;
@@ -801,6 +801,7 @@ export async function nestFlatChild(
             projectId: input.projectId,
             parentTodoId,
             title,
+            dueDate: child.dueDate,
         });
         if (!created.ok || !created.id) {
             const message = created.ok ? `Basecamp subtask sync failed: ${title}` : created.message;

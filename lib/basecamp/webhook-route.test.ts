@@ -42,7 +42,7 @@ const completionPayload = {
 const task = {
     id: 'task-a',
     status: 'in_progress',
-    statusHistory: [],
+    statusHistory: [], parentTaskId: null, basecampParentTodoId: null,
     organizationId: 'org-a',
     clientId: 'client-a',
     title: 'Canonical task',
@@ -75,23 +75,20 @@ function dependencies(overrides: Record<string, unknown> = {}) {
             async getTaskByTodoId() {
                 return task;
             },
-            async updateTaskStatus(_task: typeof task, status: string) {
-                calls.updated.push(status);
-                return true;
-            },
         },
         provider: {
             isConfigured: () => true,
+            async readSteps() { assert.fail('to-do reads do not list steps'); },
             async getTodo(projectId: string, todoId: string) {
                 calls.provider.push(`${projectId}:${todoId}`);
                 return { id: 77, completed: true };
             },
         },
-        async syncTodoFields(...args: unknown[]) {
-            calls.synced.push(args.slice(1));
+        async syncTodoFields(...args: Parameters<Parameters<RouteModule['createBasecampWebhookPost']>[0]['syncTodoFields']>) {
+            if (args[2].length) calls.synced.push(args.slice(1, 5));
+            if (args[5]) calls.updated.push(args[5].status);
             return true;
         },
-        async logCompletion() {},
         ...overrides,
     };
     return { value, calls };
@@ -133,10 +130,6 @@ test('uses authenticated provider state instead of trusting a stale completion p
             async claimDelivery() { return 'new' as const; },
             async markDeliveryProcessed(eventId: string) { calls.processed.push(eventId); },
             async getTaskByTodoId() { return { ...task, status: 'done' }; },
-            async updateTaskStatus(_task: typeof task, status: string) {
-                calls.updated.push(status);
-                return true;
-            },
         },
     });
     const post = createBasecampWebhookPost(value);
@@ -156,10 +149,6 @@ test('a plan task marked done in Basecamp is marked done here', async () => {
             async markDeliveryProcessed(eventId: string) { calls.processed.push(eventId); },
             async getTaskByTodoId() {
                 return { ...task, stage: 'backlog', basecampSyncState: 'ok', status: 'todo' };
-            },
-            async updateTaskStatus(_task: typeof task, status: string) {
-                calls.updated.push(status);
-                return true;
             },
         },
     });
@@ -191,9 +180,6 @@ test('reopening a plan task in Basecamp does not reopen it here', async () => {
             async getTaskByTodoId() {
                 return { ...task, stage: 'onboarding', basecampSyncState: 'failed', status: 'done' };
             },
-            async updateTaskStatus() {
-                throw new Error('plan reopen must not write status');
-            },
         },
     });
     const post = createBasecampWebhookPost(value);
@@ -223,10 +209,6 @@ test('a backlog task that was not pushed by the plan still reopens', async () =>
             async getTaskByTodoId() {
                 return { ...task, stage: 'backlog', basecampSyncState: null, status: 'done' };
             },
-            async updateTaskStatus(_task: typeof task, status: string) {
-                calls.updated.push(status);
-                return true;
-            },
         },
     });
     const post = createBasecampWebhookPost(value);
@@ -243,7 +225,6 @@ test('deduplicates an already-processed Basecamp event before provider or task w
             async claimDelivery() { return 'processed' as const; },
             async markDeliveryProcessed() { throw new Error('must not mark twice'); },
             async getTaskByTodoId() { throw new Error('task lookup must not run'); },
-            async updateTaskStatus() { throw new Error('task update must not run'); },
         },
         provider: {
             isConfigured: () => { throw new Error('provider must not run'); },
@@ -352,7 +333,6 @@ test('a duplicate timesheet delivery is skipped before task or provider work', a
             async claimDelivery() { return 'processed' as const; },
             async markDeliveryProcessed() { throw new Error('must not mark twice'); },
             async getTaskByTodoId() { throw new Error('task lookup must not run'); },
-            async updateTaskStatus() { throw new Error('task update must not run'); },
         },
         provider: {
             isConfigured: () => { throw new Error('provider must not run'); },
@@ -401,10 +381,6 @@ test('a timesheet_entry_created webhook writes no time log, and todo_completed s
             async getTaskByTodoId() {
                 return task;
             },
-            async updateTaskStatus(_task: typeof task, status: string) {
-                calls.updated.push(status);
-                return true;
-            },
             async writeTimeLog(entryId: string) {
                 timeLogWrites.push(entryId);
             },
@@ -446,7 +422,10 @@ test('a timesheet_entry_created webhook writes no time log, and todo_completed s
     ]);
 });
 
-test('schedule and content events sync the canonical to-do without trusting the payload', async () => {
+test('schedule and content events sync the canonical to-do without trusting the payload', async t => {
+    const original = process.env;
+    t.after(() => { process.env = original; });
+    process.env = { ...original, BASECAMP_NULL_DUE_CLEARS_APP_DATE: 'true' };
     const { createBasecampWebhookPost } = await loadRouteModule();
     for (const kind of ['todo_rescheduled', 'todo_scheduled', 'todo_unscheduled', 'todo_changed', 'todo_description_changed']) {
         const due_on = kind === 'todo_unscheduled' ? null : '2026-12-11';
@@ -493,4 +472,66 @@ test('unchanged content produces no write or activity', async () => {
     assert.deepEqual(await responseBody(response), { ok: true, skipped: 'no field change needed' });
     assert.deepEqual(calls.synced, []);
     assert.deepEqual(calls.updated, []);
+});
+
+test('unscheduling preserves the app due date by default', async t => {
+    const original = process.env;
+    t.after(() => { process.env = original; });
+    process.env = { ...original, BASECAMP_NULL_DUE_CLEARS_APP_DATE: 'TRUE' };
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value, calls } = dependencies({
+        provider: {
+            isConfigured: () => true,
+            async getTodo() { return { id: 77, completed: false, due_on: null, description: 'Old description' }; },
+        },
+    });
+    const post = createBasecampWebhookPost({ ...value, store: {
+        ...value.store,
+        async getTaskByTodoId() { return { ...task, custom_fields: { basecamp_description_html: 'Old description' } }; },
+    } });
+    const response = await post(request({ ...completionPayload, kind: 'todo_unscheduled' }));
+    assert.deepEqual(await responseBody(response), { ok: true, skipped: 'no field change needed' });
+    assert.deepEqual(calls.synced, []);
+});
+
+test('a step delivery verifies the step in its linked parent checklist and syncs only date and completion', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value, calls } = dependencies({
+        provider: {
+            isConfigured: () => true,
+            async getTodo() { assert.fail('do not request a step as a to-do'); },
+            async readSteps(projectId: string, parentId: string) {
+                assert.deepEqual([projectId, parentId], ['202', '100']);
+                return { ok: true, steps: [{ id: 77, title: 'Remote title', parentTodoId: 100, due_on: '2026-12-11', completed: true }] };
+            },
+        },
+    });
+    const post = createBasecampWebhookPost({ ...value, store: {
+        ...value.store,
+        async getTaskByTodoId() { return { ...task, parentTaskId: 'parent', basecampParentTodoId: '100' }; },
+    } });
+    const body = {
+        ...completionPayload,
+        kind: 'step_changed',
+        recording: { id: 77, type: 'Kanban::Step', url: 'https://3.basecampapi.com/5338018/subtasks/77.json' },
+    };
+    assert.equal((await post(request({ ...body, recording: { ...body.recording, url: body.recording.url.replace('/5338018/', '/999/') } }))).status, 403);
+    const response = await post(request(body));
+    assert.equal((await responseBody(response)).action, 'completed');
+    assert.deepEqual(calls.synced, [[{
+        due_date: '2026-12-11T00:00:00.000Z',
+    }, ['due_date'], '2026-08-24T23:00:00.000Z', completionPayload.creator.name]]);
+    assert.deepEqual(calls.updated, ['done']);
+});
+
+test('a canonical to-do delivery still works for a legacy child linked to a flat to-do', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value, calls } = dependencies();
+    const post = createBasecampWebhookPost({ ...value, store: {
+        ...value.store,
+        async getTaskByTodoId() { return { ...task, parentTaskId: 'parent', basecampParentTodoId: '100' }; },
+    } });
+    const response = await post(request(completionPayload));
+    assert.equal((await responseBody(response)).action, 'completed');
+    assert.deepEqual(calls.provider, ['202:77']);
 });

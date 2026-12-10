@@ -10,7 +10,7 @@ import {
     basecampSubtaskSupport,
     basecampTodoCompletionPath,
     basecampTodoCreateBody,
-    basecampTodoUpdateBody,
+    basecampTodoStepCreateBody,
     basecampTrashPath,
     completeBasecampStep,
     completeBasecampTodo,
@@ -64,33 +64,9 @@ test('strict step listing rejects a failed page even after reading some steps', 
     }
 });
 
-test('a to-do update sends content with the assignee and subscriber lists, including when they are empty', () => {
-    assert.deepEqual(basecampTodoUpdateBody({
-        content: 'Indexing + bloat triage',
-        description: 'Pick one page per service and city.',
-        dueOn: '2026-11-30',
-        assigneePersonIds: [],
-        completionSubscriberPersonIds: [],
-    }), {
-        content: 'Indexing + bloat triage',
-        description: 'Pick one page per service and city.',
-        due_on: '2026-11-30',
-        assignee_ids: [],
-        completion_subscriber_ids: [],
-    });
-    assert.deepEqual(basecampTodoUpdateBody({
-        content: 'Indexing + bloat triage',
-        description: null,
-        dueOn: null,
-        assigneePersonIds: [4],
-        completionSubscriberPersonIds: [9],
-    }), {
-        content: 'Indexing + bloat triage',
-        description: '',
-        due_on: null,
-        assignee_ids: [4],
-        completion_subscriber_ids: [9],
-    });
+test('a new step sends its due date when it has one', () => {
+    assert.deepEqual(basecampTodoStepCreateBody('Publish', '2026-12-11'), { title: 'Publish', due_on: '2026-12-11' });
+    assert.deepEqual(basecampTodoStepCreateBody('Review', null), { title: 'Review' });
 });
 
 test('subtask support follows the recording fields and the create path is the recordings route', () => {

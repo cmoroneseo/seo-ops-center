@@ -1,22 +1,22 @@
 import {
     applyBasecampTodoToTask,
+    basecampCompletionStatus,
     hasBasecampTodoFields,
-    type BasecampTodoFields,
+    type TodoSyncOptions,
     type LinkedTodoTask,
     type SaveTodoSync,
 } from './todo-sync';
+
+import { readLinkedBasecampRecording, type RecordingReadProvider } from './todo-sync-reader';
 
 const MAX_TASKS = 200;
 const PAGE_SIZE = 50;
 const RUN_BUDGET_MS = 240_000;
 const DAY_MS = 86_400_000;
 
-export interface TodoReconcileDependencies {
+export interface TodoReconcileDependencies extends RecordingReadProvider {
     count(): Promise<number>;
     list(offset: number, limit: number): Promise<LinkedTodoTask[]>;
-    readTodo(projectId: string, todoId: string): Promise<
-        { ok: true; todo: BasecampTodoFields & { id: number | string } } | { ok: false; status: number }
-    >;
     save: SaveTodoSync;
     pause(): Promise<void>;
     now(): string;
@@ -25,6 +25,7 @@ export interface TodoReconcileDependencies {
 export async function reconcileBasecampTodos(
     enabled: string | undefined,
     dependencies: TodoReconcileDependencies,
+    options: TodoSyncOptions = {},
 ) {
     if (enabled !== 'true') return { skipped: 'disabled' } as const;
 
@@ -46,24 +47,31 @@ export async function reconcileBasecampTodos(
             result.checked += 1;
             result.remaining -= 1;
             try {
-                const read = await dependencies.readTodo(task.basecampProjectId, task.basecampTodoId);
+                const read = await readLinkedBasecampRecording(task, dependencies);
                 if (!read.ok && read.status === 429) {
                     result.rateLimited = true;
                     result.remaining += 1;
                     return result;
                 }
                 if (!read.ok && read.status === 404) {
-                    // A linked recording can be a checklist step or a deleted to-do.
+                    // A missing recording or unverified parent is skipped.
                     result.missing += 1;
                     continue;
                 }
-                if (!read.ok || String(read.todo?.id) !== task.basecampTodoId || !hasBasecampTodoFields(read.todo)) {
+                if (!read.ok) {
                     result.failed += 1;
                     continue;
                 }
-                const { patch, changes } = applyBasecampTodoToTask(task, read.todo);
-                if (!changes.length) continue;
-                if (await dependencies.save(task, patch, changes, dependencies.now(), 'Basecamp')) result.updated += 1;
+                const recording = read.recording;
+                if (!('kind' in recording) && !hasBasecampTodoFields(recording)) {
+                    result.failed += 1;
+                    continue;
+                }
+                const { patch, changes } = applyBasecampTodoToTask(task, recording, options);
+                const status = basecampCompletionStatus(task, recording.completed, 'reconcile');
+                const completion = status && status !== 'plan-reopen' ? { status, logReopen: true } : undefined;
+                if (!changes.length && !completion) continue;
+                if (await dependencies.save(task, patch, changes, dependencies.now(), 'Basecamp', completion)) result.updated += 1;
                 else result.conflicted += 1;
             } catch {
                 result.failed += 1;

@@ -3,12 +3,17 @@
 // refresh credentials work here too.
 // Dry run: node --import tsx scripts/basecamp/backfill-due-dates-and-descriptions.ts > changes.csv
 // Write:   node --import tsx scripts/basecamp/backfill-due-dates-and-descriptions.ts --apply --i-understand-this-writes-prod > changes.csv
-// CSV includes to-dos for all linked clients, including inactive ones. Progress/errors go to stderr.
+// CSV includes to-dos and steps for linked clients, including inactive ones.
+// Apply writes date/description patches. Completion drift is reported for reconcile.
+// BASECAMP_NULL_DUE_CLEARS_APP_DATE=true allows clearing when Basecamp has no date.
 import { parseArgs } from 'node:util';
 import { setTimeout as pause } from 'node:timers/promises';
-import { isBasecampConfigured, readBasecampTodo } from '../../lib/basecamp/api';
+import { isBasecampConfigured } from '../../lib/basecamp/api';
 import { createTodoSyncSource, createTodoSyncWriter } from '../../lib/basecamp/todo-sync-store';
-import { applyBasecampTodoToTask, hasBasecampTodoFields, taskDueDateUtcDay } from '../../lib/basecamp/todo-sync';
+import { planBasecampTodoBackfill } from '../../lib/basecamp/todo-backfill';
+import { basecampTodoSyncOptions } from '../../lib/basecamp/todo-sync-options';
+import { basecampSyncReadProvider, readLinkedBasecampRecording } from '../../lib/basecamp/todo-sync-reader';
+import { hasBasecampTodoFields, taskDueDateUtcDay } from '../../lib/basecamp/todo-sync';
 import { createAdminClient } from '../../lib/supabase/admin';
 
 const PAGE_SIZE = 50;
@@ -34,7 +39,9 @@ async function main() {
     const admin = createAdminClient();
     const source = createTodoSyncSource(admin, false);
     const save = createTodoSyncWriter(admin);
+    const provider = basecampSyncReadProvider();
     const total = await source.count();
+    const options = basecampTodoSyncOptions();
     let failed = 0;
     let checked = 0;
     console.log('task_id,client,app_due,basecamp_due,planned_change,description_cleanup');
@@ -44,21 +51,26 @@ async function main() {
             if (checked > 0) await pause(100);
             checked += 1;
             try {
-                const read = await readBasecampTodo(task.basecampProjectId, task.basecampTodoId, AbortSignal.timeout(5_000));
+                const read = await readLinkedBasecampRecording(task, provider);
                 if (!read.ok && read.status === 404) continue;
                 if (!read.ok && read.status === 429) {
                     console.error('Basecamp rate limit reached. CSV is partial.');
                     process.exitCode = 1;
                     return;
                 }
-                if (!read.ok || String(read.todo?.id) !== task.basecampTodoId || !hasBasecampTodoFields(read.todo)) {
+                if (!read.ok) {
                     failed += 1;
                     continue;
                 }
-                const { patch, changes } = applyBasecampTodoToTask(task, read.todo);
+                const recording = read.recording;
+                if (!('kind' in recording) && !hasBasecampTodoFields(recording)) {
+                    failed += 1;
+                    continue;
+                }
+                const { patch, changes, plannedChange } = planBasecampTodoBackfill(task, recording, options);
                 console.log([
-                    task.id, task.clientName, taskDueDateUtcDay(task.due_date), read.todo.due_on,
-                    changes.join('+') || 'none', changes.includes('description') ? 'yes' : 'no',
+                    task.id, task.clientName, taskDueDateUtcDay(task.due_date), recording.due_on,
+                    plannedChange, changes.includes('description') ? 'yes' : 'no',
                 ].map(csvCell).join(','));
                 if (values.apply && changes.length
                     && !await save(task, patch, changes, new Date().toISOString(), 'Basecamp')) failed += 1;
