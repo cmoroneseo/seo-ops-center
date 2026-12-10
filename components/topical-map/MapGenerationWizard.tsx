@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Loader2, Sparkles, X } from 'lucide-react';
 
 import { KeywordSeedStep } from '@/components/topical-map/KeywordSeedStep';
+import { useSharedClientKeywords } from '@/components/guided-setup/ClientKeywordProvider';
+import { listClientKeywords, saveClientKeywordSeeds } from '@/lib/client-keywords/client';
+import { resolveSeedKeywords } from '@/lib/client-keywords/keywords';
 import { loadKeywordSuggestions } from '@/lib/onboarding/load-keyword-suggestions';
 import { keywordStepHint, type KeywordRow, type MetricSource } from '@/lib/onboarding/keyword-metrics';
 import { getClientProfile, saveClientProfile } from '@/lib/supabase/topical-map';
@@ -99,6 +102,7 @@ function ChipList({ items, onRemove }: { items: string[]; onRemove: (item: strin
 }
 
 export function MapGenerationWizard({ organizationId, clientId, clientName, initialStep = 'profile', onClose, onGenerated }: MapGenerationWizardProps) {
+    const sharedKeywords = useSharedClientKeywords(clientId);
     const [step, setStep] = useState<Step>(STEPS.includes(initialStep) ? initialStep : 'profile');
     const [loadingProfile, setLoadingProfile] = useState(true);
     const [error, setError] = useState('');
@@ -111,6 +115,7 @@ export function MapGenerationWizard({ organizationId, clientId, clientName, init
     const [rivalInput, setRivalInput] = useState('');
     const [topicInput, setTopicInput] = useState('');
     const [chosenKeywords, setChosenKeywords] = useState<string[]>([]);
+    const [sharedKeywordsFailed, setSharedKeywordsFailed] = useState(false);
 
     const [keywordRows, setKeywordRows] = useState<KeywordRow[]>([]);
     const [keywordVisit, setKeywordVisit] = useState(0);
@@ -132,7 +137,10 @@ export function MapGenerationWizard({ organizationId, clientId, clientName, init
     useEffect(() => {
         let cancelled = false;
         (async () => {
-            const profile = await getClientProfile(clientId);
+            const [profile, keywords] = await Promise.all([
+                getClientProfile(clientId),
+                sharedKeywords ? resolveSeedKeywords(undefined, () => listClientKeywords(clientId)).catch(() => null) : undefined,
+            ]);
             if (cancelled) return;
             if (profile) {
                 setBrandName(profile.brandName);
@@ -140,22 +148,23 @@ export function MapGenerationWizard({ organizationId, clientId, clientName, init
                 setContentLanguage(profile.contentLanguage || 'en');
                 setRivals(profile.rivals ?? []);
                 setFocusTopics(profile.focusTopics ?? []);
-                const keywords = normalizeSeedKeywords(profile.keywords);
-                savedKeywords.current = keywords;
-                setChosenKeywords(keywords);
             }
+            const chosen = keywords === undefined ? normalizeSeedKeywords(profile?.keywords) : keywords ?? [];
+            savedKeywords.current = chosen;
+            setChosenKeywords(chosen);
+            setSharedKeywordsFailed(keywords === null);
             setLoadingProfile(false);
         })();
         return () => { cancelled = true; };
-    }, [clientId]);
+    }, [clientId, sharedKeywords]);
 
     useEffect(() => {
-        if (loadingProfile || step !== 'keywords' || keywordVisit > 0) return;
+        if (loadingProfile || sharedKeywordsFailed || step !== 'keywords' || keywordVisit > 0) return;
         setKeywordVisit(1);
-    }, [loadingProfile, step, keywordVisit]);
+    }, [loadingProfile, sharedKeywordsFailed, step, keywordVisit]);
 
     useEffect(() => {
-        if (keywordVisit === 0 || loadingProfile) return;
+        if (keywordVisit === 0 || loadingProfile || sharedKeywordsFailed) return;
         const request = ++keywordRequest.current;
         const draft = draftRef.current;
         const touched = selectionTouched.current;
@@ -180,7 +189,7 @@ export function MapGenerationWizard({ organizationId, clientId, clientName, init
             setKeywordLoading(false);
             setError('Keywords could not be loaded. You can still add your own.');
         });
-    }, [keywordVisit, loadingProfile, clientId]);
+    }, [keywordVisit, loadingProfile, sharedKeywordsFailed, clientId]);
 
     const addRival = () => {
         const value = rivalInput.trim();
@@ -202,7 +211,7 @@ export function MapGenerationWizard({ organizationId, clientId, clientName, init
         keywords,
     });
 
-    const keywordsForGeneration = () => keywordVisit > 0 ? selectedSeedKeywords(keywordRows) : chosenKeywords;
+    const keywordsForGeneration = () => !sharedKeywords && keywordVisit > 0 ? selectedSeedKeywords(keywordRows) : chosenKeywords;
 
     const handleAiDraft = async () => {
         setDrafting(true);
@@ -261,20 +270,25 @@ export function MapGenerationWizard({ organizationId, clientId, clientName, init
         const keywords = keywordsForGeneration();
         const profile = profilePayload(keywords);
         try {
-            const saved = await saveClientProfile(clientId, profile);
+            const saved = await saveClientProfile(clientId, profile, { preserveKeywords: sharedKeywords });
             if (!saved.success) throw new Error(saved.error || 'Failed to save profile');
 
-            // Fire the generation request but don't block the UI on it — it runs
-            // as one long server request, writing progress to the map row as it
-            // goes. MapProgressCard polls that row directly, so we switch to the
-            // generating view as soon as the request is under way.
-            fetch('/api/topical-map/generate', {
+            // The legacy flow switches to the polling view as soon as the request starts.
+            // Shared keywords are loaded by the route, so surface that read's errors here.
+            const generation = fetch('/api/topical-map/generate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(generationRequestBody({ clientId, organizationId, keywords })),
-            }).catch(reason => {
-                console.error('Topical map generation request failed', reason);
+                body: JSON.stringify(generationRequestBody({ clientId, organizationId, keywords: sharedKeywords ? [] : keywords })),
             });
+            if (sharedKeywords) {
+                const response = await generation;
+                if (!response.ok) {
+                    const result = await response.json().catch(() => null);
+                    throw new Error(result?.error ?? 'Failed to start generation');
+                }
+            } else {
+                void generation.catch(reason => console.error('Topical map generation request failed', reason));
+            }
 
             onGenerated();
         } catch (reason) {
@@ -293,10 +307,14 @@ export function MapGenerationWizard({ organizationId, clientId, clientName, init
         setError('');
         const keywords = selectedSeedKeywords(keywordRows);
         try {
-            const saved = await saveClientProfile(clientId, profilePayload(keywords));
+            const chosen = sharedKeywords
+                ? await resolveSeedKeywords(undefined, () => saveClientKeywordSeeds(clientId, savedKeywords.current, keywords))
+                : keywords;
+            const saved = await saveClientProfile(clientId, profilePayload(chosen));
             if (!saved.success) throw new Error(saved.error || 'Failed to save keywords');
-            savedKeywords.current = keywords;
-            setChosenKeywords(keywords);
+            savedKeywords.current = chosen;
+            setChosenKeywords(chosen);
+            if (sharedKeywords) selectionTouched.current = false;
             setStep('confirm');
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : 'Failed to save keywords');
@@ -327,7 +345,7 @@ export function MapGenerationWizard({ organizationId, clientId, clientName, init
         keywordsDone: chosenKeywords.length > 0,
     });
     const continueDisabled = (step === 'profile' && !canAdvanceFromProfile)
-        || (step === 'keywords' && (keywordLoading || savingKeywords))
+        || (step === 'keywords' && (keywordLoading || savingKeywords || sharedKeywordsFailed))
         || (step === 'confirm' && submitting);
     const goBack = () => {
         if (stepIndex <= 0) onClose();
@@ -482,7 +500,10 @@ export function MapGenerationWizard({ organizationId, clientId, clientName, init
                                 </div>
                             )}
 
-                            {step === 'keywords' && (
+                            {step === 'keywords' && sharedKeywordsFailed && (
+                                <p role="alert" className="text-sm text-destructive">Unable to load shared keywords. Reopen keyword setup to try again.</p>
+                            )}
+                            {step === 'keywords' && !sharedKeywordsFailed && (
                                 <KeywordSeedStep
                                     clientId={clientId}
                                     clientName={clientName}

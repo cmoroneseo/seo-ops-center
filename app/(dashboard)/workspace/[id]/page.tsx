@@ -47,6 +47,7 @@ import { Task } from '@/lib/types';
 import { MarketingPlanTab } from '@/components/marketing-plan/MarketingPlanTab';
 import { ResultsView } from '@/components/marketing-plan/ResultsView';
 import { searchReportingEnabled } from '@/lib/search-reporting/flag';
+import { useSharedClientKeywords } from '@/components/guided-setup/ClientKeywordProvider';
 import { keywordTrackingEnabled } from '@/lib/keyword-tracking/flag';
 import { campaignWorkspaceEnabled } from '@/lib/campaign-workspace/flag';
 import { identityFromClient } from '@/lib/campaign-workspace/sources';
@@ -97,6 +98,8 @@ export default function ClientDetailPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const id = params.id as string;
+    const sharedKeywords = useSharedClientKeywords(id);
+    const showRankings = keywordTrackingEnabled() || sharedKeywords;
     const { organization, memberships } = useOrganization();
     const { clients } = useClients();
     const { isOwner, displayName, isLoading: memberLoading, userId, role } = useCurrentMember();
@@ -184,9 +187,9 @@ export default function ClientDetailPage() {
             return;
         }
         const knownTabs = ['overview', 'projects', 'campaign', 'tasks', 'deliverables', 'integrations', 'insights', 'changes', 'keyword-rankings', 'inventory', 'topical-map', 'content', 'portal'];
-        if (keywordTrackingEnabled()) knownTabs.push('rankings');
+        if (showRankings) knownTabs.push('rankings');
         if (campaignWorkspaceEnabled()) knownTabs.push(CAMPAIGN_WORKSPACE_TAB);
-        const opportunity = readOpportunityRoute(searchKey, { keywordTracking: keywordTrackingEnabled() });
+        const opportunity = readOpportunityRoute(searchKey, { keywordTracking: showRankings });
         if (opportunity.rewrite) {
             const url = new URL(window.location.href);
             if (url.search !== opportunity.rewrite) {
@@ -222,7 +225,7 @@ export default function ClientDetailPage() {
             setOpportunityRange(parseOpportunityRange(query.get('range')));
         }
         if (query.has('integrationSuccess') || query.has('integrationError')) setActiveTabState('integrations');
-    }, [id, searchKey]);
+    }, [id, searchKey, showRankings]);
 
     // The vault tab exists only after the allowlist resolves true. A shared
     // ?tab=vault link stays on Summary while the flag is off.
@@ -705,8 +708,8 @@ export default function ClientDetailPage() {
                     range={opportunityRange}
                     showFreshness={v2On && searchReportingEnabled()}
                     onView={(next) => {
-                        const search = withOpportunityView(window.location.search, next, { keywordTracking: keywordTrackingEnabled() });
-                        const route = readOpportunityRoute(search, { keywordTracking: keywordTrackingEnabled() });
+                        const search = withOpportunityView(window.location.search, next, { keywordTracking: showRankings });
+                        const route = readOpportunityRoute(search, { keywordTracking: showRankings });
                         if (route.tab) {
                             setActiveTabState(route.tab);
                             setOpportunityView(route.view);

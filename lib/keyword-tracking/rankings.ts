@@ -220,8 +220,8 @@ export async function loadRankingWindows(input: {
     now?: Date;
     /** Injected in tests. Omitted uses the signed-in browser client. */
     client?: SearchReportingAdmin | null;
-}): Promise<RankingWindowResult> {
-    if (!keywordTrackingEnabled()) return { enabled: false };
+}, enabled = keywordTrackingEnabled()): Promise<RankingWindowResult> {
+    if (!enabled) return { enabled: false };
     const now = input.now ?? new Date();
     const today = ptToday(now);
     const admin = input.client === undefined

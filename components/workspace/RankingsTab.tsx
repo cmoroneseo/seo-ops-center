@@ -23,6 +23,7 @@ import {
     unmeasuredCannibalization,
     type CannibalizationReport,
 } from '@/lib/keyword-tracking/cannibalization';
+import { useSharedClientKeywords } from '@/components/guided-setup/ClientKeywordProvider';
 import { keywordTrackingEnabled } from '@/lib/keyword-tracking/flag';
 import { loadTrackedKeywordGsc, type TrackedKeywordGscRow } from '@/lib/keyword-tracking/gsc-read';
 import { splitKeywordPaste } from '@/lib/keyword-tracking/plan';
@@ -79,7 +80,8 @@ export function RankingsTab({
     organizationId: string;
     clientId: string;
 }) {
-    const enabled = keywordTrackingEnabled();
+    const sharedKeywords = useSharedClientKeywords(clientId);
+    const enabled = keywordTrackingEnabled() || sharedKeywords;
     const [keywords, setKeywords] = useState<RankingsKeyword[]>([]);
     const [notes, setNotes] = useState<RankingsNote[]>([]);
     const [rows, setRows] = useState<RankingsDisplayRow[]>([]);
@@ -101,14 +103,14 @@ export function RankingsTab({
     const [clickDetail, setClickDetail] = useState('');
 
     const refresh = useCallback(async (isCancelled: () => boolean = () => false) => {
-        if (!keywordTrackingEnabled()) return;
+        if (!enabled) return;
         setLoading(true);
         setGscNote('');
         setMeasured(null);
         setClickDetail('');
         const [snapshot, termsResult] = await Promise.all([
-            loadRankings({ organizationId, clientId }),
-            loadBrandTerms({ organizationId, clientId }),
+            loadRankings({ organizationId, clientId }, enabled),
+            loadBrandTerms({ organizationId, clientId }, enabled),
         ]);
         if (isCancelled()) return;
         setKeywords(snapshot.keywords);
@@ -123,7 +125,7 @@ export function RankingsTab({
             setTermError(termsResult.error);
             setTermMessage('');
         }
-        const period = await loadRankingWindows({ organizationId, clientId });
+        const period = await loadRankingWindows({ organizationId, clientId }, enabled);
         if (isCancelled() || !period.enabled) {
             if (!isCancelled()) setLoading(false);
             return;
@@ -149,7 +151,7 @@ export function RankingsTab({
                 organizationId,
                 clientId,
                 window: period.current,
-            });
+            }, enabled);
             if (isCancelled() || !clicks.enabled) {
                 if (!isCancelled()) setLoading(false);
                 return;
@@ -179,7 +181,7 @@ export function RankingsTab({
                 keywords: snapshot.keywords.map(keyword => ({ id: keyword.id, keyword: keyword.keyword })),
                 current: period.current,
                 compare: period.compare,
-            });
+            }, enabled);
             if (isCancelled() || !gsc.enabled) {
                 if (!isCancelled()) setLoading(false);
                 return;
@@ -199,7 +201,7 @@ export function RankingsTab({
         }
         setRows(rankingsDisplayRows(snapshot.keywords, gscRows));
         setLoading(false);
-    }, [organizationId, clientId]);
+    }, [organizationId, clientId, enabled]);
 
     useEffect(() => {
         if (!enabled) return;
@@ -214,7 +216,7 @@ export function RankingsTab({
 
     async function onSubmit(event: FormEvent) {
         event.preventDefault();
-        if (!keywordTrackingEnabled() || busy) return;
+        if (!enabled || busy) return;
         setBusy(true);
         setMessage('');
         const result = await addTrackedKeywords({
@@ -222,7 +224,7 @@ export function RankingsTab({
             clientId,
             entries: splitKeywordPaste(draft),
             source: 'paste',
-        });
+        }, enabled);
         if (result.wrote) {
             setDraft('');
             await refresh();
@@ -232,10 +234,10 @@ export function RankingsTab({
     }
 
     async function onAddTerm(term: string, kind: BrandTermKind) {
-        if (!keywordTrackingEnabled() || termBusy) return false;
+        if (!enabled || termBusy) return false;
         setTermBusy(true);
         setTermMessage('');
-        const result = await addBrandTerm({ organizationId, clientId, term, kind });
+        const result = await addBrandTerm({ organizationId, clientId, term, kind }, enabled);
         setTermMessage(result.message);
         if (result.ok) await refresh();
         setTermBusy(false);
@@ -243,10 +245,10 @@ export function RankingsTab({
     }
 
     async function onUpdateTerm(id: string, term: string, kind: BrandTermKind) {
-        if (!keywordTrackingEnabled() || termBusy) return false;
+        if (!enabled || termBusy) return false;
         setTermBusy(true);
         setTermMessage('');
-        const result = await updateBrandTerm({ organizationId, clientId, id, term, kind });
+        const result = await updateBrandTerm({ organizationId, clientId, id, term, kind }, enabled);
         setTermMessage(result.message);
         if (result.ok) await refresh();
         setTermBusy(false);
@@ -254,10 +256,10 @@ export function RankingsTab({
     }
 
     async function onRemoveTerm(id: string) {
-        if (!keywordTrackingEnabled() || termBusy) return false;
+        if (!enabled || termBusy) return false;
         setTermBusy(true);
         setTermMessage('');
-        const result = await removeBrandTerm({ organizationId, clientId, id });
+        const result = await removeBrandTerm({ organizationId, clientId, id }, enabled);
         setTermMessage(result.message);
         if (result.ok) await refresh();
         setTermBusy(false);

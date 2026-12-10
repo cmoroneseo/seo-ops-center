@@ -7,6 +7,7 @@ import { PerformanceFreshness } from '@/components/opportunities/PerformanceFres
 import { SearchDashboard } from '@/components/search-dashboard/SearchDashboard';
 import { RankingsTab } from '@/components/workspace/RankingsTab';
 import { SiteInventoryTab } from '@/components/workspace/SiteInventoryTab';
+import { useSharedClientKeywords } from '@/components/guided-setup/ClientKeywordProvider';
 import { keywordTrackingEnabled } from '@/lib/keyword-tracking/flag';
 import {
     opportunityViews,
@@ -38,7 +39,8 @@ export function OpportunitiesTab({
     onRange: (range: OpportunityRange) => void;
     onConnections: () => void;
 }) {
-    const tracking = keywordTrackingEnabled();
+    const sharedKeywords = useSharedClientKeywords(clientId);
+    const tracking = keywordTrackingEnabled() || sharedKeywords;
     const views = opportunityViews(tracking);
     const selected = views.some(item => item.id === view) ? view : 'performance';
 

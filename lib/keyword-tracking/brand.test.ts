@@ -330,8 +330,8 @@ test('keyword tracking off makes no Supabase calls for brand terms or clicks', a
         assert.equal(html, '');
         const tab = readFileSync(new URL('../../components/workspace/RankingsTab.tsx', import.meta.url), 'utf8');
         const refresh = tab.slice(tab.indexOf('const refresh = useCallback'), tab.indexOf('useEffect(() =>'));
-        assert.match(refresh, /if \(!keywordTrackingEnabled\(\)\) return;/);
-        assert.ok(refresh.indexOf('loadBrandTerms(') > refresh.indexOf('keywordTrackingEnabled()'));
+        assert.match(refresh, /if \(!enabled\) return;/);
+        assert.ok(refresh.indexOf('loadBrandTerms(') > refresh.indexOf('if (!enabled)'));
         assert.ok(refresh.indexOf('loadBrandClicks(') > refresh.indexOf('loadRankingWindows('));
         assert.ok(refresh.indexOf('loadTrackedKeywordGsc(') > refresh.indexOf('loadBrandClicks('));
         assert.equal(tab.includes('createClient('), false);

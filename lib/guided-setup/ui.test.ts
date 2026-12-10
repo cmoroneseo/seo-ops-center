@@ -81,7 +81,7 @@ test('wizard persists skip and unskip, including skip on the final step', async 
         back() {}, forward() {}, refresh() {}, hmrRefresh() {}, prefetch() {}, replace() {}, push,
     };
     await act(async () => root.render(createElement(AppRouterContext.Provider, { value: router },
-        createElement(GuidedSetupWizard, { clientId, googleAccess, steps: progress.steps, skippedSteps: [] }),
+        createElement(GuidedSetupWizard, { clientId, googleAccess, skippedSteps: [], clientKeywords: [], rivals: [] }),
     )));
     assert.equal(container.querySelectorAll('nav li').length, 5);
     assert.equal(container.querySelector('h2')?.textContent, 'Connect tracking');
@@ -98,7 +98,8 @@ test('wizard persists skip and unskip, including skip on the final step', async 
     await click('Skip');
     assert.deepEqual(actions, [{ action: 'skip', step: 'connect-tracking' }]);
     assert.match(container.querySelector('nav')?.textContent ?? '', /Connect trackingSkipped/);
-    assert.ok(container.querySelector(`a[href="/workspace/${clientId}?tab=topical-map&setup=keywords"]`));
+    assert.ok(container.querySelector(`a[href="/api/clients/${clientId}/keywords/export?format=semrush"]`));
+    assert.match(container.textContent ?? '', /Track in Search Console/);
     await click('Connect tracking');
     await click('Unskip');
     assert.deepEqual(actions.at(-1), { action: 'unskip', step: 'connect-tracking' });
@@ -108,4 +109,49 @@ test('wizard persists skip and unskip, including skip on the final step', async 
     await click('Skip');
     assert.deepEqual(actions.at(-1), { action: 'skip', step: 'turn-on-tools' });
     assert.equal(push.mock.calls[0]?.arguments[0], `/workspace/${clientId}?tab=overview`);
+});
+
+test('the wizard tracks selected shared keywords and updates progress on deactivation', async t => {
+    const { root, container } = mount(t);
+    const keyword = {
+        id: '44444444-4444-4444-8444-444444444444', keyword: 'Roof repair',
+        normalizedKey: 'roof repair', intent: 'local' as const, service: 'Roofing',
+        location: 'Austin', priority: 1, source: 'manual' as const, active: true, tags: [],
+    };
+    const requests: unknown[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+        requests.push([url, init.method, JSON.parse(String(init.body))]);
+        return init.method === 'POST'
+            ? Response.json({ ok: true, message: 'Tracked 1 keyword.' })
+            : Response.json({ keyword: { ...keyword, active: false } });
+    });
+    const router: AppRouterInstance = {
+        back() {}, forward() {}, refresh() {}, hmrRefresh() {}, prefetch() {}, replace() {}, push() {},
+    };
+    await act(async () => root.render(createElement(AppRouterContext.Provider, { value: router },
+        createElement(GuidedSetupWizard, { clientId, googleAccess, skippedSteps: [], clientKeywords: [keyword], rivals: ['rival.example'] }),
+    )));
+    const nav = container.querySelector('nav');
+    const step = [...nav!.querySelectorAll('button')].find(button => button.textContent?.includes('Keywords & competitors'));
+    assert.match(step?.textContent ?? '', /Done/);
+    await act(async () => step?.click());
+    assert.match(container.querySelector('section')?.textContent ?? '', /Roofing · Austin · Priority 1/);
+    assert.match(container.querySelector('section')?.textContent ?? '', /rival\.example/);
+    const track = [...container.querySelectorAll('button')].find(button => button.textContent === 'Track in Search Console');
+    assert.ok(track?.disabled);
+    const select = container.querySelector<HTMLInputElement>('input[aria-label="Select Roof repair for tracking"]');
+    assert.ok(select);
+    await act(async () => select.click());
+    assert.equal(track.disabled, false);
+    await act(async () => track.click());
+    assert.ok(container.querySelector(`a[href="/workspace/${clientId}?tab=rankings"]`));
+
+    const deactivate = container.querySelector<HTMLButtonElement>('button[aria-label="Deactivate Roof repair"]');
+    assert.ok(deactivate);
+    await act(async () => deactivate.click());
+    assert.match(step?.textContent ?? '', /Not started/);
+    assert.deepEqual(requests, [
+        [`/api/clients/${clientId}/keywords/promote`, 'POST', { ids: [keyword.id] }],
+        [`/api/clients/${clientId}/keywords`, 'PATCH', { id: keyword.id, active: false }],
+    ]);
 });

@@ -14,7 +14,7 @@ export async function middleware(request: NextRequest) {
     const { pathname } = request.nextUrl
     const stationRoute = stationRouteFamily(pathname, request.method)
     if (stationRoute && !stationLineEnabled()) return new NextResponse(null, { status: 404 })
-    const guidedSetupRoute = /^(?:\/api\/clients\/([^/]+)\/guided-setup|\/workspace\/([^/]+)\/setup)\/?$/.exec(pathname)
+    const guidedSetupRoute = /^(?:\/api\/clients\/([^/]+)\/(?:guided-setup|keywords(?:\/(?:export|promote))?)|\/workspace\/([^/]+)\/setup)\/?$/.exec(pathname)
     if (guidedSetupRoute && !guidedSetupEnabledForClient(guidedSetupRoute[1] ?? guidedSetupRoute[2])) {
         return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
     }

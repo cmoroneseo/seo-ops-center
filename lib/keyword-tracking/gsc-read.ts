@@ -273,8 +273,8 @@ export async function loadTrackedKeywordGsc(input: {
     client?: SearchReportingAdmin | null;
     /** Reports may restrict rollups to days Search Console marked final. */
     finalizedOnly?: boolean;
-}): Promise<KeywordGscLoadResult> {
-    if (!keywordTrackingEnabled()) return { enabled: false };
+}, enabled = keywordTrackingEnabled()): Promise<KeywordGscLoadResult> {
+    if (!enabled) return { enabled: false };
     if (!validGscWindow(input.current) || !validGscWindow(input.compare)) {
         return { enabled: true, ok: false, error: 'Invalid date window.' };
     }

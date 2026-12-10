@@ -4,6 +4,9 @@ import { SeoPlanStageListProvider } from '@/components/seo-plan/use-seo-plan-sta
 import { SeoPlanV2Provider } from '@/components/seo-plan/use-seo-plan-v2';
 import { resolveSessionOrganization } from '@/lib/reports/session-org';
 import { seoPlanStageListEnabled, seoPlanV2Enabled } from '@/lib/seo-plan/flags';
+import { ClientKeywordProvider } from '@/components/guided-setup/ClientKeywordProvider';
+import { guidedSetupEnabledForClient } from '@/lib/guided-setup/flags';
+import { requireClientOrgMember } from '@/lib/security/tenant-authz';
 
 /**
  * The client workspace is a client page. Resolve the Plan v2 flag and the
@@ -11,9 +14,15 @@ import { seoPlanStageListEnabled, seoPlanV2Enabled } from '@/lib/seo-plan/flags'
  */
 export default async function WorkspaceClientLayout({
     children,
+    params,
 }: {
     children: React.ReactNode;
+    params: Promise<{ id: string }>;
 }) {
+    const { id } = await params;
+    const keywordAccess = guidedSetupEnabledForClient(id)
+        ? await requireClientOrgMember(id)
+        : null;
     let enabled: boolean | null = null;
     let stageList = false;
     try {
@@ -29,7 +38,11 @@ export default async function WorkspaceClientLayout({
     return (
         <SeoPlanV2Provider enabled={enabled}>
             <SeoPlanStageListProvider enabled={stageList}>
-                <AiSearchProvider value={gscAiSearchEnabled()}>{children}</AiSearchProvider>
+                <AiSearchProvider value={gscAiSearchEnabled()}>
+                    <ClientKeywordProvider value={keywordAccess?.ok ? keywordAccess.clientId : null}>
+                        {children}
+                    </ClientKeywordProvider>
+                </AiSearchProvider>
             </SeoPlanStageListProvider>
         </SeoPlanV2Provider>
     );
