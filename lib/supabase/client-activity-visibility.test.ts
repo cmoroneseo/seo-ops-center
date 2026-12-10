@@ -16,6 +16,11 @@ test('guided setup audit events are internal', () => {
     assert.equal(isClientVisibleEvent('setup.plan_item_auto_tick_undone'), false);
 });
 
+test('Basecamp task sync audit events are internal', () => {
+    assert.equal(isClientVisibleEvent('task.due_date_synced'), false);
+    assert.equal(isClientVisibleEvent('task.description_synced'), false);
+});
+
 test('the work itself stays visible', () => {
     for (const eventType of ['task.completed', 'task.created', 'deliverable.published']) {
         assert.equal(isClientVisibleEvent(eventType), true, eventType);
