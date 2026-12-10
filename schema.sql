@@ -28238,7 +28238,7 @@ begin
       'scheduledOn', v_scheduled_on,
       'scheduledTime', to_char(v_scheduled_on + v_scheduled_time, 'HH24:MI'),
       'scheduledAt', to_char(
-        (v_scheduled_on + coalesce(v_scheduled_time, '00:00'::time)) at time zone 'America/Los_Angeles',
+        (v_scheduled_on + v_scheduled_time) at time zone 'America/Los_Angeles',
         'YYYY-MM-DD"T"HH24:MI:SS"Z"'
       ),
       'holdReason', v_hold_reason,

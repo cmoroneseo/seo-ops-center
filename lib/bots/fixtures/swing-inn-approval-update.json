@@ -1,13 +1,19 @@
 {
-  "approval": { "approvedBy": "Cassidy" },
-  "items": [
-    { "position": 1, "version": 3, "status": "published", "scheduledDate": "2026-12-10" },
-    { "position": 4, "version": 4, "status": "scheduled", "scheduledDate": "2026-12-11", "scheduledTime": "09:00" },
-    { "position": 3, "version": 3, "status": "scheduled", "scheduledDate": "2026-12-12", "scheduledTime": "09:00" },
-    { "position": 5, "version": 2, "status": "scheduled", "scheduledDate": "2026-12-15", "scheduledTime": "09:00" },
-    { "position": 2, "version": 5, "status": "scheduled", "scheduledDate": "2026-12-16", "scheduledTime": "09:00" },
-    { "position": 6, "version": 4, "status": "scheduled", "scheduledDate": "2026-12-17", "scheduledTime": "09:00" },
-    { "position": 8, "version": 2, "status": "scheduled", "scheduledDate": "2026-12-29", "scheduledTime": "09:00" },
-    { "position": 7, "version": 1, "status": "on_hold", "holdReason": "Waiting on Christmas Eve, New Year's Eve and New Year's Day hours." }
-  ]
+  "approved": {
+    "approval": { "approvedBy": "Cassidy" },
+    "items": [
+      { "position": 1, "version": 3, "status": "published", "scheduledDate": "2026-12-10" },
+      { "position": 4, "version": 4, "status": "scheduled", "scheduledDate": "2026-12-11", "scheduledTime": "09:00" },
+      { "position": 3, "version": 3, "status": "scheduled", "scheduledDate": "2026-12-12", "scheduledTime": "09:00" },
+      { "position": 5, "version": 2, "status": "scheduled", "scheduledDate": "2026-12-15", "scheduledTime": "09:00" },
+      { "position": 2, "version": 5, "status": "scheduled", "scheduledDate": "2026-12-16", "scheduledTime": "09:00" },
+      { "position": 6, "version": 4, "status": "scheduled", "scheduledDate": "2026-12-17", "scheduledTime": "09:00" },
+      { "position": 8, "version": 2, "status": "scheduled", "scheduledDate": "2026-12-29", "scheduledTime": "09:00" }
+    ]
+  },
+  "onHold": {
+    "items": [
+      { "position": 7, "version": 1, "status": "on_hold", "holdReason": "Waiting on Christmas Eve, New Year's Eve and New Year's Day hours." }
+    ]
+  }
 }

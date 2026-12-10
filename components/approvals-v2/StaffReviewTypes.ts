@@ -1,5 +1,6 @@
 import type { GbpPostPayload } from '@/lib/gbp-approvals/registry';
 import type { OutlineSection } from '@/lib/approvals-v2/page-body';
+import type { ItemPublishingFields } from '@/lib/approvals-v2/publishing-display';
 import type { PagePayload } from '@/lib/approvals-v2/registry';
 import type { ReviewStatus, StaffDecision, StaffReview, StaffReviewTag } from '@/lib/approvals-v2/staff-review';
 import type { StaffInternalFeedback } from '@/lib/internal-review/model';
@@ -19,7 +20,7 @@ export interface ReviewVersion {
   created_at: string;
 }
 
-export interface StaffReviewItem {
+export interface StaffReviewItem extends ItemPublishingFields {
   id: string;
   position: number;
   item_type: string;

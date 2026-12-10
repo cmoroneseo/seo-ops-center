@@ -49,6 +49,8 @@ test('Premium renders a GBP update with null offer dates and an enabled Send bef
   assert.match(html, /Item 1 of 1.*GBP update.*v1/);
   assert.match(html, /class="ar-meta">.*1 GBP post.*Dec 7.*Draft — the client can’t see this yet/);
   assert.match(html, /<dt>Type<\/dt><dd>GBP update<\/dd>/);
+  assert.match(html, /<dt>Planned<\/dt><dd>Monday, December 7, 2026<\/dd>/);
+  assert.match(html, /<time dateTime="2026-12-07">Mon, Dec 7, 2026<\/time>/i);
   assert.match(html, /Holiday hours changed/);
   assert.match(html, /Our December opening hours have changed/);
   assert.match(html, /class="gbp-post gbp-post-compact"/);
@@ -58,6 +60,44 @@ test('Premium renders a GBP update with null offer dates and an enabled Send bef
   assert.match(html, /<button class="ar-button ar-send ar-send-ink" type="button" aria-busy="false"/);
   assert.match(html, /class="ar-button ar-approve" aria-disabled="false"/);
   assert.doesNotMatch(html, /Offer runs|<dt>Terms|Invalid Date|Photo needed|couldn’t load this item/i);
+  assert.doesNotMatch(html, /Scheduled|Published|On hold|Approved internally by/);
+});
+
+test('staff item row, preview, and details show the item schedule and internal approval', () => {
+  const fixture = data(update);
+  Object.assign(fixture.items[0], {
+    publish_status: 'scheduled',
+    scheduled_on: '2026-12-10',
+    scheduled_time: '09:00:00',
+    internal_approved_by: 'Cassidy',
+    internal_approved_at: '2026-12-11T02:00:00Z',
+  });
+  const html = renderToStaticMarkup(createElement(StaffReviewView, { data: fixture }));
+  const doc = new JSDOM(html).window.document;
+  assert.match(doc.querySelector('.ar-meta')!.textContent!, /Dec 10/);
+  assert.match(doc.querySelector('.gbp-post-header')!.textContent!, /Thu, Dec 10 · 9:00 AM PT/);
+  for (const selector of ['.ar-row', '.ar-pane']) {
+    const content = doc.querySelector(selector)!.textContent!;
+    assert.match(content, /Thu, Dec 10 · 9:00 AM PT/);
+    assert.match(content, /Scheduled/);
+    assert.match(content, /Approved internally by Cassidy · Dec 10, 2026/);
+  }
+  assert.doesNotMatch(doc.body.textContent!, /Dec 7|December 7/);
+});
+
+test('staff item row and details show the hold reason and suppress the content date', () => {
+  const fixture = data(update);
+  const holdReason = 'Waiting on holiday hours.';
+  Object.assign(fixture.items[0], { publish_status: 'on_hold', scheduled_on: null, hold_reason: holdReason });
+  const html = renderToStaticMarkup(createElement(StaffReviewView, { data: fixture }));
+  const doc = new JSDOM(html).window.document;
+  for (const selector of ['.ar-row', '.ar-pane']) {
+    const content = doc.querySelector(selector)!.textContent!;
+    assert.match(content, /No date/);
+    assert.match(content, /On hold/);
+    assert.ok(content.includes(holdReason));
+  }
+  assert.doesNotMatch(doc.body.textContent!, /Dec 7|December 7|Approved internally by/);
 });
 
 test('Option B uses released page content and client status after sending', () => {

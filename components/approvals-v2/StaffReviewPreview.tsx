@@ -5,6 +5,7 @@ import { AlertTriangle, Check, Clock, ExternalLink, FileText, Image as ImageIcon
 import { GbpPostPreview } from '@/components/gbp-approvals/GbpPostPreview';
 import { VideoPreview } from '@/components/gbp-approvals/VideoPreview';
 import { monthDay, offerRange, weekday } from '@/components/gbp-approvals/sample';
+import { displaySchedule, internalApprovalLine, publishStatusLabel } from '@/lib/approvals-v2/publishing-display';
 import { nodeText, safeUrl, sanitizeDoc, type PageNode } from '@/lib/approvals-v2/page-doc';
 import { characterCount, gbpCharacterLimit, isPhoneCta, type ReviewStatus } from '@/lib/approvals-v2/staff-review';
 import { versionPhotoPaths } from '@/lib/gbp-approvals/photos';
@@ -20,6 +21,12 @@ export const statusText = (status: ReviewStatus, draft: boolean) => status === '
 export function ReviewChip({ kind, children }: { kind: ReviewStatus | 'blocker' | 'photo'; children: ReactNode }) {
   const Icon = { approved: Check, changes_requested: Pencil, pending: Clock, blocker: AlertTriangle, photo: ImageIcon }[kind];
   return <span className={`ar-chip ar-chip-${kind}`}><Icon size={14} strokeWidth={2.4} aria-hidden />{children}</span>;
+}
+
+const publishingChip = { scheduled: 'pending', published: 'approved', on_hold: 'blocker' } as const;
+
+export function PublishingBadge({ status }: { status: StaffReviewItem['publish_status'] }) {
+  return status ? <ReviewChip kind={publishingChip[status]}>{publishStatusLabel(status)}</ReviewChip> : null;
 }
 
 export function reviewDate(version: ReviewVersion | null) {
@@ -148,13 +155,16 @@ export function StaffItemPreview({ data, item, version, position, draft, canEdit
   let extra: ReactNode;
   let url: string | null = null;
   let editLabel = 'Edit item';
+  const itemSchedule = displaySchedule(item);
+  const approval = internalApprovalLine(item);
+  const holdReason = item.publish_status === 'on_hold' ? item.hold_reason : null;
 
   if (isGbp) {
     editLabel = 'Edit post';
     const range = offerRange(payload);
     const body = payload.body ?? '';
     const cta = payload.ctaLabel ?? '';
-    const planned = weekday(payload.scheduledDate) ? plannedDateFormat.format(new Date(payload.scheduledDate)) : '—';
+    const planned = itemSchedule || (weekday(payload.scheduledDate) ? plannedDateFormat.format(new Date(payload.scheduledDate)) : '—');
     const picker = photoPaths.length > 1 && <div className="ar-google-photo-picker" role="group" aria-label="Post photos">
         {photoPaths.map((path, index) => <button type="button" key={index} className="ar-google-thumb"
           aria-label={`Select photo ${index + 1} of ${photoPaths.length}`} aria-pressed={index === photoIndex}
@@ -178,6 +188,7 @@ export function StaffItemPreview({ data, item, version, position, draft, canEdit
         post={{ ...payload, title, scheduled: payload.scheduledDate }} sources={sources} videoSrc={videoSrc} videoPosterSrc={videoPosterSrc} photoIndex={photoIndex} onPhotoChange={setPhotoIndex}
         staff={{
           expanded: full,
+          scheduleLabel: itemSchedule || undefined,
           enlargeLabel: `Enlarge ${photoName} for item ${position}`,
           enlargeRef: photoTrigger,
           onEnlarge: () => setEnlarge(true),
@@ -232,10 +243,11 @@ export function StaffItemPreview({ data, item, version, position, draft, canEdit
     url = pageUrl(client?.domain, payload.slug);
     preview = <PagePreview payload={payload} photoUrl={photo} images={data.photos} staffMode={blog ? 'blog' : 'page'} />;
     if (full && !blog && photo) preview = <>{preview}<PagePreview payload={payload} images={data.photos} staffMode="page" /></>;
+    const planned = itemSchedule || monthDay(payload.plannedDate);
     detail = <Facts rows={[
       ['Content type', type],
       ['URL', url ? <a className="ar-fact-link" href={url} target="_blank" rel="noreferrer">/{payload.slug}</a> : `/${payload.slug}`],
-      ...(payload.plannedDate ? [['Planned', monthDay(payload.plannedDate)] as [string, ReactNode]] : []),
+      ...(planned || payload.plannedDate ? [['Planned', planned] as [string, ReactNode]] : []),
       ...(blog ? [
         ['Target keyword', payload.targetKeyword || 'Keyword needed'],
         ['Length', `${facts.words.toLocaleString('en-US')} words · ${Math.max(1, Math.ceil(facts.words / 220))} min read`],
@@ -283,6 +295,10 @@ export function StaffItemPreview({ data, item, version, position, draft, canEdit
       <div className="ar-item-details">
         <div className="ar-mobile-status">{status}</div>
         <h2 id="ar-item-title" tabIndex={-1} ref={titleRef}>{title}</h2>
+        {(approval || holdReason) && <div className="ar-fine mt-1">
+          {approval && <p>{approval}</p>}
+          {holdReason && <p>{holdReason}</p>}
+        </div>}
         {detail}
         {!draft && canEdit && item.version && <p className="ar-fine">Editing creates version {item.version.version_no + 1}.</p>}
         <div className="ar-item-tools">

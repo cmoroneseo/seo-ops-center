@@ -162,9 +162,8 @@ function offsetMilliseconds(instant: number): number {
 
 /** Matches PostgreSQL's PT wall-clock conversion, including DST transition hours. */
 export function ptWallTimeToIso(date: string | null, time: string | null = null): string | null {
-    const clock = time ?? '00:00';
-    if (!isDate(date) || !isClock(clock)) return null;
-    const wall = Date.parse(`${date}T${clock}:00Z`);
+    if (!isDate(date) || !isClock(time)) return null;
+    const wall = Date.parse(`${date}T${time}:00Z`);
     const day = 86_400_000;
     const before = wall - offsetMilliseconds(wall - day);
     const after = wall - offsetMilliseconds(wall + day);

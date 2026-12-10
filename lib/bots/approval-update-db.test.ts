@@ -222,6 +222,8 @@ test('the RPC rejects stale, duplicate, missing, invalid, and mockup items atomi
     });
     for (const items of [
         [scheduled, { ...scheduled, position: undefined, itemId: itemId(1) }],
+        [{ ...scheduled, status: 'published', scheduledOn: undefined, scheduledTime: undefined }],
+        [{ ...scheduled, scheduledTime: undefined }],
         [scheduled, { ...scheduled, position: 2, version: 5, scheduledOn: '2026-02-30' }],
         [scheduled, { ...scheduled, position: 2, version: 5, scheduledTime: '24:00' }],
         [scheduled, { ...scheduled, position: 2, version: 5, holdReason: 'Invalid' }],
@@ -253,6 +255,12 @@ test('CHECK constraints enforce publishing and approval state on direct writes',
     ]) {
         await assert.rejects(db.exec(`update approval_items set ${fields}`), /check constraint/, fields);
     }
+    const { rows } = await db.query(`
+        update approval_items set publish_status = 'published', scheduled_on = '2026-12-10'
+        where id = $1
+        returning publish_status, scheduled_on::text, scheduled_time::text
+    `, [itemId(1)]);
+    assert.deepEqual(rows, [{ publish_status: 'published', scheduled_on: '2026-12-10', scheduled_time: null }]);
 });
 
 test('only service_role executes the RPC and audit reads follow the organization membership policy', async t => {
@@ -271,15 +279,29 @@ test('only service_role executes the RPC and audit reads follow the organization
     assert.equal(await auditCount(db), 0);
 });
 
-test('migration 176 applies the Swing Inn batch and preserves the client review statuses', async t => {
+test('Swing Inn updates keep date-only publishing timeless and approval scoped to the approved call', async t => {
     const db = await database(t);
-    const parsed = parseBotApprovalUpdate(swingInn);
-    assert.ok(parsed.ok);
-    const result = await update(db, parsed.command.items, parsed.command.approval);
+    await db.query("update approval_items set status = 'pending' where request_id = $1", [requestId]);
+    const approved = parseBotApprovalUpdate(swingInn.approved);
+    const onHold = parseBotApprovalUpdate(swingInn.onHold);
+    assert.ok(approved.ok);
+    assert.ok(onHold.ok);
+    const result = await update(db, approved.command.items, approved.command.approval);
     assert.ok(result.ok);
     assert.equal(result.requestId, requestId);
-    assert.equal(result.changed, 30);
-    assert.deepEqual(result.items.map(item => item.position), [1, 4, 3, 5, 2, 6, 8, 7]);
+    assert.equal(result.changed, 27);
+    assert.deepEqual(result.items.map(item => item.position), [1, 4, 3, 5, 2, 6, 8]);
+    assert.equal(result.items[0].scheduledOn, '2026-12-10');
+    assert.equal(result.items[0].scheduledTime, null);
+    assert.equal(result.items[0].scheduledAt, null);
+    assert.equal(result.items.find(item => item.position === 4)?.scheduledAt, '2026-12-11T17:00:00Z');
+
+    const held = await update(db, onHold.command.items, onHold.command.approval);
+    assert.ok(held.ok);
+    assert.equal(held.changed, 2);
+    assert.deepEqual(held.items.map(item => item.position), [7]);
+    assert.equal(held.items[0].internalApproval, null);
+
     const stored = await db.query(`
         select i.position, v.version_no, i.status, i.publish_status, i.scheduled_on::text, i.scheduled_time::text,
                i.hold_reason, i.internal_approved_by, i.internal_approved_at, i.internal_approved_version_id
@@ -287,24 +309,26 @@ test('migration 176 applies the Swing Inn batch and preserves the client review 
         where i.request_id = $1 order by i.position
     `, [requestId]);
     assert.deepEqual(stored.rows, [
-        [1, 3, 'approved', 'published', '2026-12-10', null, null],
-        [2, 5, 'pending', 'scheduled', '2026-12-16', '09:00:00', null],
-        [3, 3, 'pending', 'scheduled', '2026-12-12', '09:00:00', null],
-        [4, 4, 'changes_requested', 'scheduled', '2026-12-11', '09:00:00', null],
-        [5, 2, 'pending', 'scheduled', '2026-12-15', '09:00:00', null],
-        [6, 4, 'pending', 'scheduled', '2026-12-17', '09:00:00', null],
-        [7, 1, 'pending', 'on_hold', null, null, "Waiting on Christmas Eve, New Year's Eve and New Year's Day hours."],
-        [8, 2, 'pending', 'scheduled', '2026-12-29', '09:00:00', null],
-    ].map(([position, version_no, status, publish_status, scheduled_on, scheduled_time, hold_reason]) => ({
-        position, version_no, status, publish_status, scheduled_on, scheduled_time, hold_reason,
-        internal_approved_by: 'Cassidy', internal_approved_at: new Date(now),
-        internal_approved_version_id: versionId(Number(position)),
+        [1, 3, 'published', '2026-12-10', null, null],
+        [2, 5, 'scheduled', '2026-12-16', '09:00:00', null],
+        [3, 3, 'scheduled', '2026-12-12', '09:00:00', null],
+        [4, 4, 'scheduled', '2026-12-11', '09:00:00', null],
+        [5, 2, 'scheduled', '2026-12-15', '09:00:00', null],
+        [6, 4, 'scheduled', '2026-12-17', '09:00:00', null],
+        [7, 1, 'on_hold', null, null, "Waiting on Christmas Eve, New Year's Eve and New Year's Day hours."],
+        [8, 2, 'scheduled', '2026-12-29', '09:00:00', null],
+    ].map(([position, version_no, publish_status, scheduled_on, scheduled_time, hold_reason]) => ({
+        position, version_no, status: 'pending', publish_status, scheduled_on, scheduled_time, hold_reason,
+        internal_approved_by: position === 7 ? null : 'Cassidy',
+        internal_approved_at: position === 7 ? null : new Date(now),
+        internal_approved_version_id: position === 7 ? null : versionId(Number(position)),
     })));
-    assert.equal(result.items.find(item => item.position === 4)?.scheduledAt, '2026-12-11T17:00:00Z');
-    assert.equal(await auditCount(db), 30);
-    const replay = await update(db, parsed.command.items, parsed.command.approval);
-    assert.ok(replay.ok);
-    assert.equal(replay.changed, 0);
-    assert.equal(replay.unchanged, true);
-    assert.equal(await auditCount(db), 30);
+    assert.equal(await auditCount(db), 29);
+    for (const { command } of [approved, onHold]) {
+        const replay = await update(db, command.items, command.approval, requestId, '2026-12-10T21:00:00Z');
+        assert.ok(replay.ok);
+        assert.equal(replay.changed, 0);
+        assert.equal(replay.unchanged, true);
+        assert.equal(await auditCount(db), 29);
+    }
 });

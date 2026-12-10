@@ -23,14 +23,18 @@ const scheduled = { ...published, status: 'scheduled', scheduledTime: '09:00' };
 const held = { position: 1, version: 3, status: 'on_hold' };
 
 test('parses the Swing Inn updates and normalizes approval and wall-clock fields for SQL', () => {
-    const parsed = parseBotApprovalUpdate(swingInn);
+    const parsed = parseBotApprovalUpdate(swingInn.approved);
     assert.ok(parsed.ok);
     assert.deepEqual(parsed.command.approval, { approvedBy: 'Cassidy', approvedAt: null });
-    assert.deepEqual(parsed.command.items.map(item => item.position), [1, 4, 3, 5, 2, 6, 8, 7]);
+    assert.deepEqual(parsed.command.items.map(item => item.position), [1, 4, 3, 5, 2, 6, 8]);
     assert.deepEqual(parsed.command.items[0], {
         position: 1, version: 3, status: 'published',
         scheduledOn: '2026-12-10', scheduledTime: null, holdReason: null,
     });
+    const onHold = parseBotApprovalUpdate(swingInn.onHold);
+    assert.ok(onHold.ok);
+    assert.equal(onHold.command.approval, null);
+    assert.deepEqual(onHold.command.items.map(item => item.position), [7]);
     const normalized = parseBotApprovalUpdate({
         approval: { approvedBy: ' Cassidy ', approvedAt: '2026-12-10T09:00:00-08:00' },
         items: [{ itemId: itemId.toUpperCase(), version: 3, status: 'on hold', holdReason: 'Waiting' }],
@@ -42,10 +46,24 @@ test('parses the Swing Inn updates and normalizes approval and wall-clock fields
     });
 });
 
+test('requires a date for published items and a time for scheduled items', () => {
+    const timeless = parseBotApprovalUpdate({ items: [published] });
+    assert.ok(timeless.ok);
+    assert.equal(timeless.command.items[0].scheduledOn, '2026-12-10');
+    assert.equal(timeless.command.items[0].scheduledTime, null);
+    for (const [item, message] of [
+        [{ ...published, scheduledDate: undefined }, /require scheduledDate/],
+        [{ ...scheduled, scheduledTime: undefined }, /require scheduledTime/],
+    ] as const) {
+        const parsed = parseBotApprovalUpdate({ items: [item] });
+        assert.ok(!parsed.ok);
+        assert.match(parsed.error, message);
+    }
+});
+
 test('rejects invalid state combinations, calendar dates, times, selectors, and versions', () => {
     for (const item of [
-        { ...scheduled, scheduledTime: undefined }, { ...scheduled, scheduledDate: undefined },
-        { ...published, scheduledDate: undefined }, { ...published, holdReason: 'Waiting' },
+        { ...scheduled, scheduledDate: undefined }, { ...published, holdReason: 'Waiting' },
         { ...held, scheduledDate: '2026-12-10' }, { ...held, scheduledTime: '09:00' },
         { ...held, holdReason: 'x'.repeat(501) }, { ...held, holdReason: '\ud800' }, { ...held, status: 'approved' },
         { ...published, scheduledDate: '2026-02-30' }, { ...published, scheduledDate: '2025-02-29' },
@@ -107,7 +125,9 @@ test('approval updates are limited to the SEO manager and local SEO specialist',
 test('PT wall time converts to UTC with the correct seasonal offset', () => {
     assert.equal(ptWallTimeToIso('2026-12-11', '09:00'), '2026-12-11T17:00:00.000Z');
     assert.equal(ptWallTimeToIso('2026-07-11', '09:00'), '2026-07-11T16:00:00.000Z');
-    assert.equal(ptWallTimeToIso('2026-12-10', null), '2026-12-10T08:00:00.000Z');
+    assert.equal(ptWallTimeToIso('2026-12-10', null), null);
+    assert.equal(ptWallTimeToIso('2026-12-10'), null);
+    assert.equal(ptWallTimeToIso(null, '09:00'), null);
     assert.equal(ptWallTimeToIso(null, null), null);
     assert.equal(ptWallTimeToIso('2026-03-08', '02:30'), '2026-03-08T10:30:00.000Z');
     assert.equal(ptWallTimeToIso('2026-11-01', '01:30'), '2026-11-01T09:30:00.000Z');
@@ -192,7 +212,11 @@ test('route rejects a disallowed bot without invoking the RPC', async () => {
 });
 
 test('route takes tenant scope from the key and rejects a supplied organizationId', async () => {
-    const fixture = routeFixture({ name: ' Local-SEO-Specialist ' });
+    const result = {
+        ok: true, requestId, changed: 2,
+        items: [{ itemId, status: 'published', scheduledOn: '2026-12-10', scheduledTime: null, scheduledAt: null }],
+    };
+    const fixture = routeFixture({ name: ' Local-SEO-Specialist ', rpc: { data: result } });
     const rejected = await fixture.send(JSON.stringify({ items: [published], organizationId: actorId }));
     assert.equal(rejected.status, 403);
     assert.equal((await rejected.json()).code, 'forbidden');
@@ -201,7 +225,7 @@ test('route takes tenant scope from the key and rejects a supplied organizationI
     const response = await fixture.send();
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(await response.json(), { ok: true, requestId, changed: 2, items: [] });
+    assert.deepEqual(await response.json(), result);
     assert.deepEqual(fixture.calls, [{
         p_organization_id: orgId, p_request_id: requestId, p_actor_id: actorId, p_bot_key_id: keyId,
         p_approval: null,
