@@ -444,7 +444,7 @@ test('schedule and content events sync the canonical to-do without trusting the 
             due_date: due_on ? '2026-12-11T00:00:00.000Z' : null,
             description: 'Updated',
             custom_fields: { kept: true, basecamp_description_html: '<p>Updated</p>' },
-        }, ['due_date', 'description', 'basecamp_description_html'], '2026-08-24T23:00:00.000Z', completionPayload.creator.name]]);
+        }, ['due_date', 'description'], '2026-08-24T23:00:00.000Z', completionPayload.creator.name]]);
         assert.deepEqual(calls.updated, kind === 'todo_changed' ? ['done'] : []);
     }
 });
@@ -455,7 +455,7 @@ test('unchanged content produces no write or activity', async () => {
         provider: {
             isConfigured: () => true,
             async getTodo() {
-                return { id: 77, completed: false, due_on: '2026-12-07', description: 'Old description' };
+                return { id: 77, completed: false, due_on: '2026-12-07', description: '<p>Old description</p>' };
             },
         },
     });
@@ -472,6 +472,25 @@ test('unchanged content produces no write or activity', async () => {
     assert.deepEqual(await responseBody(response), { ok: true, skipped: 'no field change needed' });
     assert.deepEqual(calls.synced, []);
     assert.deepEqual(calls.updated, []);
+});
+
+test('a completion-only save includes the mirror without changing the date or description text', async t => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value } = dependencies({
+        provider: {
+            isConfigured: () => true,
+            async getTodo() {
+                return { id: 77, completed: true, due_on: '2026-12-11', description: '<p>Updated</p>' };
+            },
+        },
+    });
+    const save = t.mock.method(value, 'syncTodoFields');
+    const response = await createBasecampWebhookPost(value)(request(completionPayload));
+    assert.equal((await responseBody(response)).action, 'completed');
+    assert.deepEqual(save.mock.calls[0].arguments.slice(1), [
+        { custom_fields: { kept: true, basecamp_description_html: '<p>Updated</p>' } },
+        [], value.now(), completionPayload.creator.name, { status: 'done', logReopen: false },
+    ]);
 });
 
 test('unscheduling preserves the app due date by default', async t => {

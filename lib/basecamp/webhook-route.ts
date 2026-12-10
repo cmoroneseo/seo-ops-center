@@ -199,13 +199,13 @@ export function createBasecampWebhookPost(dependencies: Dependencies) {
             if (syncFields && !isStep && !hasBasecampTodoFields(recording)) {
                 return json({ error: 'Basecamp to-do fields unavailable' }, 503);
             }
-            const { patch, changes } = syncFields && (isStep || hasBasecampTodoFields(recording))
-                ? applyBasecampTodoToTask(task, recording, basecampTodoSyncOptions())
-                : { patch: {}, changes: [] };
             const status = syncStatus
                 ? basecampCompletionStatus(task, recording.completed, isStep ? 'reconcile' : 'webhook')
                 : null;
             const completion = status && status !== 'plan-reopen' ? { status, logReopen: isStep } : undefined;
+            const { patch, changes } = applyBasecampTodoToTask(task, recording, basecampTodoSyncOptions(), {
+                syncFields, completion: completion?.status,
+            });
             if (changes.length || completion) {
                 const changed = await dependencies.syncTodoFields(
                     task, patch, changes, dependencies.now(), payload.actorName, completion,

@@ -165,7 +165,10 @@ export async function middleware(request: NextRequest) {
     if (!user && !isPublicRoute(pathname) && !isReviewPortal && !isWebhookRoute && !isPortalEntry && !pathname.startsWith('/auth')) {
         if (
             /^\/api\/approval-requests\/[^/]+\/internal-links$/.test(pathname) ||
-            (request.method === 'POST' && /^\/api\/timesheets\/ledger\/[^/]+\/review$/.test(pathname))
+            (request.method === 'POST' && (
+                pathname === '/api/integrations/basecamp/reconcile-scope' ||
+                /^\/api\/timesheets\/ledger\/[^/]+\/review$/.test(pathname)
+            ))
         ) {
             return NextResponse.json({ error: 'Unauthorized', code: 'unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
         }

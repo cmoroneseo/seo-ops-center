@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fc from 'fast-check';
+import { taskDescriptionText } from '../tasks/description';
+import { reconcileBasecampTodos } from './todo-reconcile';
 import { applyBasecampTodoToTask, taskDueDateUtcDay } from './todo-sync';
 
 test('Looda House Pawn moves from December 7 to December 11 and retains other custom fields', () => {
@@ -14,7 +16,43 @@ test('Looda House Pawn moves from December 7 to December 11 and retains other cu
         description: 'Review',
         custom_fields: { basecamp_source_todolist_id: '45', other: { key: true }, basecamp_description_html: '<div>Review</div>' },
     });
-    assert.deepEqual(result.changes, ['due_date', 'description', 'basecamp_description_html']);
+    assert.deepEqual(result.changes, ['due_date', 'description']);
+});
+
+test('matching derived descriptions and dates never write, regardless of the HTML mirror', async () => {
+    const day = fc.integer({ min: 0, max: 3650 })
+        .map(offset => new Date(Date.UTC(2022, 0, 1 + offset)).toISOString().slice(0, 10));
+    const html = fc.oneof(fc.string(), fc.string().map(value => `<p>${value}</p>`));
+    await fc.assert(fc.asyncProperty(
+        fc.option(day), fc.option(html), fc.option(html), fc.boolean(), fc.constantFrom(null, ''),
+        async (due_on, description, mirror, clearAppDueDateWhenBasecampHasNone, emptyDescription) => {
+            const task = {
+                id: 'task-a', organizationId: 'org-a', clientId: 'client-a', clientName: 'Client', title: 'Review',
+                basecampTodoId: '77', basecampProjectId: '202', lastSyncedAt: null,
+                parentTaskId: null, basecampParentTodoId: null, status: 'todo', statusHistory: [],
+                due_date: due_on && `${due_on}T10:00:00+00`,
+                description: taskDescriptionText(description) || emptyDescription,
+                custom_fields: { basecamp_description_html: mirror },
+            };
+            const todo = { id: 77, due_on, description, completed: false };
+            const options = { clearAppDueDateWhenBasecampHasNone };
+            assert.deepEqual(applyBasecampTodoToTask(task, todo, options), { patch: {}, changes: [] });
+
+            let saves = 0;
+            const result = await reconcileBasecampTodos('true', {
+                count: async () => 1,
+                list: async () => [task],
+                readTodo: async () => ({ ok: true, todo }),
+                readSteps: async () => assert.fail('unexpected step read'),
+                save: async () => { saves += 1; return true; },
+                pause: async () => {},
+                now: () => '2026-12-10T10:00:00.000Z',
+            }, options);
+            assert.equal(saves, 0);
+            assert.ok('updated' in result);
+            assert.equal(result.updated, 0);
+        },
+    ));
 });
 
 test('the applied UTC date matches Basecamp and reapplying any patch is a no-op', () => {
@@ -67,15 +105,16 @@ test('backfill reports date differences, protected blanks, and completion drift 
         id: 'task-a', organizationId: 'org-a', clientId: 'client-a', title: 'Review',
         basecampTodoId: '77', basecampProjectId: '202', lastSyncedAt: null,
         parentTaskId: null, basecampParentTodoId: null, status: 'in_progress', statusHistory: [],
-        due_date: '2026-12-07', description: 'Review', custom_fields: { basecamp_description_html: 'Review' },
+        due_date: '2026-12-07', description: 'Review', custom_fields: { kept: true },
     };
-    const remote = { due_on: null, description: 'Review', completed: true };
+    const remote = { due_on: null, description: '<p>Review</p>', completed: true };
     assert.deepEqual(planBasecampTodoBackfill(task, remote, {}), {
         patch: {}, changes: [], plannedChange: 'bc_null_app_has_date, skipped by default + complete_in_app',
     });
     assert.equal(planBasecampTodoBackfill(task, { ...remote, due_on: '2026-12-11' }, {}).plannedChange,
         'update_due_date + complete_in_app');
     assert.deepEqual(planBasecampTodoBackfill(task, remote, { clearAppDueDateWhenBasecampHasNone: true }), {
-        patch: { due_date: null }, changes: ['due_date'], plannedChange: 'update_due_date + bc_null_app_has_date + complete_in_app',
+        patch: { due_date: null, custom_fields: { kept: true, basecamp_description_html: '<p>Review</p>' } },
+        changes: ['due_date'], plannedChange: 'update_due_date + bc_null_app_has_date + complete_in_app',
     });
 });

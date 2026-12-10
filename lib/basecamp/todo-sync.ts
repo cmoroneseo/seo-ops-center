@@ -22,7 +22,7 @@ export interface TaskTodoFields {
 }
 
 export type TodoSyncPatch = Partial<TaskTodoFields>;
-export type TodoSyncChange = 'due_date' | 'description' | 'basecamp_description_html';
+export type TodoSyncChange = 'due_date' | 'description';
 
 export function basecampDueOnToTaskDueDate(dueOn: string | null): string | null {
     if (dueOn === null || !/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) return null;
@@ -39,35 +39,38 @@ export function taskDueDateUtcDay(value: string | null): string | null {
 
 export function applyBasecampTodoToTask(
     task: TaskTodoFields,
-    todo: BasecampTodoFields | BasecampTodoStepFields,
+    todo: Partial<BasecampTodoFields> | BasecampTodoStepFields,
     options: TodoSyncOptions = {},
+    { syncFields = true, completion }: { syncFields?: boolean; completion?: TodoCompletionStatus } = {},
 ): {
     patch: TodoSyncPatch;
     changes: TodoSyncChange[];
 } {
     const patch: TodoSyncPatch = {};
     const changes: TodoSyncChange[] = [];
-    // Dated Basecamp records win. An undated recording preserves the existing
-    // app date unless the operator has explicitly enabled clearing.
-    const dueDate = basecampDueOnToTaskDueDate(todo.due_on);
-    const dueDateChanged = todo.due_on === null
-        ? options.clearAppDueDateWhenBasecampHasNone === true && task.due_date !== null
-        : dueDate !== null && todo.due_on !== taskDueDateUtcDay(task.due_date);
-    if (dueDateChanged) {
-        patch.due_date = dueDate;
-        changes.push('due_date');
+    if (syncFields && todo.due_on !== undefined) {
+        // An undated recording preserves the app date unless clearing is enabled.
+        const dueDate = basecampDueOnToTaskDueDate(todo.due_on);
+        const dueDateChanged = todo.due_on === null
+            ? options.clearAppDueDateWhenBasecampHasNone === true && task.due_date !== null
+            : dueDate !== null && todo.due_on !== taskDueDateUtcDay(task.due_date);
+        if (dueDateChanged) {
+            patch.due_date = dueDate;
+            changes.push('due_date');
+        }
     }
-    if ('kind' in todo) return { patch, changes };
+    if ('kind' in todo || (todo.description !== null && typeof todo.description !== 'string')) return { patch, changes };
 
     const html = todo.description || null;
-    const description = taskDescriptionText(html) || null;
-    if (task.description !== description) {
-        patch.description = description;
-        changes.push('description');
+    if (syncFields) {
+        const description = taskDescriptionText(html) || null;
+        if ((task.description || null) !== description) {
+            patch.description = description;
+            changes.push('description');
+        }
     }
-    if ((task.custom_fields?.basecamp_description_html ?? null) !== html) {
+    if ((changes.length || completion) && (task.custom_fields?.basecamp_description_html ?? null) !== html) {
         patch.custom_fields = { ...task.custom_fields, basecamp_description_html: html };
-        changes.push('basecamp_description_html');
     }
     return { patch, changes };
 }
