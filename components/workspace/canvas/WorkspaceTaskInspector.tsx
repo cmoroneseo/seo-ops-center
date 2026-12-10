@@ -1,5 +1,7 @@
 'use client';
 
+import { taskDescriptionText } from '@/lib/tasks/description';
+
 import type { WorkCard } from '@/lib/workspace-canvas/project';
 import { formatDayLabel } from '@/lib/workspace-canvas/project';
 
@@ -23,7 +25,7 @@ export function WorkspaceTaskInspector({
                 <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Close</button>
             </div>
             <h2 id="workspace-inspector-title" className="mt-2 text-lg font-semibold leading-snug">{card.title}</h2>
-            <p className="mt-2 text-sm text-muted-foreground">{card.description?.trim() || 'No description'}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{taskDescriptionText(card.description).trim() || 'No description'}</p>
             <dl className="mt-4 space-y-2 text-sm">
                 <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Status</dt><dd>{card.statusLabel}</dd></div>
                 <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Assignees</dt><dd className="text-right">{card.assigneeLabel}</dd></div>

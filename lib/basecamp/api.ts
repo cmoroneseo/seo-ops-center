@@ -53,7 +53,7 @@ async function getAccessToken(): Promise<string> {
     return token;
 }
 
-async function refreshAccessToken(): Promise<string> {
+async function refreshAccessToken(signal?: AbortSignal | null): Promise<string> {
     const refreshToken = process.env.BASECAMP_REFRESH_TOKEN;
     const clientId = process.env.BASECAMP_CLIENT_ID;
     const clientSecret = process.env.BASECAMP_CLIENT_SECRET;
@@ -62,6 +62,7 @@ async function refreshAccessToken(): Promise<string> {
     }
     const res = await fetch('https://launchpad.37signals.com/authorization/token', {
         method: 'POST',
+        signal,
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
             type: 'refresh',
@@ -76,7 +77,6 @@ async function refreshAccessToken(): Promise<string> {
     }
     const data = await res.json();
     cachedAccessToken = data.access_token;
-    console.log('[Basecamp] Access token refreshed successfully');
     return data.access_token;
 }
 
@@ -141,7 +141,7 @@ async function basecampFetch(url: string, init?: RequestInit): Promise<Response>
     const token = await getAccessToken();
     const res = await fetch(url, { ...init, headers: { ...buildHeaders(token), ...init?.headers } });
     if (STALE_TOKEN_STATUSES.has(res.status)) {
-        const freshToken = await refreshAccessToken();
+        const freshToken = await refreshAccessToken(init?.signal);
         return fetch(url, { ...init, headers: { ...buildHeaders(freshToken), ...init?.headers } });
     }
     return res;
@@ -602,19 +602,29 @@ export async function createBasecampTodoStep(
     }
 }
 
+/** Read a to-do with its HTTP status so batch callers can stop on throttling. */
+export async function readBasecampTodo(
+    projectId: number | string,
+    todoId: number | string,
+    signal?: AbortSignal,
+): Promise<{ ok: true; todo: BasecampTodoFull } | { ok: false; status: number }> {
+    const res = await basecampFetch(
+        `${BASE_URL()}/buckets/${safeId(projectId)}/todos/${safeId(todoId)}.json`,
+        { signal },
+    );
+    if (!res.ok) return { ok: false, status: res.status };
+    return { ok: true, todo: await res.json() as BasecampTodoFull };
+}
+
 /** Fetch a single Basecamp todo (includes current assignees with their IDs). */
 export async function getBasecampTodo(
     projectId: number | string,
     todoId: number | string,
 ): Promise<BasecampTodoFull | null> {
     try {
-        const res = await basecampFetch(
-            `${BASE_URL()}/buckets/${projectId}/todos/${todoId}.json`,
-        );
-        if (!res.ok) return null;
-        return await res.json() as BasecampTodoFull;
-    } catch (err) {
-        console.error('[Basecamp] getTodo error:', err);
+        const result = await readBasecampTodo(projectId, todoId);
+        return result.ok ? result.todo : null;
+    } catch {
         return null;
     }
 }

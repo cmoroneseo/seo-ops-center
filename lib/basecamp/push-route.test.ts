@@ -1011,3 +1011,47 @@ test('a project-timesheet move that fails keeps the to-do and asks for another s
         error: 'Basecamp time could not be moved onto the to-do',
     });
 });
+
+test('Basecamp ownership skips the existing due date write but still sends it on create', async t => {
+    const original = process.env.BASECAMP_DUE_DATE_OWNER;
+    t.after(() => {
+        if (original === undefined) delete process.env.BASECAMP_DUE_DATE_OWNER;
+        else process.env.BASECAMP_DUE_DATE_OWNER = original;
+    });
+    process.env.BASECAMP_DUE_DATE_OWNER = 'basecamp_after_create';
+    const { createBasecampPushPost } = await loadRouteModule();
+    const dueDates: Array<string | undefined> = [];
+    let linked = true;
+    const post = createBasecampPushPost({
+        authorizeTask: async () => authorized,
+        createStore: () => ({
+            getTask: async () => ({
+                ...canonicalTask, status: 'todo',
+                basecampTodoId: linked ? '77' : null,
+                basecampProjectId: linked ? '202' : null,
+            }),
+            updateTaskLink: async () => null,
+            markTaskSynced: async () => null,
+        }),
+        createAccessSource: () => externalSource(),
+        provider: {
+            isConfigured: () => true,
+            getTodo: async () => ({ id: 77 }),
+            listTodolists: async () => [{ id: 44 }],
+            createTodo: async (_project, _list, params) => { dueDates.push(params.dueOn); return { id: 77 }; },
+            completeTodo: async () => false,
+            reopenTodo: async () => false,
+            createComment: async () => null,
+            updateTodoDueDate: async () => { assert.fail('must preserve the provider date'); },
+            updateTodoAssignees: async () => false,
+        },
+        now: () => '2026-08-20T00:00:00.000Z',
+    });
+    const skipped = await post(request({ action: 'update_todo_due_date', taskId: 'task-a' }));
+    assert.equal(skipped.status, 200);
+    assert.deepEqual(await responseBody(skipped), { success: true, skipped: 'basecamp owns due date' });
+    linked = false;
+    const created = await post(request({ action: 'create_todo', taskId: 'task-a' }));
+    assert.equal(created.status, 200);
+    assert.deepEqual(dueDates, ['2026-08-31']);
+});

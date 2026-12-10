@@ -1,5 +1,7 @@
 'use client';
 
+import { taskDescriptionText } from '@/lib/tasks/description';
+
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import type { StageListTask } from '@/lib/seo-plan/stage-list';
@@ -84,7 +86,7 @@ export function PlanSidePanel({
     const [savePhase, setSavePhase] = useState<'idle' | 'saved' | 'failed'>('idle');
     const failedSave = useRef<PlanPanelSave | null>(null);
     const [title, setTitle] = useState(task.title);
-    const [description, setDescription] = useState(task.description);
+    const [description, setDescription] = useState(() => taskDescriptionText(task.description));
     const [estimate, setEstimate] = useState(formatPlanEstimateInput(task.estimatedHours));
     const [liveUrl, setLiveUrl] = useState(task.publishedUrl ?? '');
     const [urlError, setUrlError] = useState<string | null>(null);
@@ -116,7 +118,7 @@ export function PlanSidePanel({
         estimateDirty.current = false;
         holding.current = { description: false, estimate: false };
         setTitle(task.title);
-        setDescription(task.description);
+        setDescription(taskDescriptionText(task.description));
         setEstimate(formatPlanEstimateInput(task.estimatedHours));
         setLiveUrl(task.publishedUrl ?? '');
         setUrlError(null);
@@ -136,7 +138,7 @@ export function PlanSidePanel({
 
     useEffect(() => {
         if (!task.detailsReady) return;
-        if (!descriptionDirty.current && !holding.current.description) setDescription(task.description);
+        if (!descriptionDirty.current && !holding.current.description) setDescription(taskDescriptionText(task.description));
         if (!estimateDirty.current && !holding.current.estimate) setEstimate(formatPlanEstimateInput(task.estimatedHours));
     }, [task.detailsReady, task.description, task.estimatedHours, task.id]);
 
@@ -430,8 +432,10 @@ export function PlanSidePanel({
                     aria-label="Description"
                     value={description}
                     disabled={!task.detailsReady}
+                    readOnly={task.basecampLinked}
                     placeholder={task.detailsReady ? 'Description, acceptance notes, links…' : 'Loading description…'}
                     onChange={event => {
+                        if (task.basecampLinked) return;
                         descriptionDirty.current = true;
                         setSavePhase('idle');
                         setDescription(event.target.value);

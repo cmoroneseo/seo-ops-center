@@ -47,7 +47,10 @@ const task = {
     clientId: 'client-a',
     title: 'Canonical task',
     basecampTodoId: '77',
-    basecampProjectId: '202',
+    basecampProjectId: '202', lastSyncedAt: null,
+    due_date: '2026-12-07T00:00:00.000Z',
+    description: 'Old description',
+    custom_fields: { kept: true },
 };
 
 function dependencies(overrides: Record<string, unknown> = {}) {
@@ -56,6 +59,7 @@ function dependencies(overrides: Record<string, unknown> = {}) {
         processed: [] as string[],
         updated: [] as string[],
         provider: [] as string[],
+        synced: [] as unknown[],
     };
     const value = {
         expectedAccountId: '5338018',
@@ -82,6 +86,10 @@ function dependencies(overrides: Record<string, unknown> = {}) {
                 calls.provider.push(`${projectId}:${todoId}`);
                 return { id: 77, completed: true };
             },
+        },
+        async syncTodoFields(...args: unknown[]) {
+            calls.synced.push(args.slice(1));
+            return true;
         },
         async logCompletion() {},
         ...overrides,
@@ -264,11 +272,11 @@ test('acknowledges irrelevant Basecamp events without calling the provider', asy
     const response = await post(request({
         ...completionPayload,
         id: 1695159904,
-        kind: 'todo_rescheduled',
+        kind: 'todo_created',
     }));
 
     assert.equal(response.status, 200);
-    assert.deepEqual(await responseBody(response), { ok: true, skipped: 'todo_rescheduled' });
+    assert.deepEqual(await responseBody(response), { ok: true, skipped: 'todo_created' });
     assert.deepEqual(calls.provider, []);
     assert.deepEqual(calls.processed, ['1695159904']);
 });
@@ -436,4 +444,53 @@ test('a timesheet_entry_created webhook writes no time log, and todo_completed s
         { eventId: '1695159999', result: 'skipped:timesheet_entry_created' },
         { eventId: '1695159515', result: 'completed' },
     ]);
+});
+
+test('schedule and content events sync the canonical to-do without trusting the payload', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    for (const kind of ['todo_rescheduled', 'todo_scheduled', 'todo_unscheduled', 'todo_changed', 'todo_description_changed']) {
+        const due_on = kind === 'todo_unscheduled' ? null : '2026-12-11';
+        const { value, calls } = dependencies({
+            provider: {
+                isConfigured: () => true,
+                async getTodo() {
+                    return { id: 77, completed: true, due_on, description: '<p>Updated</p>' };
+                },
+            },
+        });
+        const response = await createBasecampWebhookPost(value)(request({ ...completionPayload, kind }));
+        assert.equal(response.status, 200);
+        assert.equal((await responseBody(response)).action, kind === 'todo_changed' ? 'completed' : 'synced');
+        assert.deepEqual(calls.synced, [[{
+            due_date: due_on ? '2026-12-11T00:00:00.000Z' : null,
+            description: 'Updated',
+            custom_fields: { kept: true, basecamp_description_html: '<p>Updated</p>' },
+        }, ['due_date', 'description', 'basecamp_description_html'], '2026-08-24T23:00:00.000Z', completionPayload.creator.name]]);
+        assert.deepEqual(calls.updated, kind === 'todo_changed' ? ['done'] : []);
+    }
+});
+
+test('unchanged content produces no write or activity', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value, calls } = dependencies({
+        provider: {
+            isConfigured: () => true,
+            async getTodo() {
+                return { id: 77, completed: false, due_on: '2026-12-07', description: 'Old description' };
+            },
+        },
+    });
+    const post = createBasecampWebhookPost({
+        ...value,
+        store: {
+            ...value.store,
+            async getTaskByTodoId() {
+                return { ...task, custom_fields: { kept: true, basecamp_description_html: 'Old description' } };
+            },
+        },
+    });
+    const response = await post(request({ ...completionPayload, kind: 'todo_description_changed' }));
+    assert.deepEqual(await responseBody(response), { ok: true, skipped: 'no field change needed' });
+    assert.deepEqual(calls.synced, []);
+    assert.deepEqual(calls.updated, []);
 });

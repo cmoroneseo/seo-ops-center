@@ -1,3 +1,4 @@
+import { basecampDueDateOwner } from './due-date-owner';
 import {
     authorizeBasecampProject,
     type BasecampProjectAccessSource,
@@ -526,6 +527,9 @@ export function createBasecampPushPost(dependencies: Dependencies) {
                     return json({ success: Boolean(commentId), commentId });
                 }
                 case 'update_todo_due_date':
+                    if (basecampDueDateOwner() === 'basecamp_after_create') {
+                        return json({ success: true, skipped: 'basecamp owns due date' });
+                    }
                     success = await dependencies.provider.updateTodoDueDate(
                         projectId,
                         todoId,

@@ -1,4 +1,11 @@
 import { planTaskIgnoresBasecampReopen } from '../seo-plan/basecamp-push';
+import {
+    applyBasecampTodoToTask,
+    hasBasecampTodoFields,
+    type BasecampTodoFields,
+    type LinkedTodoTask,
+    type SaveTodoSync,
+} from './todo-sync';
 
 const COMPLETION_KINDS = new Set([
     'todo_completion_created',
@@ -11,18 +18,20 @@ const REOPEN_KINDS = new Set([
     'todo_uncompleted',
 ]);
 
+const TODO_FIELD_KINDS = new Set([
+    'todo_rescheduled',
+    'todo_scheduled',
+    'todo_unscheduled',
+    'todo_changed',
+    'todo_description_changed',
+]);
+
 const BASECAMP_WEBHOOK_USER_AGENT = 'Basecamp3 Webhook';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export interface BasecampWebhookTask {
-    id: string;
+export interface BasecampWebhookTask extends LinkedTodoTask {
     status: string;
     statusHistory: unknown[];
-    organizationId: string;
-    clientId: string | null;
-    title: string;
-    basecampTodoId: string;
-    basecampProjectId: string;
     /** Recorded by the work plan Basecamp push. */
     basecampSyncState?: string | null;
 }
@@ -55,8 +64,9 @@ interface Dependencies {
         getTodo(
             projectId: string,
             todoId: string,
-        ): Promise<{ id: string | number; completed: boolean } | null>;
+        ): Promise<({ id: string | number; completed: boolean } & Partial<BasecampTodoFields>) | null>;
     };
+    syncTodoFields: SaveTodoSync;
     logCompletion(task: BasecampWebhookTask, actorName: string, completedAt: string): Promise<void>;
 }
 
@@ -147,8 +157,9 @@ export function createBasecampWebhookPost(dependencies: Dependencies) {
             // Anything else, including timesheet_entry_*, is recorded as skipped.
             // Hours are logged in SEO Ops and pushed outbound, so this webhook
             // does not write time logs.
-            const isRelevant = COMPLETION_KINDS.has(payload.kind) || REOPEN_KINDS.has(payload.kind);
-            if (!isRelevant) {
+            const syncFields = TODO_FIELD_KINDS.has(payload.kind);
+            const syncStatus = COMPLETION_KINDS.has(payload.kind) || REOPEN_KINDS.has(payload.kind);
+            if (!syncFields && !syncStatus) {
                 await dependencies.store.markDeliveryProcessed(payload.eventId, `skipped:${payload.kind}`);
                 return json({ ok: true, skipped: payload.kind });
             }
@@ -182,12 +193,35 @@ export function createBasecampWebhookPost(dependencies: Dependencies) {
                 return json({ error: 'Basecamp provider verification unavailable' }, 503);
             }
 
+            let fieldsChanged = false;
+            if (syncFields) {
+                if (!hasBasecampTodoFields(providerTodo)) {
+                    return json({ error: 'Basecamp to-do fields unavailable' }, 503);
+                }
+                const { patch, changes } = applyBasecampTodoToTask(task, providerTodo);
+                if (changes.length) {
+                    fieldsChanged = await dependencies.syncTodoFields(
+                        task, patch, changes, dependencies.now(), payload.actorName,
+                    );
+                    if (!fieldsChanged) return json({ error: 'Linked task changed during sync' }, 503);
+                }
+            }
+
+            if (!syncStatus) {
+                await dependencies.store.markDeliveryProcessed(payload.eventId, fieldsChanged ? 'synced' : 'no-field-change');
+                return fieldsChanged
+                    ? json({ ok: true, action: 'synced', taskId: task.id })
+                    : json({ ok: true, skipped: 'no field change needed' });
+            }
+
             const desiredStatus = providerTodo.completed ? 'done' : 'todo';
             // Completion still applies to every linked task. Reopen is ignored
             // for tasks whose plan push has recorded a sync state.
             if (desiredStatus === 'todo' && planTaskIgnoresBasecampReopen(task.basecampSyncState)) {
-                await dependencies.store.markDeliveryProcessed(payload.eventId, 'skipped:plan-reopen');
-                return json({ ok: true, skipped: 'plan reopen' });
+                await dependencies.store.markDeliveryProcessed(payload.eventId, fieldsChanged ? 'synced' : 'skipped:plan-reopen');
+                return fieldsChanged
+                    ? json({ ok: true, action: 'synced', taskId: task.id })
+                    : json({ ok: true, skipped: 'plan reopen' });
             }
             const action = providerTodo.completed ? 'completed' : 'reopened';
             const completedAt = task.status !== desiredStatus ? dependencies.now() : null;
@@ -205,11 +239,11 @@ export function createBasecampWebhookPost(dependencies: Dependencies) {
             }
             await dependencies.store.markDeliveryProcessed(
                 payload.eventId,
-                changed ? action : 'no-status-change',
+                changed ? action : fieldsChanged ? 'synced' : 'no-status-change',
             );
 
-            return changed
-                ? json({ ok: true, action, taskId: task.id })
+            return changed || fieldsChanged
+                ? json({ ok: true, action: changed ? action : 'synced', taskId: task.id })
                 : json({ ok: true, skipped: 'no status change needed' });
         } catch {
             return json({ error: 'Basecamp webhook processing failed' }, 500);

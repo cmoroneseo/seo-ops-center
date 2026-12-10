@@ -53,7 +53,7 @@ export function RoadmapReportView({ roadmap }: { roadmap: ClientRoadmapInput }) 
                                                 <p className="mt-0.5 text-xs" style={{ color: MUTED }}>{doneOnLabel(task.doneOn)}</p>
                                             ) : null}
                                             {task.description ? (
-                                                <p className="mt-1 text-[13px] leading-snug" style={{ color: MUTED }}>{task.description}</p>
+                                                <p className="mt-1 whitespace-pre-line text-[13px] leading-snug" style={{ color: MUTED }}>{task.description}</p>
                                             ) : null}
                                         </li>
                                     ))}

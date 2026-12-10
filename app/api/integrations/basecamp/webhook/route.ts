@@ -8,6 +8,7 @@ import {
     createBasecampWebhookPost,
     type BasecampWebhookTask,
 } from '@/lib/basecamp/webhook-route';
+import { createTodoSyncWriter, TODO_SYNC_COLUMNS } from '@/lib/basecamp/todo-sync-store';
 import { taskStatusColumns } from '@/lib/tasks/status';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +23,7 @@ export const dynamic = 'force-dynamic';
  *   - Todo completion → marks the linked task as done, with completed_at
  *   - Todo uncomplete → reopens a non-plan task. SEO Plan tasks stay as they
  *     are: a Basecamp reopen does not reopen a plan task.
+ *   - Todo schedule and content changes → mirror the linked to-do's fields.
  *
  * Timesheet entry events are not imported. No importer is passed, so
  * `timesheet_entry_*` deliveries are recorded as skipped. Hours are logged
@@ -77,19 +79,23 @@ export const POST = createBasecampWebhookPost({
         async getTaskByTodoId(todoId) {
             const { data, error } = await createAdminClient()
                 .from('tasks')
-                .select('id, status, status_history, organization_id, client_id, title, basecamp_sync_state, basecamp_todo_id, basecamp_project_id')
+                .select(`${TODO_SYNC_COLUMNS}, status, status_history, basecamp_sync_state`)
                 .eq('basecamp_todo_id', todoId)
                 .maybeSingle();
             if (error) throw error;
             if (!data?.basecamp_todo_id || !data.basecamp_project_id) return null;
             return {
                 id: data.id,
+                due_date: data.due_date,
+                description: data.description,
+                custom_fields: data.custom_fields,
                 status: data.status,
                 statusHistory: Array.isArray(data.status_history) ? data.status_history : [],
                 organizationId: data.organization_id,
                 clientId: data.client_id,
                 title: data.title,
                 basecampSyncState: typeof data.basecamp_sync_state === 'string' ? data.basecamp_sync_state : null,
+                lastSyncedAt: data.last_synced_at,
                 basecampTodoId: String(data.basecamp_todo_id),
                 basecampProjectId: String(data.basecamp_project_id),
             };
@@ -114,6 +120,7 @@ export const POST = createBasecampWebhookPost({
             return Boolean(data);
         },
     },
+    syncTodoFields: (...args) => createTodoSyncWriter(createAdminClient())(...args),
     async logCompletion(task: BasecampWebhookTask, actorName: string, completedAt: string) {
         if (!task.clientId) return;
         await logClientActivity({

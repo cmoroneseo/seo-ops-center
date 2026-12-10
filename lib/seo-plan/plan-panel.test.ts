@@ -440,3 +440,11 @@ test('j and k move the visible row, and the open panel follows', () => {
     assert.equal(planPanelKeyAction({ key: 'Enter', blocked: false, panelOpen: false, focusedId: null, visibleIds: ids }).type, 'none');
     assert.equal(planPanelKeyAction({ key: 'x', blocked: false, panelOpen: true, focusedId: 'kitchen', visibleIds: ids }).type, 'none');
 });
+
+test('plan description saves clean pasted markup and compare against the displayed text', () => {
+    assert.equal(planDescriptionSave('Brief', '<p>Brief</p>'), null);
+    assert.equal(
+        planDescriptionSave('<section>New <bc-attachment sgid="test-id" filename="brief.pdf" /></section>', '<p>Brief</p>'),
+        'New [attachment: brief.pdf]',
+    );
+});

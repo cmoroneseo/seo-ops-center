@@ -159,11 +159,15 @@ test('the roadmap view renders a legacy snapshot', () => {
             done: 1,
             total: 1,
             progress: '1 of 1 done',
-            tasks: [{ title: 'Fix the sitemap', status: 'Done', doneOn: 'Nov 2' }],
+            tasks: [{
+                title: 'Fix the sitemap', status: 'Done', doneOn: 'Nov 2',
+                description: '<p>Review <bc-attachment sgid="test-id" filename="sitemap.xml" /></p>',
+            }],
         }] },
     }));
     assert.match(html, /Foundation/);
     assert.match(html, /Fix the sitemap/);
     assert.match(html, /1 of 1 done/);
-    assert.doesNotMatch(html, /Old group description|data-roadmap-stage/);
+    assert.match(html, /Review \[attachment: sitemap\.xml\]/);
+    assert.doesNotMatch(html, /Old group description|data-roadmap-stage|sgid=|bc-attachment|test-id/);
 });

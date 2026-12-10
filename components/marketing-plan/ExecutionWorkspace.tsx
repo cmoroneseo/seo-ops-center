@@ -1,5 +1,7 @@
 'use client';
 
+import { taskDescriptionText } from '@/lib/tasks/description';
+
 import { isInRoadmap } from '@/lib/marketing-plan-roadmap';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -140,19 +142,19 @@ function TaskPane({ task, category, members, onSave, onOpen }: { task: Task; cat
     const [due, setDue] = useState(task.dueDate ?? '');
     const [effort, setEffort] = useState(task.estimatedHours?.toString() ?? '');
     const [status, setStatus] = useState(task.status);
-    const [description, setDescription] = useState(task.description ?? '');
+    const [description, setDescription] = useState(() => taskDescriptionText(task.description));
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [saved, setSaved] = useState(false);
     const [dirty, setDirty] = useState(false);
-    useEffect(() => { if (dirty) return; setOwnerIds(task.assigneeIds ?? []); setDue(task.dueDate ?? ''); setEffort(task.estimatedHours?.toString() ?? ''); setStatus(task.status); setDescription(task.description ?? ''); }, [task, dirty]);
+    useEffect(() => { if (dirty) return; setOwnerIds(task.assigneeIds ?? []); setDue(task.dueDate ?? ''); setEffort(task.estimatedHours?.toString() ?? ''); setStatus(task.status); setDescription(taskDescriptionText(task.description)); }, [task, dirty]);
     return <aside className="min-w-0 border-t border-border pt-5 xl:border-l xl:border-t-0 xl:pl-6 xl:pt-0" aria-label="Selected task details">
         <div className="flex flex-wrap items-start justify-between gap-3"><h3 className="max-w-sm text-base font-semibold">{task.title}</h3><button className="flex min-h-8 items-center gap-1 text-xs text-primary hover:underline" onClick={() => onOpen(task)}>Open linked task<ArrowUpRight className="h-3.5 w-3.5" /></button></div>
         <form className="mt-3 space-y-3" onChange={() => { setSaved(false); setDirty(true); }} onSubmit={async event => {
             event.preventDefault(); setSaving(true); setError(''); setSaved(false);
             try {
                 await onSave(task, {
-                    assigneeIds: ownerIds, dueDate: due, estimatedHours: effort !== '' ? Number(effort) : null, status, description,
+                    assigneeIds: ownerIds, dueDate: due, estimatedHours: effort !== '' ? Number(effort) : null, status, description: taskDescriptionText(description),
                 });
                 setDirty(false); setSaved(true);
             } catch (e) { setError(e instanceof Error ? e.message : 'Could not save task'); } finally { setSaving(false); }

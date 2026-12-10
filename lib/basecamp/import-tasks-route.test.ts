@@ -152,7 +152,7 @@ test('authorized import writes the canonical client organization after provider 
             title: 'Canonical provider title',
             due_on: '2026-08-29',
             completed: false,
-            description: 'Canonical provider description',
+            description: '<p>Canonical provider description</p>',
             assignees: [],
             app_url: 'https://3.basecamp.test/task/77',
         }),
@@ -174,7 +174,8 @@ test('authorized import writes the canonical client organization after provider 
     assert.equal(insertedRows[0].basecamp_todo_id, 77);
     assert.equal(insertedRows[0].title, 'Canonical provider title');
     assert.equal(insertedRows[0].description, 'Canonical provider description');
-    assert.equal(insertedRows[0].due_date, '2026-08-29');
+    assert.equal(insertedRows[0].due_date, '2026-08-29T00:00:00.000Z');
+    assert.deepEqual(insertedRows[0].custom_fields, { basecamp_description_html: '<p>Canonical provider description</p>' });
     assert.equal(insertedRows[0].priority, 'medium');
 });
 

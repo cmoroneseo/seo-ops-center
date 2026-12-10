@@ -738,7 +738,7 @@ test('bot imports a to-do under its original title or a requested title', async 
         assert.deepEqual([imported.title, imported.created, imported.linked, imported.status],
             [title ?? 'From Basecamp', true, true, 'done']);
         assert.equal(mem.rows[0].description, 'Original description');
-        assert.equal(mem.rows[0].due_date, title ? '2026-11-12' : '2026-11-10');
+        assert.equal(mem.rows[0].due_date, title ? '2026-11-12' : '2026-11-10T00:00:00.000Z');
         assert.equal(mem.rows[0].bot_operation_id, mem.operations[0].id);
         assert.equal(mem.rows[0].basecamp_todo_id, 77);
         assert.deepEqual(writes, []);

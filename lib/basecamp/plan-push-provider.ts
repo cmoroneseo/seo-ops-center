@@ -17,6 +17,8 @@ import {
     basecampTrashPath,
     basecampWriteJson,
 } from './api';
+import { basecampDueDateOwner } from './due-date-owner';
+import { hasBasecampTodoFields } from './todo-sync';
 import { recordingFromRead, type ListedRecording, type NestScope } from '../seo-plan/basecamp-nest';
 import { basecampStepPageItems, mergeBasecampTodoSteps } from './todo-steps';
 import {
@@ -90,13 +92,21 @@ export function createPlanBasecampProvider(hint: {
             const projectId = numeric(input.projectId);
             const todoId = numeric(input.todoId);
             if (!projectId || !todoId) return fromWrite({ ok: false, status: 404, detail: '' }, 'todo', names());
+            const path = `/buckets/${projectId}/todos/${todoId}.json`;
+            const current = await basecampWriteJson(path, 'GET');
+            if (!current.ok) return fromWrite(current, 'todo', names());
+            if (!hasBasecampTodoFields(current.body)) {
+                return fromWrite({ ok: false, status: 502, detail: 'Incomplete Basecamp to-do' }, 'todo', names());
+            }
+            // Basecamp clears omitted fields on a full update. Round-trip its
+            // description and, when Basecamp owns the date, its current due_on.
             const result = await basecampWriteJson(
-                `/buckets/${projectId}/todos/${todoId}.json`,
+                path,
                 'PATCH',
                 basecampTodoUpdateBody({
                     content: input.title,
-                    description: input.description,
-                    dueOn: input.dueDate,
+                    description: current.body.description,
+                    dueOn: basecampDueDateOwner() === 'app' ? input.dueDate : current.body.due_on,
                     assigneePersonIds: input.assigneePersonIds,
                     completionSubscriberPersonIds: input.completionSubscriberPersonIds,
                 }),
