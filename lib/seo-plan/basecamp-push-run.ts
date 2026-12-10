@@ -95,6 +95,14 @@ export interface PlanPushProvider {
         assigneePersonIds: number[];
         completionSubscriberPersonIds: number[];
     }): Promise<PlanProviderResult>;
+    updateTodo(input: {
+        projectId: string;
+        todoId: string;
+        title: string;
+        description: string | null;
+        assigneePersonIds: number[];
+        completionSubscriberPersonIds: number[];
+    }): Promise<PlanProviderResult>;
     getTodo(input: { projectId: string; todoId: string }): Promise<PlanProviderResult>;
     completeTodo(input: { projectId: string; todoId: string }): Promise<PlanProviderResult>;
     reopenTodo(input: { projectId: string; todoId: string }): Promise<PlanProviderResult>;
@@ -615,8 +623,18 @@ export async function syncPlanTask(
             }
         }
     } else {
-        // A full to-do update clears omitted fields. Completion and checklist
-        // endpoints let this push leave an existing Basecamp date untouched.
+        const updated = await dependencies.provider.updateTodo({
+            projectId,
+            todoId: task.basecampTodoId,
+            title: task.title,
+            description: task.description,
+            assigneePersonIds: task.assigneePersonIds,
+            completionSubscriberPersonIds: task.completionSubscriberPersonIds,
+        });
+        if (!updated.ok) {
+            const reason = failure(updated);
+            return rememberFailure(dependencies, snapshot, reason.message, reason.scope, seen);
+        }
         const completion = await syncCompletion(dependencies, projectId, task, task.status === 'done' || carriedCompletion);
         if (!completion.ok) {
             const reason = failure(completion);

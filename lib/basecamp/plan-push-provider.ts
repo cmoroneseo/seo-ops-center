@@ -12,10 +12,12 @@ import {
     basecampSubtaskSupport,
     basecampTodoCreateBody,
     basecampTodoStepCreateBody,
+    basecampTodoUpdateBody,
     basecampTrashPath,
     basecampWriteJson,
 } from './api';
 import { recordingFromRead, type ListedRecording, type NestScope } from '../seo-plan/basecamp-nest';
+import { hasBasecampTodoFields } from './todo-sync';
 import { basecampStepPageItems, mergeBasecampTodoSteps } from './todo-steps';
 import {
     classifyBasecampHttpFailure,
@@ -83,6 +85,30 @@ export function createPlanBasecampProvider(hint: {
                 body,
             );
             return fromWrite(result, result.ok ? 'todo' : 'todolist', names());
+        },
+        async updateTodo(input) {
+            const projectId = numeric(input.projectId);
+            const todoId = numeric(input.todoId);
+            if (!projectId || !todoId) return fromWrite({ ok: false, status: 404, detail: '' }, 'todo', names());
+            const path = `/buckets/${projectId}/todos/${todoId}.json`;
+            const current = await basecampWriteJson(path, 'GET');
+            if (!current.ok) return fromWrite(current, 'todo', names());
+            if (!hasBasecampTodoFields(current.body)) {
+                return fromWrite({ ok: false, status: 502, detail: 'Incomplete Basecamp to-do' }, 'todo', names());
+            }
+            // The full update requires sending Basecamp's current date and description.
+            const result = await basecampWriteJson(
+                path,
+                'PATCH',
+                basecampTodoUpdateBody({
+                    content: input.title,
+                    description: current.body.description,
+                    dueOn: current.body.due_on,
+                    assigneePersonIds: input.assigneePersonIds,
+                    completionSubscriberPersonIds: input.completionSubscriberPersonIds,
+                }),
+            );
+            return fromWrite(result, 'todo', names());
         },
         async getTodo(input) {
             const projectId = numeric(input.projectId);

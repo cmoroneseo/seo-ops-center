@@ -221,6 +221,25 @@ export function basecampSubtaskCreatePath(parentTodoId: number | string): string
     return `/recordings/${safeId(parentTodoId, 'parentTodoId')}/subtasks.json`;
 }
 
+interface BasecampTodoUpdateParams {
+    content: string;
+    description: string | null;
+    dueOn: string | null;
+    assigneePersonIds: readonly number[];
+    completionSubscriberPersonIds: readonly number[];
+}
+
+/** Basecamp requires content and clears omitted fields on a to-do update. */
+export function basecampTodoUpdateBody(params: BasecampTodoUpdateParams): Record<string, unknown> {
+    return {
+        content: params.content,
+        description: params.description ?? '',
+        due_on: params.dueOn,
+        assignee_ids: [...params.assigneePersonIds],
+        completion_subscriber_ids: [...params.completionSubscriberPersonIds],
+    };
+}
+
 /**
  * Complete or uncomplete a step.
  * POST /subtasks/{id}/completion.json marks it done. DELETE on the same path reopens it.
