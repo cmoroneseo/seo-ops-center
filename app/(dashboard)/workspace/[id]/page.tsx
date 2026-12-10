@@ -2,7 +2,7 @@
 
 import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
 import { downloadCsv } from '@/lib/reports/download-csv';
-import { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react';
 import { useSuppressPlanToasts } from '@/components/providers/toast-gate';
 import { seoPlanTabHidesToasts } from '@/lib/toasts/plan-tab';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -71,6 +71,7 @@ import { seoPlanReadOnly } from '@/lib/seo-plan/read-only';
 import { PanelSkeleton } from '@/components/seo-plan/PanelSkeleton';
 import { PlanOverviewPanel } from '@/components/seo-plan/PlanOverviewPanel';
 import { ClientSetup } from '@/components/onboarding/SetupChecklist';
+import { GuidedSetupBanner } from '@/components/guided-setup/GuidedSetupBanner';
 import { prefetchClientWorkspace } from '@/lib/seo-plan/prefetch';
 import { TaskToolbar } from '@/components/seo-plan/TaskToolbar';
 import {
@@ -558,12 +559,14 @@ export default function ClientDetailPage() {
             )}
 
             {activeTab === 'overview' && organization?.id === client.organizationId && (
-                <ClientSetup
-                    key={`${organization.id}:${client.id}`}
-                    clientId={client.id}
-                    organizationId={organization.id}
-                    clientName={client.clientName}
-                />
+                <Fragment key={`${organization.id}:${client.id}`}>
+                    <GuidedSetupBanner clientId={client.id} />
+                    <ClientSetup
+                        clientId={client.id}
+                        organizationId={organization.id}
+                        clientName={client.clientName}
+                    />
+                </Fragment>
             )}
 
             {/* SEO Marketing Plan tab */}
