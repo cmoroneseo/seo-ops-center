@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { monthDay } from '@/components/gbp-approvals/sample';
 import { typeLabel } from '@/lib/approvals-v2/list';
+import { displaySchedule, internalApprovalLine, publishStatusLabel } from '@/lib/approvals-v2/publishing-display';
 import { versionPhotoPaths } from '@/lib/gbp-approvals/photos';
 import {
   characterCount, filterReviewItems, nextUnreviewed, reviewCounts, reviewFilters, reviewNoteLimit, reviewShortcut,
@@ -16,7 +17,7 @@ import {
 } from '@/lib/approvals-v2/staff-review';
 import { PreviewDialog } from './PreviewDialog';
 import { ItemErrorBoundary } from './ItemErrorBoundary';
-import { StaffItemPreview, ReviewChip, ReviewThumbnail, reviewDate, reviewTypeName, statusText } from './StaffReviewPreview';
+import { PublishingBadge, StaffItemPreview, ReviewChip, ReviewThumbnail, reviewDate, reviewTypeName, statusText } from './StaffReviewPreview';
 import { RequestEditForm, ReviewDialog, ReviewItemEditor } from './StaffReviewDialogs';
 import { type StaffReviewData, type StaffReviewItem, type ReviewAction, type SaveStaffReview, displayVersion, itemTypeName } from './StaffReviewTypes';
 
@@ -508,7 +509,8 @@ export function StaffReviewView({ data, initialSelection, initialMobileScreen = 
   const type = typeLabel({ itemType: data.request.item_type, pageKinds: [...new Set(data.items.flatMap(item => item.page_kind ?? []))] });
   const itemLabel = counts.all === 1 && ['GBP posts', 'Pages'].includes(type) ? type.slice(0, -1)
     : counts.all !== 1 && !['GBP posts', 'Pages'].includes(type) ? `${type}s` : type;
-  const dates = data.items.map(item => reviewDate(displayVersion(item, draft))).filter(date => !!date && !!monthDay(date)).sort();
+  const dates = data.items.map(item => item.scheduled_on ?? (item.publish_status === 'on_hold' ? null : reviewDate(displayVersion(item, draft))))
+    .filter(date => !!date && !!monthDay(date)).sort();
   const firstDate = monthDay(dates[0]);
   const lastDate = monthDay(dates.at(-1));
   const dateRange = dates[0] === dates.at(-1) ? firstDate : `${firstDate} – ${lastDate}`;
@@ -520,6 +522,7 @@ export function StaffReviewView({ data, initialSelection, initialMobileScreen = 
   ].filter(Boolean);
   const statusChips = selected ? <>
     {(!draft || selectedStatus !== 'pending') && <ReviewChip kind={selectedStatus}>{statusText(selectedStatus, draft)}</ReviewChip>}
+    <PublishingBadge status={selected.publish_status} />
     {blockers.map(blocker => <ReviewChip key={blocker.label} kind={blocker.label === 'Photo needed' ? 'photo' : 'blocker'}>{blocker.label}</ReviewChip>)}
   </> : null;
 
@@ -621,14 +624,19 @@ export function StaffReviewView({ data, initialSelection, initialMobileScreen = 
                   const rowVersion = displayVersion(item, draft);
                   const title = rowVersion?.payload?.title || 'Untitled item';
                   const index = data.items.indexOf(item) + 1;
-                  const date = monthDay(reviewDate(rowVersion));
+                  const date = displaySchedule(item, monthDay(reviewDate(rowVersion)));
+                  const publishLabel = publishStatusLabel(item.publish_status);
+                  const approval = internalApprovalLine(item);
+                  const holdReason = item.publish_status === 'on_hold' ? item.hold_reason : null;
+                  const notesId = approval || holdReason ? `ar-publishing-${item.id}` : undefined;
                   const status = reviewStatus(item, draft);
                   const photoPaths = versionPhotoPaths(rowVersion?.photo_paths, rowVersion?.photo_path);
                   const rowBlockers = draft && rowVersion ? staffReviewBlockers(item.item_type, item.page_kind, rowVersion.payload, photoPaths, rowVersion.video_path) : [];
                   const photoNeeded = rowBlockers.some(blocker => blocker.label === 'Photo needed');
                   return <li key={item.id}>
                     <button type="button" className="ar-row" data-review-row={item.id} data-status={status} data-animate-review={pointerTransition.reviewedId === item.id || undefined} aria-current={active || undefined}
-                      aria-label={[`Item ${index}: ${title}`, statusText(status, draft), ...rowBlockers.map(blocker => blocker.label), date].filter(Boolean).join(', ')}
+                      aria-label={[`Item ${index}: ${title}`, statusText(status, draft), publishLabel, ...rowBlockers.map(blocker => blocker.label), date].filter(Boolean).join(', ')}
+                      aria-describedby={notesId}
                       onClick={event => select(item, 'click', event.detail > 0)}>
                       {status === 'approved'
                         ? <span className="ar-row-check" aria-hidden><CheckCircle2 size={18} strokeWidth={2.2} /></span>
@@ -637,9 +645,14 @@ export function StaffReviewView({ data, initialSelection, initialMobileScreen = 
                       <span className="ar-row-copy"><span className="ar-row-title">{title}</span>
                         <span className="ar-row-meta">
                           {status !== 'pending' && <ReviewChip kind={status}>{status === 'approved' ? 'Approved' : 'Changes'}</ReviewChip>}
+                          <PublishingBadge status={item.publish_status} />
                           {rowBlockers.map(blocker => <ReviewChip key={blocker.label} kind={blocker.label === 'Photo needed' ? 'photo' : 'blocker'}>{blocker.label}</ReviewChip>)}
                           {date && <span>{date}</span>}
                         </span>
+                        {notesId && <span id={notesId} className="ar-fine mt-1 block break-words">
+                          {approval && <span className="block">{approval}</span>}
+                          {holdReason && <span className="block">{holdReason}</span>}
+                        </span>}
                       </span>
                       <ChevronRight className="ar-chevron" size={16} aria-hidden />
                     </button>

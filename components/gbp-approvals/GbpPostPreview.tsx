@@ -19,6 +19,7 @@ export type GbpPostContent = {
 
 type StaffPhoto = {
     expanded?: boolean;
+    scheduleLabel?: string;
     enlargeLabel: string;
     enlargeRef: Ref<HTMLButtonElement>;
     onEnlarge: () => void;
@@ -70,7 +71,9 @@ export function GbpPostPreview({ post, clientName, logoSrc, sources = [], videoS
                 ? <img ref={logoRef} src={logoSrc} alt="" onError={() => setFailedLogo(logoSrc)} />
                 : <span aria-hidden="true">{initials}</span>}
             </span>
-            <div><strong>{clientName}</strong><small><span className="gbp-post-type">{kind}</span>{planned && <> · <time dateTime={post.scheduled}>{planned}, {post.scheduled.slice(0, 4)}</time></>}</small></div>
+            <div><strong>{clientName}</strong><small><span className="gbp-post-type">{kind}</span>{staff?.scheduleLabel
+                ? <> · <span>{staff.scheduleLabel}</span></>
+                : planned && <> · <time dateTime={post.scheduled}>{planned}, {post.scheduled.slice(0, 4)}</time></>}</small></div>
         </div>
         <PhotoCarousel sources={sources} videoSrc={videoSrc} poster={videoPosterSrc} alt={`Photo for ${post.title}`} index={photoIndex} onChange={onPhotoChange} staff={staff} />
         <div className="gbp-post-body">
