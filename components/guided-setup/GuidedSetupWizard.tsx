@@ -2,9 +2,11 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { GoogleAccessStrip } from '@/components/onboarding/GoogleAccessStrip';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { saveGuidedSetupAction } from '@/lib/guided-setup/client';
 import type { GuidedSetupStep, GuidedSetupStepId } from '@/lib/guided-setup/steps';
 import type { GoogleAccess } from '@/lib/onboarding/google-access';
 import { setupStepHref } from '@/lib/onboarding/setup-checklist';
@@ -17,20 +19,42 @@ const STATE_LABELS: Record<GuidedSetupStep['state'], string> = {
     todo: 'Not started',
 };
 
-export function GuidedSetupWizard({ clientId, steps, googleAccess }: {
+export function GuidedSetupWizard({ clientId, steps, googleAccess, skippedSteps }: {
     clientId: string;
     steps: GuidedSetupStep[];
     googleAccess: GoogleAccess;
+    skippedSteps: GuidedSetupStepId[];
 }) {
-    const [selected, setSelected] = useState(() => Math.max(0, steps.findIndex(step => step.state === 'todo')));
-    const [skipped, setSkipped] = useState<Partial<Record<GuidedSetupStepId, boolean>>>({});
+    const router = useRouter();
+    const [selected, setSelected] = useState(() => (
+        Math.max(0, steps.findIndex(step => step.state === 'todo' && !skippedSteps.includes(step.id)))
+    ));
+    const [skipped, setSkipped] = useState(skippedSteps);
+    const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'error'>('idle');
     const step = steps[selected];
     const overviewHref = `/workspace/${encodeURIComponent(clientId)}?tab=overview`;
     const nextStep = steps[selected + 1];
+    const stepSkipped = skipped.includes(step.id);
+    const saving = saveStatus === 'saving';
 
-    function advance(skip: boolean) {
-        if (step.built) setSkipped(previous => ({ ...previous, [step.id]: skip }));
-        setSelected(selected + 1);
+    function selectStep(index: number) {
+        setSelected(index);
+        setSaveStatus('idle');
+    }
+
+    async function toggleSkip() {
+        setSaveStatus('saving');
+        try {
+            const saved = await saveGuidedSetupAction(clientId, { action: stepSkipped ? 'unskip' : 'skip', step: step.id });
+            setSkipped(saved.skippedSteps);
+            setSaveStatus('idle');
+            if (!stepSkipped) {
+                if (nextStep) selectStep(selected + 1);
+                else router.push(overviewHref);
+            }
+        } catch {
+            setSaveStatus('error');
+        }
     }
 
     return (
@@ -50,7 +74,8 @@ export function GuidedSetupWizard({ clientId, steps, googleAccess }: {
                                 <button
                                     type="button"
                                     aria-current={index === selected ? 'step' : undefined}
-                                    onClick={() => setSelected(index)}
+                                    disabled={saving}
+                                    onClick={() => selectStep(index)}
                                     className={cn(
                                         'w-full rounded-lg px-3 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring',
                                         index === selected && 'bg-accent text-accent-foreground',
@@ -58,7 +83,7 @@ export function GuidedSetupWizard({ clientId, steps, googleAccess }: {
                                 >
                                     <span className="block text-sm font-medium">{item.label}</span>
                                     <span className="block text-xs text-muted-foreground">
-                                        {STATE_LABELS[skipped[item.id] ? 'skipped' : item.state]}
+                                        {STATE_LABELS[skipped.includes(item.id) ? 'skipped' : item.state]}
                                     </span>
                                 </button>
                             </li>
@@ -81,18 +106,18 @@ export function GuidedSetupWizard({ clientId, steps, googleAccess }: {
                             Open topical map keyword setup
                         </Link>
                     )}
+                    {saveStatus === 'error' && <p role="alert" className="text-sm text-destructive">Unable to save this step. Try again.</p>}
                     <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-                        {nextStep ? (
-                            <>
-                                <Button type="button" variant="ghost" onClick={() => advance(true)}>Skip</Button>
-                                <Button type="button" onClick={() => advance(false)}>Continue</Button>
-                            </>
-                        ) : (
-                            <>
-                                <Button asChild variant="ghost"><Link href={overviewHref}>Skip</Link></Button>
-                                <Button asChild><Link href={overviewHref}>Continue</Link></Button>
-                            </>
-                        )}
+                        <Button type="button" variant="ghost" disabled={saving} onClick={() => void toggleSkip()}>
+                            {stepSkipped ? 'Unskip' : 'Skip'}
+                        </Button>
+                        <Button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => nextStep ? selectStep(selected + 1) : router.push(overviewHref)}
+                        >
+                            Continue
+                        </Button>
                     </div>
                 </section>
             </div>
