@@ -2,6 +2,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { BOT_CLIENTS_PATH, BOT_INTERNAL_REVIEW_PATH, BOT_MOCKUPS_PATH, BOT_MOCKUPS_COMPLETE_PATH, botRequestDecision } from '@/lib/bots/scope'
 import { PUBLIC_REVIEW_HEADERS } from '@/lib/gbp-approvals/public-headers'
+import { guidedSetupEnabledForClient } from '@/lib/guided-setup/flags'
 import { publicInternalReviewPath } from '@/lib/internal-review/model'
 import { classifyActor, clientPortalAllowedPath, contactErrorKind, isPortalLoginPath } from '@/lib/portal/access-policy'
 import { isPublicRoute, isSessionIndependentPublicRoute } from '@/lib/security/public-routes'
@@ -13,6 +14,10 @@ export async function middleware(request: NextRequest) {
     const { pathname } = request.nextUrl
     const stationRoute = stationRouteFamily(pathname, request.method)
     if (stationRoute && !stationLineEnabled()) return new NextResponse(null, { status: 404 })
+    const guidedSetupRoute = /^(?:\/api\/clients\/([^/]+)\/guided-setup|\/workspace\/([^/]+)\/setup)\/?$/.exec(pathname)
+    if (guidedSetupRoute && !guidedSetupEnabledForClient(guidedSetupRoute[1] ?? guidedSetupRoute[2])) {
+        return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+    }
 
     // Bot handlers verify their own bearer keys.
     const botDecision = botRequestDecision({
