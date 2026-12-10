@@ -4,6 +4,7 @@ import { taskStatusColumns } from '../tasks/status';
 import type { LinkedTodoTask, SaveTodoSync, TaskTodoFields } from './todo-sync';
 
 const TODO_SYNC_COLUMNS = 'id, organization_id, client_id, title, basecamp_todo_id, basecamp_project_id, last_synced_at, due_date, description, custom_fields, status, status_history, basecamp_sync_state, parent_task_id';
+const PARENT_COLUMNS = 'id, organization_id, client_id, basecamp_todo_id, basecamp_project_id';
 
 export function createTodoSyncWriter(admin: ReturnType<typeof createAdminClient>): SaveTodoSync {
     return async (task, patch, changes, now, actorName, completion) => {
@@ -91,6 +92,7 @@ interface JoinedTodoRow extends TodoRow {
         organization_id: string;
         custom_fields: Record<string, unknown> | null;
     };
+    parent?: ParentRow | null;
 }
 
 function recordingId(value: number | string | null | undefined): string | null {
@@ -98,7 +100,7 @@ function recordingId(value: number | string | null | undefined): string | null {
     return /^\d+$/.test(id) ? id : null;
 }
 
-function rowToLinkedTodoTask(row: TodoRow, parent?: ParentRow): LinkedTodoTask | null {
+function rowToLinkedTodoTask(row: TodoRow, parent?: ParentRow | null): LinkedTodoTask | null {
     const todoId = recordingId(row.basecamp_todo_id);
     const projectId = recordingId(row.basecamp_project_id);
     if (!todoId || !projectId) return null;
@@ -125,11 +127,18 @@ function rowToLinkedTodoTask(row: TodoRow, parent?: ParentRow): LinkedTodoTask |
     };
 }
 
+function rowToReconcileTasks(row: JoinedTodoRow, parent?: ParentRow | null) {
+    const task = rowToLinkedTodoTask(row, parent);
+    if (!task || row.organization_id !== row.clients.organization_id
+        || task.basecampProjectId !== String(row.clients.custom_fields?.basecamp_project_id)) return [];
+    return [{ ...task, clientName: row.clients.name }];
+}
+
 async function loadTaskParents(admin: ReturnType<typeof createAdminClient>, rows: TodoRow[]) {
     const ids = [...new Set(rows.flatMap(row => row.parent_task_id ? [row.parent_task_id] : []))];
     if (!ids.length) return new Map<string, ParentRow>();
     const { data, error } = await admin.from('tasks')
-        .select('id, organization_id, client_id, basecamp_todo_id, basecamp_project_id')
+        .select(PARENT_COLUMNS)
         .in('id', ids)
         .overrideTypes<ParentRow[], { merge: false }>();
     if (error) throw error;
@@ -149,20 +158,21 @@ export async function findLinkedTodoTask(admin: ReturnType<typeof createAdminCli
 }
 
 export function createTodoSyncSource(admin: ReturnType<typeof createAdminClient>, activeOnly: boolean) {
-    const eligible = (countOnly = false) => {
+    const eligible = ({ countOnly = false, scoped = false } = {}) => {
+        const parent = scoped ? `, parent:parent_task_id(${PARENT_COLUMNS})` : '';
         const query = admin.from('tasks')
             .select(
-                `${TODO_SYNC_COLUMNS}, clients!inner(name, organization_id, custom_fields)`,
+                `${TODO_SYNC_COLUMNS}, clients!inner(name, organization_id, custom_fields)${parent}`,
                 countOnly ? { count: 'exact', head: true } : undefined,
             )
             .not('basecamp_todo_id', 'is', null)
             .not('basecamp_project_id', 'is', null)
             .not('clients.custom_fields->>basecamp_project_id', 'is', null);
-        return activeOnly ? query.eq('clients.status', 'active') : query;
+        return activeOnly && !scoped ? query.eq('clients.status', 'active') : query;
     };
     return {
         async count() {
-            const { count, error } = await eligible(true);
+            const { count, error } = await eligible({ countOnly: true });
             if (error || count === null) throw new Error('Could not count linked Basecamp tasks');
             return count;
         },
@@ -173,12 +183,18 @@ export function createTodoSyncSource(admin: ReturnType<typeof createAdminClient>
                 .overrideTypes<JoinedTodoRow[], { merge: false }>();
             if (error || !data) throw new Error('Could not read linked Basecamp tasks');
             const parents = await loadTaskParents(admin, data);
-            return data.flatMap(row => {
-                const task = rowToLinkedTodoTask(row, parents.get(row.parent_task_id ?? ''));
-                if (!task || row.organization_id !== row.clients.organization_id
-                    || task.basecampProjectId !== String(row.clients.custom_fields?.basecamp_project_id)) return [];
-                return [{ ...task, clientName: row.clients.name }];
-            });
+            return data.flatMap(row => rowToReconcileTasks(row, parents.get(row.parent_task_id ?? '')));
+        },
+        async listByIds(organizationId: string, ids: string[]) {
+            // Embedded parent linkage verifies steps without adding tasks to the scan.
+            const { data, error } = await eligible({ scoped: true })
+                .eq('organization_id', organizationId)
+                .eq('clients.organization_id', organizationId)
+                .eq('parent.organization_id', organizationId)
+                .in('id', ids)
+                .overrideTypes<JoinedTodoRow[], { merge: false }>();
+            if (error || !data) throw new Error('Could not read scoped Basecamp tasks');
+            return data.flatMap(row => rowToReconcileTasks(row, row.parent));
         },
     };
 }

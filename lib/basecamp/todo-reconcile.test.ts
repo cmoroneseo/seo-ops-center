@@ -1,15 +1,153 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createClient } from '@supabase/supabase-js';
 import { normalizeBasecampTodoStep } from './todo-steps';
-import { reconcileBasecampTodos, type TodoReconcileDependencies } from './todo-reconcile';
+import { reconcileBasecampTodos, reconcileScopedBasecampTodos, type TodoReconcileDependencies } from './todo-reconcile';
+import { createTodoSyncSource } from './todo-sync-store';
 
 const task = {
-    id: 'task-a', organizationId: 'org-a', clientId: 'client-a', title: 'Review',
+    id: 'task-a', organizationId: 'org-a', clientId: 'client-a', clientName: 'Client', title: 'Review',
     basecampTodoId: '77', basecampProjectId: '202', lastSyncedAt: null,
     parentTaskId: null, basecampParentTodoId: null, status: 'todo', statusHistory: [],
     due_date: '2026-12-07T00:00:00.000Z', description: 'Review', custom_fields: null,
 };
 const now = () => '2026-12-10T10:00:00.000Z';
+const scopedTask = { ...task, id: '00000000-0000-4000-8000-0000000000aa', clientName: 'Client A' };
+const otherId = '00000000-0000-4000-8000-0000000000bb';
+const scope = { organizationId: task.organizationId, taskIds: [scopedTask.id] };
+const unexpectedCall = () => assert.fail('unexpected call in scoped reconcile');
+
+test('scoped preview produces the same plan as apply with clean, bounded description text', async () => {
+    const before = '<p>Original <bc-attachment sgid="before-secret"></bc-attachment></p>';
+    const after = `<p><bc-attachment sgid="after-secret"></bc-attachment> ${'Revised '.repeat(20)}</p>`;
+    const row = { ...scopedTask, description: before };
+    const dependencies = {
+        listByIds: async (organizationId: string, ids: string[]) => {
+            assert.equal(organizationId, task.organizationId);
+            assert.deepEqual(ids, [scopedTask.id]);
+            return [row];
+        },
+        readTodo: async (projectId: string, id: string) => {
+            assert.deepEqual([projectId, id], [task.basecampProjectId, task.basecampTodoId]);
+            return {
+                ok: true as const,
+                todo: { id, due_on: '2026-12-11', description: after, completed: true },
+            };
+        },
+        readSteps: unexpectedCall,
+        save: unexpectedCall,
+        pause: unexpectedCall,
+        now,
+    };
+    const request = { ...scope, taskIds: [scopedTask.id.toUpperCase(), scopedTask.id] };
+    const preview = await reconcileScopedBasecampTodos(request, dependencies);
+    assert.ok('plan' in preview);
+    assert.deepEqual(preview.counts, {
+        checked: 1, updated: 0, planned: 1, missing: 0, failed: 0, conflicted: 0, remaining: 0, rateLimited: false,
+    });
+    const writes: Array<Parameters<TodoReconcileDependencies['save']>> = [];
+    const applied = await reconcileScopedBasecampTodos({ ...request, dryRun: false }, {
+        ...dependencies,
+        save: async (...args) => { writes.push(args); return true; },
+    });
+    assert.ok('plan' in applied);
+    assert.deepEqual(applied.plan, preview.plan);
+    const display = { taskId: row.id, clientName: row.clientName };
+    const text = `[attachment] ${'Revised '.repeat(20).trimEnd()}`;
+    assert.deepEqual(preview.plan, [
+        { ...display, field: 'due_date', before: row.due_date, after: '2026-12-11T00:00:00.000Z' },
+        { ...display, field: 'description', before: 'Original [attachment]', after: `${text.slice(0, 119)}…` },
+        { ...display, field: 'completion', before: 'todo', after: 'done' },
+    ]);
+    assert.equal(applied.counts.updated, 1);
+    assert.deepEqual(writes, [[row, {
+        due_date: '2026-12-11T00:00:00.000Z', description: text,
+        custom_fields: { basecamp_description_html: after },
+    }, ['due_date', 'description'], now(), 'Basecamp', { status: 'done', logReopen: true }]]);
+});
+
+test('scoped reconcile rejects missing, foreign, unlinked, or unexpected rows before contacting Basecamp', async () => {
+    for (const [rows, rejected] of [
+        [[], [scopedTask.id]],
+        [[{ ...scopedTask, organizationId: 'org-b' }], [scopedTask.id]],
+        [[{ ...scopedTask, basecampTodoId: '' }], [scopedTask.id]],
+        [[scopedTask, { ...scopedTask, id: otherId }], [otherId]],
+    ] as const) {
+        const result = await reconcileScopedBasecampTodos({ ...scope, dryRun: false }, {
+            listByIds: async () => [...rows],
+            readTodo: unexpectedCall, readSteps: unexpectedCall, save: unexpectedCall, pause: unexpectedCall, now,
+        });
+        assert.ok('error' in result);
+        assert.deepEqual(result.taskIds, rejected);
+    }
+});
+
+test('scoped reconcile rejects invalid, empty, and oversized ID lists before querying the store', async () => {
+    const oversized = Array.from({ length: 51 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    for (const taskIds of [undefined, [], ['bad-id'], oversized]) {
+        const result = await reconcileScopedBasecampTodos({ ...scope, taskIds }, {
+            listByIds: unexpectedCall, readTodo: unexpectedCall, readSteps: unexpectedCall,
+            save: unexpectedCall, pause: unexpectedCall, now,
+        });
+        assert.ok('error' in result);
+    }
+});
+
+test('scoped runs pace reads and stop on 429 before processing later requested tasks', async () => {
+    const second = { ...scopedTask, id: otherId, basecampTodoId: '78' };
+    const third = { ...scopedTask, id: '00000000-0000-4000-8000-0000000000cc', basecampTodoId: '79' };
+    const calls: string[] = [];
+    const result = await reconcileScopedBasecampTodos({ ...scope, taskIds: [scopedTask.id, second.id, third.id] }, {
+        listByIds: async () => [third, second, scopedTask],
+        async readTodo(_project, id) {
+            calls.push(id);
+            return id === '77'
+                ? { ok: true, todo: { id, completed: false, due_on: '2026-12-07', description: '<p>Review</p>' } }
+                : { ok: false, status: 429 };
+        },
+        readSteps: unexpectedCall,
+        save: unexpectedCall,
+        pause: async () => { calls.push('pause'); },
+        now,
+    });
+    assert.deepEqual(calls, ['77', 'pause', '78']);
+    assert.ok('counts' in result);
+    assert.equal(result.counts.rateLimited, true);
+    assert.equal(result.counts.remaining, 2);
+});
+
+test('the scoped store sends one IDs-and-organization query without the daily filters or page cap', async () => {
+    let requests = 0;
+    const client = createClient('https://supabase.test', 'fixture', {
+        auth: { autoRefreshToken: false, persistSession: false },
+        global: { async fetch(input, init) {
+            requests += 1;
+            const url = new URL(String(input));
+            assert.equal(url.pathname, '/rest/v1/tasks');
+            assert.equal(init?.method, 'GET');
+            assert.equal(url.searchParams.get('id'), `in.(${scopedTask.id})`);
+            assert.equal(url.searchParams.get('organization_id'), `eq.${task.organizationId}`);
+            assert.equal(url.searchParams.get('basecamp_todo_id'), 'not.is.null');
+            assert.equal(url.searchParams.get('basecamp_project_id'), 'not.is.null');
+            assert.equal(url.searchParams.get('clients.status'), null);
+            assert.equal(url.searchParams.get('limit'), null);
+            assert.match(url.searchParams.get('select') ?? '', /parent:parent_task_id\(/);
+            return Response.json([{
+                id: scopedTask.id, organization_id: task.organizationId, client_id: task.clientId,
+                title: task.title, basecamp_todo_id: 77, basecamp_project_id: 202, last_synced_at: null,
+                parent_task_id: otherId, status: task.status, status_history: [], description: task.description,
+                due_date: task.due_date, custom_fields: null, basecamp_sync_state: null,
+                clients: { name: 'Client A', organization_id: task.organizationId, custom_fields: { basecamp_project_id: 202 } },
+                parent: { id: otherId, organization_id: task.organizationId, client_id: task.clientId, basecamp_todo_id: 100, basecamp_project_id: 202 },
+            }]);
+        } },
+    });
+    const rows = await createTodoSyncSource(client, true).listByIds(task.organizationId, [scopedTask.id]);
+    assert.deepEqual(rows, [{
+        ...scopedTask, parentTaskId: otherId, basecampParentTodoId: '100', basecampSyncState: null,
+    }]);
+    assert.equal(requests, 1);
+});
 
 test('the reconcile flag defaults off and only literal true reaches the dependencies', async () => {
     const never = () => assert.fail('disabled reconcile touched a dependency');
@@ -31,7 +169,6 @@ test('reconcile applies changes once and skips unchanged and missing to-dos', as
             return [task, {
                 ...task,
                 basecampTodoId: '78',
-                custom_fields: { basecamp_description_html: 'Review' },
             }, { ...task, basecampTodoId: '79' }];
         },
         readTodo: async (projectId, todoId) => {
@@ -54,7 +191,7 @@ test('reconcile applies changes once and skips unchanged and missing to-dos', as
     assert.deepEqual(writes, [[task, {
         due_date: '2026-12-11T00:00:00.000Z',
         custom_fields: { basecamp_description_html: 'Review' },
-    }, ['due_date', 'basecamp_description_html'], now(), 'Basecamp', undefined]]);
+    }, ['due_date'], now(), 'Basecamp', undefined]]);
 });
 
 test('large scans rotate across daily windows and stop on throttling', async () => {
@@ -94,6 +231,7 @@ test('cron guards disabled runs, then writes a guarded patch and activity for ac
 
     const writes: Array<{ table: string; body: Record<string, unknown> }> = [];
     let readingStep = false;
+    let alreadyMatches = false;
     const fetchMock = t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
         const url = new URL(input instanceof Request ? input.url : input);
         if (url.hostname === '3.basecampapi.com') {
@@ -103,6 +241,9 @@ test('cron guards disabled runs, then writes a guarded patch and activity for ac
                 return Response.json([{ id: 77, title: 'Checklist title', completed: false, due_on: null, parent: { id: 100 } }]);
             }
             assert.equal(url.pathname, '/100/buckets/202/todos/77.json');
+            if (alreadyMatches) {
+                return Response.json({ id: 77, due_on: '2026-12-07', description: '<p>Review</p>', completed: false });
+            }
             return Response.json({ id: 77, due_on: '2026-12-11', description: '<p>Revised</p>', completed: true });
         }
         assert.equal(url.origin, 'https://basecamp-reconcile.supabase.test');
@@ -169,8 +310,12 @@ test('cron guards disabled runs, then writes a guarded patch and activity for ac
         'task.completed', 'task.due_date_synced', 'task.description_synced',
     ]);
 
-    readingStep = true;
     writes.length = 0;
+    alreadyMatches = true;
+    assert.equal((await (await GET(authorized())).json()).updated, 0);
+    assert.deepEqual(writes, []);
+
+    readingStep = true;
     assert.equal((await (await GET(authorized())).json()).updated, 1);
     const stepWrite = writes[0].body;
     assert.deepEqual(Object.keys(stepWrite).sort(), ['completed_at', 'last_synced_at', 'status', 'status_history']);
@@ -199,7 +344,7 @@ test('reconcile completes and reopens to-dos and steps, preserving step notes an
         list: async () => [...roots, ...steps],
         readTodo: async (_projectId, id) => {
             assert.ok(roots.some(root => root.basecampTodoId === id));
-            return { ok: true, todo: { id, completed: id === '77', due_on: null, description: task.description } };
+            return { ok: true, todo: { id, completed: id === '77', due_on: null, description: '<p>Review</p>' } };
         },
         readSteps: async (projectId, parentId) => {
             assert.deepEqual([projectId, parentId], ['202', '100']);
@@ -219,8 +364,8 @@ test('reconcile completes and reopens to-dos and steps, preserving step notes an
     assert.ok('updated' in result);
     assert.deepEqual([result.updated, result.missing], [4, 1]);
     assert.deepEqual(writes.map(([row, patch, , , , completion]) => [row.id, patch, completion?.status]), [
-        ['root-done-remotely', {}, 'done'],
-        ['root-reopened', {}, 'todo'],
+        ['root-done-remotely', { custom_fields: { basecamp_description_html: '<p>Review</p>' } }, 'done'],
+        ['root-reopened', { custom_fields: { basecamp_description_html: '<p>Review</p>' } }, 'todo'],
         ['step-done-remotely', { due_date: '2026-12-11T00:00:00.000Z' }, 'done'],
         ['step-reopened', {}, 'todo'],
     ]);
@@ -228,7 +373,9 @@ test('reconcile completes and reopens to-dos and steps, preserving step notes an
     writes.length = 0;
     await reconcileBasecampTodos('true', dependencies, { clearAppDueDateWhenBasecampHasNone: true });
     assert.deepEqual(writes.find(([row]) => row.id === 'step-reopened')?.[1], { due_date: null });
-    assert.deepEqual(writes.find(([row]) => row.id === 'root-reopened')?.[1], { due_date: null });
+    assert.deepEqual(writes.find(([row]) => row.id === 'root-reopened')?.[1], {
+        due_date: null, custom_fields: { basecamp_description_html: '<p>Review</p>' },
+    });
 });
 
 test('a nested app task falls back to the to-do endpoint only for a confirmed standalone Basecamp to-do', async () => {

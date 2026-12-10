@@ -40,6 +40,14 @@ test('middleware carries safe page destinations through login', async t => {
     const unauthorized = await middleware(new NextRequest('https://seo.test/api/client-portal/plan'));
     assert.equal(unauthorized.status, 401);
     assert.equal(unauthorized.headers.get('location'), null);
+    const scopedReconcileUrl = 'https://seo.test/api/integrations/basecamp/reconcile-scope';
+    const scoped = await middleware(new NextRequest(scopedReconcileUrl, { method: 'POST' }));
+    assert.equal(scoped.status, 401);
+    assert.equal(scoped.headers.get('location'), null);
+    const bot = await middleware(new NextRequest(scopedReconcileUrl, {
+        method: 'POST', headers: { authorization: 'Bearer seo_bot_fixture' },
+    }));
+    assert.equal(bot.status, 403);
     assert.equal(fetch.mock.callCount(), 0);
 
     for (const [path, location] of [
