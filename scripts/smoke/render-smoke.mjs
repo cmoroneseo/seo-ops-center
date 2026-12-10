@@ -157,7 +157,7 @@ async function checkPage(context, enabled, { name, path, heading, noBanner, stat
 async function run() {
     mkdirSync(outDir, { recursive: true });
     writeFileSync(logPath, '');
-    const mock = startMock({ port: mockPort });
+    const mock = startMock({ port: mockPort, appOrigin: origin });
     let browser;
     try {
         await once(mock, 'listening');

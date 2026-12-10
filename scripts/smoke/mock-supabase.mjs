@@ -29,11 +29,10 @@ const tables = new Map(Object.entries({
     })),
 }));
 
-export function startMock({ port }) {
+export function startMock({ port, appOrigin }) {
     return createServer((req, res) => {
         const url = new URL(req.url, 'http://127.0.0.1');
-        res.setHeader('access-control-allow-origin', req.headers.origin ?? '*');
-        res.setHeader('access-control-allow-credentials', 'true');
+        res.setHeader('access-control-allow-origin', appOrigin);
         res.setHeader('access-control-allow-headers', req.headers['access-control-request-headers'] ?? '*');
         res.setHeader('access-control-allow-methods', 'GET, HEAD, POST, PATCH, PUT, DELETE, OPTIONS');
         res.setHeader('access-control-expose-headers', 'content-range');
