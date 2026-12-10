@@ -657,6 +657,9 @@ export type ActivityEventType =
     | 'integration.disconnected'
     | 'integration.reconfigured'
     | 'integration.tasks_imported'
+    // Guided Setup
+    | 'setup.plan_item_auto_ticked'
+    | 'setup.plan_item_auto_tick_undone'
     // Contract / retainer
     | 'retainer.amended'
     // Tasks

@@ -73,6 +73,8 @@ function rowToEvent(row: any): ClientActivityEvent {
  */
 const INTERNAL_EVENT_TYPES: ReadonlySet<string> = new Set([
     'integration.tasks_imported',
+    'setup.plan_item_auto_ticked',
+    'setup.plan_item_auto_tick_undone',
 ]);
 
 /** Whether an event belongs in the client-facing feed and its export. */
