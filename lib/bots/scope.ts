@@ -1,3 +1,5 @@
+import { stationRouteFamily } from '../stations/paths.ts';
+
 /** Bearer tokens minted for SEO bots. Not a Supabase key. */
 export const BOT_KEY_PREFIX = 'seo_bot_';
 
@@ -47,7 +49,7 @@ export function isBotKeyToken(token: string | null | undefined): boolean {
 }
 
 /**
- * A bot key may GET the client lookup and POST the listed bot routes.
+ * A bot key may use the client lookup, station routes, and listed POST routes.
  * Missing or non-bot credentials are ignored so session and cron auth keep working.
  */
 export function botRequestDecision(input: {
@@ -57,6 +59,7 @@ export function botRequestDecision(input: {
 }): 'allow' | 'forbid' | 'ignore' {
     if (!isBotKeyToken(bearerToken(input.authorization))) return 'ignore';
     const method = input.method.toUpperCase();
+    if (stationRouteFamily(input.pathname, method) === 'bot') return 'allow';
     if (method === 'GET' && input.pathname === BOT_CLIENTS_PATH) return 'allow';
     if (method === 'POST' && BOT_POST_PATHS.has(input.pathname)) return 'allow';
     return 'forbid';
