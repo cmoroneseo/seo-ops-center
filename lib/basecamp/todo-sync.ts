@@ -1,5 +1,5 @@
 import { planTaskIgnoresBasecampReopen } from '../seo-plan/basecamp-push';
-import { taskDescriptionText } from '../tasks/description';
+import { normalizeDescriptionText, taskDescriptionText } from '../tasks/description';
 
 export interface BasecampTodoStepFields {
     kind: 'step';
@@ -63,9 +63,10 @@ export function applyBasecampTodoToTask(
 
     const html = todo.description || null;
     if (syncFields) {
-        const description = taskDescriptionText(html) || null;
-        if ((task.description || null) !== description) {
-            patch.description = description;
+        const description = normalizeDescriptionText(taskDescriptionText(html));
+        const stored = normalizeDescriptionText(taskDescriptionText(task.description));
+        if (stored !== description || stored !== normalizeDescriptionText(task.description)) {
+            patch.description = description || null;
             changes.push('description');
         }
     }

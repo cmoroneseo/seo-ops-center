@@ -17,6 +17,26 @@ const otherId = '00000000-0000-4000-8000-0000000000bb';
 const scope = { organizationId: task.organizationId, taskIds: [scopedTask.id] };
 const unexpectedCall = () => assert.fail('unexpected call in scoped reconcile');
 
+test('scoped reconcile skips preview rows and writes for cosmetic description differences', async () => {
+    const row = { ...scopedTask, description: 'Review  the draft. \r\n\r\n\r\nPublish.',
+        custom_fields: { basecamp_description_html: '<p>Older mirror</p>' } };
+    const dependencies = {
+        listByIds: async () => [row],
+        readTodo: async () => ({ ok: true as const, todo: {
+            id: 77, due_on: '2026-12-07', description: '<p>Review the draft.</p><p>Publish.</p>', completed: false,
+        } }),
+        readSteps: unexpectedCall, save: unexpectedCall, pause: unexpectedCall, now,
+    };
+    for (const dryRun of [true, false]) {
+        const result = await reconcileScopedBasecampTodos({ ...scope, dryRun }, dependencies);
+        assert.ok('plan' in result);
+        assert.deepEqual(result.plan, []);
+        assert.equal(result.counts.checked, 1);
+        assert.equal(result.counts.updated, 0);
+        assert.equal(result.counts.failed, 0);
+    }
+});
+
 test('scoped preview produces the same plan as apply with clean, bounded description text', async () => {
     const before = '<p>Original <bc-attachment sgid="before-secret"></bc-attachment></p>';
     const after = `<p><bc-attachment sgid="after-secret"></bc-attachment> ${'Revised '.repeat(20)}</p>`;

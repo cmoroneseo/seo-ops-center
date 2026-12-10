@@ -443,6 +443,7 @@ test('j and k move the visible row, and the open panel follows', () => {
 
 test('plan description saves clean pasted markup and compare against the displayed text', () => {
     assert.equal(planDescriptionSave('Brief', '<p>Brief</p>'), null);
+    assert.equal(planDescriptionSave('Draft  brief\r\n\r\n\r\nSend.', '<p>Draft brief</p><p>Send.</p>'), null);
     assert.equal(
         planDescriptionSave('<section>New <bc-attachment sgid="test-id" filename="brief.pdf" /></section>', '<p>Brief</p>'),
         'New [attachment: brief.pdf]',

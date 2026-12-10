@@ -1,4 +1,4 @@
-import { taskDescriptionText } from '../tasks/description';
+import { taskDescriptionChanged, taskDescriptionText } from '../tasks/description';
 import { applyStageReorder, type StageReorderMove } from './stage-reorder';
 import { groupTaskTrees, type StageListTask } from './stage-list';
 import { isPendingStageTaskId } from './stage-add';
@@ -106,8 +106,7 @@ export function planTitleSave(next: string, saved: string): string | null {
 
 export function planDescriptionSave(next: string, saved: string): string | null {
     const description = taskDescriptionText(next).trimEnd();
-    if (description === taskDescriptionText(saved).trimEnd()) return null;
-    return description;
+    return taskDescriptionChanged(saved, description) ? description : null;
 }
 
 export interface PlanTextAutosave {

@@ -55,6 +55,76 @@ test('matching derived descriptions and dates never write, regardless of the HTM
     ));
 });
 
+test('whitespace perturbations of plain text never patch the description or mirror', () => {
+    const word = fc.string().map(value => value.replace(/[<&\s]/g, '').replace(/sgid=|bc-attachment/gi, '_') || 'x');
+    const line = fc.array(word, { minLength: 1, maxLength: 5 });
+    const paragraph = fc.array(line, { minLength: 1, maxLength: 4 });
+    fc.assert(fc.property(
+        fc.array(paragraph, { minLength: 2, maxLength: 4 }),
+        fc.constantFrom(' ', '  ', '\u00a0 ', '\t'), fc.constantFrom('\n', '\r\n', '\r'), fc.integer({ min: 2, max: 5 }),
+        (paragraphs, space, newline, gap) => {
+            const text = paragraphs.map(lines => lines.map(words => `${words.join('  ')} `).join('\n')).join('\n\n');
+            const perturbed = paragraphs.map(lines => lines.map(words => words.join(space) + space).join(newline))
+                .join(newline + (space + newline).repeat(gap - 1));
+            const task = { due_date: null, description: text, custom_fields: { basecamp_description_html: '<p>Old mirror</p>' } };
+            assert.deepEqual(applyBasecampTodoToTask(task, { description: `<div>${perturbed}</div>` }), { patch: {}, changes: [] });
+        },
+    ));
+});
+
+test('Basecamp-shaped descriptions clean up once, and plain autolinks stay unchanged', () => {
+    const url = 'https://example.test/brief';
+    const link = `<a class="autolinked" href="${url}" data-behavior="truncate">${url}</a>`;
+    const file = '<bc-attachment sgid="file-token" content-type="image/png" filename="draft.png">'
+        + '<figure>\n<img src="/draft.png">\n<figcaption>Draft image</figcaption>\n</figure></bc-attachment>';
+    const avatar = '<figure>\n<img alt="River Stone" src="/avatar.png">\n<figcaption>River</figcaption>\n</figure>';
+    const mention = '<bc-attachment sgid="person-token" content-type="application/vnd.basecamp.mention"'
+        + ' content="&lt;bc-mention&gt;&lt;span&gt;River&lt;/span&gt;&lt;/bc-mention&gt;">' + avatar + '</bc-attachment>';
+    const richList = `<p><strong>Review</strong></p><p><br></p><p>${link}</p>`
+        + `<ol>\n<li>Ask ${mention} to review<ul>\n<li><code>Draft</code></li>\n</ul></li>\n<li>Publish</li>\n</ol>`;
+    const paragraph = '<p dir="auto">Check the draft &amp; publish.</p>';
+    const list = '<div dir="auto">Steps</div><ul>\n<li>A</li>\n<li>B</li>\n<li>C</li>\n</ul>';
+    const mentionAndFile = `<p>${mention}</p>\n${avatar} Please review.<p></p>${file}<p>${link}</p>`;
+    const secondUrl = 'https://example.test/checklist';
+    const cases = [
+        [`<p>Read ${link}</p>${file}`, `<p>Read ${link}</p>${file}`, `Read ${url}\n[attachment: Draft image]`],
+        [`<p>Read <a href="${url}">Docs</a></p>${file}`, `<p>Read <a href="${url}">Docs</a></p>${file}`, `Read Docs (${url})\n[attachment: Draft image]`],
+        [richList, richList, `Review\n\n${url}\n\n- Ask @River to review\n- Draft\n- Publish`],
+        [paragraph, paragraph, 'Check the draft & publish.'],
+        [list, '<div>Steps</div><ul><li>A</li><li>B</li><li>C</li></ul>', 'Steps\n\n- A\n- B\n- C'],
+        [link, url, url],
+        [link.replaceAll(url, secondUrl), secondUrl, secondUrl],
+        [mentionAndFile, `<p>${mention}</p>${file}`, `@River\nPlease review.\n\n[attachment: Draft image]\n${url}`],
+    ];
+    for (const [html, stored, expected] of cases) {
+        const task = { due_date: null, description: stored, custom_fields: { kept: true } };
+        const todo = { description: html };
+        const result = applyBasecampTodoToTask(task, todo);
+        assert.equal(taskDescriptionText(html), expected);
+        assert.equal(taskDescriptionText(expected), expected);
+        if (stored === expected) {
+            assert.deepEqual(result, { patch: {}, changes: [] });
+        } else {
+            assert.deepEqual(result, {
+                patch: { description: expected, custom_fields: { kept: true, basecamp_description_html: html } },
+                changes: ['description'],
+            });
+        }
+        assert.deepEqual(applyBasecampTodoToTask({ ...task, ...result.patch }, todo), { patch: {}, changes: [] });
+    }
+});
+
+test('matching text still replaces stored entities and standalone attachment tokens', () => {
+    for (const description of [' Review &amp; publish ', 'Review & publish sgid="sample-id"']) {
+        const task = { description, due_date: null, custom_fields: null };
+        const html = '<p>Review &amp; publish</p>';
+        assert.deepEqual(applyBasecampTodoToTask(task, { description: html }), {
+            patch: { description: 'Review & publish', custom_fields: { basecamp_description_html: html } },
+            changes: ['description'],
+        });
+    }
+});
+
 test('the applied UTC date matches Basecamp and reapplying any patch is a no-op', () => {
     const day = fc.integer({ min: 0, max: 3650 })
         .map(offset => new Date(Date.UTC(2022, 0, 1 + offset)).toISOString().slice(0, 10));
