@@ -5,7 +5,10 @@ import { PLAN_LABELS } from '../seo-plan/plan-panel.ts';
 import { taskCreateRow } from '../tasks/create-row.ts';
 import {
     BUILT_IN_TASK_CATEGORIES,
+    botCan,
     botCreatedTaskRow,
+    botPushesBasecampTasks,
+    botTaskBasecampPushBots,
     isBuiltInTaskCategory,
     taskCategoryAllowed,
     taskCategoryShapeError,
@@ -13,6 +16,42 @@ import {
 
 const ACTOR = '44444444-4444-4444-8444-444444444444';
 const NOW = '2026-11-03T18:00:00.000Z';
+
+test('bot capabilities match names case-insensitively after trimming', () => {
+    const cases = [
+        ['seo-manager', true, true],
+        [' SEO-MANAGER ', true, true],
+        ['local-seo-specialist', true, false],
+        [' Local-SEO-Specialist ', true, false],
+        ['performance-watch', false, false],
+        ['content-writer', false, false],
+        ['', false, false],
+    ] as const;
+    for (const [name, create, time] of cases) {
+        assert.equal(botCan(name, 'tasks:create'), create, name);
+        assert.equal(botCan(name, 'time:keep'), time, name);
+    }
+});
+
+test('the Basecamp task push flag defaults only when unset or blank and ignores ineligible names', () => {
+    const cases = [
+        [undefined, ['seo-manager']],
+        ['', ['seo-manager']],
+        ['  , ', ['seo-manager']],
+        ['seo-manager', ['seo-manager']],
+        [' Local-SEO-Specialist , seo-manager ', ['local-seo-specialist', 'seo-manager']],
+        ['none', []],
+        ['NONE', []],
+        ['performance-watch', []],
+        ['performance-watch,seo-manager', ['seo-manager']],
+    ] as const;
+    for (const [value, names] of cases) {
+        assert.deepEqual(botTaskBasecampPushBots({ BOT_TASK_BASECAMP_PUSH_BOTS: value }), new Set(names), value);
+    }
+    assert.equal(botPushesBasecampTasks(' LOCAL-SEO-SPECIALIST ', {
+        BOT_TASK_BASECAMP_PUSH_BOTS: 'Local-SEO-Specialist',
+    }), true);
+});
 
 test('built-in categories are the plan labels plus Reporting from the create window', () => {
     assert.deepEqual(

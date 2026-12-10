@@ -36,11 +36,27 @@ export function taskCategoryAllowed(category: string, existingLabels: readonly s
     return isBuiltInTaskCategory(category) || existingLabels.includes(category);
 }
 
-/** The only bot key allowed to create tasks. Compared case-insensitively. */
-export const SEO_MANAGER_BOT_NAME = 'seo-manager';
+export type BotCapability = 'tasks:create' | 'time:keep';
 
-export function isSeoManagerBot(name: string): boolean {
-    return name.trim().toLowerCase() === SEO_MANAGER_BOT_NAME;
+const BOT_CAPABILITY_NAMES: Record<BotCapability, ReadonlySet<string>> = {
+    'tasks:create': new Set(['seo-manager', 'local-seo-specialist']),
+    'time:keep': new Set(['seo-manager']),
+};
+
+export function botCan(name: string, capability: BotCapability): boolean {
+    return BOT_CAPABILITY_NAMES[capability].has(name.trim().toLowerCase());
+}
+
+export function botTaskBasecampPushBots(env = process.env): ReadonlySet<string> {
+    const names = (env.BOT_TASK_BASECAMP_PUSH_BOTS ?? '').split(',')
+        .map(name => name.trim().toLowerCase())
+        .filter(Boolean);
+    if (names.length === 0) return new Set(['seo-manager']);
+    return new Set(names.filter(name => botCan(name, 'tasks:create')));
+}
+
+export function botPushesBasecampTasks(name: string, env = process.env): boolean {
+    return botTaskBasecampPushBots(env).has(name.trim().toLowerCase());
 }
 
 export interface BotCreatedTaskInput {

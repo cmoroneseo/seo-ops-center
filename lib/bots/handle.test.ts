@@ -335,14 +335,17 @@ function request(pathname: string, body: Record<string, unknown>, token: string 
     });
 }
 
-function setEnv(t: TestContext, name: string, value: string) {
+function setEnv(t: TestContext, name: string, value: string | undefined) {
     const previous = process.env[name];
-    process.env[name] = value;
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
     t.after(() => {
         if (previous === undefined) delete process.env[name];
         else process.env[name] = previous;
     });
 }
+
+test.before(t => setEnv(t, 'BOT_TASK_BASECAMP_PUSH_BOTS', undefined));
 
 test('create stores descriptions on new tasks and subtasks and leaves matches alone', async (t) => {
     setEnv(t, 'NEXT_PUBLIC_SITE_URL', '');
@@ -525,17 +528,21 @@ test('timer stop returns a task URL on the time log when the task is unavailable
     assert.equal(body.timeLog.taskUrl, `https://app.example.test/tasks?task=${existing.id}`);
 });
 
-test('only the seo-manager key can create a task, and it is assigned to the owner', async () => {
-    const denied = world({ keyName: 'technical-seo' });
-    const response = await handleBotRequest(request(BOT_TASKS_PATH, {
-        idempotencyKey: 'create-brief',
-        clientName: 'Ecoworkz',
-        taskTitle: 'Write the brief',
-        category: 'content',
-    }), denied.deps);
-    assert.equal(response.status, 403);
-    assert.equal(denied.mem.tasks.length, 0);
+test('bots without task creation capability are refused even when listed for Basecamp push', async (t) => {
+    setEnv(t, 'BOT_TASK_BASECAMP_PUSH_BOTS', 'seo-manager,performance-watch,content-writer');
+    for (const keyName of ['performance-watch', 'content-writer']) {
+        const { mem, deps } = world({ keyName });
+        const response = await handleBotRequest(request(BOT_TASKS_PATH, {
+            idempotencyKey: 'create-brief', clientName: 'Ecoworkz', taskTitle: 'Write the brief',
+        }), deps);
+        assert.equal(response.status, 403, keyName);
+        assert.deepEqual(await response.json(), { code: 'forbidden', error: 'This bot cannot create tasks.' });
+        assert.deepEqual(mem.rows, []);
+        assert.deepEqual(mem.pushed, []);
+    }
+});
 
+test('seo-manager creates tasks assigned to the owner and pushes to Basecamp by default', async () => {
     const allowed = world();
     const created = await handleBotRequest(request(BOT_TASKS_PATH, {
         idempotencyKey: 'create-brief',
@@ -546,7 +553,7 @@ test('only the seo-manager key can create a task, and it is assigned to the owne
     }), allowed.deps);
     assert.equal(created.status, 200);
     const body = await created.json() as {
-        task: { created: boolean; linked: boolean; title: string };
+        task: { created: boolean; linked: boolean; title: string; basecamp: unknown };
         subtasks: Array<{ title: string; created: boolean; parentTaskId: string }>;
     };
     assert.equal(body.task.created, true);
@@ -562,6 +569,53 @@ test('only the seo-manager key can create a task, and it is assigned to the owne
     assert.equal(stamped.length, 1);
     assert.equal(allowed.mem.tasks.filter(item => item.parentTaskId).length, 2);
     assert.equal(allowed.mem.pushed.length, 1);
+    assert.deepEqual(body.task.basecamp, { status: 'pushed', providerId: '77' });
+});
+
+test('local-seo-specialist creates tasks without Basecamp push and replays the same response', async (t) => {
+    setEnv(t, 'BOT_TIMER_MAX_SECONDS', '60');
+    const { mem, deps } = world({ keyName: 'local-seo-specialist' });
+    const timerLookup = t.mock.method(deps, 'findRunningTimer');
+    const taskRefresh = t.mock.method(deps, 'getTask');
+    const payload = {
+        idempotencyKey: 'create-local', clientName: 'Ecoworkz', taskTitle: 'Audit local listings',
+        subtasks: [{ title: 'Check categories' }],
+    };
+    const response = await handleBotRequest(request(BOT_TASKS_PATH, payload), deps);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.task.created, true);
+    assert.equal(body.task.id, mem.tasks[0]?.id);
+    assert.deepEqual(body.task.basecamp, { status: 'not_sent', reason: 'Basecamp push is off for this bot.' });
+    assert.equal(body.subtasks[0].basecampStepId, undefined);
+
+    const replay = await handleBotRequest(request(BOT_TASKS_PATH, payload), deps);
+    assert.equal(replay.status, 200);
+    assert.equal(replay.headers.get('Idempotent-Replayed'), 'true');
+    assert.deepEqual(await replay.json(), body);
+    assert.deepEqual(mem.rows.map(row => row.bot_key_id), [KEY, KEY]);
+    assert.deepEqual(mem.pushed, []);
+    assert.equal(timerLookup.mock.callCount(), 0);
+    assert.equal(taskRefresh.mock.callCount(), 0);
+});
+
+test('task creation pushes to Basecamp for explicitly listed bots', async (t) => {
+    for (const [keyName, flag] of [
+        ['seo-manager', 'seo-manager'],
+        ['local-seo-specialist', 'seo-manager,local-seo-specialist'],
+    ]) {
+        await t.test(keyName, async (t) => {
+            setEnv(t, 'BOT_TASK_BASECAMP_PUSH_BOTS', flag);
+            const { mem, deps } = world({ keyName });
+            const response = await handleBotRequest(request(BOT_TASKS_PATH, {
+                idempotencyKey: 'create-listed', clientId: CLIENT, taskTitle: 'Brief',
+            }), deps);
+            assert.equal(response.status, 200);
+            const body = await response.json();
+            assert.deepEqual(mem.pushed, [body.task.id]);
+            assert.deepEqual(body.task.basecamp, { status: 'pushed', providerId: '77' });
+        });
+    }
 });
 
 test('bot task creation reports skipped Basecamp subtasks on a successful parent push', async () => {
@@ -697,6 +751,32 @@ function todoLinkWorld(input: {
     }
     return { mem, deps, link, reads, writes, createdSteps };
 }
+
+test('local-seo-specialist cannot link a Basecamp to-do when push is off', async (t) => {
+    const { link, deps, mem, reads, writes, createdSteps } = todoLinkWorld({ keyName: 'local-seo-specialist' });
+    const findClient = t.mock.method(deps, 'findClient');
+    const payload = { subtasks: [{ title: 'Draft' }] };
+    const response = await link(payload);
+    assert.equal(response.status, 403);
+    const body = await response.json();
+    assert.deepEqual(body, {
+        code: 'forbidden',
+        error: 'Basecamp push is off for this bot, so it cannot link Basecamp to-dos.',
+    });
+    assert.equal(findClient.mock.callCount(), 0);
+    assert.deepEqual(reads, []);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(createdSteps, []);
+    assert.deepEqual(mem.rows, []);
+    assert.deepEqual(mem.pushed, []);
+    assert.equal(mem.operations.length, 1);
+    assert.equal(mem.operations[0].status, 'completed');
+    assert.equal(mem.operations[0].httpStatus, 403);
+    const replay = await link(payload);
+    assert.equal(replay.headers.get('Idempotent-Replayed'), 'true');
+    assert.equal(replay.status, 403);
+    assert.deepEqual(await replay.json(), body);
+});
 
 test('bot rejects an inactive client before reading or writing Basecamp or recording the operation', async () => {
     const { link, mem, reads, writes, createdSteps } = todoLinkWorld({ clientStatus: 'inactive' });
@@ -1035,6 +1115,21 @@ test('bots can still create tasks for onboarding, pending, and paused clients', 
         assert.equal(mem.rows.length, 1);
         assert.equal(mem.pushed.length, 1);
     }
+});
+
+test('seo-manager can start a timer but local-seo-specialist cannot', async () => {
+    const existing = task({ id: '11111111-1111-4111-8111-111111111111', title: 'Brief' });
+    const payload = { idempotencyKey: 'start-brief', clientId: CLIENT, taskTitle: 'Brief' };
+    const local = world({ keyName: 'local-seo-specialist', tasks: [existing] });
+    const denied = await handleBotRequest(request(BOT_TIMER_START_PATH, payload), local.deps);
+    assert.equal(denied.status, 403);
+    assert.deepEqual(await denied.json(), { code: 'forbidden', error: 'Only the seo-manager bot keeps time.' });
+    assert.deepEqual(local.mem.timers, []);
+
+    const manager = world({ tasks: [existing] });
+    const started = await handleBotRequest(request(BOT_TIMER_START_PATH, payload), manager.deps);
+    assert.equal(started.status, 200);
+    assert.equal(manager.mem.timers.length, 1);
 });
 
 test('a timer starts only on an existing task and a second start on that task is the same timer', async () => {

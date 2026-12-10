@@ -23,7 +23,7 @@ import {
 import { BOT_TASKS_COMPLETE_PATH, BOT_TIME_LOGS_PATH, isBotTimePath } from './scope.ts';
 import { BOT_TIME_LOG_UNAVAILABLE, type BotTimeLogStore } from './time-log.ts';
 import { isMissingTrimColumn, TRIM_NEEDS_DATABASE_UPDATE } from './timer-trim.ts';
-import { isBuiltInTaskCategory, isSeoManagerBot, TASK_CATEGORY_ERROR, taskCategoryAllowed } from './task-create.ts';
+import { botCan, botPushesBasecampTasks, isBuiltInTaskCategory, TASK_CATEGORY_ERROR, taskCategoryAllowed } from './task-create.ts';
 import type { BotTaskMatch } from './task-lookup.ts';
 import { botTaskLinks } from './task-links.ts';
 import {
@@ -587,13 +587,20 @@ async function executeCreate(
     actor: BotActor,
     command: BotCreateCommand,
     client: BotClientRecord | null | 'ambiguous',
+    pushBasecamp: boolean,
     operation: BotOperationRecord,
     deps: BotDeps,
 ): Promise<{ status: number; body: unknown }> {
-    if (!isSeoManagerBot(key.name)) {
+    if (!botCan(key.name, 'tasks:create')) {
         return {
             status: 403,
-            body: errorBody('forbidden', 'Only the seo-manager bot can create tasks.'),
+            body: errorBody('forbidden', 'This bot cannot create tasks.'),
+        };
+    }
+    if (command.basecampTodoId && !pushBasecamp) {
+        return {
+            status: 403,
+            body: errorBody('forbidden', 'Basecamp push is off for this bot, so it cannot link Basecamp to-dos.'),
         };
     }
     if (client === 'ambiguous') {
@@ -693,19 +700,24 @@ async function executeCreate(
         children.push(child);
     }
 
-    const todo = await deps.pushTodo(root.id, actor);
-    root = await deps.getTask(root.id) ?? root;
-    const childrenWithLinks = await Promise.all(children.map(async child => {
-        // A previously unlinked child's id written by the parent push is a step.
-        // A preexisting link can also point to a standalone to-do.
-        if (child.task.basecampTodoId || (todo.status !== 'pushed' && todo.status !== 'failed')) return child;
-        const current = await deps.getTask(child.task.id);
-        return { ...child, basecampStepId: current?.basecampTodoId ?? undefined };
-    }));
+    let basecamp: BasecampStep = { status: 'not_sent', reason: 'Basecamp push is off for this bot.' };
+    let childrenWithLinks = children;
+    if (pushBasecamp) {
+        const todo = await deps.pushTodo(root.id, actor);
+        basecamp = todo;
+        root = await deps.getTask(root.id) ?? root;
+        childrenWithLinks = await Promise.all(children.map(async child => {
+            // A previously unlinked child's id written by the parent push is a step.
+            // A preexisting link can also point to a standalone to-do.
+            if (child.task.basecampTodoId || (todo.status !== 'pushed' && todo.status !== 'failed')) return child;
+            const current = await deps.getTask(child.task.id);
+            return { ...child, basecampStepId: current?.basecampTodoId ?? undefined };
+        }));
+    }
     return createdTaskResponse({
         deps, operation, key, actor, root, created: rootCreated, linked: false,
         description: command.description,
-        children: childrenWithLinks, basecamp: todo,
+        children: childrenWithLinks, basecamp,
     });
 }
 
@@ -1564,7 +1576,7 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
     const auth = await authenticateBotRequest(request, token => deps.authenticate(token));
     if ('response' in auth) return auth.response;
     const { key } = auth;
-    if (isBotTimePath(pathname) && !isSeoManagerBot(key.name)) {
+    if (isBotTimePath(pathname) && !botCan(key.name, 'time:keep')) {
         return json(errorBody('forbidden', 'Only the seo-manager bot keeps time.'), 403);
     }
     if (pathname === BOT_TASKS_COMPLETE_PATH && !isSeoBot(key.name)) {
@@ -1585,9 +1597,10 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
         return json(errorBody(parsed.code, parsed.error), parsed.status);
     }
     const command: BotCommand = parsed.command;
+    const pushBasecamp = command.kind === 'create' && botPushesBasecampTasks(key.name);
 
     let createClient: BotClientRecord | null | 'ambiguous' = null;
-    if (command.kind === 'create' && isSeoManagerBot(key.name)) {
+    if (command.kind === 'create' && botCan(key.name, 'tasks:create') && (!command.basecampTodoId || pushBasecamp)) {
         try {
             createClient = await deps.findClient(key.organizationId, command);
         } catch {
@@ -1630,7 +1643,7 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
     // With no cap, a long running timer stays open until pause or stop.
     let cappedJustNow: FinalizedBotLog | null = null;
     if (command.kind === 'start' || command.kind === 'resume'
-        || (command.kind === 'create' && isSeoManagerBot(key.name) && !command.basecampTodoId)) {
+        || (command.kind === 'create' && botCan(key.name, 'time:keep') && !command.basecampTodoId)) {
         try {
             cappedJustNow = await capThisBot(key.id, deps, capTrigger(key, command, deps));
         } catch (error) {
@@ -1697,7 +1710,7 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
     try {
         if (command.kind === 'log') await deps.recordKeyUse(key.id);
         const result = command.kind === 'create'
-            ? await executeCreate(key, actor, command, createClient, operation, deps)
+            ? await executeCreate(key, actor, command, createClient, pushBasecamp, operation, deps)
             : command.kind === 'start'
                 ? await executeStart(key, actor, command, operation, deps, cappedJustNow)
                 : command.kind === 'pause'
