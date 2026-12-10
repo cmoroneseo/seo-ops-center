@@ -33,7 +33,7 @@ The response includes `token` once. Only the SHA-256 hash is stored. Revoke with
 
 A missing or unknown key is **401**. A bot key sent to any other route, including the removed `POST /api/bots/time`, is **403**.
 
-Only the `seo-manager` key can create tasks and keep time. The server checks the stored key name case-insensitively. Every other key gets **403** `forbidden` with “Only the seo-manager bot keeps time.” on the four timer routes and `POST /api/bots/time-logs`, before the server reads the body or makes a write. Any live key can still look up clients. Standalone task completion, approval links, and mockups retain their existing access rules.
+Only the `seo-manager` key can keep time. The server checks the stored key name case-insensitively. Every other key gets **403** `forbidden` with “Only the seo-manager bot keeps time.” on the four timer routes and `POST /api/bots/time-logs`, before the server reads the body or makes a write. Any live key can still look up clients.
 
 Before rollout, close any paused timers owned by other bots under the previous access rules. The app lets staff edit paused bot time and accept or void entries already marked `needs_review`. The signed-in timer drawer does not finalize paused bot timers.
 
@@ -63,9 +63,9 @@ The response contains `clients`, ordered by name, and a `truncated` flag that in
 
 `POST /api/bots/tasks`
 
-Only the `seo-manager` key. Every other bot key is **403** `forbidden`.
+The `seo-manager` and `local-seo-specialist` keys can create tasks. Every other bot key receives **403** `forbidden`.
 
-An `inactive` client returns **409** `client_inactive` before any write or Basecamp read, including when the request supplies `basecampTodoId`. Clients in `active`, `onboarding`, `pending`, and `paused` can receive tasks.
+An `inactive` client returns **409** `client_inactive` before any write or Basecamp read on allowed create and link requests. Clients in `active`, `onboarding`, `pending`, and `paused` can receive tasks.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
@@ -90,7 +90,9 @@ An exact title that already exists is returned with `created: false`. It is not 
 
 Use descriptions for work instructions. Keep hours, minutes, elapsed time, budget figures, and other contract numbers out of every description. The API trims outer whitespace and includes the resulting text in the idempotency check. Each returned task and subtask has `descriptionApplied`, which is `true` when the API saved the supplied description on insert. An existing match keeps its description and returns `descriptionApplied: false`.
 
-Without `basecampTodoId`, the app creates or reuses the parent's Basecamp to-do on the client's SEO Plan list. Subtasks become steps on that to-do. If sync is off or the SEO Plan list is missing, the tasks stay in SEO Ops.
+`BOT_TASK_BASECAMP_PUSH_BOTS` is a comma-separated list of bots allowed to push tasks and link Basecamp to-dos. Names are trimmed and matched case-insensitively. Empty entries and names without task creation access are ignored. An unset value or one containing only whitespace and commas defaults to `seo-manager`. Set it to `none` to disable pushes and links for all bots, or `seo-manager,local-seo-specialist` to enable both bots. When push is off, standard creation stays in SEO Ops and returns `task.basecamp.status` as `not_sent`.
+
+With push enabled and no `basecampTodoId`, the app creates or reuses the parent's Basecamp to-do on the client's SEO Plan list. Subtasks become steps on that to-do. If sync is off or the SEO Plan list is missing, the tasks stay in SEO Ops.
 
 The create push sends the saved description when it creates a Basecamp to-do. The Basecamp step writer accepts a title only, so subtask descriptions stay in SEO Ops.
 
@@ -117,7 +119,7 @@ curl -X POST https://seo-ops-center.vercel.app/api/bots/tasks \
 
 ### Link an existing Basecamp to-do
 
-Send `basecampTodoId` to link an existing top-level task or import a new one. The to-do can be on any list in the client's configured Basecamp project, including Onboarding. This path requires only the configured project and creates no Basecamp to-do.
+Send `basecampTodoId` to link an existing top-level task or import a new one. The to-do can be on any list in the client's configured Basecamp project, including Onboarding. This path requires Basecamp push access because linking can create steps.
 
 An exact `taskTitle` match links an unlinked app task. If the to-do already belongs to a task in this client and the title identifies no conflicting task, the response returns that task with `created: false` and preserves its title. With no matching task or existing link, the app imports the Basecamp title, description, due date, and completion state. A supplied `taskTitle`, `description`, or `dueDate` overrides the corresponding value on the new app task. A requested subtask description is also saved if a uniquely matching Basecamp step is imported as a new app task.
 
@@ -138,6 +140,7 @@ Missing Basecamp steps are imported by recording ID. Requested subtasks reuse a 
 | --- | --- | --- |
 | 400 | `invalid_request` | Invalid `basecampTodoId`, or supplied with a parent field. |
 | 400 | `basecamp_recording_is_step` | The ID is a Basecamp step. |
+| 403 | `forbidden` | Basecamp push is off for this bot. |
 | 404 | `basecamp_todo_not_found` | No to-do with that ID was found in the configured project. |
 | 409 | `basecamp_project_not_configured` | The client has no configured Basecamp project. |
 | 409 | `basecamp_todo_linked` | The to-do is linked to a different task, client, or organization, the requested task has a different link, or a concurrent write claimed a recording during the request. |
@@ -405,7 +408,7 @@ Client-only logs return `taskId: null` and omit `task` and `taskUrl`. A linked t
 
 `POST /api/bots/tasks/complete`
 
-The allowed key names are `seo-manager`, `technical-seo`, `on-page-seo`, `content-writer`, `copy-humanizer`, `web-design-cro`, `seo-strategist`, `seo-revenue-framework`, `seo-aeo-desk`, `aeo-seo-bot`, `ai-search-visibility`, and `performance-watch`. Names are case-insensitive. Every other bot key receives **403** `forbidden`.
+The allowed key names are `seo-manager`, `local-seo-specialist`, `technical-seo`, `on-page-seo`, `content-writer`, `copy-humanizer`, `web-design-cro`, `seo-strategist`, `seo-revenue-framework`, `seo-aeo-desk`, `aeo-seo-bot`, `ai-search-visibility`, and `performance-watch`. Names are case-insensitive. Every other bot key receives **403** `forbidden`.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
@@ -442,7 +445,7 @@ There is no separate soft warning for a long timer. `needs_review` is only the c
 
 When a cap is set, it does not wait for the bot to call stop.
 
-- Start, resume, and standard task creation close an overdue **running** timer first. Pause and stop apply the cap in that response. Standalone completion leaves timers open.
+- For `seo-manager`, start, resume, and standard task creation close an overdue **running** timer first. Pause and stop apply the cap in that response. Standalone completion leaves timers open.
 - `GET` or `POST /api/cron/cap-bot-timers` closes every running bot timer past the cap. It does not close paused timers. With no cap configured, that sweep caps nothing and does not read running timers. A paused timer whose latest stretch ended at least seven days ago is still returned as `stalePaused` for review and is left paused. The sweep runs once a day (05:30 UTC). A bot that never calls back waits for that run. The saved duration is the configured cap of running time, not the time until the sweep noticed.
 
 `basecamp.status` on a capped stop is `not_sent`.
@@ -488,7 +491,7 @@ A new start key, while the same task's timer is still running, is not a replay. 
 | --- | --- | --- |
 | 401 | `missing_api_key` | No `Authorization: Bearer` header. |
 | 401 | `invalid_api_key` | The key is unknown, malformed, or revoked. |
-| 403 | `forbidden` | The key called a route outside its scope, the body asked for a forbidden action, a bot other than `seo-manager` tried to create a task or keep time, or a key outside the SEO allowlist tried to complete a task without a timer. |
+| 403 | `forbidden` | The bot called a route outside its scope or lacked access to the requested action, such as creating tasks, linking Basecamp to-dos, keeping time, or completing tasks without a timer. |
 | 400 | `invalid_json` | The body is not JSON. |
 | 400 | `invalid_request` | A required field is missing or a value is invalid. Stop's `hours` must be a positive JSON number. |
 | 400 | `unknown_field` | The body contains a field this route does not accept. |

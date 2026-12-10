@@ -65,6 +65,7 @@ export function resolveBotActorLookup(env: NodeJS.ProcessEnv = process.env): { k
 
 export const SEO_BOT_NAMES = new Set([
     'seo-manager',
+    'local-seo-specialist',
     'technical-seo',
     'on-page-seo',
     'content-writer',
