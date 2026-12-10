@@ -16,6 +16,8 @@ import { isClientAtRisk } from '@/lib/utils';
 import { AlertTriangle } from 'lucide-react';
 import { EngagementOverview } from '@/components/workspace/EngagementOverview';
 import { ClientDeliverablesTab } from '@/components/deliverables/ClientDeliverablesTab';
+import { DeliverablesTimeline } from '@/components/deliverables-timeline/DeliverablesTimeline';
+import { useDeliverablesTimeline } from '@/components/deliverables-timeline/TimelineProvider';
 import { MonthlyPlannerCard } from '@/components/workspace/MonthlyPlannerCard';
 import { OpportunitiesTab } from '@/components/opportunities/OpportunitiesTab';
 import { TopicalMapTab } from '@/components/workspace/TopicalMapTab';
@@ -98,6 +100,8 @@ export default function ClientDetailPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const id = params.id as string;
+    const { state: deliverables, refresh: refreshDeliverables } = useDeliverablesTimeline(id);
+    const deliverablesStatus = deliverables.status;
     const sharedKeywords = useSharedClientKeywords(id);
     const showRankings = keywordTrackingEnabled() || sharedKeywords;
     const { organization, memberships } = useOrganization();
@@ -203,6 +207,7 @@ export default function ClientDetailPage() {
             setOpportunityView(opportunity.view);
             setOpportunityRange(parseOpportunityRange(query.get('range')));
         } else if (tab && knownTabs.includes(tab)) setActiveTabState(tab as Tab);
+        if (tab === 'deliverables' && deliverablesStatus === 'hidden') setActiveTabState('overview');
         if (tab === CAMPAIGN_WORKSPACE_TAB && campaignWorkspaceEnabled()) {
             setCampaignViewState(parseCampaignView(query.get('campaignView')));
         }
@@ -225,7 +230,7 @@ export default function ClientDetailPage() {
             setOpportunityRange(parseOpportunityRange(query.get('range')));
         }
         if (query.has('integrationSuccess') || query.has('integrationError')) setActiveTabState('integrations');
-    }, [id, searchKey, showRankings]);
+    }, [id, searchKey, showRankings, deliverablesStatus]);
 
     // The vault tab exists only after the allowlist resolves true. A shared
     // ?tab=vault link stays on Summary while the flag is off.
@@ -549,8 +554,11 @@ export default function ClientDetailPage() {
             {showEditPanel && (
                 <EditClientPanel
                     client={client}
+                    launchDateLocked={!!deliverables.timeline?.hasPieces}
+                    launchDateChecking={deliverablesStatus === 'loading' || deliverablesStatus === 'error'}
                     onClose={() => setShowEditPanel(false)}
                     onSaved={(updated) => {
+                        if (updated.launchDate !== client.launchDate) refreshDeliverables?.();
                         setClient(updated);
                         setShowEditPanel(false);
                     }}
@@ -666,12 +674,12 @@ export default function ClientDetailPage() {
             )}
 
             {activeTab === 'deliverables' && client.organizationId === organization?.id && (
-                <ClientDeliverablesTab
-                    organizationId={organization.id}
-                    clientId={client.id}
-                    clientName={client.clientName}
-                    clientDomain={client.domain ?? null}
-                />
+                deliverables.status === 'ready' ? <DeliverablesTimeline key={client.id} timeline={deliverables.timeline} clientId={client.id} />
+                    : deliverables.status === 'loading' ? <p role="status" className="text-sm text-muted-foreground">Loading deliverables…</p>
+                        : deliverables.status === 'error' ? <div role="alert" className="rounded-xl border border-border bg-card p-5 text-sm">
+                            <p>Could not load the deliverables timeline.</p>
+                            <button type="button" className="mt-2 min-h-11 underline underline-offset-2" onClick={refreshDeliverables}>Try again</button>
+                        </div> : null
             )}
 
             {activeTab === 'keyword-rankings' && client.organizationId === organization?.id && (

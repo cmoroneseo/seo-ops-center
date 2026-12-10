@@ -8,7 +8,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { clientA, clientB, startMock, user } from './mock-supabase.mjs';
+import { clientA, clientB, multiPieceClient, startMock, unmatchedClientId, user } from './mock-supabase.mjs';
 
 const host = '127.0.0.1';
 const port = 3100;
@@ -75,6 +75,8 @@ async function withNext(enabled, run) {
                 NEXT_PUBLIC_SITE_URL: origin,
                 GUIDED_SETUP_ENABLED: String(enabled),
                 GUIDED_SETUP_CLIENT_IDS: enabled ? clientA.id : '',
+                DELIVERABLES_TIMELINE_ENABLED: String(enabled),
+                DELIVERABLES_TIMELINE_CLIENT_IDS: [clientA.id, clientB.id, multiPieceClient.id, unmatchedClientId].join(','),
             },
             stdio: ['ignore', log, log],
         });
@@ -107,7 +109,7 @@ function reportFailure(label, error) {
     process.exitCode = 1;
 }
 
-async function checkPage(context, enabled, { name, path, heading, noBanner, status = 200 }) {
+async function checkPage(context, enabled, { name, path, heading, noBanner, timeline, status = 200 }) {
     const label = `flag ${enabled ? 'on' : 'off'} ${path}`;
     const url = origin + path;
     let page;
@@ -126,7 +128,8 @@ async function checkPage(context, enabled, { name, path, heading, noBanner, stat
                 if (message.args().length === 0) {
                     if (realtimeError.test(text)) return;
                     // Chrome reports the banner's intentional 404 as a resource diagnostic.
-                    if ((!enabled || noBanner) && message.location().url === `${origin}/api/clients/${path.split('/').at(-1)}/guided-setup`
+                    const clientId = new URL(url).pathname.split('/').at(-1);
+                    if ((!enabled || noBanner) && message.location().url === `${origin}/api/clients/${clientId}/guided-setup`
                         && /^Failed to load resource: the server responded with a status of 404(?:\s|$)/.test(text)) return;
                 }
                 errors.push(`console error: ${text}`);
@@ -140,6 +143,7 @@ async function checkPage(context, enabled, { name, path, heading, noBanner, stat
             const body = await page.locator('body').innerText({ timeout: 5_000 });
             assert.doesNotMatch(body, renderError, 'The page rendered an application error');
             if (noBanner) assert.doesNotMatch(body, /Finish setup/i, 'The guided setup banner should be absent');
+            if (timeline) await checkTimeline(page, name, timeline);
         }
     } catch (error) {
         failure = error;
@@ -152,6 +156,63 @@ async function checkPage(context, enabled, { name, path, heading, noBanner, stat
     if (errors.length > 0) reportFailure(label, errors.join(' | '));
     else if (failure) reportFailure(label, failure);
     else console.log(`PASS ${label}`);
+}
+
+async function checkTimeline(page, name, scenario) {
+    const timeline = page.getByRole('region', { name: 'Deliverables timeline' });
+    const link = page.locator(`a[href$="?tab=deliverables"]`);
+    if (scenario === 'hidden') {
+        assert.equal(await timeline.count(), 0, 'Timeline must be absent');
+        assert.equal(await link.count(), 0, 'Client Deliverables navigation must be absent');
+        return;
+    }
+    await timeline.waitFor();
+    assert.ok(await link.count(), 'Client Deliverables navigation must be present');
+    const strip = timeline.getByRole('group', { name: 'Contract month strip' });
+    await strip.waitFor();
+    assert.equal(await timeline.getByRole('button', { name: /Create .*publish|change stage/i }).count(), 0);
+    if (scenario === 'hrig') {
+        await timeline.getByRole('heading', { name: "7 of 7 marked delivered. 3 aren't live yet." }).waitFor();
+        assert.equal(await strip.getByRole('button').count(), 7);
+        await timeline.getByText('Owed unknown before', { exact: false }).first().waitFor();
+        await timeline.getByRole('button', { name: 'About this timeline' }).click();
+        await page.getByText('Pace starts with in-app dates. Imported history has no reliable delivered dates.').waitFor();
+        await page.screenshot({ path: join(outDir, name + '-info.png') });
+        await page.keyboard.press('Escape');
+        const earlier = timeline.getByRole('button', { name: /Earlier · M1/ });
+        await earlier.waitFor();
+        await earlier.click();
+        await timeline.getByRole('button', { name: /Month 1,.*Fractional HR Vs HRIG/ }).waitFor();
+        await timeline.getByRole('button', { name: 'Show last 6' }).click();
+    } else {
+        await timeline.getByRole('heading', { name: "5 of 9 marked delivered. 1 isn't live yet." }).waitFor();
+        assert.equal(await strip.getByRole('button').count(), 3);
+    }
+    const month = timeline.getByRole('button', { name: scenario === 'hrig' ? /Month 2,.*PEO vs HR Consulting/ : /Month 2,.*Duct cleaning/ });
+    await month.click();
+    const drawer = page.getByRole('dialog', { name: 'Month 2' });
+    await drawer.waitFor();
+    if (scenario === 'hrig') {
+        await drawer.getByText('Imported from the old sheet, Dec 10', { exact: true }).waitFor();
+        await drawer.getByText('Date from the old sheet (unverified): 10/19/2026', { exact: true }).waitFor();
+    } else {
+        assert.equal(await drawer.getByRole('listitem').count(), 3);
+    }
+    await page.screenshot({ path: join(outDir, name + '-drawer.png') });
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'hidden' });
+    assert.equal(await month.evaluate(element => element === document.activeElement), true, 'Closing restores focus to the month card');
+    if (scenario === 'hrig') {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await strip.waitFor();
+        const segments = await strip.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+            const { width, height } = button.getBoundingClientRect();
+            return { width, height };
+        }));
+        assert.ok(segments.every(({ width, height }) => width >= 52 && height >= 44), 'Mobile month strip touch targets are too small');
+        await page.screenshot({ path: join(outDir, name + '-mobile.png') });
+        await page.setViewportSize({ width: 1440, height: 980 });
+    }
 }
 
 async function run() {
@@ -170,12 +231,24 @@ async function run() {
                 { name: 'setup-a', path: `${workspaceA}/setup`, heading: 'Guided setup' },
                 { name: 'workspace-b', path: workspaceB, heading: clientB.name, noBanner: true },
                 { path: `${workspaceB}/setup`, status: 404 },
+                { name: 'deliverables-hrig', path: `${workspaceA}?tab=deliverables`, heading: clientA.name, timeline: 'hrig' },
+                { name: 'deliverables-multi-piece', path: `/workspace/${multiPieceClient.id}?tab=deliverables`, heading: multiPieceClient.name, timeline: 'multi', noBanner: true },
+                { name: 'deliverables-no-content', path: `${workspaceB}?tab=deliverables`, heading: clientB.name, timeline: 'hidden', noBanner: true },
+                { name: 'deliverables-unmatched', path: `/workspace/${unmatchedClientId}?tab=deliverables`, heading: 'Client not found', timeline: 'hidden', noBanner: true },
             ]],
-            [false, [{ name: 'workspace-a-flag-off', path: workspaceA, heading: clientA.name }]],
+            [false, [
+                { name: 'workspace-a-flag-off', path: workspaceA, heading: clientA.name },
+                { name: 'deliverables-flag-off', path: `${workspaceA}?tab=deliverables`, heading: clientA.name, timeline: 'hidden' },
+            ]],
         ]) {
             await withNext(enabled, async () => {
-                const context = await browser.newContext();
+                const context = await browser.newContext({ viewport: { width: 1440, height: 980 } });
                 try {
+                    // The harness may load only its loopback app and Supabase mock.
+                    await context.route('**/*', route => {
+                        const target = new URL(route.request().url()).origin;
+                        return target === origin || target === supabaseUrl ? route.continue() : route.fulfill({ status: 204, body: '' });
+                    });
                     const session = {
                         access_token: 'smoke-access', refresh_token: 'smoke-refresh', token_type: 'bearer',
                         expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user,

@@ -13,6 +13,41 @@ export const user = {
 };
 export const clientA = { id: '33333333-3333-4333-8333-333333333333', name: 'Smoke Client A', domain: 'a.example.test' };
 export const clientB = { id: '44444444-4444-4444-8444-444444444444', name: 'Smoke Client B', domain: 'b.example.test' };
+export const multiPieceClient = { id: '66666666-6666-4666-8666-666666666666', name: 'Smoke Multi-piece Client', domain: 'multi.example.test' };
+export const unmatchedClientId = '77777777-7777-4777-8777-777777777777';
+
+const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const [year, month, day] = now.split('-').map(Number);
+function monthStart(offset) {
+    return new Date(Date.UTC(year, month - 1 + offset - (day < 4 ? 1 : 0), 4)).toISOString().slice(0, 10);
+}
+const hrigTitles = [
+    'Fractional HR Vs HRIG', 'PEO vs HR Consulting', 'Managed Payroll Why', 'HRIS Implementation',
+    'HR compliance checklist', 'Payroll compliance checklist', 'How To Leave a PEO- Transition Guide',
+];
+const hrigDates = ['10/18/2026', '10/19/2026', '10/20/2026', '10/21/2026', '12/10/2026', '12/10/2026', null];
+function piece(client, title, start, stage, index, importedDate = null) {
+    return {
+        id: `${client.id}-piece-${index}`, client_id: client.id, organization_id: organization.id,
+        title, contract_month_start: start, content_type: 'blog', stage,
+        origin: 'import', imported_date_raw: importedDate, source_label: 'Imported from the old sheet, Dec 10',
+    };
+}
+const pieces = [
+    ...hrigTitles.map((title, index) => piece(clientA, title, monthStart(index - 6), index < 4 ? 'published' : 'delivered', index, hrigDates[index])),
+    piece(multiPieceClient, 'AC repair cost guide', monthStart(-2), 'published', 1),
+    piece(multiPieceClient, 'Furnace installation', monthStart(-2), 'published', 2),
+    piece(multiPieceClient, 'How long does an AC last?', monthStart(-2), 'published', 3),
+    piece(multiPieceClient, 'Heat pump vs furnace', monthStart(-1), 'published', 4),
+    piece(multiPieceClient, 'Duct cleaning', monthStart(-1), 'delivered', 5),
+    piece(multiPieceClient, 'Do I need a tune-up?', monthStart(-1), 'draft', 6),
+    piece(multiPieceClient, 'Thermostat installation', monthStart(0), 'brief', 7),
+];
+function term(client, start, count) {
+    return { effective_from: start, pieces_per_month: count, superseded_at: null,
+        client_id: client.id, organization_id: organization.id };
+}
+
 
 const userRow = { id: user.id, email: user.email, full_name: 'Smoke Tester', system_role: 'user', created_at: createdAt };
 
@@ -23,9 +58,21 @@ const tables = new Map(Object.entries({
         user_id: user.id, role: 'owner', created_at: createdAt, organization, user: userRow,
     }],
     users: [userRow],
-    clients: [clientA, clientB].map(client => ({
+    clients: [clientA, clientB, multiPieceClient].map(client => ({
         ...client, organization_id: organization.id, status: 'active', created_at: createdAt,
-        custom_fields: {}, seo_hours: 10,
+        custom_fields: {}, seo_hours: 10, launch_date_override: null,
+        launch_date: monthStart(client.id === clientA.id ? -6 : -2),
+    })),
+    client_content_terms: [term(clientA, monthStart(0), 1), term(clientB, monthStart(-2), 0), term(multiPieceClient, monthStart(-2), 3)],
+    client_deliverable_settings: [{
+        organization_id: organization.id, client_id: clientA.id, publisher: 'team',
+        publisher_assignee_id: user.id, pace_from: null,
+    }],
+    deliverable_pieces: pieces,
+    deliverable_stage_events: pieces.map(piece => ({
+        organization_id: organization.id, client_id: piece.client_id, piece_id: piece.id,
+        kind: 'import_seed', source: 'import', dates_verified: false,
+        occurred_on: piece.imported_date_raw ? new Date(piece.imported_date_raw + ' UTC').toISOString().slice(0, 10) : null,
     })),
 }));
 
