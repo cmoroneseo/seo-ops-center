@@ -4,10 +4,17 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { saveGuidedSetupAction } from '@/lib/guided-setup/client';
 import type { GuidedSetupData } from '@/lib/guided-setup/handlers';
 
+type BannerState = {
+    clientPath: string;
+    progress: Pick<GuidedSetupData['progress'], 'done' | 'total'>;
+    status: 'idle' | 'saving' | 'error';
+};
+
 export function GuidedSetupBanner({ clientId }: { clientId: string }) {
-    const [progress, setProgress] = useState<Pick<GuidedSetupData['progress'], 'done' | 'total'> | null>(null);
+    const [banner, setBanner] = useState<BannerState | null>(null);
     const clientPath = encodeURIComponent(clientId);
 
     useEffect(() => {
@@ -16,11 +23,14 @@ export function GuidedSetupBanner({ clientId }: { clientId: string }) {
         async function load() {
             try {
                 const response = await fetch(`/api/clients/${clientPath}/guided-setup`, { signal: controller.signal });
-                if (!response.ok) return;
-                const data = await response.json() as GuidedSetupData;
-                if (!controller.signal.aborted && data.enabled) setProgress(data.progress);
+                const data = response.ok ? await response.json() as GuidedSetupData : null;
+                if (controller.signal.aborted) return;
+                setBanner(data?.enabled && !data.dismissedAt
+                    ? { clientPath, progress: data.progress, status: 'idle' }
+                    : null);
             } catch {
                 // The workspace remains usable if guided setup is unavailable.
+                if (!controller.signal.aborted) setBanner(null);
             }
         }
 
@@ -28,7 +38,19 @@ export function GuidedSetupBanner({ clientId }: { clientId: string }) {
         return () => controller.abort();
     }, [clientPath]);
 
-    if (!progress || progress.done === progress.total) return null;
+    async function dismiss(current: BannerState) {
+        const saving: BannerState = { ...current, status: 'saving' };
+        setBanner(saving);
+        try {
+            await saveGuidedSetupAction(clientId, { action: 'dismiss' });
+            setBanner(previous => previous === saving ? null : previous);
+        } catch {
+            setBanner(previous => previous === saving ? { ...saving, status: 'error' } : previous);
+        }
+    }
+
+    if (!banner || banner.clientPath !== clientPath || banner.progress.done === banner.progress.total) return null;
+    const { progress, status } = banner;
 
     return (
         <section aria-label="Guided setup" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-card-foreground">
@@ -37,10 +59,18 @@ export function GuidedSetupBanner({ clientId }: { clientId: string }) {
                 <Button asChild size="sm">
                     <Link href={`/workspace/${clientPath}/setup`}>Continue setup</Link>
                 </Button>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label="Dismiss setup banner" onClick={() => setProgress(null)}>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Dismiss setup banner"
+                    disabled={status === 'saving'}
+                    onClick={() => void dismiss(banner)}
+                >
                     <X aria-hidden="true" />
                 </Button>
             </div>
+            {status === 'error' && <p role="alert" className="w-full text-sm text-destructive">Unable to dismiss the setup banner. Try again.</p>}
         </section>
     );
 }

@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { GuidedSetupWizard } from '@/components/guided-setup/GuidedSetupWizard';
 import { guidedSetupEnabledForClient } from '@/lib/guided-setup/flags';
-import { loadGuidedSetup } from '@/lib/guided-setup/server';
+import { loadGuidedSetupFacts } from '@/lib/guided-setup/server';
+import { guidedSetupProgress } from '@/lib/guided-setup/steps';
 import { requireClientOrgMember } from '@/lib/security/tenant-authz';
 
 export default async function GuidedSetupPage({ params }: { params: Promise<{ id: string }> }) {
@@ -15,6 +16,15 @@ export default async function GuidedSetupPage({ params }: { params: Promise<{ id
     }
 
     const { clientId, organizationId } = access;
-    const { steps, googleAccess } = await loadGuidedSetup({ clientId, organizationId });
-    return <GuidedSetupWizard clientId={clientId} steps={steps} googleAccess={googleAccess} />;
+    const { preferences, ...facts } = await loadGuidedSetupFacts({ clientId, organizationId });
+    const { steps } = guidedSetupProgress(facts);
+    return (
+        <GuidedSetupWizard
+            key={clientId}
+            clientId={clientId}
+            steps={steps}
+            googleAccess={facts.googleAccess}
+            skippedSteps={preferences.skippedSteps}
+        />
+    );
 }
