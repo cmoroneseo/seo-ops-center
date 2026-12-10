@@ -1,6 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { BOT_CLIENTS_PATH, BOT_INTERNAL_REVIEW_PATH, BOT_MOCKUPS_PATH, BOT_MOCKUPS_COMPLETE_PATH, botRequestDecision } from '@/lib/bots/scope'
+import { BOT_CLIENTS_PATH, BOT_INTERNAL_REVIEW_PATH, BOT_MOCKUPS_PATH, BOT_MOCKUPS_COMPLETE_PATH, botRequestDecision, isBotApprovalUpdateRoute } from '@/lib/bots/scope'
 import { PUBLIC_REVIEW_HEADERS } from '@/lib/gbp-approvals/public-headers'
 import { guidedSetupEnabledForClient } from '@/lib/guided-setup/flags'
 import { publicInternalReviewPath } from '@/lib/internal-review/model'
@@ -40,6 +40,7 @@ export async function middleware(request: NextRequest) {
 
     // Let the lookup handler return its API-key error for missing or malformed credentials.
     if (request.method === 'GET' && pathname === BOT_CLIENTS_PATH) return NextResponse.next()
+    if (isBotApprovalUpdateRoute(pathname, request.method)) return NextResponse.next()
 
     if (request.method === 'POST' && [BOT_INTERNAL_REVIEW_PATH, BOT_MOCKUPS_PATH, BOT_MOCKUPS_COMPLETE_PATH].includes(pathname)) {
         return NextResponse.next()

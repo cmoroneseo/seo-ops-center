@@ -544,3 +544,32 @@ The URL opens an internal review without sign-in. Feedback stays in the internal
 ## Upload a design mockup
 
 Bots can upload HTML and optional PNG screenshots to create a staff-only design approval draft or add a version. See the [bot design mockup API](bot-mockups-api.md).
+
+## Update approval item publishing
+
+`PATCH /api/bots/approvals/{requestId}` requires migration 176 and a live `seo-manager` or `local-seo-specialist` bearer key. The request UUID must identify an unarchived approval in the key's organization.
+
+Send 1–50 distinct items. Identify each by `itemId` or its 1-based `position` and supply its current `version`. GBP posts and pages support these publishing states.
+
+| Status | Schedule fields |
+| --- | --- |
+| `scheduled` | Requires `scheduledDate` and `scheduledTime`. |
+| `published` | Requires `scheduledDate`. `scheduledTime` is optional. |
+| `on_hold` | Omit both schedule fields. You can include a `holdReason` of up to 500 characters. `on hold` is also accepted. |
+
+Dates use `YYYY-MM-DD` and times use 24-hour `HH:MM` in Los Angeles. An optional `approval` records `approvedBy` for the submitted version of every listed item. `approvedAt` accepts an ISO-8601 timestamp with a UTC offset and defaults to the current time. The same approver and version keep their original approval timestamp.
+
+```json
+{
+  "approval": { "approvedBy": "Cassidy" },
+  "items": [
+    { "position": 1, "version": 3, "status": "published", "scheduledDate": "2026-12-10" },
+    { "position": 4, "version": 4, "status": "scheduled", "scheduledDate": "2026-12-11", "scheduledTime": "09:00" },
+    { "position": 7, "version": 1, "status": "on_hold", "holdReason": "Waiting on holiday hours." }
+  ]
+}
+```
+
+The **200** response includes `requestId`, `changed` (the number of audit records), `unchanged`, and the resulting items in input order. Each item includes its identity, version, publishing status, `scheduledOn`, `scheduledTime`, UTC `scheduledAt`, `holdReason`, `internalApproval`, and a list of changed fields with their old and new values. Published items without a time use midnight Pacific for `scheduledAt`. An identical replay returns `changed: 0` and `unchanged: true`. Client review status stays independent of publishing and internal approval.
+
+The batch succeeds or fails together. **404** means the request or an item was missing or inaccessible. **409** `version_mismatch` returns the current `expected` version and the submitted `actual` version. **400** indicates a malformed request, including duplicate items and mockups. **401** indicates a missing or invalid key, **403** indicates a disallowed key or field, and **503** indicates that the update service was unavailable.

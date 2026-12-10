@@ -48,8 +48,14 @@ export function isBotKeyToken(token: string | null | undefined): boolean {
     return Boolean(token && token.startsWith(BOT_KEY_PREFIX) && token.length > BOT_KEY_PREFIX.length);
 }
 
+export function isBotApprovalUpdateRoute(pathname: string, method: string): boolean {
+    return method.toUpperCase() === 'PATCH'
+        && pathname !== BOT_INTERNAL_REVIEW_PATH
+        && /^\/api\/bots\/approvals\/[^/]+$/.test(pathname);
+}
+
 /**
- * A bot key may use the client lookup, station routes, and listed POST routes.
+ * A bot key may use the client lookup, station routes, and listed write routes.
  * Missing or non-bot credentials are ignored so session and cron auth keep working.
  */
 export function botRequestDecision(input: {
@@ -62,5 +68,6 @@ export function botRequestDecision(input: {
     if (stationRouteFamily(input.pathname, method) === 'bot') return 'allow';
     if (method === 'GET' && input.pathname === BOT_CLIENTS_PATH) return 'allow';
     if (method === 'POST' && BOT_POST_PATHS.has(input.pathname)) return 'allow';
+    if (isBotApprovalUpdateRoute(input.pathname, method)) return 'allow';
     return 'forbid';
 }

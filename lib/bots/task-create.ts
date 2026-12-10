@@ -36,11 +36,12 @@ export function taskCategoryAllowed(category: string, existingLabels: readonly s
     return isBuiltInTaskCategory(category) || existingLabels.includes(category);
 }
 
-export type BotCapability = 'tasks:create' | 'time:keep';
+export type BotCapability = 'tasks:create' | 'time:keep' | 'approvals:update';
 
 const BOT_CAPABILITY_NAMES: Record<BotCapability, ReadonlySet<string>> = {
     'tasks:create': new Set(['seo-manager', 'local-seo-specialist']),
     'time:keep': new Set(['seo-manager']),
+    'approvals:update': new Set(['seo-manager', 'local-seo-specialist']),
 };
 
 export function botCan(name: string, capability: BotCapability): boolean {
