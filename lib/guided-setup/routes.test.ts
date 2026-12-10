@@ -56,19 +56,40 @@ test('an allowlisted client still requires organization membership', async () =>
 });
 
 test('an allowlisted member gets scoped progress with only public Google status', async () => {
-    const reads: URL[] = [];
+    const calls: { url: URL; method: string | undefined }[] = [];
     const admin = createClient('https://supabase.example.test', 'test-key', {
         auth: { persistSession: false, autoRefreshToken: false },
         global: {
             fetch: async (input, init) => {
                 const url = new URL(String(input));
-                reads.push(url);
+                calls.push({ url, method: init?.method });
+                if (init?.method === 'PATCH') {
+                    assert.ok(url.pathname.endsWith('/marketing_plan_items'));
+                    assert.equal(url.searchParams.get('status'), 'eq.todo');
+                    assert.equal(url.searchParams.get('task_id'), 'is.null');
+                    assert.equal(JSON.parse(String(init.body)).status, 'done');
+                    return Response.json([{ title: 'Connect Google Analytics 4', updated_at: '2026-12-10T12:00:00+00:00' }]);
+                }
+                if (init?.method === 'POST') {
+                    assert.ok(url.pathname.endsWith('/client_activity_log'));
+                    const event = JSON.parse(String(init.body));
+                    assert.equal(event.organization_id, organizationId);
+                    assert.equal(event.client_id, id);
+                    assert.equal(event.event_type, 'setup.plan_item_auto_ticked');
+                    return new Response(null, { status: 201 });
+                }
                 assert.equal(init?.method, 'GET');
                 if (url.pathname.endsWith('/client_integrations')) {
                     return Response.json([
                         { service: 'gsc', sync_status: 'active', credentials: { site_url: 'sc-domain:example.com', access_token: 'private-token' } },
                         { service: 'ga4', sync_status: 'active', credentials: { property_id: 'private-property-id' } },
                     ]);
+                }
+                if (url.pathname.endsWith('/marketing_plan_items')) {
+                    return Response.json([{
+                        id: '33333333-3333-4333-8333-333333333333', title: 'Connect Google Analytics 4',
+                        template_key: null, task_id: null, status: 'todo', updated_at: '2026-12-09T12:00:00+00:00',
+                    }]);
                 }
                 assert.ok(url.pathname.endsWith('/clients'));
                 return Response.json([{ custom_fields: { topical_map_profile: { keywords: ['roof repair'], rivals: ['example.com'] } } }]);
@@ -95,10 +116,11 @@ test('an allowlisted member gets scoped progress with only public Google status'
     assert.deepEqual(body.steps, body.progress.steps);
     assert.doesNotMatch(JSON.stringify(body), /private-token|private-property-id|example\.com|roof repair/);
 
-    assert.equal(reads.length, 2);
-    for (const url of reads) {
+    assert.deepEqual(calls.map(call => call.method).sort(), ['GET', 'GET', 'GET', 'PATCH', 'POST']);
+    for (const { url, method } of calls) {
+        if (method === 'POST') continue;
         assert.equal(url.searchParams.get('organization_id'), `eq.${organizationId}`);
-        const table = url.pathname.endsWith('/client_integrations') ? 'client_id' : 'id';
-        assert.equal(url.searchParams.get(table), `eq.${id}`);
+        const clientColumn = url.pathname.endsWith('/clients') ? 'id' : 'client_id';
+        assert.equal(url.searchParams.get(clientColumn), `eq.${id}`);
     }
 });

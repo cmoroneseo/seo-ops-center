@@ -4,6 +4,8 @@ import { GtmContainersError, readGtmContainers, selectGtmContainer } from '@/lib
 import { logClientActivity } from '@/lib/supabase/client-activity';
 import { requireClientIntegrationManager } from '@/lib/security/tenant-authz';
 import { getGoogleAccessToken, GoogleAuthError } from '@/lib/sync/token';
+import { applyAutoTicks } from '@/lib/guided-setup/auto-tick-server';
+import { guidedSetupEnabledForClient } from '@/lib/guided-setup/flags';
 
 async function readJsonBody(req: NextRequest) {
     try {
@@ -183,6 +185,15 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Unable to save configuration. Please try again.' }, { status: 500 });
     }
     await Promise.all(activityEvents.map(logClientActivity));
+
+    const { clientId: authorizedClientId, organizationId } = authorization;
+    if (guidedSetupEnabledForClient(authorizedClientId)) {
+        try {
+            await applyAutoTicks(admin, { clientId: authorizedClientId, organizationId });
+        } catch (error) {
+            console.error('Guided setup auto-tick failed after Google configuration', error instanceof Error ? error.message : undefined);
+        }
+    }
 
     return NextResponse.json({ success: true });
 }
