@@ -6,11 +6,17 @@ import { publicInternalReviewPath } from '@/lib/internal-review/model'
 import { classifyActor, clientPortalAllowedPath, contactErrorKind, isPortalLoginPath } from '@/lib/portal/access-policy'
 import { isPublicRoute, isSessionIndependentPublicRoute } from '@/lib/security/public-routes'
 import { safeNextPath } from '@/lib/security/safe-next'
+import { stationLineEnabled } from '@/lib/stations/flags'
+import { stationRouteFamily } from '@/lib/stations/paths'
 
 export async function middleware(request: NextRequest) {
+    const { pathname } = request.nextUrl
+    const stationRoute = stationRouteFamily(pathname, request.method)
+    if (stationRoute && !stationLineEnabled()) return new NextResponse(null, { status: 404 })
+
     // Bot handlers verify their own bearer keys.
     const botDecision = botRequestDecision({
-        pathname: request.nextUrl.pathname,
+        pathname,
         method: request.method,
         authorization: request.headers.get('authorization'),
     })
@@ -22,7 +28,9 @@ export async function middleware(request: NextRequest) {
     }
     if (botDecision === 'allow') return NextResponse.next()
 
-    const { pathname } = request.nextUrl
+    // Station handlers perform their own session or bot-key authorization.
+    if (stationRoute) return NextResponse.next()
+
     if (isSessionIndependentPublicRoute(pathname)) return NextResponse.next()
 
     // Let the lookup handler return its API-key error for missing or malformed credentials.
