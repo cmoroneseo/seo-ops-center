@@ -369,19 +369,31 @@ export async function getClientProfile(clientId: string): Promise<TopicalMapProf
 
 export async function saveClientProfile(
     clientId: string,
-    profile: TopicalMapProfile,
+    profile: TopicalMapProfile | Pick<TopicalMapProfile, 'rivals'>,
+    { preserveKeywords = false } = {},
 ): Promise<{ success: boolean; error?: string }> {
     const supabase = createClient();
     if (!supabase) return { success: false, error: 'Supabase not initialized' };
 
-    const { data: existing } = await supabase
+    const { data: existing, error: readError } = await supabase
         .from('clients')
         .select('custom_fields')
         .eq('id', clientId)
         .single();
 
     const customFields = (existing?.custom_fields as Record<string, unknown>) ?? {};
-    customFields.topical_map_profile = profileToStored(profile);
+    if (!('brandName' in profile) || preserveKeywords) {
+        if (readError) return { success: false, error: readError.message };
+        const stored = customFields.topical_map_profile;
+        const changes = 'brandName' in profile ? profileToStored(profile) : { rivals: profile.rivals };
+        delete changes.keywords;
+        customFields.topical_map_profile = {
+            ...(stored && typeof stored === 'object' ? stored : {}),
+            ...changes,
+        };
+    } else {
+        customFields.topical_map_profile = profileToStored(profile);
+    }
 
     const { error } = await supabase
         .from('clients')

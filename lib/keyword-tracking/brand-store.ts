@@ -118,8 +118,8 @@ export async function loadBrandTerms(input: {
     clientId: string;
     /** Injected in tests. Omitted uses the signed-in browser client. */
     client?: BrandTermClient | null;
-}): Promise<BrandTermList> {
-    if (!keywordTrackingEnabled()) return { ok: true, terms: [] };
+}, enabled = keywordTrackingEnabled()): Promise<BrandTermList> {
+    if (!enabled) return { ok: true, terms: [] };
     const supabase = browserClient(input.client);
     if (!supabase) return { ok: false, terms: [], error: 'Brand terms are unavailable.' };
     try {
@@ -137,8 +137,8 @@ export async function addBrandTerm(input: {
     term: string;
     kind: string;
     client?: BrandTermClient | null;
-}): Promise<BrandTermWriteResult> {
-    if (!keywordTrackingEnabled()) return unavailable();
+}, enabled = keywordTrackingEnabled()): Promise<BrandTermWriteResult> {
+    if (!enabled) return unavailable();
     const issue = brandTermIssue(input.term, input.kind);
     if (issue) return { ok: false, message: issue };
     const supabase = browserClient(input.client);
@@ -167,8 +167,8 @@ export async function updateBrandTerm(input: {
     term: string;
     kind: string;
     client?: BrandTermClient | null;
-}): Promise<BrandTermWriteResult> {
-    if (!keywordTrackingEnabled()) return unavailable();
+}, enabled = keywordTrackingEnabled()): Promise<BrandTermWriteResult> {
+    if (!enabled) return unavailable();
     const issue = brandTermIssue(input.term, input.kind);
     if (issue) return { ok: false, message: issue };
     if (!input.id) return { ok: false, message: 'Could not save that brand term.' };
@@ -200,8 +200,8 @@ export async function removeBrandTerm(input: {
     clientId: string;
     id: string;
     client?: BrandTermClient | null;
-}): Promise<BrandTermWriteResult> {
-    if (!keywordTrackingEnabled()) return unavailable();
+}, enabled = keywordTrackingEnabled()): Promise<BrandTermWriteResult> {
+    if (!enabled) return unavailable();
     if (!input.id) return { ok: false, message: 'Could not remove that brand term.' };
     const supabase = browserClient(input.client);
     if (!supabase) return unavailable();

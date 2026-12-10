@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Check, CheckCircle2, Circle, Lock } from 'lucide-react';
 import { GoogleAccessStrip } from './GoogleAccessStrip';
 import { campaignWorkspaceEnabled } from '@/lib/campaign-workspace/flag';
+import { useSharedClientKeywords } from '@/components/guided-setup/ClientKeywordProvider';
+import { listClientKeywords } from '@/lib/client-keywords/client';
+import { resolveSeedKeywords } from '@/lib/client-keywords/keywords';
 import { deriveGoogleAccess, type GoogleAccess } from '@/lib/onboarding/google-access';
 import {
     SETUP_LOAD_FAILED,
@@ -194,19 +197,20 @@ export function SetupChecklistView({
 
 type ChecklistFacts = Omit<SetupChecklistFacts, 'clientName' | 'googleAccess'>;
 
-async function loadFacts(clientId: string): Promise<ChecklistFacts> {
-    const [profileResult, mapResult, planResult, initiativeResult] = await Promise.all([
+async function loadFacts(clientId: string, sharedKeywords: boolean): Promise<ChecklistFacts> {
+    const [profileResult, mapResult, planResult, initiativeResult, keywords] = await Promise.all([
         getClientProfile(clientId).then(profile => ({ profile, failed: false })).catch(() => ({ profile: null, failed: true })),
         getTopicalMapByClient(clientId).then(loaded => ({ loaded, failed: false })).catch(() => ({ loaded: null, failed: true })),
         getMarketingPlan(clientId).then(plan => plan?.items?.length ?? 0).catch(() => null),
         listCampaignInitiatives(clientId).then(result => result.unavailable ? null : result.initiatives.length).catch(() => null),
+        sharedKeywords ? resolveSeedKeywords(undefined, () => listClientKeywords(clientId)).catch(() => null) : null,
     ]);
 
     return {
         brandName: profileResult.failed ? null : profileResult.profile?.brandName ?? '',
         businessDescription: profileResult.failed ? null : profileResult.profile?.businessDescription ?? '',
         competitors: profileResult.failed ? null : profileResult.profile?.rivals ?? [],
-        keywords: profileResult.failed ? null : profileResult.profile?.keywords ?? [],
+        keywords: sharedKeywords ? keywords : profileResult.failed ? null : profileResult.profile?.keywords ?? [],
         topicMapBuilt: mapResult.failed || !mapResult.loaded
             ? null
             : topicMapBuiltFrom(mapResult.loaded.map
@@ -226,6 +230,7 @@ function SetupChecklist({
     clientName: string;
     googleAccess: GoogleAccess | null | undefined;
 }) {
+    const sharedKeywords = useSharedClientKeywords(clientId);
     const [dismissed, setDismissed] = useState<boolean | null>(null);
     const [facts, setFacts] = useState<ChecklistFacts | null>();
 
@@ -240,13 +245,13 @@ function SetupChecklist({
     useEffect(() => {
         if (dismissed !== false) return;
         let cancelled = false;
-        loadFacts(clientId).then(facts => {
+        loadFacts(clientId, sharedKeywords).then(facts => {
             if (!cancelled) setFacts(facts);
         }).catch(() => {
             if (!cancelled) setFacts(null);
         });
         return () => { cancelled = true; };
-    }, [dismissed, clientId]);
+    }, [dismissed, clientId, sharedKeywords]);
 
     if (dismissed !== false) return null;
     const status = facts === null ? 'failed' : facts === undefined || googleAccess === undefined ? 'loading' : 'ready';

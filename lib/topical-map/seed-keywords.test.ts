@@ -95,7 +95,7 @@ test('chosen keywords round-trip on the saved brand profile', () => {
 test('generation reads optional keywords and still accepts a request without them', () => {
     const generate = readFileSync(new URL('../../app/api/topical-map/generate/route.ts', import.meta.url), 'utf8');
     const architect = readFileSync(new URL('../../app/api/topical-map/generate-architect/route.ts', import.meta.url), 'utf8');
-    assert.match(generate, /normalizeSeedKeywords\(body\?\.keywords\)/);
+    assert.match(generate, /resolveSeedKeywords\(body\?\.keywords, loadSharedKeywords\)/);
     assert.match(generate, /seedInputWithKeywords\(/);
     assert.match(architect, /seed_input/);
     assert.match(architect, /seedKeywords: seedKeywordsFromMap\(mapRow\.seed_input\)/);

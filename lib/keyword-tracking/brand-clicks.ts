@@ -147,8 +147,8 @@ export async function loadBrandClicks(input: {
     window: BrandClickWindow;
     /** Injected in tests. Omitted uses the signed-in browser client. */
     client?: SearchReportingAdmin | null;
-}): Promise<BrandClickLoad> {
-    if (!keywordTrackingEnabled()) return { enabled: false };
+}, enabled = keywordTrackingEnabled()): Promise<BrandClickLoad> {
+    if (!enabled) return { enabled: false };
     if (!validWindow(input.window)) return { enabled: true, ok: false, error: 'Could not read Search Console clicks.' };
     const admin = input.client === undefined
         ? createClient() as unknown as SearchReportingAdmin | undefined

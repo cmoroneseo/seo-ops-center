@@ -358,7 +358,7 @@ test('keyword tracking off makes no Supabase calls', async () => {
         assert.equal(source.includes('service_role'), false);
         assert.equal(tab.includes('createClient('), false);
         const refresh = tab.slice(tab.indexOf('const refresh = useCallback'), tab.indexOf('useEffect(() =>'));
-        assert.ok(refresh.indexOf('loadTrackedKeywordGsc(') > refresh.indexOf('keywordTrackingEnabled()'));
+        assert.ok(refresh.indexOf('loadTrackedKeywordGsc(') > refresh.indexOf('if (!enabled)'));
     } finally {
         if (previous === undefined) delete process.env.NEXT_PUBLIC_KEYWORD_TRACKING;
         else process.env.NEXT_PUBLIC_KEYWORD_TRACKING = previous;

@@ -3,7 +3,10 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { TopicalMapProfile } from '@/lib/types';
-import { normalizeSeedKeywords, seedInputWithKeywords } from '@/lib/topical-map/seed-keywords';
+import { seedInputWithKeywords } from '@/lib/topical-map/seed-keywords';
+import { resolveSeedKeywords } from '@/lib/client-keywords/keywords';
+import { createClientKeywordStore } from '@/lib/client-keywords/store';
+import { guidedSetupEnabledForClient } from '@/lib/guided-setup/flags';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +29,6 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const { clientId, organizationId } = body ?? {};
-    const keywords = normalizeSeedKeywords(body?.keywords);
     if (!clientId || !organizationId) {
         return NextResponse.json({ error: 'clientId and organizationId required' }, { status: 400 });
     }
@@ -39,6 +41,16 @@ export async function POST(req: NextRequest) {
 
     if (!clientCheck || clientCheck.organization_id !== organizationId) {
         return NextResponse.json({ error: 'Client not found or access denied' }, { status: 403 });
+    }
+
+    let keywords: string[];
+    try {
+        const loadSharedKeywords = guidedSetupEnabledForClient(clientCheck.id)
+            ? () => createClientKeywordStore(supabase).list({ clientId: clientCheck.id, organizationId })
+            : undefined;
+        keywords = await resolveSeedKeywords(body?.keywords, loadSharedKeywords);
+    } catch {
+        return NextResponse.json({ error: 'Unable to load client keywords' }, { status: 500 });
     }
 
     const admin = createAdminClient();

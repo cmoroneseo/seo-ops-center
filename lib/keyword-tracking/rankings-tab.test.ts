@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ClientKeywordProvider } from '../../components/guided-setup/ClientKeywordProvider.tsx';
 import { WorkspaceNav } from '../../components/seo-plan/WorkspaceNav.tsx';
 import { RankingsPanel, RankingsTab } from '../../components/workspace/RankingsTab.tsx';
 import { keywordTrackingEnabled } from './flag.ts';
@@ -200,8 +201,8 @@ test('a loaded rankings list shows the GSC table, bands, and change without zero
 test('the rankings tab asks for GSC only after the flag check', () => {
     const source = readFileSync(new URL('../../components/workspace/RankingsTab.tsx', import.meta.url), 'utf8');
     const refresh = source.slice(source.indexOf('const refresh = useCallback'), source.indexOf('useEffect(() =>'));
-    assert.match(refresh, /if \(!keywordTrackingEnabled\(\)\) return;/);
-    assert.ok(refresh.indexOf('loadRankingWindows(') > refresh.indexOf('keywordTrackingEnabled()'));
+    assert.match(refresh, /if \(!enabled\) return;/);
+    assert.ok(refresh.indexOf('loadRankingWindows(') > refresh.indexOf('if (!enabled)'));
     assert.ok(refresh.indexOf('loadTrackedKeywordGsc(') > refresh.indexOf('loadRankingWindows('));
     assert.match(source, /useEffect\(\(\) => \{\s*if \(!enabled\) return;/);
     assert.equal(source.includes('createClient('), false);
@@ -212,11 +213,23 @@ test('the client workspace gates the rankings surface on the flag helper', () =>
     const tab = readFileSync(new URL('../../components/opportunities/OpportunitiesTab.tsx', import.meta.url), 'utf8');
     const shell = readFileSync(new URL('../nav/staff-shell.ts', import.meta.url), 'utf8');
     assert.match(page, /import \{ keywordTrackingEnabled \} from '@\/lib\/keyword-tracking\/flag'/);
-    assert.match(page, /if \(keywordTrackingEnabled\(\)\) knownTabs\.push\('rankings'\)/);
-    assert.match(page, /readOpportunityRoute\(searchKey, \{ keywordTracking: keywordTrackingEnabled\(\) \}\)/);
+    assert.match(page, /if \(showRankings\) knownTabs\.push\('rankings'\)/);
+    assert.match(page, /readOpportunityRoute\(searchKey, \{ keywordTracking: showRankings \}\)/);
     assert.doesNotMatch(page, /'approvals', 'portal', 'rankings'/);
     assert.doesNotMatch(page, /setActiveTab\('rankings'\)/);
-    assert.match(tab, /const tracking = keywordTrackingEnabled\(\)/);
+    assert.match(tab, /const tracking = keywordTrackingEnabled\(\) \|\| sharedKeywords/);
     assert.match(tab, /selected === 'rankings' && tracking \? \(\s*<RankingsTab organizationId=\{organizationId\} clientId=\{clientId\} \/>/);
     assert.match(shell, /if \(options\.keywordTracking\) search\.push\(link\('rankings', 'Rankings', 'rankings'\)\)/);
+});
+
+test('the Rankings panel opens only for the scoped client when the global flag is unset', () => {
+    const previous = process.env.NEXT_PUBLIC_KEYWORD_TRACKING;
+    delete process.env.NEXT_PUBLIC_KEYWORD_TRACKING;
+    try {
+        const panel = createElement(RankingsTab, { organizationId: 'org', clientId: 'client' });
+        assert.equal(renderToStaticMarkup(createElement(ClientKeywordProvider, { value: 'other' }, panel)), '');
+        assert.match(renderToStaticMarkup(createElement(ClientKeywordProvider, { value: 'client' }, panel)), /Add keywords/);
+    } finally {
+        if (previous !== undefined) process.env.NEXT_PUBLIC_KEYWORD_TRACKING = previous;
+    }
 });

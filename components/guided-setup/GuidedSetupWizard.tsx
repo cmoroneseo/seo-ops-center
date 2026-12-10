@@ -4,12 +4,13 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
+import { GuidedSetupKeywords } from './GuidedSetupKeywords';
 import { GoogleAccessStrip } from '@/components/onboarding/GoogleAccessStrip';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
+import { sharedSeedKeywords, type ClientKeyword } from '@/lib/client-keywords/keywords';
 import { saveGuidedSetupAction } from '@/lib/guided-setup/client';
-import type { GuidedSetupStep, GuidedSetupStepId } from '@/lib/guided-setup/steps';
+import { guidedSetupProgress, type GuidedSetupStep, type GuidedSetupStepId } from '@/lib/guided-setup/steps';
 import type { GoogleAccess } from '@/lib/onboarding/google-access';
-import { setupStepHref } from '@/lib/onboarding/setup-checklist';
 import { cn } from '@/lib/utils';
 
 const STATE_LABELS: Record<GuidedSetupStep['state'], string> = {
@@ -19,23 +20,28 @@ const STATE_LABELS: Record<GuidedSetupStep['state'], string> = {
     todo: 'Not started',
 };
 
-export function GuidedSetupWizard({ clientId, steps, googleAccess, skippedSteps }: {
+export function GuidedSetupWizard({ clientId, googleAccess, skippedSteps, clientKeywords, rivals: initialRivals }: {
     clientId: string;
-    steps: GuidedSetupStep[];
     googleAccess: GoogleAccess;
     skippedSteps: GuidedSetupStepId[];
+    clientKeywords: ClientKeyword[];
+    rivals: string[];
 }) {
     const router = useRouter();
+    const [keywords, setKeywords] = useState(clientKeywords);
+    const [rivals, setRivals] = useState(initialRivals);
+    const { steps } = guidedSetupProgress({ googleAccess, keywords: sharedSeedKeywords(keywords), rivals });
     const [selected, setSelected] = useState(() => (
         Math.max(0, steps.findIndex(step => step.state === 'todo' && !skippedSteps.includes(step.id)))
     ));
     const [skipped, setSkipped] = useState(skippedSteps);
     const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'error'>('idle');
+    const [keywordSaving, setKeywordSaving] = useState(false);
     const step = steps[selected];
     const overviewHref = `/workspace/${encodeURIComponent(clientId)}?tab=overview`;
     const nextStep = steps[selected + 1];
     const stepSkipped = skipped.includes(step.id);
-    const saving = saveStatus === 'saving';
+    const saving = saveStatus === 'saving' || keywordSaving;
 
     function selectStep(index: number) {
         setSelected(index);
@@ -102,9 +108,15 @@ export function GuidedSetupWizard({ clientId, steps, googleAccess, skippedSteps 
                         </div>
                     )}
                     {step.id === 'keywords-competitors' && (
-                        <Link href={setupStepHref(clientId, 'keywords', false)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                            Open topical map keyword setup
-                        </Link>
+                        <GuidedSetupKeywords
+                            clientId={clientId}
+                            keywords={keywords}
+                            rivals={rivals}
+                            busy={saving}
+                            onBusy={setKeywordSaving}
+                            onKeywords={setKeywords}
+                            onRivals={setRivals}
+                        />
                     )}
                     {saveStatus === 'error' && <p role="alert" className="text-sm text-destructive">Unable to save this step. Try again.</p>}
                     <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">

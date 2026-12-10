@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
 import { GET, POST } from '../../app/api/clients/[id]/guided-setup/route.ts';
+import { createClientKeywordStore } from '../client-keywords/store.ts';
 import { middleware } from '../../middleware.ts';
 import { guidedSetupEnabledForClient } from './flags.ts';
 import { createGuidedSetupHandlers } from './handlers.ts';
@@ -101,8 +102,15 @@ test('an allowlisted member gets scoped progress with only public Google status'
                 if (url.pathname.endsWith('/client_setup_progress')) {
                     return Response.json([{ skipped_steps: ['connect-tracking'], dismissed_at: '2026-12-10T12:00:00+00:00' }]);
                 }
+                if (url.pathname.endsWith('/client_keywords')) {
+                    assert.equal(url.searchParams.get('active'), 'eq.true');
+                    return Response.json([{
+                        id: 'keyword', keyword: 'roof repair', normalized_key: 'roof repair', active: true,
+                        intent: null, service: null, location: null, priority: null, source: 'manual', tags: [],
+                    }]);
+                }
                 assert.ok(url.pathname.endsWith('/clients'));
-                return Response.json([{ custom_fields: { topical_map_profile: { keywords: ['roof repair'], rivals: ['example.com'] } } }]);
+                return Response.json([{ custom_fields: { topical_map_profile: { keywords: [], rivals: ['example.com'] } } }]);
             },
         },
     });
@@ -112,7 +120,7 @@ test('an allowlisted member gets scoped progress with only public Google status'
             GUIDED_SETUP_CLIENT_IDS: id,
         }),
         authorize: async clientId => ({ ok: true, clientId, organizationId }),
-        load: scope => loadGuidedSetup(scope, admin),
+        load: scope => loadGuidedSetup(scope, admin, createClientKeywordStore(admin)),
         save: () => assert.fail('Unexpected save'),
     });
     const response = await get(request, context);
@@ -130,7 +138,7 @@ test('an allowlisted member gets scoped progress with only public Google status'
     assert.deepEqual(body.steps, body.progress.steps);
     assert.doesNotMatch(JSON.stringify(body), /private-token|private-property-id|example\.com|roof repair/);
 
-    assert.deepEqual(calls.map(call => call.method).sort(), ['GET', 'GET', 'GET', 'GET', 'PATCH', 'POST']);
+    assert.deepEqual(calls.map(call => call.method).sort(), ['GET', 'GET', 'GET', 'GET', 'GET', 'PATCH', 'POST']);
     for (const { url, method } of calls) {
         if (method === 'POST') continue;
         assert.equal(url.searchParams.get('organization_id'), `eq.${organizationId}`);
@@ -156,7 +164,7 @@ test('GET tolerates missing progress storage and surfaces other database failure
         const { GET: get } = createGuidedSetupHandlers({
             enabledForClient: () => true,
             authorize: async () => ({ ok: true, clientId: id, organizationId }),
-            load: scope => loadGuidedSetup(scope, admin),
+            load: scope => loadGuidedSetup(scope, admin, createClientKeywordStore(admin)),
             save: () => assert.fail('Unexpected save'),
         });
         const response = await get(request, context);

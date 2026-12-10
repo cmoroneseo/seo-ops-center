@@ -1,4 +1,5 @@
 import { createClient } from '../supabase/client';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { keywordTrackingEnabled } from './flag';
 import {
     describeKeywordAdd,
@@ -76,7 +77,7 @@ export async function applyKeywordAdds(
     input: {
         scope: KeywordScope;
         entries: string[];
-        source: Extract<KeywordSource, 'paste' | 'gsc_promote'>;
+        source: Extract<KeywordSource, 'paste' | 'gsc_promote' | 'research'>;
         cap?: number;
     },
 ): Promise<KeywordAddResult> {
@@ -112,8 +113,8 @@ export async function addTrackedKeywords(input: {
     entries: string[];
     source: Extract<KeywordSource, 'paste' | 'gsc_promote'>;
     store?: KeywordTrackingStore;
-}): Promise<KeywordAddResult> {
-    if (!keywordTrackingEnabled()) return emptyResult('Keyword tracking is off.', false);
+}, enabled = keywordTrackingEnabled()): Promise<KeywordAddResult> {
+    if (!enabled) return emptyResult('Keyword tracking is off.', false);
     if (!input.entries.some(entry => entry.trim())) return emptyResult('Enter at least one keyword.', false);
     try {
         const store = input.store ?? createSupabaseStore();
@@ -129,9 +130,9 @@ export async function addTrackedKeywords(input: {
     }
 }
 
-export async function loadRankings(scope: KeywordScope): Promise<RankingsSnapshot> {
+export async function loadRankings(scope: KeywordScope, enabled = keywordTrackingEnabled()): Promise<RankingsSnapshot> {
     const cap = trackedKeywordCap();
-    if (!keywordTrackingEnabled()) return { keywords: [], notes: [], cap };
+    if (!enabled) return { keywords: [], notes: [], cap };
     const supabase = createClient();
     if (!supabase) return { keywords: [], notes: [], cap, error: 'Keyword tracking is unavailable.' };
     try {
@@ -182,8 +183,9 @@ function rowToNote(row: { id: string; kind: RankingsNote['kind']; body: string; 
     };
 }
 
-function createSupabaseStore(): KeywordTrackingStore | null {
-    const supabase = createClient();
+export function createSupabaseStore(supabase: SupabaseClient): KeywordTrackingStore;
+export function createSupabaseStore(): KeywordTrackingStore | null;
+export function createSupabaseStore(supabase = createClient()): KeywordTrackingStore | null {
     if (!supabase) return null;
 
     return {
