@@ -1,3 +1,4 @@
+import { taskDescriptionText } from '../tasks/description';
 import { completionDay } from '../seo-plan/plan-sections';
 import { groupTasksByProject, NO_PROJECT_GROUP } from '../seo-plan/project-groups';
 import { STAGE_LIST_TIME_ZONE, formatDueDay } from '../seo-plan/this-month';
@@ -99,7 +100,7 @@ export function doneOnLabel(day: string): string {
 /** A description a client may read. Emails and hour estimates are not safe. */
 export function clientSafeDescription(value: unknown): string | null {
     if (typeof value !== 'string') return null;
-    const text = value.trim();
+    const text = taskDescriptionText(value).trim();
     if (!text) return null;
     if (EMAIL.test(text)) {
         EMAIL.lastIndex = 0;

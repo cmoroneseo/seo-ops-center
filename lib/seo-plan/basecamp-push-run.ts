@@ -31,6 +31,7 @@ import {
 export interface PlanPushChild {
     id: string;
     title: string;
+    dueDate?: string | null;
     basecampTodoId: string | null;
     /** Set when a replacement was saved and the old recording still needs to be trashed. */
     pendingTrashId?: string | null;
@@ -99,14 +100,13 @@ export interface PlanPushProvider {
         todoId: string;
         title: string;
         description: string | null;
-        dueDate: string | null;
         assigneePersonIds: number[];
         completionSubscriberPersonIds: number[];
     }): Promise<PlanProviderResult>;
     getTodo(input: { projectId: string; todoId: string }): Promise<PlanProviderResult>;
     completeTodo(input: { projectId: string; todoId: string }): Promise<PlanProviderResult>;
     reopenTodo(input: { projectId: string; todoId: string }): Promise<PlanProviderResult>;
-    createStep(input: { projectId: string; parentTodoId: string; title: string }): Promise<PlanProviderResult>;
+    createStep(input: { projectId: string; parentTodoId: string; title: string; dueDate?: string | null }): Promise<PlanProviderResult>;
     /** POST /subtasks/{id}/completion.json. Optional so older fakes still typecheck. */
     completeStep?(input: { projectId: string; stepId: string }): Promise<PlanProviderResult>;
     /** PUT /subtasks/{id}/position.json. Absent leaves the checklist order alone. */
@@ -327,7 +327,7 @@ function asNestTask(task: PlanPushTask | PlanPushChild): NestTask {
         pendingTrashId: task.pendingTrashId ?? null,
         completed: task.status === 'done',
         description: full.description ?? null,
-        dueDate: full.dueDate ?? null,
+        dueDate: task.dueDate ?? null,
         assigneePersonIds: full.assigneePersonIds ?? [],
     };
 }
@@ -380,6 +380,7 @@ async function syncSteps(
             projectId,
             parentTodoId: todoId,
             title: child.title,
+            dueDate: child.dueDate,
         });
         if (!step.ok) return step;
         if (!step.todoId) {
@@ -508,13 +509,11 @@ async function syncCompletion(
     const remote = await dependencies.provider.getTodo({ projectId, todoId });
     if (!remote.ok) return remote;
     const remoteDone = remote.completed === true;
-    if (desiredDone && !remoteDone) {
-        return dependencies.provider.completeTodo({ projectId, todoId });
-    }
-    if (!desiredDone && remoteDone) {
-        return dependencies.provider.reopenTodo({ projectId, todoId });
-    }
-    return { ok: true };
+    if (desiredDone === remoteDone) return remote;
+    const result = desiredDone
+        ? await dependencies.provider.completeTodo({ projectId, todoId })
+        : await dependencies.provider.reopenTodo({ projectId, todoId });
+    return result.ok ? { ...result, supportsSubtasks: remote.supportsSubtasks } : result;
 }
 
 /**
@@ -629,7 +628,6 @@ export async function syncPlanTask(
             todoId: task.basecampTodoId,
             title: task.title,
             description: task.description,
-            dueDate: task.dueDate,
             assigneePersonIds: task.assigneePersonIds,
             completionSubscriberPersonIds: task.completionSubscriberPersonIds,
         });

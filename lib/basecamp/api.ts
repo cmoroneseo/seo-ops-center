@@ -53,7 +53,7 @@ async function getAccessToken(): Promise<string> {
     return token;
 }
 
-async function refreshAccessToken(): Promise<string> {
+async function refreshAccessToken(signal?: AbortSignal | null): Promise<string> {
     const refreshToken = process.env.BASECAMP_REFRESH_TOKEN;
     const clientId = process.env.BASECAMP_CLIENT_ID;
     const clientSecret = process.env.BASECAMP_CLIENT_SECRET;
@@ -62,6 +62,7 @@ async function refreshAccessToken(): Promise<string> {
     }
     const res = await fetch('https://launchpad.37signals.com/authorization/token', {
         method: 'POST',
+        signal,
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
             type: 'refresh',
@@ -76,7 +77,6 @@ async function refreshAccessToken(): Promise<string> {
     }
     const data = await res.json();
     cachedAccessToken = data.access_token;
-    console.log('[Basecamp] Access token refreshed successfully');
     return data.access_token;
 }
 
@@ -141,7 +141,7 @@ async function basecampFetch(url: string, init?: RequestInit): Promise<Response>
     const token = await getAccessToken();
     const res = await fetch(url, { ...init, headers: { ...buildHeaders(token), ...init?.headers } });
     if (STALE_TOKEN_STATUSES.has(res.status)) {
-        const freshToken = await refreshAccessToken();
+        const freshToken = await refreshAccessToken(init?.signal);
         return fetch(url, { ...init, headers: { ...buildHeaders(freshToken), ...init?.headers } });
     }
     return res;
@@ -221,27 +221,20 @@ export function basecampSubtaskCreatePath(parentTodoId: number | string): string
     return `/recordings/${safeId(parentTodoId, 'parentTodoId')}/subtasks.json`;
 }
 
-export interface BasecampTodoUpdateParams {
+interface BasecampTodoUpdateParams {
     content: string;
-    description?: string | null;
-    dueOn?: string | null;
+    description: string | null;
+    dueOn: string | null;
     assigneePersonIds: readonly number[];
     completionSubscriberPersonIds: readonly number[];
 }
 
-/**
- * One Basecamp to-do update.
- *
- * Update requires `content` on every call. A PATCH that sends only
- * `assignee_ids` is 422, and any field left out is cleared, including
- * assignees and completion subscribers. Empty lists are sent on purpose:
- * they are the current value, not an omission.
- */
+/** Basecamp requires content and clears omitted fields on a to-do update. */
 export function basecampTodoUpdateBody(params: BasecampTodoUpdateParams): Record<string, unknown> {
     return {
         content: params.content,
         description: params.description ?? '',
-        due_on: params.dueOn ?? null,
+        due_on: params.dueOn,
         assignee_ids: [...params.assigneePersonIds],
         completion_subscriber_ids: [...params.completionSubscriberPersonIds],
     };
@@ -543,39 +536,50 @@ export async function createBasecampTodo(
     }
 }
 
-/**
- * List the checklist steps on a to-do.
- * `GET /recordings/{todoId}/subtasks.json` is the same collection the create
- * path posts to. Pages follow `Link` until a cycle. A failed page stops the
- * walk and returns whatever was already read so imports can merge the steps
- * embedded on the to-do itself. Pushes use strict reads before creating steps.
- */
+/** Read the parent checklist with HTTP status for reconcile and webhook retries. */
+export async function readBasecampTodoSteps(
+    projectId: number | string,
+    todoId: number | string,
+    { strict = true, signal }: { strict?: boolean; signal?: AbortSignal } = {},
+): Promise<{ ok: true; steps: BasecampTodoStep[] } | { ok: false; status: number }> {
+    safeId(projectId, 'projectId');
+    const collected: unknown[] = [];
+    const base = BASE_URL();
+    let url: string | null = `${base}${basecampSubtaskCreatePath(todoId)}`;
+    const seen = new Set<string>();
+    while (url && !seen.has(url)) {
+        seen.add(url);
+        const res = await basecampFetch(url, { signal });
+        if (!res.ok) {
+            if (strict) return { ok: false, status: res.status };
+            break;
+        }
+        collected.push(...basecampStepPageItems(await res.json(), strict));
+        const next = nextPageUrl(res.headers.get('Link'), seen);
+        url = next && next.startsWith(`${base}/`) && basecampAccountPath(next) ? next : null;
+    }
+    return { ok: true, steps: mergeBasecampTodoSteps([collected]) };
+}
+
+/** Imports can merge a partial checklist with steps embedded on the to-do. */
 export async function listBasecampTodoSteps(
     projectId: number | string,
     todoId: number | string,
     { strict = false }: { strict?: boolean } = {},
 ): Promise<BasecampTodoStep[]> {
     try {
-        safeId(projectId, 'projectId');
-        const collected: unknown[] = [];
-        let url: string | null = `${BASE_URL()}${basecampSubtaskCreatePath(todoId)}`;
-        const seen = new Set<string>();
-        while (url && !seen.has(url)) {
-            seen.add(url);
-            const res = await basecampFetch(url);
-            if (!res.ok) {
-                if (strict) throw new Error(`Basecamp listTodoSteps failed: ${res.status}`);
-                break;
-            }
-            collected.push(...basecampStepPageItems(await res.json(), strict));
-            url = nextPageUrl(res.headers.get('Link'), seen);
-        }
-        return mergeBasecampTodoSteps([collected]);
+        const result = await readBasecampTodoSteps(projectId, todoId, { strict });
+        if (!result.ok) throw new Error(`Basecamp listTodoSteps failed: ${result.status}`);
+        return result.steps;
     } catch (err) {
-        console.error('[Basecamp] listTodoSteps error:', err);
         if (strict) throw err;
         return [];
     }
+}
+
+/** Payload for a newly created step. Existing steps use dedicated endpoints. */
+export function basecampTodoStepCreateBody(title: string, dueOn?: string | null) {
+    return { title, ...(dueOn ? { due_on: dueOn } : {}) };
 }
 
 /**
@@ -587,12 +591,13 @@ export async function createBasecampTodoStep(
     projectId: number | string,
     parentTodoId: number | string,
     title: string,
+    dueOn?: string | null,
 ): Promise<{ id: number } | null> {
     try {
         safeId(projectId, 'projectId');
         const res = await basecampFetch(
             `${BASE_URL()}${basecampSubtaskCreatePath(parentTodoId)}`,
-            { method: 'POST', body: JSON.stringify({ title }) },
+            { method: 'POST', body: JSON.stringify(basecampTodoStepCreateBody(title, dueOn)) },
         );
         if (!res.ok) throw new Error(`Basecamp createTodoStep failed: ${res.status} ${await res.text()}`);
         return await res.json() as { id: number };
@@ -602,38 +607,30 @@ export async function createBasecampTodoStep(
     }
 }
 
+/** Read a to-do with its HTTP status so batch callers can stop on throttling. */
+export async function readBasecampTodo(
+    projectId: number | string,
+    todoId: number | string,
+    signal?: AbortSignal,
+): Promise<{ ok: true; todo: BasecampTodoFull } | { ok: false; status: number }> {
+    const res = await basecampFetch(
+        `${BASE_URL()}/buckets/${safeId(projectId)}/todos/${safeId(todoId)}.json`,
+        { signal },
+    );
+    if (!res.ok) return { ok: false, status: res.status };
+    return { ok: true, todo: await res.json() as BasecampTodoFull };
+}
+
 /** Fetch a single Basecamp todo (includes current assignees with their IDs). */
 export async function getBasecampTodo(
     projectId: number | string,
     todoId: number | string,
 ): Promise<BasecampTodoFull | null> {
     try {
-        const res = await basecampFetch(
-            `${BASE_URL()}/buckets/${projectId}/todos/${todoId}.json`,
-        );
-        if (!res.ok) return null;
-        return await res.json() as BasecampTodoFull;
-    } catch (err) {
-        console.error('[Basecamp] getTodo error:', err);
+        const result = await readBasecampTodo(projectId, todoId);
+        return result.ok ? result.todo : null;
+    } catch {
         return null;
-    }
-}
-
-/** Update the due date on a Basecamp todo. Pass null to clear it. */
-export async function updateBasecampTodoDueDate(
-    projectId: number | string,
-    todoId: number | string,
-    dueOn: string | null,
-): Promise<boolean> {
-    try {
-        const res = await basecampFetch(
-            `${BASE_URL()}/buckets/${projectId}/todos/${todoId}.json`,
-            { method: 'PATCH', body: JSON.stringify({ due_on: dueOn }) },
-        );
-        return res.ok;
-    } catch (err) {
-        console.error('[Basecamp] updateTodoDueDate error:', err);
-        return false;
     }
 }
 
@@ -733,19 +730,29 @@ export async function reopenBasecampStep(stepId: number | string): Promise<boole
     }
 }
 
+/** Read recording metadata with its status for batch callers. */
+export async function readBasecampRecording(
+    projectId: number | string,
+    recordingId: number | string,
+    signal?: AbortSignal,
+): Promise<{ ok: true; body: unknown } | { ok: false; status: number }> {
+    const res = await basecampFetch(
+        `${BASE_URL()}${basecampRecordingPath(projectId, recordingId)}`,
+        { signal },
+    );
+    if (!res.ok) return { ok: false, status: res.status };
+    return { ok: true, body: await res.json() };
+}
+
 /** Read one recording in a project. 404 and transport failures are null. */
 export async function getBasecampRecording(
     projectId: number | string,
     recordingId: number | string,
 ): Promise<unknown | null> {
     try {
-        const res = await basecampFetch(
-            `${BASE_URL()}${basecampRecordingPath(projectId, recordingId)}`,
-        );
-        if (!res.ok) return null;
-        return await res.json();
-    } catch (err) {
-        console.error('[Basecamp] getRecording error:', err);
+        const result = await readBasecampRecording(projectId, recordingId);
+        return result.ok ? result.body : null;
+    } catch {
         return null;
     }
 }

@@ -1,14 +1,11 @@
 import { createAdminClient } from '@/lib/supabase/admin';
-import { logClientActivity } from '@/lib/supabase/client-activity';
 import {
     getBasecampTodo,
     isBasecampConfigured,
+    readBasecampTodoSteps,
 } from '@/lib/basecamp/api';
-import {
-    createBasecampWebhookPost,
-    type BasecampWebhookTask,
-} from '@/lib/basecamp/webhook-route';
-import { taskStatusColumns } from '@/lib/tasks/status';
+import { createBasecampWebhookPost } from '@/lib/basecamp/webhook-route';
+import { createTodoSyncWriter, findLinkedTodoTask } from '@/lib/basecamp/todo-sync-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +19,8 @@ export const dynamic = 'force-dynamic';
  *   - Todo completion → marks the linked task as done, with completed_at
  *   - Todo uncomplete → reopens a non-plan task. SEO Plan tasks stay as they
  *     are: a Basecamp reopen does not reopen a plan task.
+ *   - Todo schedule and content changes → mirror the linked to-do's fields.
+ *   - Linked steps → read the parent's checklist to sync date and completion.
  *
  * Timesheet entry events are not imported. No importer is passed, so
  * `timesheet_entry_*` deliveries are recorded as skipped. Hours are logged
@@ -33,6 +32,7 @@ export const POST = createBasecampWebhookPost({
     provider: {
         isConfigured: isBasecampConfigured,
         getTodo: getBasecampTodo,
+        readSteps: (projectId, parentId) => readBasecampTodoSteps(projectId, parentId, { signal: AbortSignal.timeout(5_000) }),
     },
     store: {
         async claimDelivery(delivery) {
@@ -74,59 +74,7 @@ export const POST = createBasecampWebhookPost({
                 .eq('event_id', eventId);
             if (error) throw error;
         },
-        async getTaskByTodoId(todoId) {
-            const { data, error } = await createAdminClient()
-                .from('tasks')
-                .select('id, status, status_history, organization_id, client_id, title, basecamp_sync_state, basecamp_todo_id, basecamp_project_id')
-                .eq('basecamp_todo_id', todoId)
-                .maybeSingle();
-            if (error) throw error;
-            if (!data?.basecamp_todo_id || !data.basecamp_project_id) return null;
-            return {
-                id: data.id,
-                status: data.status,
-                statusHistory: Array.isArray(data.status_history) ? data.status_history : [],
-                organizationId: data.organization_id,
-                clientId: data.client_id,
-                title: data.title,
-                basecampSyncState: typeof data.basecamp_sync_state === 'string' ? data.basecamp_sync_state : null,
-                basecampTodoId: String(data.basecamp_todo_id),
-                basecampProjectId: String(data.basecamp_project_id),
-            };
-        },
-        async updateTaskStatus(task, status, actorName, now) {
-            const statusHistory = [
-                ...task.statusHistory,
-                { status, at: now, by: actorName },
-            ];
-            const { data, error } = await createAdminClient()
-                .from('tasks')
-                .update({
-                    ...taskStatusColumns({ status, now }),
-                    status_history: statusHistory,
-                    last_synced_at: now,
-                })
-                .eq('id', task.id)
-                .eq('status', task.status)
-                .select('id')
-                .maybeSingle();
-            if (error) throw error;
-            return Boolean(data);
-        },
+        getTaskByTodoId: todoId => findLinkedTodoTask(createAdminClient(), todoId),
     },
-    async logCompletion(task: BasecampWebhookTask, actorName: string, completedAt: string) {
-        if (!task.clientId) return;
-        await logClientActivity({
-            organizationId: task.organizationId,
-            clientId: task.clientId,
-            eventType: 'task.completed',
-            actorName,
-            metadata: {
-                taskId: task.id,
-                title: task.title,
-                source: 'basecamp',
-                completedAt,
-            },
-        });
-    },
+    syncTodoFields: (...args) => createTodoSyncWriter(createAdminClient())(...args),
 });

@@ -1,10 +1,7 @@
 /**
  * Basecamp calls for one SEO Plan push.
  * Existing task push stays on its own route. This one returns the status and
- * the raw error instead of swallowing them. An update sends content,
- * description, due date, assignees, and completion subscribers together.
- * Basecamp clears any of those fields that the call leaves out, and it
- * rejects a call that has no content.
+ * the raw error instead of swallowing it.
  */
 
 import {
@@ -13,11 +10,14 @@ import {
     basecampSubtaskCreatePath,
     basecampSubtaskPositionPath,
     basecampSubtaskSupport,
+    basecampTodoCreateBody,
+    basecampTodoStepCreateBody,
     basecampTodoUpdateBody,
     basecampTrashPath,
     basecampWriteJson,
 } from './api';
 import { recordingFromRead, type ListedRecording, type NestScope } from '../seo-plan/basecamp-nest';
+import { hasBasecampTodoFields } from './todo-sync';
 import { basecampStepPageItems, mergeBasecampTodoSteps } from './todo-steps';
 import {
     classifyBasecampHttpFailure,
@@ -72,13 +72,13 @@ export function createPlanBasecampProvider(hint: {
             if (!projectId || !todolistId) {
                 return fromWrite({ ok: false, status: 404, detail: '' }, 'todolist', names());
             }
-            const body: Record<string, unknown> = { content: input.title };
-            if (input.dueDate) body.due_on = input.dueDate;
-            if (input.description) body.description = input.description;
-            if (input.assigneePersonIds.length > 0) body.assignee_ids = input.assigneePersonIds;
-            if (input.completionSubscriberPersonIds.length > 0) {
-                body.completion_subscriber_ids = input.completionSubscriberPersonIds;
-            }
+            const body = basecampTodoCreateBody({
+                content: input.title,
+                description: input.description ?? undefined,
+                dueOn: input.dueDate ?? undefined,
+                assigneePersonIds: input.assigneePersonIds,
+                completionSubscriberPersonIds: input.completionSubscriberPersonIds,
+            });
             const result = await basecampWriteJson(
                 `/buckets/${projectId}/todolists/${todolistId}/todos.json`,
                 'POST',
@@ -90,13 +90,20 @@ export function createPlanBasecampProvider(hint: {
             const projectId = numeric(input.projectId);
             const todoId = numeric(input.todoId);
             if (!projectId || !todoId) return fromWrite({ ok: false, status: 404, detail: '' }, 'todo', names());
+            const path = `/buckets/${projectId}/todos/${todoId}.json`;
+            const current = await basecampWriteJson(path, 'GET');
+            if (!current.ok) return fromWrite(current, 'todo', names());
+            if (!hasBasecampTodoFields(current.body)) {
+                return fromWrite({ ok: false, status: 502, detail: 'Incomplete Basecamp to-do' }, 'todo', names());
+            }
+            // The full update requires sending Basecamp's current date and description.
             const result = await basecampWriteJson(
-                `/buckets/${projectId}/todos/${todoId}.json`,
+                path,
                 'PATCH',
                 basecampTodoUpdateBody({
                     content: input.title,
-                    description: input.description,
-                    dueOn: input.dueDate,
+                    description: current.body.description,
+                    dueOn: current.body.due_on,
                     assigneePersonIds: input.assigneePersonIds,
                     completionSubscriberPersonIds: input.completionSubscriberPersonIds,
                 }),
@@ -128,9 +135,7 @@ export function createPlanBasecampProvider(hint: {
             const projectId = numeric(input.projectId);
             const parentTodoId = numeric(input.parentTodoId);
             if (!projectId || !parentTodoId) return fromWrite({ ok: false, status: 404, detail: '' }, 'todo', names());
-            const result = await basecampWriteJson(basecampSubtaskCreatePath(parentTodoId), 'POST', {
-                title: input.title,
-            });
+            const result = await basecampWriteJson(basecampSubtaskCreatePath(parentTodoId), 'POST', basecampTodoStepCreateBody(input.title, input.dueDate));
             return fromWrite(result, 'todo', names());
         },
         async repositionStep(input) {

@@ -1,3 +1,4 @@
+import { applyBasecampTodoToTask } from './todo-sync';
 import { isBasecampRecordingConflict } from './task-recording-conflict.ts';
 import {
     authorizeBasecampProject,
@@ -495,12 +496,20 @@ export async function buildBasecampTaskRows(input: {
             }));
         }
 
+        const fields = {
+            description: null,
+            due_date: null,
+            custom_fields: sourceListId && sourceListId !== 'invalid'
+                ? { basecamp_source_todolist_id: sourceListId }
+                : {},
+        };
+        const { patch } = applyBasecampTodoToTask(fields, providerTodo);
         return {
             organization_id: input.organizationId,
             client_id: input.clientId,
             title: providerTodo.title.trim(),
-            description: providerTodo.description || null,
-            due_date: providerTodo.due_on || null,
+            ...fields,
+            ...patch,
             priority,
             status,
             category,
@@ -514,9 +523,6 @@ export async function buildBasecampTaskRows(input: {
             // that state happened — the same shape every other creator writes.
             status_history: [{ status, at: completedAt ?? input.now, by: input.userId }],
             completed_at: completedAt,
-            custom_fields: sourceListId && sourceListId !== 'invalid'
-                ? { basecamp_source_todolist_id: sourceListId }
-                : {},
             watcher_ids: [],
             created_by: input.userId,
         } satisfies Record<string, unknown>;

@@ -45,6 +45,7 @@ interface CanonicalSubtask {
     id: string;
     title: string;
     status?: string;
+    dueDate?: string | null;
     basecampTodoId?: string | number | null;
 }
 
@@ -88,6 +89,7 @@ interface Provider {
         projectId: string,
         parentTodoId: string,
         title: string,
+        dueOn?: string,
     ): Promise<{ id: string | number } | null>;
     /**
      * What the stored Basecamp id is inside this project.
@@ -99,7 +101,6 @@ interface Provider {
     completeStep?(projectId: string, stepId: string): Promise<boolean>;
     reopenStep?(projectId: string, stepId: string): Promise<boolean>;
     createComment(projectId: string, todoId: string, content: string): Promise<number | null>;
-    updateTodoDueDate(projectId: string, todoId: string, dueOn: string | null): Promise<boolean>;
     updateTodoAssignees(projectId: string, todoId: string, personIds: number[]): Promise<boolean>;
 }
 
@@ -405,6 +406,7 @@ export function createBasecampPushPost(dependencies: Dependencies) {
                                 projectId,
                                 String(created.id),
                                 subtask.title,
+                                subtask.dueDate || undefined,
                             );
                             if (!step) {
                                 return json({
@@ -483,6 +485,10 @@ export function createBasecampPushPost(dependencies: Dependencies) {
             const todoId = numericId(task.basecampTodoId);
             if (!todoId) return json({ error: 'Task has no authorized Basecamp todo' }, 409);
 
+            if (action === 'update_todo_due_date') {
+                return json({ success: true, skipped: 'basecamp owns due date' });
+            }
+
             if (action === 'complete_todo' || action === 'reopen_todo') {
                 const kind = await linkedRecordingKind(dependencies.provider, projectId, todoId);
                 if (!kind) return json({ error: 'Basecamp todo is not authorized' }, 403);
@@ -525,13 +531,6 @@ export function createBasecampPushPost(dependencies: Dependencies) {
                     commentId = await dependencies.provider.createComment(projectId, todoId, content);
                     return json({ success: Boolean(commentId), commentId });
                 }
-                case 'update_todo_due_date':
-                    success = await dependencies.provider.updateTodoDueDate(
-                        projectId,
-                        todoId,
-                        task.dueDate || null,
-                    );
-                    break;
                 case 'update_todo_assignees':
                     success = await dependencies.provider.updateTodoAssignees(
                         projectId,

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createPlanBasecampProvider } from '../basecamp/plan-push-provider';
 
 import {
     syncParentStepOrder,
@@ -168,10 +169,16 @@ test('a later change updates the existing to-do and does not create another', as
             basecampTodoId: '77',
             status: 'done',
             assigneePersonIds: [4],
-            children: [{ id: 'child-1', title: 'Sources', basecampTodoId: null }],
+            children: [{ id: 'child-1', title: 'Sources', basecampTodoId: null, dueDate: '2026-11-03' }],
         }),
         client: client(),
         parent: null,
+    }, {
+        async createStep(input) {
+            assert.equal(input.dueDate, '2026-11-03');
+            calls.push(`step:${input.title}`);
+            return { ok: true, todoId: '88' };
+        },
     });
     const outcome = await syncPlanTask('task-1', dependencies);
     assert.equal(outcome.status, 'ok');
@@ -867,4 +874,60 @@ test('reordering children of an unqualified parent still moves the steps', async
     assert.deepEqual(positions, ['11:1']);
     assert.equal(calls.includes('update'), false);
     assert.equal(recorded.at(-1)?.state, 'ok');
+});
+
+test('the live Plan push updates metadata and carries forward Basecamp fields', async t => {
+    const original = process.env;
+    t.after(() => { process.env = original; });
+    process.env = { ...original, BASECAMP_ACCOUNT_ID: '100', BASECAMP_ACCESS_TOKEN: 'fixture' };
+    const requests: Array<{ method: string; path: string; body?: Record<string, unknown> }> = [];
+    let basecampDueOn: string | null | undefined = '2026-12-11';
+    const basecampDescription = '<div>Client notes from Basecamp</div>';
+    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+        const path = new URL(url).pathname;
+        const method = init.method ?? 'GET';
+        requests.push({ method, path, body: init.body ? JSON.parse(String(init.body)) : undefined });
+        if (path.endsWith('/subtasks.json')) return Response.json({ id: 81, title: 'Step' });
+        return Response.json({ id: 77, type: 'Todo', completed: false, due_on: basecampDueOn, description: basecampDescription });
+    });
+    const provider = createPlanBasecampProvider();
+    const dueDate = '2026-12-07';
+    const localFields = {
+        title: 'Updated Plan title',
+        description: 'App notes',
+        dueDate,
+        basecampTodoId: '77',
+        assigneePersonIds: [4, 5],
+        completionSubscriberPersonIds: [9],
+    };
+    for (const due_on of ['2026-12-11', null]) {
+        basecampDueOn = due_on;
+        requests.length = 0;
+        const linked = harness({ task: task(localFields), client: client(), parent: null }, provider);
+        assert.equal((await syncPlanTask('task-1', linked.dependencies)).status, 'ok');
+        const todoRequests = requests.filter(({ path }) => path.endsWith('/todos/77.json'));
+        assert.deepEqual(todoRequests.map(({ method }) => method), ['GET', 'PATCH', 'GET']);
+        assert.deepEqual(todoRequests[1].body, {
+            content: 'Updated Plan title',
+            description: basecampDescription,
+            due_on,
+            assignee_ids: [4, 5],
+            completion_subscriber_ids: [9],
+        });
+    }
+
+    basecampDueOn = undefined;
+    requests.length = 0;
+    const incomplete = harness({ task: task(localFields), client: client(), parent: null }, provider);
+    assert.equal((await syncPlanTask('task-1', incomplete.dependencies)).status, 'failed');
+    assert.ok(requests.every(({ method }) => method === 'GET'));
+
+    requests.length = 0;
+    const unlinked = harness({ task: task({ dueDate }), client: client(), parent: null }, provider);
+    assert.equal((await syncPlanTask('task-1', unlinked.dependencies)).status, 'ok');
+    assert.deepEqual(requests.map(({ method, body }) => [method, body?.due_on]), [['POST', dueDate]]);
+    assert.equal((await provider.createStep({ projectId: '202', parentTodoId: '77', title: 'Step', dueDate })).ok, true);
+    assert.deepEqual(requests.at(-1), {
+        method: 'POST', path: '/100/recordings/77/subtasks.json', body: { title: 'Step', due_on: dueDate },
+    });
 });

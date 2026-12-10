@@ -165,7 +165,7 @@ async function loadChildren(taskId: string): Promise<PlanPushTask['children']> {
     const admin = createAdminClient();
     const { data, error } = await admin
         .from('tasks')
-        .select('id, title, status, basecamp_todo_id, basecamp_sync_error, position, created_at')
+        .select('id, title, status, due_date, basecamp_todo_id, basecamp_sync_error, position, created_at')
         .eq('parent_task_id', taskId)
         .order('position', { ascending: true })
         .order('created_at', { ascending: true })
@@ -175,6 +175,7 @@ async function loadChildren(taskId: string): Promise<PlanPushTask['children']> {
         id: child.id,
         title: child.title,
         status: child.status,
+        dueDate: dueDay(child.due_date),
         basecampTodoId: todoId(child.basecamp_todo_id),
         pendingTrashId: readPendingTrashId(child.basecamp_sync_error),
         position: typeof child.position === 'number' && Number.isFinite(child.position) ? child.position : null,

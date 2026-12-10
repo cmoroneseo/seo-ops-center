@@ -1,3 +1,4 @@
+import { taskDescriptionText } from './tasks/description';
 import type { MarketingPlanItem, Task } from './types';
 
 export const TASK_STATUS_LABELS: Record<Task['status'], string> = {
@@ -17,7 +18,7 @@ export function resolvePlanItem(item: MarketingPlanItem): MarketingPlanItem {
     const task = item.linkedTask;
     if (!task) return item;
     return {
-        ...item, title: task.title, description: task.description,
+        ...item, title: task.title, description: taskDescriptionText(task.description) || undefined,
         status: item.status === 'ignored' ? 'ignored' : taskIsComplete(task) ? 'done' : 'todo',
         priority: task.priority === 'urgent' ? 'high' : task.priority,
         dueDate: task.dueDate ?? undefined, assigneeId: task.assigneeIds?.[0],
