@@ -4,7 +4,7 @@
 // Dry run: node --import tsx scripts/basecamp/backfill-due-dates-and-descriptions.ts > changes.csv
 // Write:   node --import tsx scripts/basecamp/backfill-due-dates-and-descriptions.ts --apply --i-understand-this-writes-prod > changes.csv
 // CSV includes to-dos and steps for linked clients, including inactive ones.
-// Apply writes date/description patches. Completion drift is reported for reconcile.
+// Apply writes date, description, and step title patches. Completion drift is reported for reconcile.
 // BASECAMP_NULL_DUE_CLEARS_APP_DATE=true allows clearing when Basecamp has no date.
 import { parseArgs } from 'node:util';
 import { setTimeout as pause } from 'node:timers/promises';

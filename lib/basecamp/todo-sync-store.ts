@@ -50,8 +50,7 @@ export function createTodoSyncWriter(admin: ReturnType<typeof createAdminClient>
                     },
                 });
             }
-            for (const field of ['due_date', 'description'] as const) {
-                if (!changes.includes(field)) continue;
+            for (const field of changes) {
                 await logClientActivity({
                     organizationId: task.organizationId,
                     clientId: task.clientId,
@@ -59,9 +58,10 @@ export function createTodoSyncWriter(admin: ReturnType<typeof createAdminClient>
                     actorName,
                     metadata: {
                         taskId: task.id,
-                        title: task.title,
+                        title: patch.title ?? task.title,
                         source: 'basecamp',
                         ...(field === 'due_date' ? { previousDueDate: task.due_date, dueDate: patch.due_date } : {}),
+                        ...(field === 'title' ? { previousTitle: task.title } : {}),
                     },
                 });
             }

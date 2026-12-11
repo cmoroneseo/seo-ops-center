@@ -1076,7 +1076,7 @@ export async function readBasecampComment(
     commentId: number | string,
 ): Promise<{ content: string } | 'not_found' | 'error'> {
     try {
-        const res = await basecampFetch(`${BASE_URL()}/buckets/${projectId}/comments/${commentId}.json`);
+        const res = await fetchBasecampComment(projectId, commentId);
         if (res.status === 404) return 'not_found';
         if (!res.ok) throw new Error(`Basecamp readComment failed: ${res.status}`);
         const comment = await res.json() as { content?: unknown };
@@ -1085,6 +1085,59 @@ export async function readBasecampComment(
     } catch (err) {
         console.error('[Basecamp] readComment error:', err);
         return 'error';
+    }
+}
+
+function fetchBasecampComment(projectId: number | string, commentId: number | string, signal?: AbortSignal) {
+    return basecampFetch(
+        `${BASE_URL()}/buckets/${safeId(projectId)}/comments/${safeId(commentId)}.json`,
+        { signal },
+    );
+}
+
+export interface BasecampCommentRecording {
+    id: string;
+    content: string;
+    parentId: string;
+    creatorName: string | null;
+    createdAt: string;
+}
+
+/** Read the authenticated comment and its linkage for webhook verification. */
+export async function readBasecampCommentRecording(
+    projectId: string,
+    commentId: string,
+): Promise<{ ok: true; comment: BasecampCommentRecording } | { ok: false; status: number }> {
+    try {
+        const res = await fetchBasecampComment(projectId, commentId, AbortSignal.timeout(5_000));
+        if (!res.ok) return { ok: false, status: res.status };
+        const comment = await res.json() as {
+            id: unknown;
+            content: unknown;
+            parent?: { id: unknown };
+            creator?: { name: unknown };
+            created_at: unknown;
+        };
+        const parentId = comment.parent?.id;
+        if (
+            (typeof comment.id !== 'number' && typeof comment.id !== 'string')
+            || (typeof parentId !== 'number' && typeof parentId !== 'string')
+            || typeof comment.content !== 'string'
+            || typeof comment.created_at !== 'string'
+            || !Number.isFinite(Date.parse(comment.created_at))
+        ) return { ok: false, status: 502 };
+        return {
+            ok: true,
+            comment: {
+                id: safeId(comment.id),
+                parentId: safeId(parentId),
+                content: comment.content,
+                creatorName: typeof comment.creator?.name === 'string' ? comment.creator.name : null,
+                createdAt: comment.created_at,
+            },
+        };
+    } catch {
+        return { ok: false, status: 502 };
     }
 }
 
