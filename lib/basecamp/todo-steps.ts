@@ -13,7 +13,7 @@ export interface BasecampTodoStep {
     completed: boolean;
     completion: { created_at: string } | null;
     completed_at: string | null;
-    assignees: Array<{ id: number }>;
+    assignees?: Array<{ id: number }>;
     /** Basecamp's 1-based checklist order, when the payload has one. */
     position: number | null;
     /** Parent to-do id when the payload names one. */
@@ -57,8 +57,9 @@ export function normalizeBasecampTodoStep(value: unknown): BasecampTodoStep | nu
         ? step.position
         : null;
 
-    const assignees: Array<{ id: number }> = [];
+    let assignees: BasecampTodoStep['assignees'];
     if (Array.isArray(step.assignees)) {
+        assignees = [];
         for (const assignee of step.assignees) {
             const personId = positiveInt(record(assignee)?.id);
             if (personId != null) assignees.push({ id: personId });

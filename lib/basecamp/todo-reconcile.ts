@@ -6,7 +6,7 @@ import {
     type TodoSyncOptions,
     type LinkedTodoTask,
     type SaveTodoSync,
-    type TodoSyncChange,
+    type TodoFieldChange,
     type TodoSyncPatch,
 } from './todo-sync';
 import { readLinkedBasecampRecording, type RecordingReadProvider } from './todo-sync-reader';
@@ -39,7 +39,7 @@ interface ScopedTodoReconcileDependencies extends ReconcileRuntime {
 interface TodoPlanRow {
     taskId: string;
     clientName: string | null;
-    field: TodoSyncChange | 'completion';
+    field: TodoFieldChange | 'completion';
     before: string | null;
     after: string | null;
 }
@@ -114,7 +114,7 @@ export async function reconcileBasecampTodos(
     }, options);
 }
 
-function describePlanValue(field: TodoSyncChange, value?: string | null) {
+function describePlanValue(field: TodoFieldChange, value?: string | null) {
     if (field !== 'description') return value ?? null;
     const text = taskDescriptionText(value);
     return text.length > 120 ? `${text.slice(0, 119)}…` : text || null;
@@ -123,7 +123,7 @@ function describePlanValue(field: TodoSyncChange, value?: string | null) {
 function todoPlanRows(
     task: ReconcileTask,
     patch: TodoSyncPatch,
-    changes: readonly TodoSyncChange[],
+    changes: readonly TodoFieldChange[],
     completion?: string,
 ): TodoPlanRow[] {
     const identity = { taskId: task.id, clientName: task.clientName ?? null };

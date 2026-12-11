@@ -23,8 +23,9 @@ export interface TaskTodoFields {
     custom_fields: Record<string, unknown> | null;
 }
 
-export type TodoSyncPatch = Partial<TaskTodoFields>;
-export type TodoSyncChange = 'due_date' | 'description' | 'title';
+export type TodoSyncPatch = Partial<TaskTodoFields & { assignee_ids: string[] }>;
+export type TodoFieldChange = 'due_date' | 'description' | 'title';
+export type TodoSyncChange = TodoFieldChange | 'assignee_ids';
 
 export function basecampDueOnToTaskDueDate(dueOn: string | null): string | null {
     if (dueOn === null || !/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) return null;
@@ -46,10 +47,10 @@ export function applyBasecampTodoToTask(
     { syncFields = true, completion }: { syncFields?: boolean; completion?: TodoCompletionStatus } = {},
 ): {
     patch: TodoSyncPatch;
-    changes: TodoSyncChange[];
+    changes: TodoFieldChange[];
 } {
     const patch: TodoSyncPatch = {};
-    const changes: TodoSyncChange[] = [];
+    const changes: TodoFieldChange[] = [];
     if (syncFields && todo.due_on !== undefined) {
         // An undated recording preserves the app date unless clearing is enabled.
         const dueDate = basecampDueOnToTaskDueDate(todo.due_on);
@@ -99,6 +100,7 @@ export function hasBasecampTodoFields(value: unknown): value is BasecampTodoFiel
 
 export interface LinkedTodoTask extends TaskTodoFields {
     id: string;
+    assigneeIds: string[];
     organizationId: string;
     clientId: string | null;
     title: string;
