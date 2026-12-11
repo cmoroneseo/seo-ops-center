@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import {
     getBasecampTodo,
     isBasecampConfigured,
+    readBasecampCommentRecording,
     readBasecampTodoSteps,
 } from '@/lib/basecamp/api';
 import { createBasecampWebhookPost } from '@/lib/basecamp/webhook-route';
@@ -14,17 +15,15 @@ export const dynamic = 'force-dynamic';
  *
  * Basecamp does not sign webhook requests or support custom request headers.
  * Treat the payload as an untrusted notification, then verify the canonical
- * linked to-do through the authenticated Basecamp API before changing state.
- * Handles:
- *   - Todo completion → marks the linked task as done, with completed_at
- *   - Todo uncomplete → reopens a non-plan task. SEO Plan tasks stay as they
- *     are: a Basecamp reopen does not reopen a plan task.
- *   - Todo schedule and content changes → mirror the linked to-do's fields.
- *   - Linked steps → read the parent's checklist to sync date and completion.
+ * linked recording through the authenticated Basecamp API before changing state.
  *
- * Timesheet entry events are not imported. No importer is passed, so
- * `timesheet_entry_*` deliveries are recorded as skipped. Hours are logged
- * in SEO Ops and pushed outbound.
+ * Linked to-dos sync completion, schedule, and description, with reopen
+ * support for non-plan tasks. Linked steps use the parent's checklist for
+ * title, date, and completion. Comment creation and edits sync plain text
+ * to the verified linked to-do.
+ *
+ * Hours are logged in SEO Ops and pushed outbound. The webhook skips
+ * `timesheet_entry_*` deliveries and echoes of linked time log comments.
  */
 export const POST = createBasecampWebhookPost({
     expectedAccountId: process.env.BASECAMP_ACCOUNT_ID ?? '',
@@ -33,6 +32,7 @@ export const POST = createBasecampWebhookPost({
         isConfigured: isBasecampConfigured,
         getTodo: getBasecampTodo,
         readSteps: (projectId, parentId) => readBasecampTodoSteps(projectId, parentId, { signal: AbortSignal.timeout(5_000) }),
+        readComment: readBasecampCommentRecording,
     },
     store: {
         async claimDelivery(delivery) {
@@ -75,6 +75,57 @@ export const POST = createBasecampWebhookPost({
             if (error) throw error;
         },
         getTaskByTodoId: todoId => findLinkedTodoTask(createAdminClient(), todoId),
+    },
+    commentStore: {
+        async isTimeLogComment(commentId) {
+            const { data, error } = await createAdminClient()
+                .from('time_logs')
+                .select('id')
+                .eq('basecamp_comment_id', commentId)
+                .limit(1);
+            if (error) throw error;
+            return Boolean(data?.length);
+        },
+        async findByBasecampId(commentId) {
+            const { data, error } = await createAdminClient()
+                .from('task_comments')
+                .select('id, task_id, organization_id')
+                .eq('basecamp_comment_id', commentId)
+                .limit(1)
+                .maybeSingle();
+            if (error) throw error;
+            return data ? { id: data.id, taskId: data.task_id, organizationId: data.organization_id } : null;
+        },
+        async insert(comment) {
+            const { error } = await createAdminClient()
+                .from('task_comments')
+                .insert({
+                    organization_id: comment.organizationId,
+                    task_id: comment.taskId,
+                    author_id: null,
+                    author_name: comment.authorName,
+                    body: comment.body,
+                    mentions: [],
+                    basecamp_comment_id: comment.basecampCommentId,
+                    created_at: comment.createdAt,
+                });
+            if (error?.code === '23505') return false;
+            if (error) throw error;
+            return true;
+        },
+        async updateBody(task, id, commentId, body, updatedAt) {
+            const { data, error } = await createAdminClient()
+                .from('task_comments')
+                .update({ body, updated_at: updatedAt })
+                .eq('id', id)
+                .eq('organization_id', task.organizationId)
+                .eq('task_id', task.id)
+                .eq('basecamp_comment_id', commentId)
+                .select('id')
+                .maybeSingle();
+            if (error) throw error;
+            return Boolean(data);
+        },
     },
     syncTodoFields: (...args) => createTodoSyncWriter(createAdminClient())(...args),
 });

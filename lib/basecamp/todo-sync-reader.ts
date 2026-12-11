@@ -44,7 +44,7 @@ export async function readLinkedBasecampRecording(
             const step = result.ok && stepsForTodo(result.steps, parentId).find(item => String(item.id) === task.basecampTodoId);
             if (step) {
                 const recording: RecordingState & BasecampTodoStepFields = {
-                    kind: 'step', id: step.id, due_on: step.due_on, completed: step.completed,
+                    kind: 'step', id: step.id, title: step.title, due_on: step.due_on, completed: step.completed,
                 };
                 return { ok: true, recording } as const;
             }

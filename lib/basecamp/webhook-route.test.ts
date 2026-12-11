@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 type RouteModule = typeof import('./webhook-route.ts');
+type WebhookDependencies = Parameters<RouteModule['createBasecampWebhookPost']>[0];
 
 async function loadRouteModule(): Promise<RouteModule> {
     try {
@@ -79,10 +80,17 @@ function dependencies(overrides: Record<string, unknown> = {}) {
         provider: {
             isConfigured: () => true,
             async readSteps() { assert.fail('to-do reads do not list steps'); },
+            async readComment() { assert.fail('to-do reads do not fetch comments'); },
             async getTodo(projectId: string, todoId: string) {
                 calls.provider.push(`${projectId}:${todoId}`);
                 return { id: 77, completed: true };
             },
+        },
+        commentStore: {
+            async isTimeLogComment() { assert.fail('to-do deliveries do not look for comment echoes'); },
+            async findByBasecampId() { assert.fail('to-do deliveries do not look up comments'); },
+            async insert() { assert.fail('to-do deliveries do not insert comments'); },
+            async updateBody() { assert.fail('to-do deliveries do not update comments'); },
         },
         async syncTodoFields(...args: Parameters<Parameters<RouteModule['createBasecampWebhookPost']>[0]['syncTodoFields']>) {
             if (args[2].length) calls.synced.push(args.slice(1, 5));
@@ -513,34 +521,110 @@ test('unscheduling preserves the app due date by default', async t => {
     assert.deepEqual(calls.synced, []);
 });
 
-test('a step delivery verifies the step in its linked parent checklist and syncs only date and completion', async () => {
-    const { createBasecampWebhookPost } = await loadRouteModule();
+const stepPayload = {
+    ...completionPayload,
+    kind: 'kanban_step_completed',
+    recording: {
+        id: 77,
+        type: 'Kanban::Step',
+        url: 'https://3.basecampapi.com/5338018/buckets/202/subtasks/77.json',
+        parent: { id: 100, type: 'Todo' },
+    },
+};
+
+function stepDependencies({ title = task.title, completed = true } = {}) {
     const { value, calls } = dependencies({
         provider: {
             isConfigured: () => true,
             async getTodo() { assert.fail('do not request a step as a to-do'); },
             async readSteps(projectId: string, parentId: string) {
                 assert.deepEqual([projectId, parentId], ['202', '100']);
-                return { ok: true, steps: [{ id: 77, title: 'Remote title', parentTodoId: 100, due_on: '2026-12-11', completed: true }] };
+                calls.provider.push(`${projectId}:${parentId}`);
+                return { ok: true, steps: [{ id: 77, title, parentTodoId: 100, due_on: '2026-12-11', completed }] };
             },
         },
     });
-    const post = createBasecampWebhookPost({ ...value, store: {
+    return { calls, value: { ...value, store: {
         ...value.store,
         async getTaskByTodoId() { return { ...task, parentTaskId: 'parent', basecampParentTodoId: '100' }; },
-    } });
-    const body = {
-        ...completionPayload,
-        kind: 'step_changed',
-        recording: { id: 77, type: 'Kanban::Step', url: 'https://3.basecampapi.com/5338018/subtasks/77.json' },
-    };
-    assert.equal((await post(request({ ...body, recording: { ...body.recording, url: body.recording.url.replace('/5338018/', '/999/') } }))).status, 403);
-    const response = await post(request(body));
+    } } };
+}
+
+test('kanban_step_completed with a bucket subtasks URL marks the linked child task done', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value, calls } = stepDependencies();
+    const response = await createBasecampWebhookPost(value)(request(stepPayload));
     assert.equal((await responseBody(response)).action, 'completed');
     assert.deepEqual(calls.synced, [[{
         due_date: '2026-12-11T00:00:00.000Z',
     }, ['due_date'], '2026-08-24T23:00:00.000Z', completionPayload.creator.name]]);
     assert.deepEqual(calls.updated, ['done']);
+    assert.deepEqual(calls.processed, [String(stepPayload.id)]);
+});
+
+test('kanban_step_title_changed syncs the authenticated checklist title to the linked child', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value, calls } = stepDependencies({ title: ' Remote title ', completed: false });
+    const response = await createBasecampWebhookPost(value)(request({
+        ...stepPayload,
+        kind: 'kanban_step_title_changed',
+        recording: { ...stepPayload.recording, title: 'Unverified title' },
+    }));
+    assert.equal((await responseBody(response)).action, 'synced');
+    assert.deepEqual(calls.synced, [[{
+        due_date: '2026-12-11T00:00:00.000Z', title: 'Remote title',
+    }, ['due_date', 'title'], value.now(), completionPayload.creator.name]]);
+    assert.deepEqual(calls.updated, []);
+});
+
+test('wrong-account and wrong-project step URLs are rejected before checklist reads', async t => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value, calls } = stepDependencies();
+    const warn = t.mock.method(console, 'warn', () => {});
+    const post = createBasecampWebhookPost(value);
+    for (const url of [
+        stepPayload.recording.url.replace('/5338018/', '/999/'),
+        stepPayload.recording.url.replace('/202/', '/999/'),
+    ]) {
+        assert.equal((await post(request({ ...stepPayload, recording: { ...stepPayload.recording, url } }))).status, 403);
+    }
+    assert.deepEqual(warn.mock.calls.map(call => call.arguments), [
+        ['[Basecamp webhook] rejected delivery', 'url-or-link-mismatch'],
+        ['[Basecamp webhook] rejected delivery', 'url-or-link-mismatch'],
+    ]);
+    assert.deepEqual(calls.provider, []);
+    assert.deepEqual(calls.processed, []);
+});
+
+test('older step URLs still verify through the linked parent checklist', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const post = createBasecampWebhookPost(stepDependencies().value);
+    for (const path of ['/5338018/subtasks/77.json', '/5338018/buckets/202/recordings/77.json']) {
+        const response = await post(request({
+            ...stepPayload, recording: { ...stepPayload.recording, url: `https://3.basecampapi.com${path}` },
+        }));
+        assert.equal((await responseBody(response)).action, 'completed');
+    }
+});
+
+test('a regular to-do keeps its app title even when its other fields sync', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value, calls } = dependencies();
+    const post = createBasecampWebhookPost({
+        ...value,
+        provider: {
+            ...value.provider,
+            async getTodo() {
+                return { id: 77, completed: true, title: 'Remote title', due_on: '2026-12-11', description: 'Old description' };
+            },
+        },
+    });
+    const response = await post(request({ ...completionPayload, kind: 'todo_changed' }));
+    assert.equal((await responseBody(response)).action, 'completed');
+    assert.deepEqual(calls.synced, [[{
+        due_date: '2026-12-11T00:00:00.000Z',
+        custom_fields: { kept: true, basecamp_description_html: 'Old description' },
+    }, ['due_date'], value.now(), completionPayload.creator.name]]);
 });
 
 test('a canonical to-do delivery still works for a legacy child linked to a flat to-do', async () => {
@@ -553,4 +637,246 @@ test('a canonical to-do delivery still works for a legacy child linked to a flat
     const response = await post(request(completionPayload));
     assert.equal((await responseBody(response)).action, 'completed');
     assert.deepEqual(calls.provider, ['202:77']);
+});
+
+const commentPayload = {
+    ...completionPayload,
+    kind: 'comment_created',
+    recording: {
+        id: 99,
+        type: 'Comment',
+        url: 'https://3.basecampapi.com/5338018/buckets/202/comments/99.json',
+        parent: { type: 'Todo', id: 77 },
+        content: 'Unverified text',
+    },
+};
+
+const basecampComment = {
+    id: '99',
+    parentId: '77',
+    content: '<div>Review <strong>this</strong> &amp; reply.<br>Thanks!</div>',
+    creatorName: 'River Stone',
+    createdAt: '2026-12-11T06:29:00Z',
+};
+
+type CommentInsert = Parameters<WebhookDependencies['commentStore']['insert']>[0];
+
+function commentDependencies() {
+    const { value } = dependencies();
+    const processed = new Map<string, string>();
+    const comments = new Map<string, CommentInsert & { id: string; updatedAt?: string }>();
+    const timeLogCommentIds = new Set<string>();
+    const wired: WebhookDependencies = {
+        ...value,
+        store: {
+            async claimDelivery({ eventId }) { return processed.has(eventId) ? 'processed' : 'new'; },
+            async markDeliveryProcessed(eventId, result) { processed.set(eventId, result); },
+            async getTaskByTodoId(todoId) { return todoId === task.basecampTodoId ? task : null; },
+        },
+        provider: {
+            ...value.provider,
+            async readComment(projectId, commentId) {
+                assert.deepEqual([projectId, commentId], ['202', '99']);
+                return { ok: true, comment: basecampComment };
+            },
+        },
+        commentStore: {
+            async isTimeLogComment(commentId) { return timeLogCommentIds.has(commentId); },
+            async findByBasecampId(commentId) { return comments.get(commentId) ?? null; },
+            async insert(comment) {
+                assert.ok(!comments.has(comment.basecampCommentId), 'duplicate insert attempted');
+                comments.set(comment.basecampCommentId, { ...comment, id: 'comment-a' });
+                return true;
+            },
+            async updateBody(linkedTask, id, commentId, body, updatedAt) {
+                assert.deepEqual(linkedTask, task);
+                const existing = comments.get(commentId);
+                assert.ok(existing);
+                assert.equal(id, existing.id);
+                comments.set(commentId, { ...existing, body, updatedAt });
+                return true;
+            },
+        },
+        syncTodoFields: async () => assert.fail('comments do not mutate tasks'),
+    };
+    return { wired, processed, comments, timeLogCommentIds };
+}
+
+test('comment_created imports authenticated plain text once across duplicate deliveries and comment IDs', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { wired, processed, comments } = commentDependencies();
+    const post = createBasecampWebhookPost(wired);
+    const response = await post(request(commentPayload));
+    assert.deepEqual(await responseBody(response), { ok: true, action: 'comment-imported', taskId: task.id });
+    assert.equal(processed.get(String(commentPayload.id)), 'comment-imported');
+    assert.deepEqual([...comments.values()], [{
+        id: 'comment-a',
+        taskId: task.id,
+        organizationId: task.organizationId,
+        authorName: 'River Stone',
+        body: 'Review this & reply.\nThanks!',
+        basecampCommentId: '99',
+        createdAt: basecampComment.createdAt,
+    }]);
+    assert.deepEqual(await responseBody(await post(request(commentPayload))), { ok: true, skipped: 'duplicate' });
+    const retry = { ...commentPayload, id: commentPayload.id + 1 };
+    assert.deepEqual(await responseBody(await post(request(retry))), { ok: true, skipped: 'duplicate-comment' });
+    assert.equal(processed.get(String(retry.id)), 'skipped:duplicate-comment');
+    assert.equal(comments.size, 1);
+});
+
+test('a comment echoed from a time log is skipped', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { wired, processed, comments, timeLogCommentIds } = commentDependencies();
+    timeLogCommentIds.add('99');
+    const response = await createBasecampWebhookPost(wired)(request(commentPayload));
+    assert.deepEqual(await responseBody(response), { ok: true, skipped: 'comment-echo' });
+    assert.equal(processed.get(String(commentPayload.id)), 'skipped:comment-echo');
+    assert.equal(comments.size, 0);
+});
+
+test('a verified comment with a different parent or recording ID is rejected', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { wired, processed, comments } = commentDependencies();
+    for (const changed of [{ parentId: '123' }, { id: '123' }]) {
+        wired.provider.readComment = async () => ({ ok: true, comment: { ...basecampComment, ...changed } });
+        assert.equal((await createBasecampWebhookPost(wired)(request(commentPayload))).status, 403);
+    }
+    assert.equal(processed.size, 0);
+    assert.equal(comments.size, 0);
+});
+
+test('comments on unlinked to-dos are skipped before fetching the comment', async t => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { wired, processed } = commentDependencies();
+    const read = t.mock.method(wired.provider, 'readComment');
+    const response = await createBasecampWebhookPost(wired)(request({
+        ...commentPayload,
+        recording: { ...commentPayload.recording, parent: { id: 123 } },
+    }));
+    assert.deepEqual(await responseBody(response), { ok: true, skipped: 'no linked task' });
+    assert.equal(processed.get(String(commentPayload.id)), 'skipped:no-linked-task');
+    assert.equal(read.mock.callCount(), 0);
+});
+
+test('comment_content_changed updates the existing body or imports a missed creation', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    for (const alreadyImported of [true, false]) {
+        const { wired, processed, comments } = commentDependencies();
+        const post = createBasecampWebhookPost(wired);
+        if (alreadyImported) assert.equal((await post(request(commentPayload))).status, 200);
+        wired.provider.readComment = async () => ({
+            ok: true,
+            comment: { ...basecampComment, content: '<p>Edited &amp; ready</p>' },
+        });
+        const event = { ...commentPayload, id: commentPayload.id + 1, kind: 'comment_content_changed' };
+        const response = await post(request(event));
+        assert.deepEqual(await responseBody(response), { ok: true, action: 'comment-updated', taskId: task.id });
+        assert.equal(processed.get(String(event.id)), 'comment-updated');
+        assert.equal(comments.size, 1);
+        assert.equal(comments.get('99')?.body, 'Edited & ready');
+        assert.equal(comments.get('99')?.createdAt, basecampComment.createdAt);
+        assert.equal(comments.get('99')?.updatedAt, alreadyImported ? wired.now() : undefined);
+    }
+});
+
+test('comments that normalize to empty text are skipped', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { wired, comments, processed } = commentDependencies();
+    wired.provider.readComment = async () => ({ ok: true, comment: { ...basecampComment, content: '<p>&nbsp;<br></p>' } });
+    const response = await createBasecampWebhookPost(wired)(request(commentPayload));
+    assert.deepEqual(await responseBody(response), { ok: true, skipped: 'empty-comment' });
+    assert.equal(processed.get(String(commentPayload.id)), 'skipped:empty-comment');
+    assert.equal(comments.size, 0);
+});
+
+test('a noncanonical comment URL cannot trigger a provider read or a write', async t => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { wired, comments, processed } = commentDependencies();
+    const read = t.mock.method(wired.provider, 'readComment');
+    const response = await createBasecampWebhookPost(wired)(request({
+        ...commentPayload,
+        recording: { ...commentPayload.recording, url: commentPayload.recording.url.replace('/202/', '/999/') },
+    }));
+    assert.equal(response.status, 403);
+    assert.equal(read.mock.callCount(), 0);
+    assert.equal(processed.size, 0);
+    assert.equal(comments.size, 0);
+});
+
+test('provider failures leave the comment delivery available for retry', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { wired, comments, processed } = commentDependencies();
+    wired.provider.readComment = async () => ({ ok: false, status: 429 });
+    assert.equal((await createBasecampWebhookPost(wired)(request(commentPayload))).status, 503);
+    assert.equal(processed.size, 0);
+    assert.equal(comments.size, 0);
+});
+
+test('the live webhook maps authenticated comments to task_comments and handles insert conflicts', async t => {
+    const original = process.env;
+    t.after(() => { process.env = original; });
+    process.env = {
+        ...original,
+        BASECAMP_ACCOUNT_ID: '5338018',
+        BASECAMP_ACCESS_TOKEN: 'fixture-access-token',
+        NEXT_PUBLIC_SUPABASE_URL: 'https://webhook.supabase.test',
+        SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
+    };
+    const rows: Record<string, unknown>[] = [];
+    const results: string[] = [];
+    let insertConflict = false;
+    t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        if (url.origin === 'https://3.basecampapi.com') {
+            assert.equal(url.href, commentPayload.recording.url);
+            assert.ok(init?.signal instanceof AbortSignal);
+            assert.equal(new Headers(init.headers).get('authorization'), 'Bearer fixture-access-token');
+            return Response.json({
+                id: 99, parent: { id: 77 }, content: basecampComment.content, created_at: basecampComment.createdAt,
+            });
+        }
+        assert.equal(url.origin, 'https://webhook.supabase.test');
+        const method = init?.method;
+        if (url.pathname === '/rest/v1/basecamp_webhook_deliveries') {
+            if (method === 'POST') return new Response(null, { status: 201 });
+            assert.equal(method, 'PATCH');
+            results.push(JSON.parse(String(init?.body)).result);
+            return new Response(null, { status: 204 });
+        }
+        if (url.pathname === '/rest/v1/tasks') {
+            assert.equal(url.searchParams.get('basecamp_todo_id'), 'eq.77');
+            return Response.json([{
+                id: task.id, organization_id: task.organizationId, client_id: task.clientId, title: task.title,
+                basecamp_todo_id: 77, basecamp_project_id: 202, parent_task_id: null,
+            }]);
+        }
+        assert.ok(['/rest/v1/time_logs', '/rest/v1/task_comments'].includes(url.pathname));
+        if (method === 'GET') {
+            assert.equal(url.searchParams.get('basecamp_comment_id'), 'eq.99');
+            return Response.json([]);
+        }
+        assert.equal(url.pathname, '/rest/v1/task_comments');
+        assert.equal(method, 'POST');
+        if (insertConflict) return Response.json({ code: '23505' }, { status: 409 });
+        rows.push(JSON.parse(String(init?.body)));
+        return new Response(null, { status: 201 });
+    });
+
+    const { POST } = await import('../../app/api/integrations/basecamp/webhook/route');
+    assert.equal((await POST(request(commentPayload))).status, 200);
+    insertConflict = true;
+    const conflict = await POST(request({ ...commentPayload, id: commentPayload.id + 1 }));
+    assert.deepEqual(await responseBody(conflict), { ok: true, skipped: 'duplicate-comment' });
+    assert.deepEqual(results, ['comment-imported', 'skipped:duplicate-comment']);
+    assert.deepEqual(rows, [{
+        organization_id: task.organizationId,
+        task_id: task.id,
+        author_id: null,
+        author_name: 'Basecamp',
+        body: 'Review this & reply.\nThanks!',
+        mentions: [],
+        basecamp_comment_id: '99',
+        created_at: basecampComment.createdAt,
+    }]);
 });

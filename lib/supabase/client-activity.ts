@@ -75,6 +75,7 @@ const INTERNAL_EVENT_TYPES: ReadonlySet<string> = new Set([
     'integration.tasks_imported',
     'task.due_date_synced',
     'task.description_synced',
+    'task.title_synced',
     'setup.plan_item_auto_ticked',
     'setup.plan_item_auto_tick_undone',
 ]);
