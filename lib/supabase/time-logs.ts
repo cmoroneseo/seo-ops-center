@@ -46,6 +46,14 @@ function rowToTimeLog(row: any): TimeLog {
     return timerAttemptFromRow(row);
 }
 
+function rowToStaffTimeLog(row: unknown): TimerAttempt {
+    const log = timerAttemptFromRow(row);
+    if (row && typeof row === 'object' && 'note' in row && typeof row.note === 'string' && row.note) {
+        log.note = row.note;
+    }
+    return log;
+}
+
 // ---------------------------------------------------------------------------
 // Basecamp timesheet sync (fire-and-forget, mirrors the task push in tasks.ts)
 // ---------------------------------------------------------------------------
@@ -138,6 +146,8 @@ export async function getTimeLogs(
         month?: string;
         /** Allocate onboarding effort to the confirmed launch month without changing recorded dates. */
         budgetMonth?: boolean;
+        /** Include private notes for staff time-entry views. */
+        includePrivateNotes?: boolean;
         includeInProgress?: boolean;
         /** Review surfaces that deliberately show unapproved imports. */
         includeUnreviewedImports?: boolean;
@@ -180,7 +190,7 @@ export async function getTimeLogs(
             const client = row.clients;
             return setupBudgetMonth(row.date, client?.status === 'onboarding' ? null : client?.launch_date, client?.onboarding_date, client?.setup_scope) === opts.month;
         }) : data || [];
-        return rows.map(rowToTimeLog);
+        return rows.map(opts.includePrivateNotes ? rowToStaffTimeLog : rowToTimeLog);
     } catch (err) {
         console.error('Error fetching time logs:', err);
         if (opts.throwOnError) throw err;
@@ -196,7 +206,7 @@ export async function getTimeLogById(id: string): Promise<TimerAttempt | null> {
     if (!supabase) return null;
     const { data, error } = await supabase.from('time_logs').select(TIME_LOG_WITH_SEGMENTS).eq('id', id).maybeSingle();
     if (error) throw error;
-    return data ? timerAttemptFromRow(data) : null;
+    return data ? rowToStaffTimeLog(data) : null;
 }
 
 /**
@@ -218,7 +228,7 @@ export async function getTaskTimeLogs(taskId: string, alsoTaskIds: string[] = []
             .eq('import_status', COUNTABLE_IMPORT_STATUS)
             .order('date', { ascending: false });
         if (error) throw error;
-        return (data || []).map(timerAttemptFromRow);
+        return (data || []).map(rowToStaffTimeLog);
     } catch (err) {
         console.error('Error fetching task time logs:', err);
         return [];
@@ -277,7 +287,7 @@ export async function getTimerAttemptsForRange(
         if (open.error) throw open.error;
 
         const rows = [...(logged.data ?? []), ...(open.data ?? [])];
-        return rows.map(timerAttemptFromRow);
+        return rows.map(rowToStaffTimeLog);
     } catch (error) {
         console.error('Error fetching timer attempts for planner:', error);
         return [];

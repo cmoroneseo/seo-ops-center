@@ -101,6 +101,19 @@ test('timesheet create saves the comment id and an update changes that comment i
     assert.deepEqual(commentTestWrites(updated.calls), [['updateEntry', '55'], ['updateComment', '33', '66', comment]]);
 });
 
+test('private time-log notes stay out of Basecamp comments and entry descriptions', async () => {
+    for (const description of ['Audit', 'Checked <links>']) {
+        const w = setup(null, null);
+        const log = { ...w.context.log, taskTitle: 'Audit', description, note: 'Internal work notes' };
+        const response = await w.perform({ createIfMissing: true }, { ...w.context, log });
+        assert.deepEqual(await response.json(), { success: true, entryId: 55 });
+        assert.deepEqual(w.calls.filter(([action]) => action === 'createComment'),
+            description === 'Audit' ? [] : [['createComment', '33', '44', comment]]);
+        assert.equal(w.provider.entry?.description, description);
+        assert.doesNotMatch(JSON.stringify(w.calls), /Internal work notes/);
+    }
+});
+
 test('timesheet updates with no comment id or unchanged comment content do not write a comment', async () => {
     for (const id of [null, '66']) {
         const w = setup('55', id);

@@ -905,6 +905,8 @@ export interface TimeLog {
     date: string;
     hours: number;
     description: string;
+    /** Internal work notes from the finished-time bot endpoint. */
+    note?: string;
     /** Can we invoice it. */
     billable: boolean;
     /**
