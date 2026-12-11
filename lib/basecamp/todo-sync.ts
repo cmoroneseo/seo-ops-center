@@ -3,6 +3,7 @@ import { normalizeDescriptionText, taskDescriptionText } from '../tasks/descript
 
 export interface BasecampTodoStepFields {
     kind: 'step';
+    title: string;
     due_on: string | null;
 }
 
@@ -16,13 +17,14 @@ export interface BasecampTodoFields {
 }
 
 export interface TaskTodoFields {
+    title?: string;
     due_date: string | null;
     description: string | null;
     custom_fields: Record<string, unknown> | null;
 }
 
 export type TodoSyncPatch = Partial<TaskTodoFields>;
-export type TodoSyncChange = 'due_date' | 'description';
+export type TodoSyncChange = 'due_date' | 'description' | 'title';
 
 export function basecampDueOnToTaskDueDate(dueOn: string | null): string | null {
     if (dueOn === null || !/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) return null;
@@ -59,7 +61,17 @@ export function applyBasecampTodoToTask(
             changes.push('due_date');
         }
     }
-    if ('kind' in todo || (todo.description !== null && typeof todo.description !== 'string')) return { patch, changes };
+    if ('kind' in todo) {
+        if (todo.kind === 'step' && syncFields) {
+            const title = todo.title.trim();
+            if (title && title !== task.title?.trim()) {
+                patch.title = title;
+                changes.push('title');
+            }
+        }
+        return { patch, changes };
+    }
+    if (todo.description !== null && typeof todo.description !== 'string') return { patch, changes };
 
     const html = todo.description || null;
     if (syncFields) {

@@ -6,8 +6,8 @@ import { PGlite } from '@electric-sql/pglite';
 const migration = readFileSync(new URL('../../migrations/113_bot_time_api.sql', import.meta.url), 'utf8');
 const schema = readFileSync(new URL('../../schema.sql', import.meta.url), 'utf8');
 
-test('migration 179 adds only a nullable note column and replaces the finished-time RPC', () => {
-    const noteMigration = readFileSync(new URL('../../migrations/179_time_log_note.sql', import.meta.url), 'utf8');
+test('migration 180 adds only a nullable note column and replaces the finished-time RPC', () => {
+    const noteMigration = readFileSync(new URL('../../migrations/180_time_log_note.sql', import.meta.url), 'utf8');
     const statements = noteMigration.replace(/^--[^\n]*\n/gm, '').trim();
     const [beforeFunction, functionBody, afterFunction] = statements.split('$$');
     assert.equal(statements.split('$$').length, 3);
@@ -32,8 +32,8 @@ commit;`);
     assert.ok(schema.endsWith(noteMigration));
 });
 
-test('migration 179 appends only new private note lines and keeps segments on description', () => {
-    const sql = readFileSync(new URL('../../migrations/179_time_log_note.sql', import.meta.url), 'utf8');
+test('migration 180 appends only new private note lines and keeps segments on description', () => {
+    const sql = readFileSync(new URL('../../migrations/180_time_log_note.sql', import.meta.url), 'utf8');
     assert.match(sql, /elapsed_seconds, description, note, category/);
     assert.match(sql, /incoming\.description, nullif\(incoming\.note, ''\), incoming\.category/);
     assert.match(sql, /string_agg\(line, E'\\n' order by first_line\) into added_note_lines/);

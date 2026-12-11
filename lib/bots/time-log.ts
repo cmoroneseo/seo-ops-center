@@ -15,7 +15,7 @@ interface FinishedLog {
     hours: number;
     minutes: number;
     description: string;
-    /** Checkpoints created before migration 179 omit the note. */
+    /** Checkpoints created before migration 180 omit the note. */
     note?: string | null;
     countsTowardBudget: boolean;
     billable: boolean;

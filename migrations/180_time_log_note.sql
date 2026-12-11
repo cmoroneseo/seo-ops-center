@@ -1,4 +1,4 @@
--- Migration 179: Private notes on finished bot time logs.
+-- Migration 180: Private notes on finished bot time logs.
 -- NOT APPLIED
 begin;
 
