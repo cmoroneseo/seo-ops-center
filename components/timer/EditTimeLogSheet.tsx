@@ -1,5 +1,6 @@
 'use client';
 
+import { PrivateTimeLogNote } from './PrivateTimeLogNote';
 import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState, useRef, useEffect, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -425,6 +426,7 @@ export function EditTimeLogSheet({ log, onClose, onSaved }: EditTimeLogSheetProp
                                 onChange={e => setDescription(e.target.value)}
                                 className="w-full p-2.5 rounded-lg bg-background border border-border text-sm focus:ring-2 focus:ring-primary/50 outline-none transition-all resize-none"
                             />
+                            <PrivateTimeLogNote note={log.note} />
                         </div>
 
                         {canPlaceWindow && (

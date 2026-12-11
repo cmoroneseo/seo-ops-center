@@ -7,7 +7,8 @@ import { JSDOM } from 'jsdom';
 
 import { OrganizationContext } from '../../components/providers/organization-provider.tsx';
 import { TimerContext } from '../../components/providers/timer-provider.tsx';
-import type { Organization, Task } from '../types.ts';
+import { timerAttemptFromRow } from '../timer/contracts.ts';
+import type { Organization, Task, TimerAttempt } from '../types.ts';
 
 delete process.env.NEXT_PUBLIC_SUPABASE_URL;
 delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -97,6 +98,7 @@ async function mountDrawer(
     initialTask: Task,
     readTask: () => { task: Task; subtasks: Task[]; loggedHours: number },
     onUpdate?: (task: Task) => void,
+    timeLogs: TimerAttempt[] = [],
 ) {
     const readers = {
         async getClientBasecampConfig() {
@@ -109,7 +111,7 @@ async function mountDrawer(
             return [];
         },
         async getTaskTimeLogs() {
-            return [];
+            return timeLogs;
         },
     };
 
@@ -159,6 +161,25 @@ async function mountDrawer(
         },
     };
 }
+
+test('the task time-log list labels only entries with a private note', async t => {
+    const task = openTask();
+    const log = timerAttemptFromRow({
+        id: 'time-1', organization_id: task.organizationId, task_id: task.id,
+        hours: 0.5, date: '2026-11-03', description: 'Audit',
+    });
+    const note = '- Reviewed redirects\n- Checked the sitemap';
+    const { container, close } = await mountDrawer(
+        task, () => ({ task, subtasks: [], loggedHours: 1 }), undefined,
+        [{ ...log, note }, { ...log, id: 'time-2' }],
+    );
+    t.after(close);
+
+    const labels = [...container.querySelectorAll('span')].filter(span => span.textContent === 'Private note');
+    assert.equal(labels.length, 1);
+    assert.match(labels[0].parentElement?.textContent ?? '', /Stays in SEO Ops and is never sent to Basecamp/);
+    assert.equal(labels[0].nextElementSibling?.textContent, note);
+});
 
 test('Send to Basecamp keeps the saved to-do id instead of falling back to Not in Basecamp', async t => {
     let reads = 0;

@@ -6,6 +6,43 @@ import { PGlite } from '@electric-sql/pglite';
 const migration = readFileSync(new URL('../../migrations/113_bot_time_api.sql', import.meta.url), 'utf8');
 const schema = readFileSync(new URL('../../schema.sql', import.meta.url), 'utf8');
 
+test('migration 179 adds only a nullable note column and replaces the finished-time RPC', () => {
+    const noteMigration = readFileSync(new URL('../../migrations/179_time_log_note.sql', import.meta.url), 'utf8');
+    const statements = noteMigration.replace(/^--[^\n]*\n/gm, '').trim();
+    const [beforeFunction, functionBody, afterFunction] = statements.split('$$');
+    assert.equal(statements.split('$$').length, 3);
+    assert.equal(beforeFunction.trim(), `begin;
+
+alter table public.time_logs add column if not exists note text;
+
+create or replace function public.write_bot_time_log(
+  p_operation_id uuid, p_log jsonb, p_expected jsonb,
+  p_started_at timestamptz, p_ended_at timestamptz
+) returns jsonb
+language plpgsql security invoker set search_path = pg_catalog, public as`);
+    assert.equal(afterFunction.trim(), `;
+
+revoke all on function public.write_bot_time_log(uuid, jsonb, jsonb, timestamptz, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.write_bot_time_log(uuid, jsonb, jsonb, timestamptz, timestamptz)
+  to service_role;
+
+commit;`);
+    assert.doesNotMatch(functionBody, /\b(?:drop|truncate|delete\s+from|alter\s+table)\b/i);
+    assert.ok(schema.endsWith(noteMigration));
+});
+
+test('migration 179 appends only new private note lines and keeps segments on description', () => {
+    const sql = readFileSync(new URL('../../migrations/179_time_log_note.sql', import.meta.url), 'utf8');
+    assert.match(sql, /elapsed_seconds, description, note, category/);
+    assert.match(sql, /incoming\.description, nullif\(incoming\.note, ''\), incoming\.category/);
+    assert.match(sql, /string_agg\(line, E'\\n' order by first_line\) into added_note_lines/);
+    assert.match(sql, /select line, min\(ordinality\) as first_line\s+from unnest\(string_to_array\(incoming\.note, E'\\n'\)\) with ordinality as lines\(line, ordinality\)\s+where not \(line = any\(string_to_array\(coalesce\(prior\.note, ''\), E'\\n'\)\)\)\s+group by line/);
+    assert.match(sql, /note = nullif\(concat_ws\(E'\\n', nullif\(prior\.note, ''\), added_note_lines\), ''\)/);
+    assert.match(sql, /'note', saved\.note/);
+    assert.match(sql, /insert into public\.time_log_segments \([^)]*\)\s+values \(saved\.id, saved\.organization_id, saved\.user_id, p_started_at, p_ended_at, incoming\.description\)/);
+});
+
 test('migration 113 is unapplied, hashed keys, and mirrored into schema.sql', () => {
     for (const needle of [
         'NOT APPLIED',

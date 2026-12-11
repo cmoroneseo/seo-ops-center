@@ -131,6 +131,7 @@ export interface BotTimeLogCommand {
     minutes: number;
     stretch?: { startedAt: string; endedAt: string; note: string };
     description: string;
+    note?: string;
     countsTowardBudget: boolean;
     billable: boolean;
     timeZone: string;
@@ -564,8 +565,9 @@ function parseStop(record: Record<string, unknown>, now: Date): BotRequestParse 
 
 const LOG_FIELDS = new Set([
     'idempotencyKey', 'taskId', 'clientId', 'date', 'minutes', 'startTime', 'endTime',
-    'description', 'countsTowardBudget', 'billable', 'timeZone',
+    'description', 'note', 'countsTowardBudget', 'billable', 'timeZone',
 ]);
+const TIME_LOG_NOTE_MAX_CHARS = 400;
 
 function parseLog(record: Record<string, unknown>): BotRequestParse {
     const unknown = unknownFields(record, LOG_FIELDS);
@@ -595,6 +597,14 @@ function parseLog(record: Record<string, unknown>): BotRequestParse {
     if (chars > BOT_TIME_LOG_DESCRIPTION_MAX_CHARS || lines > BOT_TIME_LOG_DESCRIPTION_MAX_LINES) {
         return fail(400, 'description_too_long',
             `Description must be ${BOT_TIME_LOG_DESCRIPTION_MAX_CHARS} characters or fewer and at most ${BOT_TIME_LOG_DESCRIPTION_MAX_LINES} lines (this one has ${chars} characters and ${lines} ${lines === 1 ? 'line' : 'lines'}).`);
+    }
+
+    if (record.note != null && typeof record.note !== 'string') {
+        return fail(400, 'invalid_request', 'note must be text or null.');
+    }
+    const note = text(record.note);
+    if (note && Array.from(note).length > TIME_LOG_NOTE_MAX_CHARS) {
+        return fail(400, 'invalid_request', `note must be ${TIME_LOG_NOTE_MAX_CHARS} characters or fewer.`);
     }
 
     const counts = boolOf(record, 'countsTowardBudget');
@@ -630,6 +640,7 @@ function parseLog(record: Record<string, unknown>): BotRequestParse {
         ok: true,
         command: withHash<BotTimeLogCommand>({
             kind: 'log', idempotencyKey: key.key, [targetField]: targetId, date, minutes, description,
+            ...(note ? { note: note.replace(/\r\n/g, '\n') } : {}),
             ...(stretch ? { stretch } : {}),
             countsTowardBudget: counts !== false, billable: billable !== false, timeZone: zone.timeZone,
         }),

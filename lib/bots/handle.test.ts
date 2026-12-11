@@ -10,6 +10,7 @@ import { hashBotKey } from './keys.ts';
 import { closedRunningMs, hoursFromSeconds } from './timer.ts';
 import { matchBotTask } from './task-lookup.ts';
 import { botCreatedTaskRow } from './task-create.ts';
+import { createBotTimeLogStore } from './time-log.ts';
 import {
     BotTimerLookupError,
     basecampStepFromResponse,
@@ -22,7 +23,7 @@ import {
     type FinalizedBotLog,
     type RunningBotTimer,
 } from './handle.ts';
-import { BOT_TASKS_COMPLETE_PATH, BOT_TASKS_PATH, BOT_TIMER_PAUSE_PATH, BOT_TIMER_RESUME_PATH, BOT_TIMER_START_PATH, BOT_TIMER_STOP_PATH } from './scope.ts';
+import { BOT_TASKS_COMPLETE_PATH, BOT_TASKS_PATH, BOT_TIME_LOGS_PATH, BOT_TIMER_PAUSE_PATH, BOT_TIMER_RESUME_PATH, BOT_TIMER_START_PATH, BOT_TIMER_STOP_PATH } from './scope.ts';
 
 const ORG = '22222222-2222-4222-8222-222222222222';
 const CLIENT = '33333333-3333-4333-8333-333333333333';
@@ -334,6 +335,117 @@ function request(pathname: string, body: Record<string, unknown>, token: string 
         body: JSON.stringify(body),
     });
 }
+
+const finishedPayload = {
+    idempotencyKey: 'finished-private-note',
+    clientId: CLIENT,
+    date: '2026-11-03',
+    minutes: 15,
+    description: 'Audit',
+};
+
+test('finished time sends the normalized note separately to the RPC and replays it', async () => {
+    const { deps, mem } = world();
+    const note = '- Review linked pages\n- Check internal redirects';
+    const payloads: unknown[] = [];
+    const selections: string[] = [];
+    const admin = () => ({
+        from(table: string) {
+            assert.equal(table, 'time_logs');
+            return {
+                select(columns: string) {
+                    selections.push(columns);
+                    const query = {
+                        async limit() { return { error: null }; },
+                        eq() { return query; },
+                        async maybeSingle() { return { data: null, error: null }; },
+                    };
+                    return query;
+                },
+            };
+        },
+        async rpc(name: string, { p_log }: { p_log: Record<string, unknown> }) {
+            assert.equal(name, 'write_bot_time_log');
+            payloads.push(p_log);
+            return { error: null, data: { status: 'saved', merged: false, log: {
+                id: 'time-1', taskId: null, clientId: CLIENT, date: finishedPayload.date,
+                hours: 0.25, minutes: 15, description: p_log.description, note: p_log.note,
+                countsTowardBudget: true, billable: true, status: 'logged', basecampEntryId: null, stretches: [],
+            } } };
+        },
+    }) as never;
+    deps.timeLogs = createBotTimeLogStore(admin);
+    const send = (fields: Record<string, unknown>) => handleBotRequest(
+        request(BOT_TIME_LOGS_PATH, { ...finishedPayload, ...fields }), deps,
+    );
+
+    const added = await send({ note: `  ${note}\n` });
+    assert.equal(added.status, 201);
+    const body = await added.json();
+    assert.equal(body.timeLog.note, note);
+    assert.equal(body.timeLog.description, 'Audit');
+    assert.deepEqual(selections, ['bot_day_key, note', 'id, hours, elapsed_seconds']);
+    assert.deepEqual(payloads, [{
+        organization_id: ORG, bot_key_id: KEY, bot_day_key: `${KEY}:client:${CLIENT}:${finishedPayload.date}`,
+        client_id: CLIENT, project_id: null, task_id: null, user_id: CARLOS, date: finishedPayload.date,
+        elapsed_seconds: 900, description: 'Audit', note, category: null, billable: true, counts_toward_budget: true,
+    }]);
+
+    const replay = await send({ note });
+    assert.equal(replay.status, 201);
+    assert.equal(replay.headers.get('Idempotent-Replayed'), 'true');
+    assert.deepEqual(await replay.json(), body);
+    const conflict = await send({ note: 'Changed' });
+    assert.equal(conflict.status, 409);
+    assert.equal((await conflict.json()).code, 'idempotency_conflict');
+    assert.equal(payloads.length, 1);
+    assert.deepEqual(mem.synced, ['time-1']);
+});
+
+test('finished time refuses private notes when the note column is unavailable', async () => {
+    const { deps, mem } = world();
+    deps.timeLogs = createBotTimeLogStore((() => ({
+        from() {
+            return {
+                select(columns: string) {
+                    assert.equal(columns, 'bot_day_key, note');
+                    return { async limit() { return { error: { code: '42703' } }; } };
+                },
+            };
+        },
+    })) as never);
+    const response = await handleBotRequest(request(BOT_TIME_LOGS_PATH, { ...finishedPayload, note: 'Private' }), deps);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'time_log_unavailable');
+    assert.deepEqual(mem.operations, []);
+});
+
+test('old finished-time checkpoints and replays return a null note', async () => {
+    const { deps, mem } = world();
+    deps.timeLogs = {
+        async available() { return true; },
+        async relock() { return true; },
+        async write() {
+            return { status: 'recovered', merged: true, log: {
+                id: 'time-1', taskId: null, clientId: CLIENT, date: finishedPayload.date,
+                hours: 0.25, minutes: 15, description: 'Audit',
+                countsTowardBudget: true, billable: true, status: 'logged', basecampEntryId: null, stretches: [],
+            } };
+        },
+    };
+    const send = () => handleBotRequest(request(BOT_TIME_LOGS_PATH, finishedPayload), deps);
+    const recovered = await send();
+    assert.equal(recovered.status, 200);
+    const body = await recovered.json();
+    assert.equal(body.timeLog.note, null);
+    const { note, ...oldLog } = body.timeLog;
+    assert.equal(note, null);
+    mem.operations[0].response = { ...body, timeLog: oldLog };
+    const replay = await send();
+    assert.equal(replay.status, 200);
+    assert.equal(replay.headers.get('Idempotent-Replayed'), 'true');
+    assert.deepEqual(await replay.json(), body);
+});
 
 function setEnv(t: TestContext, name: string, value: string | undefined) {
     const previous = process.env[name];
