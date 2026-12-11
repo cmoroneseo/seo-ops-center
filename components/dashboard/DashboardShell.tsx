@@ -16,12 +16,14 @@ import { isClientWorkspacePath } from '@/lib/nav/staff-shell';
 import { OnboardingChecklist } from '@/components/dashboard/OnboardingChecklist';
 import { FeedbackWidget } from '@/components/feedback/FeedbackWidget';
 import { NotepadPanel } from '@/components/notepad/NotepadPanel';
+import { TimelineProvider } from '@/components/deliverables-timeline/TimelineProvider';
 import { RemindersPanel } from '@/components/reminders/RemindersPanel';
 
 export function DashboardShell({
-    children,
+    children, deliverablesEnabled,
 }: {
     children: React.ReactNode;
+    deliverablesEnabled: boolean;
 }) {
     const { organization, isLoading } = useOrganization();
     const { clients } = useClients({ statuses: ['Active'] });
@@ -49,7 +51,10 @@ export function DashboardShell({
     const isApprovalReview = /^\/approvals\/[^/]+\/?$/.test(pathname);
     const isTraining = pathname.startsWith('/training');
 
+    const timelineClientId = deliverablesEnabled && isClientWorkspacePath(pathname) ? pathname.split('/')[2] : null;
+
     return (
+        <TimelineProvider clientId={timelineClientId} organizationId={organization?.id ?? null}>
         <TimerProvider>
             <ToastGateProvider>
             <div className="staff-canvas flex h-screen overflow-hidden bg-background text-foreground">
@@ -97,6 +102,7 @@ export function DashboardShell({
             )}
             </ToastGateProvider>
         </TimerProvider>
+        </TimelineProvider>
     );
 }
 
