@@ -1,26 +1,37 @@
-import type { TemplateId } from './templates';
+import type { PagePlaybookId } from './types';
 
 type Size = { width: number; height: number };
-export type TemplateExampleView = 'desktop' | 'mobile';
+export type PagePlaybookExampleView = 'desktop' | 'mobile';
 
-export const TEMPLATE_EXAMPLES: Record<TemplateId, {
+// Source: EcoWorkz round-one renders, pending Carlos's confirmation.
+export const PAGE_PLAYBOOK_EXAMPLES: Record<PagePlaybookId, {
     title: string;
     takeaway: string;
-    sizes: Record<TemplateExampleView, Size>;
+    sizes: Record<PagePlaybookExampleView, Size>;
 }> = {
-    'service-page': {
-        title: 'Water heater repair',
-        takeaway: 'A prominent booking action leads into symptoms, repair-or-replace guidance, and what happens during a visit.',
-        sizes: { desktop: { width: 1440, height: 2396 }, mobile: { width: 700, height: 4574 } },
+    location: {
+        title: 'Location page wireframe',
+        takeaway: 'The main service leads into city coverage, local proof, and links to the other services available there.',
+        sizes: { desktop: { width: 1280, height: 6026 }, mobile: { width: 390, height: 13173 } },
     },
-    'city-page': {
-        title: 'Plumbing in Temecula',
-        takeaway: 'Coverage comes before the service directory so visitors can confirm their address is served and find the right service.',
-        sizes: { desktop: { width: 1440, height: 2177 }, mobile: { width: 430, height: 2614 } },
+    service: {
+        title: 'Service page wireframe',
+        takeaway: 'A booking action leads into scope, common questions, the process, and verified pricing.',
+        sizes: { desktop: { width: 1280, height: 5613 }, mobile: { width: 390, height: 10577 } },
     },
-    'service-in-city': {
-        title: 'Water heater repair in Temecula',
-        takeaway: 'A booking action and local job example distinguish this page from the general service guide.',
-        sizes: { desktop: { width: 1440, height: 2177 }, mobile: { width: 430, height: 2710 } },
+    'services-hub': {
+        title: 'All services page wireframe',
+        takeaway: 'Category links and service cards help visitors choose the right service.',
+        sizes: { desktop: { width: 1280, height: 5300 }, mobile: { width: 390, height: 10787 } },
+    },
+    'blog-index': {
+        title: 'Blog index wireframe',
+        takeaway: 'Readers can find the featured guide, pick a topic, or browse the latest articles.',
+        sizes: { desktop: { width: 1280, height: 3761 }, mobile: { width: 446, height: 7913 } },
+    },
+    'blog-post': {
+        title: 'Blog post wireframe',
+        takeaway: 'The byline, key takeaways, and table of contents help readers evaluate and navigate the article.',
+        sizes: { desktop: { width: 1280, height: 5423 }, mobile: { width: 390, height: 8258 } },
     },
 };
