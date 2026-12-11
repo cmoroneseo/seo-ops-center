@@ -6,7 +6,7 @@ import {
     parseOverview, parseSheetDate, parseTracker, type OverviewRow, type TrackerRow,
 } from './csv';
 import {
-    ABEL_ID, HRIG_ID, IMPORT_DATE, SOURCE_GID, SOURCE_SHEET_ID,
+    ABEL_ID, HRIG_ID, IMPORT_CLIENT_ALLOWLIST, IMPORT_DATE, SOURCE_GID, SOURCE_SHEET_ID,
     type ClientReport, type ImportBatch, type ImportClient, type ImportUser, type ImportWriter,
 } from './types';
 
@@ -47,6 +47,7 @@ function summarizeClient(
     users: ImportUser[],
     alreadyApplied: boolean,
 ): ClientReport {
+    const allowlisted = client !== null && IMPORT_CLIENT_ALLOWLIST.includes(client.id);
     const launch = client ? launchAnchor(client) : null;
     const overviewDate = parseSheetDate(overview?.launch ?? '');
     const monthly = client?.blogs_due_per_month ?? null;
@@ -57,6 +58,7 @@ function summarizeClient(
         monthly: { app: monthly, overview: overview?.monthly || null, overviewCount: count,
             overviewDeliverables: overview?.deliverables || null },
         flags: [], notes: [], rowsFound: rows.length, rowsMatched: client ? rows.length : 0, rowsImportable: 0,
+        rowsSkippedNotAllowlisted: client && !allowlisted ? rows.length : 0,
         noMonthRows: 0, placeholderRows: 0, numericManagers: 0, unknownManagers: {}, stageCounts: {},
         monthsWithMoreRows: [], monthsWithFewerRows: [], alreadyApplied,
         pieces: [], events: [], term: null, settings: null, piecesTowardPace: 0,
@@ -75,6 +77,7 @@ function summarizeClient(
         || (count === null && /^no blogs$/i.test(overview?.deliverables ?? ''))
     );
     if (client) {
+        if (!allowlisted) report.flags.push('SKIPPED_NOT_ALLOWLISTED');
         if (missingLaunch) report.flags.push('MISSING_LAUNCH');
         if (!validAppCount || count === null) report.flags.push('MISSING_COUNT');
         if (launchConflict || countConflict) report.flags.push('CONFLICT');
@@ -119,6 +122,7 @@ function summarizeClient(
         }
 
         report.stageCounts[stage] = (report.stageCounts[stage] ?? 0) + 1;
+        if (!allowlisted) continue;
         report.pieces.push({
             contractMonthStart: start, title: title || '(untitled, imported)', contentType: normalizeType(raw.Deliverables),
             assigneeId, dueOn: parseSheetDate(raw['Due Date']), notes: raw.Notes || null, stage, origin: 'import',
@@ -130,7 +134,7 @@ function summarizeClient(
     if (report.noMonthRows) report.notes.push(`${report.noMonthRows} non-placeholder rows have no matching contract month`);
     report.unknownManagers = Object.fromEntries(unknownManagers);
     if (unknownStageRows) report.notes.push(`${unknownStageRows} tracker rows with unknown stage`);
-    if (nonDateValues) report.notes.push(`${nonDateValues} non-date column I values preserved in raw rows`);
+    if (nonDateValues) report.notes.push(`${nonDateValues} non-date column I values in tracker rows`);
 
     if (monthly !== null) {
         for (const [start, count] of [...rowCountsByMonth].sort(([a], [b]) => a.localeCompare(b))) {
@@ -140,6 +144,7 @@ function summarizeClient(
         }
     }
 
+    if (!allowlisted || !rows.length) return report;
     const importMonth = launch && !missingLaunch ? currentMonth(launch, IMPORT_DATE) : null;
     if (importMonth && launch === overviewDate && validAppCount && count === monthly && !countConflict) {
         report.term = { effectiveFrom: importMonth.start, piecesPerMonth: monthly,
@@ -212,7 +217,8 @@ export async function runImport(input: ImportInput) {
 
     const batches: ImportBatch[] = clients.flatMap(report => {
         const { client, pieces, events, settings, term } = report;
-        return client && !report.alreadyApplied && (pieces.length > 0 || (term?.piecesPerMonth ?? 0) > 0 || settings)
+        return client && IMPORT_CLIENT_ALLOWLIST.includes(client.id) && !report.alreadyApplied
+            && (pieces.length > 0 || (term?.piecesPerMonth ?? 0) > 0 || settings)
             ? [{ client, snapshotSha256, report, pieces, events, term, settings }]
             : [];
     });
@@ -240,8 +246,10 @@ export async function runImport(input: ImportInput) {
             clientsMatched: clients.filter(client => client.rowsMatched > 0).length,
             clientsUnmatched: clients.filter(client => client.match === 'UNMATCHED').length,
             clientsAmbiguous: clients.filter(client => client.match === 'AMBIGUOUS').length,
+            clientsSkippedNotAllowlisted: clients.filter(client => client.rowsSkippedNotAllowlisted > 0).length,
             rowsMatched: sum(client => client.rowsMatched),
             rowsImportable: sum(client => client.rowsImportable),
+            rowsSkippedNotAllowlisted: sum(client => client.rowsSkippedNotAllowlisted),
             rowsUnmatched: sum(client => client.match === 'UNMATCHED' ? client.rowsFound : 0),
             rowsAmbiguous: sum(client => client.match === 'AMBIGUOUS' ? client.rowsFound : 0),
             rowsWithoutMonth: sum(client => client.noMonthRows),
@@ -255,7 +263,8 @@ export async function runImport(input: ImportInput) {
             termsToSeed: batchSum(batch => batch.term ? 1 : 0),
             settingsToSeed: batchSum(batch => batch.settings ? 1 : 0),
         },
-        needsAPerson: clients.filter(client => client.flags.length > 0 || client.notes.length > 0 || Object.keys(client.unknownManagers).length > 0)
+        needsAPerson: clients.filter(client => client.flags.some(flag => flag !== 'SKIPPED_NOT_ALLOWLISTED')
+            || client.notes.length > 0 || Object.keys(client.unknownManagers).length > 0)
             .map(client => ({ name: reportName(client), flags: client.flags, notes: client.notes, unknownManagers: client.unknownManagers })),
         noTrackerRows: clients.filter(client => !client.rowsFound).map(reportName),
         candidateClientIds: batches.map(batch => batch.client.id),

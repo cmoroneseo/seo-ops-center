@@ -1,6 +1,8 @@
 import type { ContentType, Stage } from '../types';
 
 export const HRIG_ID = '433e960a-ef3d-4d8c-9023-998baaf17197';
+// Carlos, Dec 10 at 3:51 PM PT: one-time sheet import for HRIG only.
+export const IMPORT_CLIENT_ALLOWLIST: readonly string[] = Object.freeze([HRIG_ID]);
 export const ABEL_ID = 'c8219b94-acfe-400a-881e-ab56b7266644';
 export const IMPORT_DATE = '2026-12-10';
 export const SOURCE_SHEET_ID = '1ryACcUACX5rixXNiLC3V9O4cY5EHU_-VMeunHVnR-XQ';
@@ -22,7 +24,8 @@ export interface ImportUser {
     full_name: string | null;
 }
 
-export type ImportFlag = 'MISSING_LAUNCH' | 'MISSING_COUNT' | 'CONFLICT' | 'UNMATCHED' | 'AMBIGUOUS' | 'NOT_IN_APP' | 'OVERLAP_LEGACY';
+export type ImportFlag = 'MISSING_LAUNCH' | 'MISSING_COUNT' | 'CONFLICT' | 'UNMATCHED' | 'AMBIGUOUS' | 'NOT_IN_APP'
+    | 'OVERLAP_LEGACY' | 'SKIPPED_NOT_ALLOWLISTED';
 
 export interface SeedPiece {
     contractMonthStart: string;
@@ -71,6 +74,7 @@ export interface ClientReport {
     rowsFound: number;
     rowsMatched: number;
     rowsImportable: number;
+    rowsSkippedNotAllowlisted: number;
     noMonthRows: number;
     placeholderRows: number;
     numericManagers: number;

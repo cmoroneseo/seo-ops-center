@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { matchClient, normalizeType, parseCalendarMonth } from './csv';
+import { renderImportMarkdown } from './report';
 import { runImport } from './run';
-import { ABEL_ID, HRIG_ID, type ImportClient, type ImportUser, type ImportWriter } from './types';
+import { rpcImportWriter } from './store';
+import { ABEL_ID, HRIG_ID, type ImportBatch, type ImportClient, type ImportUser, type ImportWriter } from './types';
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 // Expand the trimmed fixture at the original sheet positions (the final row is synthetic).
@@ -67,6 +69,38 @@ test('reviewed aliases win and the old Swing Inn slug is never used', async () =
     assert.ok(report.clients.find(client => client.client?.name === 'Marathon Finishing')?.flags.includes('CONFLICT'));
 });
 
+test('only HRIG tracker rows are importable in the trimmed fixture, with other matched clients reported for review', async () => {
+    const report = await runImport(input);
+    assert.deepEqual(report.candidateClientIds, [HRIG_ID]);
+    const { totals } = report;
+    assert.deepEqual([
+        totals.candidateBatches, totals.rowsImportable, totals.piecesToCreate, totals.eventsToCreate,
+        totals.termsToSeed, totals.settingsToSeed,
+    ], [1, 7, 7, 7, 1, 1]);
+    const matched = report.clients.filter(client => client.rowsMatched > 0);
+    const hrig = matched.find(client => client.client?.id === HRIG_ID)!;
+    assert.ok(!hrig.flags.includes('SKIPPED_NOT_ALLOWLISTED'));
+    assert.equal(hrig.rowsSkippedNotAllowlisted, 0);
+    assert.equal(totals.rowsMatched, 11);
+    assert.equal(totals.rowsSkippedNotAllowlisted, 4);
+    assert.equal(totals.rowsSkippedNotAllowlisted, totals.rowsMatched - hrig.rowsMatched);
+    assert.equal(totals.clientsSkippedNotAllowlisted, 3);
+
+    for (const client of report.clients.filter(client => client.client && client.client.id !== HRIG_ID)) {
+        assert.ok(client.flags.includes('SKIPPED_NOT_ALLOWLISTED'));
+        assert.equal(client.rowsSkippedNotAllowlisted, client.rowsMatched);
+        assert.equal(client.rowsImportable, 0);
+        assert.deepEqual(client.pieces, []);
+        assert.deepEqual(client.events, []);
+        assert.equal(client.term, null);
+        assert.equal(client.settings, null);
+    }
+    const markdown = renderImportMarkdown(report, report);
+    assert.match(markdown, /\| rows skipped not allowlisted \| 4 \|/);
+    assert.match(markdown, /\| clients skipped not allowlisted \| 3 \|/);
+    assert.match(markdown, /\| Marathon Finishing \|[^\n]*SKIPPED_NOT_ALLOWLISTED[^\n]*not importable \(allowlist\)/);
+});
+
 test('type and month normalization preserves raw cells', () => {
     assert.deepEqual(["Blog ", "FAQ's", "Website FAQ's", 'Service Page', 'Product Page', 'About Page', 'SEO Optimizations', 'unknown'].map(normalizeType),
         ['blog', 'faq', 'faq', 'service_page', 'product_page', 'about_page', 'seo_optimization', 'other']);
@@ -84,7 +118,7 @@ test('the writer is never called in preview or with fewer than both exact opt-in
     assert.deepEqual(calls, []);
 });
 
-test('apply calls one atomic writer operation per client, continues after failure and skips applied clients', async () => {
+test('apply calls the atomic writer once for HRIG only, including on failure and retry, and skips applied batches', async () => {
     const applied = new Map<string, number>();
     const attempted: string[] = [];
     let fail = true;
@@ -93,34 +127,78 @@ test('apply calls one atomic writer operation per client, continues after failur
             attempted.push(batch.client.id);
             if (applied.has(batch.client.id)) return false;
             const staged = batch.pieces.length;
-            if (fail && batch.client.name === 'Marathon Finishing') throw new Error('simulated failure after staging');
+            if (fail) throw new Error('simulated failure after staging');
             applied.set(batch.client.id, staged);
             return true;
         },
     };
     const mode = { dryRun: false, apply: true };
     const first = await runImport({ ...input, mode, writer });
-    assert.equal(attempted.length, new Set(attempted).size);
-    assert.equal(applied.get(HRIG_ID), 7);
-    assert.equal(applied.has(input.clients.find(client => client.name === 'Marathon Finishing')!.id), false);
-    assert.equal(first.applyResults.filter(result => result.outcome === 'failed').length, 1);
+    assert.deepEqual(attempted, [HRIG_ID]);
+    assert.equal(applied.size, 0);
+    assert.deepEqual(first.applyResults, [{ clientId: HRIG_ID, outcome: 'failed' }]);
     fail = false;
     attempted.length = 0;
-    await runImport({ ...input, mode, writer, appliedClientIds: new Set(applied.keys()), trackerCsv: input.trackerCsv + '\n' });
-    assert.equal(attempted.length, 1);
-    assert.equal(applied.size, 2);
-    const repeated = await runImport({ ...input, mode, writer, appliedClientIds: new Set(applied.keys()) });
+    const retry = await runImport({ ...input, mode, writer });
+    assert.deepEqual(attempted, [HRIG_ID]);
+    assert.deepEqual([...applied], [[HRIG_ID, 7]]);
+    assert.deepEqual(retry.applyResults, [{ clientId: HRIG_ID, outcome: 'applied' }]);
+    attempted.length = 0;
+    const raced = await runImport({ ...input, mode, writer });
+    assert.deepEqual(attempted, [HRIG_ID]);
+    assert.deepEqual(raced.applyResults, [{ clientId: HRIG_ID, outcome: 'already_applied' }]);
+    attempted.length = 0;
+    const repeated = await runImport({ ...input, mode, writer, appliedClientIds: new Set([HRIG_ID]), trackerCsv: input.trackerCsv + '\n' });
+    assert.deepEqual(attempted, []);
+    assert.equal(repeated.totals.candidateBatches, 0);
     assert.equal(repeated.totals.piecesToCreate, 0);
     assert.equal(repeated.totals.eventsToCreate, 0);
     assert.equal(repeated.totals.termsToSeed, 0);
+    assert.equal(repeated.totals.settingsToSeed, 0);
     await assert.rejects(runImport({ ...input, mode }), /writer is required/);
 });
 
-test('an exact Overview match is required for seeding, even when tracker names normalize to the app client', async () => {
+test('apply writes nothing when HRIG is absent from the roster or tracker rows', async () => {
+    const calls: string[] = [];
+    const writer: ImportWriter = { async applyClient(batch) { calls.push(batch.client.id); return true; } };
+    const mode = { dryRun: false, apply: true };
+    const absent = await runImport({ ...input, mode, writer, clients: input.clients.filter(client => client.id !== HRIG_ID) });
+    assert.deepEqual(absent.candidateClientIds, []);
+    const unmatched = absent.clients.find(client => client.sheetNames.includes('The HR Innovator Group'))!;
+    assert.ok(unmatched.flags.includes('UNMATCHED'));
+    assert.equal(unmatched.rowsSkippedNotAllowlisted, 0);
+    const wrongClient = await runImport({ ...input, mode, writer,
+        trackerCsv: input.trackerCsv.split('\n').filter(row => !row.startsWith('The HR Innovator Group,')).join('\n'),
+    });
+    assert.deepEqual(wrongClient.candidateClientIds, []);
+    assert.deepEqual(calls, []);
+});
+
+test('the RPC writer refuses a client outside the hard allowlist before calling the RPC', async () => {
+    const report = await runImport(input);
+    const hrig = report.clients.find(entry => entry.client?.id === HRIG_ID)!;
+    const { client, pieces, events, term, settings } = hrig;
+    const batch: ImportBatch = { client: client!, snapshotSha256: report.snapshotSha256, report: hrig, pieces, events, term, settings };
+    const other = input.clients.find(entry => entry.id !== HRIG_ID)!;
+    const calledFor: string[] = [];
+    const admin = {
+        async rpc(_name: string, args: { p_client_id: string }) {
+            calledFor.push(args.p_client_id);
+            return { data: true, error: null };
+        },
+    } as unknown as Parameters<typeof rpcImportWriter>[0];
+    const writer = rpcImportWriter(admin, client!.organization_id, ABEL_ID);
+    await assert.rejects(writer.applyClient({ ...batch, client: other }), /allowlist/i);
+    assert.deepEqual(calledFor, []);
+    assert.equal(await writer.applyClient(batch), true);
+    assert.deepEqual(calledFor, [HRIG_ID]);
+});
+
+test('an allowlisted client still needs an exact Overview match for seeding when tracker names normalize to the app client', async () => {
     const base = input.clients[0];
     const report = await runImport({
         ...input,
-        clients: [{ ...base, name: "Maya's Construction", client_slug: null, launch_date_override: null,
+        clients: [{ ...base, id: HRIG_ID, name: "Maya's Construction", client_slug: null, launch_date_override: null,
             launch_date: '2026-09-24', blogs_due_per_month: 0 }],
         trackerCsv: 'Client,Deliverables,Blog Title,Account Manager,Due Date,Month,Status,Notes,\nMayas Construction,Blog,Title,1,10/1/2026,Oct 2026,In Progress,,',
         overviewCsv: 'Client,Client ID,Launch Date,Blogs Due/Mo\nMayas Construction,mayasconstruction,9/24/2026,1',

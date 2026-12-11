@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { readPages } from '../paged-read';
-import { SOURCE_GID, SOURCE_SHEET_ID, type ImportClient, type ImportUser, type ImportWriter } from './types';
+import { IMPORT_CLIENT_ALLOWLIST, SOURCE_GID, SOURCE_SHEET_ID, type ImportClient, type ImportUser, type ImportWriter } from './types';
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -29,6 +29,9 @@ export async function readOrganizationImportData(admin: Admin, organizationId: s
 export function rpcImportWriter(admin: Admin, organizationId: string, actorId: string): ImportWriter {
     return {
         async applyClient(batch) {
+            if (!IMPORT_CLIENT_ALLOWLIST.includes(batch.client.id)) {
+                throw new Error(`Client ${batch.client.id} is outside the import allowlist`);
+            }
             const events = new Map(batch.events.map(event => [event.importSourceRow, event]));
             const { data, error } = await admin.rpc('apply_deliverable_import', {
                 p_organization_id: organizationId, p_client_id: batch.client.id, p_actor_id: actorId,
