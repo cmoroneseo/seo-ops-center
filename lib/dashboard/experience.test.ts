@@ -1,7 +1,7 @@
 import { matchingWork, deliveryProgress } from './work';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activeExperience, dashboardExperience } from './experience';
+import { activeExperience, dashboardExperience, dashboardTitle } from './experience';
 import { dashboardWorkload } from './workload';
 import type { Task, Deliverable } from '../types';
 
@@ -16,15 +16,26 @@ test('dashboard preview requires a matching organization and explicit enablement
     const preview = dashboardExperience(env, id);
     assert.deepEqual(preview, { organizationId: id, cobalt: false });
     assert.equal(activeExperience(preview, id, '/dashboard'), preview);
-    for (const path of ['/tasks', '/deliverables', '/agency', '/workspace', '/workspace/shopify']) {
+    for (const path of ['/tasks', '/deliverables', '/agency', '/workspace', '/workspace/shopify',
+        '/workspace/shopify/setup', '/reports', '/reports/id', '/reports/close', '/reports/position-tracking',
+        '/planner', '/timesheets', '/settings', '/approvals', '/approvals/id', '/training', '/page-templates', '/client-portal/id']) {
         assert.equal(activeExperience(preview, id, path), preview);
         assert.equal(activeExperience(preview, 'other', path), null);
     }
-    for (const path of ['/tasks/setup', '/deliverables-extra', '/workspace-extra', '/workspace/shopify/setup', '/portal']) {
+    for (const path of ['/tasks/setup', '/deliverables-extra', '/workspace-extra', '/workspace/shopify/settings', '/reports/a/b', '/portal']) {
         assert.equal(activeExperience(preview, id, path), null);
     }
     assert.equal(activeExperience(preview, 'other', '/dashboard'), null);
     assert.equal(dashboardExperience({ ...env, SEO_OPS_COBALT_ORGS: id }, id)?.cobalt, true);
+});
+
+test('the dashboard header distinguishes report tools and the selected client setup', () => {
+    assert.equal(dashboardTitle('/reports', null), 'Reports');
+    assert.equal(dashboardTitle('/reports/close', null), 'Month close');
+    assert.equal(dashboardTitle('/reports/position-tracking', null), 'Position tracking');
+    assert.equal(dashboardTitle('/reports/123', null), 'Report builder');
+    assert.equal(dashboardTitle('/workspace/123/setup', null), 'Guided setup');
+    assert.equal(dashboardTitle('/dashboard', 'priorities'), 'Priorities');
 });
 
 test('workload spans local calendar boundaries and ignores completed and undated deadlines', () => {

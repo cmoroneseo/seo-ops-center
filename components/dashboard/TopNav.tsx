@@ -14,6 +14,8 @@ import { GlobalSearch } from '@/components/dashboard/GlobalSearch';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { UserMenu } from '@/components/dashboard/UserMenu';
 
+import { dashboardTitle } from '@/lib/dashboard/experience';
+
 export function TopNav({ approvalReview = false,approved,folded,toggle,client }: { approvalReview?: boolean;client?:ClientProject;approved?:boolean;folded?:boolean;toggle?:()=>void }) {
   const path = usePathname();
   const query=useSearchParams();
@@ -43,7 +45,7 @@ export function TopNav({ approvalReview = false,approved,folded,toggle,client }:
         <button aria-label="Toggle navigation" onClick={toggle}><Menu/></button>
         <img src="/seo-ops/symbol.svg" alt="" className="productSymbol"/>
         <i>/</i>
-        {client?<Link href={'/workspace/'+client.id} className="crumb flex"><Mark client={client} name={client.clientName}/>{client.clientName}<span> / {query.get('tab')||'Performance'}</span></Link>:path==='/tasks'?'Tasks':path==='/deliverables'?'Deliverables':path==='/dashboard'?(query.get('view')==='priorities'?'Priorities':'Search overview'):path==='/agency'?'Portfolio':'Clients'}
+        {client?<Link href={'/workspace/'+client.id} className="crumb flex"><Mark client={client} name={client.clientName}/>{client.clientName}<span> / {path.endsWith('/setup') ? 'Guided setup' : (query.get('studio') || query.get('tab') || 'Performance').replaceAll('-', ' ')}</span></Link>:dashboardTitle(path,query.get('view'))}
         <button className="push search" aria-label="Search" aria-keyshortcuts="Meta+k Control+k" onClick={()=>setIsSearchOpen(true)}>
           <Search/><span>Search or run a command</span><kbd className="push">⌘ K</kbd>
         </button>
@@ -55,7 +57,7 @@ export function TopNav({ approvalReview = false,approved,folded,toggle,client }:
   </>;
   return (
     <header className={approvalReview ? 'ar-shell-header' : 'hidden lg:flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background px-4'}>
-      {pilot && <span className="ops-crumb">{path === '/tasks' ? 'Tasks' : path === '/deliverables' ? 'Deliverables' : path === '/agency' ? 'Search performance' : path === '/workspace' ? 'Clients' : path.startsWith('/workspace/') ? <Link href="/workspace">All clients</Link> : 'Agency overview'}</span>}
+      {pilot && <span className="ops-crumb">{path === '/tasks' ? 'Tasks' : path === '/deliverables' ? 'Deliverables' : path === '/agency' ? 'Search performance' : path === '/workspace' ? 'Clients' : path.startsWith('/workspace/') ? <Link href="/workspace">All clients</Link> : dashboardTitle(path,query.get('view'))}</span>}
       {approvalReview && <Link href="/approvals" className="ar-shell-back"><ChevronLeft size={20} aria-hidden />Approvals</Link>}
       <button
         onClick={() => setIsSearchOpen(true)}

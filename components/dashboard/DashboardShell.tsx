@@ -52,13 +52,13 @@ export function DashboardShell({
     }
 
     const pilot = activeExperience(experience, organization?.id, pathname);
-    const approved=!!pilot && !classic;
+    const isApprovalReview = /^\/approvals\/[^/]+\/?$/.test(pathname);
+    const approved = !!pilot && !classic && !isApprovalReview;
     const themeClass = pilot ? cn('ops-preview', fontClass, pilot.cobalt && 'ops-cobalt') : 'staff-canvas';
     const isSetupPage = pathname.startsWith('/setup-organization');
     const isWorkspace = pathname.startsWith('/workspace');
     const isPlanner = pathname.startsWith('/planner');
     const isCloseBoard = pathname.startsWith('/reports/close');
-    const isApprovalReview = /^\/approvals\/[^/]+\/?$/.test(pathname);
     const isTraining = pathname.startsWith('/training');
 
     return (
@@ -73,7 +73,7 @@ export function DashboardShell({
                 {!approved && !isSetupPage && !isApprovalReview && <Sidebar />}
                 {!approved && !isSetupPage && !isApprovalReview && <MobileNav />}
                 <div className={cn("flex flex-1 min-w-0 flex-col", isApprovalReview && "ar-shell")}>
-                    {!isSetupPage && <TopNav client={clients.find(c=>pathname==='/workspace/'+c.id)} approvalReview={isApprovalReview} approved={approved} folded={fold} toggle={()=>setFold(!fold)} />}
+                    {!isSetupPage && <TopNav client={clients.find(c=>pathname==='/workspace/'+c.id || pathname==='/workspace/'+c.id+'/setup')} approvalReview={isApprovalReview} approved={approved} folded={fold} toggle={()=>setFold(!fold)} />}
                     <div className="flex flex-1 min-h-0">
                         <main data-approved={approved ? pathname : undefined} data-approval-scroll={isApprovalReview ? "" : undefined} className={cn(
                             "flex-1 min-w-0 overflow-y-auto",

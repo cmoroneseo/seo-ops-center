@@ -86,7 +86,7 @@ export function ReportsIndex() {
     const clientNames = Object.fromEntries(clients.map(c => [c.id, c.clientName]));
 
     return (
-        <div className="space-y-6">
+        <div data-ops-page="reports" className="space-y-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <h2 className="text-3xl font-bold tracking-tight neon-gradient-text">Report Builder</h2>
@@ -107,9 +107,9 @@ export function ReportsIndex() {
             </div>
 
             {/* Tabs */}
-            <div className="border-b border-border flex gap-1">
+            <div data-ops-tabs="" className="border-b border-border flex gap-1">
                 {([['reports', 'Reports'], ['templates', 'Templates']] as [PageTab, string][]).map(([key, label]) => (
-                    <button key={key} onClick={() => setTab(key)}
+                    <button aria-pressed={tab === key} key={key} onClick={() => setTab(key)}
                         className={cn(
                             'px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
                             tab === key ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',

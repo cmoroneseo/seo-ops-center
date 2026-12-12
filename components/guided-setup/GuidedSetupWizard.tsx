@@ -38,6 +38,8 @@ export function GuidedSetupWizard({ clientId, googleAccess, skippedSteps, client
     const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'error'>('idle');
     const [keywordSaving, setKeywordSaving] = useState(false);
     const step = steps[selected];
+    const available = steps.filter(item => item.built);
+    const complete = available.filter(item => item.done && !skipped.includes(item.id)).length;
     const overviewHref = `/workspace/${encodeURIComponent(clientId)}?tab=overview`;
     const nextStep = steps[selected + 1];
     const stepSkipped = skipped.includes(step.id);
@@ -64,19 +66,23 @@ export function GuidedSetupWizard({ clientId, googleAccess, skippedSteps, client
     }
 
     return (
-        <div className="max-w-5xl space-y-5">
+        <div data-ops-page="setup" className="max-w-5xl space-y-5">
             <header className="space-y-2">
                 <Link href={overviewHref} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
                     <ArrowLeft aria-hidden="true" className="size-4" />
                     Client overview
                 </Link>
                 <h1 className="text-2xl font-semibold tracking-tight">Guided setup</h1>
+                <div className="ops-setup-progress hidden">
+                    <progress aria-label="Completed setup steps" value={complete} max={available.length || 1} />
+                    <span>{complete} of {available.length} available steps complete</span>
+                </div>
             </header>
             <div className="grid items-start gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
                 <nav aria-label="Setup steps" className="rounded-xl border border-border bg-card p-2">
                     <ol className="space-y-1">
                         {steps.map((item, index) => (
-                            <li key={item.id}>
+                            <li key={item.id} data-completed={item.done && !skipped.includes(item.id)}>
                                 <button
                                     type="button"
                                     aria-current={index === selected ? 'step' : undefined}

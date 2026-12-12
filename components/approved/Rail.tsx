@@ -41,7 +41,7 @@ export function Rail({
     const [stars, setStars] = useState<string[]>([]);
     const [error, setError] = useState(false);
     const key = 'seo:stars:' + organization?.id + ':' + userId;
-    const current = clients.find((c) => path === '/workspace/' + c.id);
+    const current = clients.find((c) => path === '/workspace/' + c.id || path === '/workspace/' + c.id + '/setup');
     useEffect(() => {
         try {
             const ids = JSON.parse(localStorage.getItem(key) ?? '[]');
@@ -78,6 +78,11 @@ export function Rail({
             ChartNoAxesColumnIncreasing,
         ],
     ] as const;
+    function selected(url: string) {
+        if (url.startsWith('/reports')) return path === '/reports' || path.startsWith('/reports/');
+        if (url === '/workspace') return path === url || path.startsWith('/workspace/');
+        return active === url;
+    }
     return (
         <aside aria-label="Primary">
             <button className="brand" aria-label="SEO Ops home" onClick={() => go('/dashboard')}>
@@ -89,8 +94,8 @@ export function Rail({
                     (url === '/agency' || title === 'Priorities') && !enabled ? null : (
                         <button
                             key={url}
-                            className={active === url ? 'selected' : ''}
-                            aria-current={active === url ? 'page' : undefined}
+                            className={selected(url) ? 'selected' : ''}
+                            aria-current={selected(url) ? 'page' : undefined}
                             onClick={() => go(url)}
                         >
                             <Icon />

@@ -17,6 +17,35 @@ export function dashboardExperience(env: Switches, id?: string | null): Experien
 
 export function activeExperience(config: Experience | null, organizationId: string | undefined, path: string) {
     if (!config || config.organizationId !== organizationId) return null;
-    const eligible = path === '/dashboard' || path === '/agency' || path === '/tasks' || path === '/deliverables' || /^\/workspace(?:\/[^/]+)?\/?$/.test(path);
+    const route = path.replace(/\/$/, '');
+    const eligible = Object.hasOwn(dashboardTitles, route)
+        || /^\/workspace\/[^/]+(?:\/setup)?$/.test(route)
+        || /^\/(?:reports|client-portal|approvals)\/[^/]+$/.test(route);
     return eligible ? config : null;
+}
+
+const dashboardTitles: Record<string, string> = {
+    '/dashboard': 'Search overview',
+    '/agency': 'Portfolio',
+    '/workspace': 'Clients',
+    '/tasks': 'Tasks',
+    '/deliverables': 'Deliverables',
+    '/reports': 'Reports',
+    '/reports/close': 'Month close',
+    '/reports/position-tracking': 'Position tracking',
+    '/approvals': 'Approvals',
+    '/page-templates': 'Page templates',
+    '/planner': 'Planner',
+    '/timesheets': 'Timesheets',
+    '/settings': 'Settings',
+    '/training': 'Training',
+};
+
+export function dashboardTitle(path: string, view: string | null) {
+    if (path === '/dashboard' && view === 'priorities') return 'Priorities';
+    if (Object.hasOwn(dashboardTitles, path)) return dashboardTitles[path];
+    if (path.startsWith('/reports/')) return 'Report builder';
+    if (path.startsWith('/client-portal/')) return 'Client portal';
+    if (path.endsWith('/setup')) return 'Guided setup';
+    return 'Clients';
 }

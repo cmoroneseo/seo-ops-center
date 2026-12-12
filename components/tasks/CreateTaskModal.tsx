@@ -447,8 +447,8 @@ export function CreateTaskModal({
 
     return (
         <>
-            <div className="fixed inset-0 z-[130] bg-background/80 backdrop-blur-sm" onClick={onClose} />
-            <div className="fixed inset-0 z-[140] flex items-center justify-center px-4 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-4">
+            <div data-ops-create="" className="fixed inset-0 z-[130] bg-background/80 backdrop-blur-sm" onClick={onClose} />
+            <div data-ops-create="" className="fixed inset-0 z-[140] flex items-center justify-center px-4 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-4">
                 <ModalFocusScope label="New task">
                 <div className="flex max-h-full min-h-0 w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
                     {/* Header */}

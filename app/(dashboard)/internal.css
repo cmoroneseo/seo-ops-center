@@ -1,0 +1,231 @@
+/* Internal workflows share the preview shell. Keep print sheets and client branding independent. */
+@media screen {
+  .ops-preview main[data-approved]:is([data-approved="/planner"],[data-approved="/reports/close"],[data-approved="/training"]),
+  .ops-preview main[data-approved]:has([data-ops-builder]) {
+    padding: 0;
+  }
+  .ops-preview main[data-approved]:is([data-approved="/planner"],[data-approved="/reports/close"],[data-approved="/training"]) > :not(.approved):not(.fixed),
+  .ops-preview main[data-approved] > div:has(> [data-ops-builder]) {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+  }
+  .ops-preview [data-ops-page] {
+    margin-inline: auto;
+    max-width: 1440px;
+    min-width: 0;
+  }
+  .ops-preview [data-ops-page]:is([data-ops-page="setup"],[data-ops-page="settings"]) {
+    max-width: 1080px;
+  }
+  .ops-preview [data-ops-page] :is(.neon-gradient-text,header > h1) {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -.04em;
+    line-height: 1.25;
+    background: none;
+    color: var(--foreground);
+    -webkit-text-fill-color: currentColor;
+  }
+  .ops-preview [data-ops-page] .neon-gradient-text + p {
+    font-size: 14px;
+    margin-top: 6px;
+  }
+  .ops-preview [data-ops-tabs] {
+    background: none;
+    border: none;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .ops-preview [data-ops-tabs] > button {
+    color: var(--muted-foreground);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 11px;
+    background: transparent;
+    box-shadow: none;
+    border: none;
+    margin: 0;
+    border-radius: 8px;
+  }
+  .ops-preview [data-ops-tabs] > button:hover {background: var(--muted)}
+  .ops-preview [data-ops-tabs] > button:is([aria-pressed=true],[aria-selected=true]),
+  .ops-preview [data-ops-page="setup"] [aria-current=step] {
+    color: var(--ops-link);
+    background: var(--selection);
+  }
+  .ops-preview [data-ops-page="settings"] > div {margin-bottom: 20px}
+  .ops-preview [data-ops-page] :is(button.bg-primary, a.bg-primary) {
+    border-radius: 8px;
+    box-shadow: none;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .ops-preview [data-ops-page="reports"] a.text-primary,
+  .ops-preview [data-ops-page="reports"] .text-primary a {color: var(--ops-link)}
+  .ops-preview [data-ops-page="reports"] > div:first-child a {
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .ops-preview [data-ops-builder] {min-height: 0; height: 100%}
+  .ops-preview [data-ops-builder] > .print-hidden {
+    position: static;
+    background: var(--card);
+    flex-wrap: wrap;
+  }
+  .ops-preview [data-ops-builder] > div > aside {
+    height: 100%;
+    background: var(--card);
+    position: static;
+    overflow-y: auto;
+  }
+  .ops-preview [data-ops-builder] input[aria-label="Report title"] {
+    font-size: 16px;
+    font-weight: 650;
+    max-width: 100%;
+  }
+  .ops-preview .ops-setup-progress {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--muted-foreground);
+  }
+  .ops-preview .ops-setup-progress progress {
+    appearance: none;
+    width: 180px;
+    height: 6px;
+    accent-color: var(--primary);
+    background: var(--border);
+    overflow: hidden;
+    border-radius: 8px;
+    border: 0;
+  }
+  .ops-preview .ops-setup-progress progress::-webkit-progress-bar {background: var(--border)}
+  .ops-preview .ops-setup-progress progress::-webkit-progress-value {background: var(--primary)}
+  .ops-preview [data-ops-page="setup"] nav ol {counter-reset: step}
+  .ops-preview [data-ops-page="setup"] nav li button {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    align-items: center;
+    column-gap: 10px;
+    padding-block: 12px;
+  }
+  .ops-preview [data-ops-page="setup"] nav li button::before {
+    content: counter(step);
+    grid-row: span 2;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 26px;
+    border-radius: 50%;
+    background: var(--card);
+    border: 1px solid var(--border);
+  }
+  .ops-preview [data-ops-page="setup"] nav li[data-completed=true] button::before {
+    content: "✓";
+    color: var(--work-done);
+    border-color: currentColor;
+  }
+  .ops-preview [data-ops-page="setup"] section {min-width: 0; overflow-wrap: anywhere}
+
+  /* Map the light-only plan editor's neutral utilities inside its own boundary. */
+  .ops-preview [data-ops-page="roadmap"] {
+    margin-block: 0;
+    min-height: 0;
+    color-scheme: inherit;
+    background: var(--background);
+    color: var(--foreground);
+  }
+  .ops-preview [data-ops-page="roadmap"] .ops-strategy {
+    display: flex;
+    gap: 6px;
+    color: var(--ops-link);
+  }
+  .ops-preview .ops-strategy::before {content: "/"; color: var(--muted-foreground)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where(.bg-white,[class~="bg-[#fafafa]"]) {background-color: var(--card)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="bg-[#f4f4f5]"],[class~="bg-[#f4f4f6]"],.bg-zinc-50) {background-color: var(--muted)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="text-[#18181b]"],[class~="text-[#3f3f46]"]) {color: var(--foreground)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="text-[#71717a]"],[class~="text-[#52525b]"],[class~="text-[#a1a1aa]"]) {color: var(--muted-foreground)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="border-[#e4e4e7]"],.border-zinc-200) {border-color: var(--border)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="text-[#ec4899]"],[class~="text-[#2563eb]"],a:hover) {color: var(--ops-link)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="bg-[#18181b]"],[class~="bg-[#ec4899]"]) {background: var(--primary); color: var(--primary-foreground)}
+  .ops-preview [data-ops-shade], .ops-preview [data-ops-create]:is(.backdrop-blur-sm) {
+    background: rgb(8 10 16 / .42);
+    backdrop-filter: blur(3px);
+  }
+  .ops-preview [data-ops-drawer] {
+    width: min(460px,100vw);
+    max-width: 100%;
+    height: 100dvh;
+    border-radius: 16px 0 0 16px;
+    overflow-x: hidden;
+    box-shadow: -10px 0 50px rgb(0 0 0 / .14);
+  }
+  .ops-preview [data-ops-drawer] .ops-drawer-label {display: block; font-size: 14px; letter-spacing: -.02em}
+  .ops-preview [data-ops-drawer] [data-task-panel] > :first-child {
+    flex-wrap: wrap;
+    padding: 14px 20px;
+    background: var(--card);
+  }
+  .ops-preview [data-ops-drawer="delivery"] > div {padding: 20px 24px}
+  .ops-preview [data-ops-drawer="delivery"] .ops-drawer-label {
+    margin-bottom: 12px;
+    color: var(--muted-foreground);
+    font-size: 13px;
+  }
+  .ops-preview [data-ops-drawer="delivery"] h3.truncate {
+    font-size: 20px;
+    line-height: 1.3;
+    letter-spacing: -.025em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ops-preview [data-ops-create] .bg-card.shadow-lg,
+  .ops-preview [data-ops-create] .bg-card.shadow-2xl {border-radius: 16px}
+  .ops-preview :is([data-ops-drawer],[data-ops-create],[data-ops-page]) :is(a,button):focus-visible {
+    outline: 2px solid var(--ops-link);
+    outline-offset: 2px;
+  }
+}
+@media screen and (max-width: 760px) {
+  .ops-preview main[data-approved] > [data-ops-page]:not(.approved):not(.fixed) {padding: 18px 14px}
+  .ops-preview [data-ops-builder] {height: auto}
+  .ops-preview [data-ops-builder] > div:has(> aside) {flex-direction: column}
+  .ops-preview [data-ops-builder] > div > aside {width: 100%; height: 45dvh; border-bottom: 1px solid var(--border)}
+  .ops-preview [data-ops-builder] > .print-hidden {padding: 12px; gap: 8px}
+  .ops-preview [data-ops-builder] > .print-hidden > div {flex-wrap: wrap}
+  .ops-preview [data-ops-builder] > .print-hidden > div:first-child {flex-wrap: nowrap}
+  .ops-preview [data-ops-drawer] {border-radius: 0}
+  .ops-preview [data-ops-drawer] [data-task-panel] > div {padding-inline: 14px}
+  .ops-preview [data-ops-tabs] > button {padding-inline: 8px}
+}
+@media print {
+  .ops-preview:has([data-ops-builder]) :is(.approved.navigation,.approved.mast) {display:none!important}
+}
+@media screen {
+  .ops-preview [data-ops-page="reports"] div:has(> [data-report-template]) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(max(220px,31%),100%),1fr));
+    overflow: visible;
+  }
+  .ops-preview [data-report-template] {
+    background: var(--card);
+    border-color: var(--border);
+    width: 100%; min-width: 0;
+  }
+  .ops-preview [data-report-template]:is(:hover,:focus-within) {border-color: var(--ops-link)}
+  .ops-preview [data-report-template] .opacity-0 {opacity: 1}
+  .ops-preview [data-report-template] ol {color: var(--muted-foreground); margin-top: 12px}
+  .ops-preview [data-report-template] .text-primary {color: var(--ops-link)}
+  .ops-preview [data-report-template] p.truncate {padding-right: 12px; white-space: normal}
+  .ops-preview [data-report-template] p.line-clamp-2 {display: block}
+  .ops-preview [data-ops-create] h3 {font-size: 18px; letter-spacing: -.025em}
+  .ops-preview [data-ops-create] .text-primary {color: var(--ops-link)}
+  .ops-preview [data-ops-create] .bg-primary {font-weight: 600; border-radius: 8px}
+  .ops-preview [data-ops-create] .bg-card.shadow-lg {max-height: 95dvh; overflow-y: auto}
+}

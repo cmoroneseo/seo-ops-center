@@ -984,6 +984,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                     {/* Header */}
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-background/50 shrink-0">
                         <div className="flex items-center gap-2">
+                            <strong className="hidden ops-drawer-label">Task details</strong>
                             {saving && (
                                 <span className="text-[10px] text-muted-foreground animate-pulse">Saving…</span>
                             )}
@@ -1773,11 +1774,11 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
 
     return (
         <>
-            {!embedded && <div className={cn("fixed inset-0 z-[110] bg-background/80 backdrop-blur-sm transition-opacity duration-300", isOpen ? "opacity-100" : "opacity-0 pointer-events-none")} onClick={closePanel} />}
+            {!embedded && <div data-ops-shade="" className={cn("fixed inset-0 z-[110] bg-background/80 backdrop-blur-sm transition-opacity duration-300", isOpen ? "opacity-100" : "opacity-0 pointer-events-none")} onClick={closePanel} />}
 
             {/* Keep the slide-over shell mounted for its transition. */}
             <div
-                inert={!embedded && !isOpen}
+                data-ops-drawer={embedded ? undefined : "task"} inert={!embedded && !isOpen}
                 className={cn(
                     embedded ? "h-full min-h-0 w-full bg-card" : "fixed inset-y-0 right-0 z-[120] w-full max-w-xl bg-card border-l border-border shadow-2xl transition-transform duration-300 ease-in-out",
                     !embedded && (isOpen ? "translate-x-0" : "translate-x-full")

@@ -116,14 +116,15 @@ export function DeliverableDetailPanel({
     const history = deliverable.statusHistory ?? [];
 
     return (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm" onClick={onClose}>
+        <div data-ops-shade="" className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm" onClick={onClose}>
             <ModalFocusScope label="Deliverable details" onEscape={onClose}>
             <div
-                className="w-full max-w-md h-full bg-card border-l border-border shadow-xl overflow-y-auto animate-in slide-in-from-right duration-200"
+                data-ops-drawer="delivery" className="w-full max-w-md h-full bg-card border-l border-border shadow-xl overflow-y-auto animate-in slide-in-from-right duration-200"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="sticky top-0 z-10 flex items-start justify-between p-4 border-b border-border/50 bg-card">
                     <div className="min-w-0 flex-1">
+                        <strong className="hidden ops-drawer-label">Deliverable details</strong>
                         {editingTitle ? (
                             <input
                                 autoFocus

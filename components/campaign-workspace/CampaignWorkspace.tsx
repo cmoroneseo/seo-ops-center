@@ -217,7 +217,7 @@ export function CampaignWorkspace({
             });
 
     return (
-        <div className={campaignWorkspaceFrameClass}>
+        <div data-ops-page="roadmap" className={campaignWorkspaceFrameClass}>
             <nav aria-label="Breadcrumb" className="text-[13px] text-[#71717a]">
                 <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                     <li>
@@ -225,6 +225,11 @@ export function CampaignWorkspace({
                             Clients
                         </Link>
                     </li>
+                    {clientId && (
+                        <li className="hidden ops-strategy">
+                            <Link href={'/workspace/' + clientId + '?tab=overview&studio=strategy'}>Campaign strategy</Link>
+                        </li>
+                    )}
                     <li aria-hidden="true">/</li>
                     <li className="max-w-[24rem] truncate text-[#52525b]">{name}</li>
                     <li aria-hidden="true">/</li>
@@ -245,7 +250,7 @@ export function CampaignWorkspace({
 
             <div
                 role="tablist"
-                aria-label="Roadmap"
+                aria-label="Roadmap" data-ops-tabs=""
                 className="mt-4 flex gap-6 border-b border-[#e4e4e7]"
                 onKeyDown={(event) => {
                     const current = VIEWS.findIndex(item => item.id === view);
