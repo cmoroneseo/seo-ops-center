@@ -10,6 +10,7 @@ import { getTopicalMapByClient } from '@/lib/supabase/topical-map';
 import { campaignWorkspaceEnabled } from '@/lib/campaign-workspace/flag';
 import { reportsBuilderHref } from '@/lib/reports/close-nav';
 import { Progress } from './ClientNav';
+import { Deck } from '../portal/CampaignDeck';
 import { Studio } from './Studio';
 
 export const sections = [
@@ -361,21 +362,78 @@ export function WorkspaceSections({
                         </article>
                     </div>
                     {present && (
-                        <article>
-                            <h2>
-                                {client.clientName} · {plan?.title ?? 'Campaign'}
-                                <button className="push action" onClick={() => window.print()}>
-                                    Print / PDF
-                                </button>
-                            </h2>
-                            <p>{plan?.summary}</p>
-                            {phases.map((p) => (
-                                <div className="record" key={p.id}>
-                                    <strong>{p.name}</strong>
-                                    <span>{p.objective}</span>
-                                </div>
-                            ))}
-                        </article>
+                        <Deck
+                            name={client.clientName + ' · Staff presentation'}
+                            agency={client.clientName}
+                            slides={[
+                                {
+                                    heading: 'Organic growth strategy',
+                                    body: <p>{plan?.title || client.clientName}</p>,
+                                },
+                                {
+                                    heading: 'What success looks like',
+                                    body: plan?.kpis?.length ? (
+                                        <div className="slideCols">
+                                            {plan.kpis.slice(0, 3).map((k) => (
+                                                <div key={k.id}>
+                                                    <strong>{k.metricName}</strong>
+                                                    <b>{k.targetValue ?? '—'}</b>
+                                                    <small>Baseline · {k.baselineValue ?? '—'}</small>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p>No campaign targets recorded.</p>
+                                    ),
+                                },
+                                {
+                                    heading: 'Campaign roadmap',
+                                    body: phases.length ? (
+                                        <div className="slideCols">
+                                            {phases.slice(0, 3).map((p) => (
+                                                <div key={p.id}>
+                                                    <small>
+                                                        {p.startDate} {p.endDate}
+                                                    </small>
+                                                    <strong>{p.name}</strong>
+                                                    <p>{p.objective}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p>No phases scheduled.</p>
+                                    ),
+                                },
+                                {
+                                    heading: 'Campaign goals',
+                                    body: (
+                                        <div className="slideCols">
+                                            {plan?.goals?.length ? (
+                                                plan.goals.slice(0, 3).map((g) => (
+                                                    <div key={g.id}>
+                                                        <strong>{g.title}</strong>
+                                                        <p>{g.status.replaceAll('_', ' ')}</p>
+                                                    </div>
+                                                ))
+                                            ) : (
+                                                <p>No goals recorded.</p>
+                                            )}
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    heading: 'What happens next',
+                                    body: (
+                                        <p>
+                                            {plan?.targetReviewDate
+                                                ? 'Review the campaign on ' + plan.targetReviewDate
+                                                : phases.find((p) => p.objective)?.objective ||
+                                                  'Confirm the next review date with your team.'}
+                                        </p>
+                                    ),
+                                },
+                            ]}
+                        />
                     )}
                     {!present && (
                         <article>

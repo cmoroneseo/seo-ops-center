@@ -1,3 +1,4 @@
+import { dashboardExperience } from '@/lib/dashboard/experience';
 import { redirect } from 'next/navigation';
 import { PortalShell } from '@/components/portal/PortalShell';
 import { countPending } from '@/lib/portal/data';
@@ -22,7 +23,7 @@ export default async function PortalHubLayout({ children }: { children: React.Re
     }
     const pendingCount = await countPending(access.identity.contact).catch(() => null);
     return (
-        <PortalShell
+        <PortalShell pilot={Boolean(dashboardExperience(process.env,access.identity.contact.organizationId))}
             contact={access.identity.contact}
             contacts={access.identity.contacts}
             pendingCount={pendingCount}

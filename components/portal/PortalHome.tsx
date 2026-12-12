@@ -8,6 +8,7 @@ import { first90Days, upcomingWeeks, portalDate, type PortalPerformanceMonth } f
 import type { PortalPlanView, PortalReportSummary } from '@/lib/portal/data';
 import { portalWorkStatusLabel } from '@/lib/copy/labels';
 import { monthLabel } from '@/lib/reports/sections';
+import {CampaignOverview} from './CampaignOverview'
 import { PortalPerformance } from './PortalPerformance';
 import { deliveryTiming, isOnboarding, type PortalUpdate } from '@/lib/portal/readiness';
 
@@ -23,6 +24,7 @@ export function PortalHome({ waiting, inProgress, shipped, latestReport, plan, p
     latestReport: PortalReportSummary | null; plan: PortalPlanView; performance: PortalPerformanceMonth[];
     clientName: string; launchDate?: string; today: string; update: PortalUpdate | null; managerName: string; analyticsShared: boolean; analyticsSyncedAt?: string;
 }) {
+    const {pilot}=usePortalView()
     const [workView, setWorkView] = useState<'shipped' | 'in_progress'>(shipped.length ? 'shipped' : 'in_progress');
     const [showAll, setShowAll] = useState(false);
     const milestones = first90Days(plan.items, launchDate);
@@ -37,18 +39,18 @@ export function PortalHome({ waiting, inProgress, shipped, latestReport, plan, p
     const doneThisMonth = shipped.filter(item => (item.deliveredOn?.slice(0, 7) ?? item.month) === today.slice(0, 7)).length;
     return (
         <div>
-            <section className="portal-hero">
+            {pilot ? <CampaignOverview {...{waiting,shipped,plan,performance,latestReport,launchDate,managerName,today}}/> : <section className="portal-hero">
                 <h1>{onboarding ? 'Your first 90 days, made clear.' : 'Your campaign, moving forward.'}</h1>
                 <p className="portal-hero-description">Your SEO journey, made clear. See what’s shipped, what’s moving forward, and how you can help keep {clientName} growing.</p>
                 <p className="mt-4 text-sm text-muted-foreground">Your account manager: <strong className="text-foreground">{managerName}</strong></p>
 
-            </section>
+            </section>}
 
             {update && <section className="portal-panel mb-6" aria-labelledby="update-heading">
                 <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="update-heading">Your latest campaign update</h2><p className="portal-panel-description">{update.authorLabel} · Updated {portalDate(update.publishedAt)}</p></div><p className="text-sm text-muted-foreground">Next update: <strong className="text-foreground">{portalDate(update.nextUpdateOn)}</strong>{update.nextUpdateOn < today && <span className="block">A new update is due from your team.</span>}</p></div>
                 <dl className="mt-5 grid gap-5 md:grid-cols-2">{[['What shipped or changed', update.shipped], ['Why it matters', update.impact], ['What happens next', update.nextSteps], ...(update.blockers ? [['What’s blocked', update.blockers]] : [])].map(([label, text]) => <div key={label}><dt className="text-sm font-semibold">{label}</dt><dd className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{text}</dd></div>)}</dl>
             </section>}
-            <div className="portal-top-grid" style={!hasPerformance ? { gridTemplateColumns: '1fr' } : undefined}>
+            {pilot ? (hasPerformance && <details className="mb-6"><summary className="font-semibold text-sm cursor-pointer mb-3">Search history and monthly comparisons</summary><PortalPerformance months={performance} live={analyticsShared} syncedAt={analyticsSyncedAt}/></details>) : (            <div className="portal-top-grid" style={!hasPerformance ? { gridTemplateColumns: '1fr' } : undefined}>
                 {hasPerformance && <PortalPerformance months={performance} live={analyticsShared} syncedAt={analyticsSyncedAt} />}
                 <section className="portal-panel portal-next" aria-labelledby="next-heading">
                     <div className="flex items-center gap-3"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><ClipboardCheck size={24} aria-hidden="true" /></span><div><h2 id="next-heading">Your next move</h2><p className="portal-panel-description">{waiting.length ? `${waiting.length} ${waiting.length === 1 ? 'item needs' : 'items need'} you to keep things moving.` : 'No action is needed from you right now.'}</p></div></div>
@@ -59,6 +61,7 @@ export function PortalHome({ waiting, inProgress, shipped, latestReport, plan, p
                 </section>
             </div>
 
+)}
             <section aria-labelledby="work-heading">
                 <div className="portal-section-heading"><div><h2 id="work-heading">Progress you can see</h2><p>Real work from your campaign. Shipped work covers this month and last.</p></div>{latestReport && <Link href={`/portal/reports/${latestReport.id}`}>View {monthLabel(latestReport.reportMonth)} report <ArrowRight size={14} className="inline" /></Link>}</div>
                 <div className="portal-work-tabs mb-3" aria-label="Show deliverables"><button type="button" aria-pressed={workView === 'shipped'} onClick={() => { setWorkView('shipped'); setShowAll(false); }}>Shipped ({shipped.length})</button><button type="button" aria-pressed={workView === 'in_progress'} onClick={() => { setWorkView('in_progress'); setShowAll(false); }}>In progress ({inProgress.length})</button><Link className="px-2 py-2 text-[11px] text-muted-foreground hover:underline" href="/portal/pending">Waiting on you ({waiting.length})</Link></div>

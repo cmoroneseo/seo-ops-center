@@ -6,6 +6,7 @@ import { MarketingPlanReportBody } from '@/components/reports/MarketingPlanRepor
 import { planEngagementAnchor, planFulfillmentBuckets, type PlanReportView } from '@/lib/marketing-plan-logic';
 import { checklistPlan, type PlanDecisionState, type PortalFeedbackEntry, type PortalPlanItem, type PortalPlanStep } from '@/lib/portal/progress';
 import { FeedbackThread } from './FeedbackThread';
+import {CampaignDeck} from './CampaignDeck'
 import { usePortalView } from './PortalViewContext';
 
 function when(iso?: string) {
@@ -47,7 +48,7 @@ export function PortalPlan({
     };
     feedback: PortalFeedbackEntry[];
 }) {
-    const { readOnly } = usePortalView();
+    const { readOnly,pilot,clientName,agency } = usePortalView();
     const router = useRouter();
     const [view, setView] = useState<PlanReportView>('step');
     const [openKey, setOpenKey] = useState<string | null>(null);
@@ -94,6 +95,7 @@ export function PortalPlan({
 
     return (
         <div className="space-y-6">
+{pilot && <CampaignDeck key={revisionId} {...{items,steps,title,clientName,agency,state,version}}/>}
             <div className="text-foreground"><h1 className="text-3xl font-bold tracking-tight">{title}</h1><p className="mt-3 text-sm text-muted-foreground">Version {version} · Published {when(publishedAt)}. Scope and dates reflect this version; completion updates as work is delivered.</p></div>
             <div className="rounded-xl border border-border bg-white p-6 text-neutral-900">
                 <MarketingPlanReportBody

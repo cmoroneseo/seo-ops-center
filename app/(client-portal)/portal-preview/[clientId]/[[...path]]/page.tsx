@@ -1,3 +1,4 @@
+import { dashboardExperience } from '@/lib/dashboard/experience';
 import { notFound, redirect } from 'next/navigation';
 import { PortalShell } from '@/components/portal/PortalShell';
 import {
@@ -31,7 +32,7 @@ export default async function ClientPreviewPage({ params }: {
         : destination.page === 'messages' ? <PortalMessagesContent contact={contact} />
         : destination.page === 'reports' ? <PortalReportsContent contact={contact} />
         : <PortalReportContent contact={contact} id={destination.reportId!} />;
-    return <PortalShell contact={contact} contacts={[]} pendingCount={pendingCount} previewBasePath={`/portal-preview/${contact.clientId}`}>
+    return <PortalShell pilot={Boolean(dashboardExperience(process.env,contact.organizationId))} contact={contact} contacts={[]} pendingCount={pendingCount} previewBasePath={`/portal-preview/${contact.clientId}`}>
         {content}
     </PortalShell>;
 }

@@ -11,6 +11,7 @@ import {
     ChevronRight,
     Flag,
     Globe,
+    ArrowUpRight,
     Plus,
     Square,
     Layers,
@@ -258,10 +259,20 @@ export function SearchView({
                         </div>
                     )}
                     {id && (
-                        <button className="action" onClick={() => router.push(base + '?tab=portal')}>
-                            <Globe />
-                            Client portal
-                        </button>
+                        <div className="portalLaunch">
+                            <button className="action" onClick={() => router.push(base + '?tab=portal')}>
+                                <Globe />
+                                Client portal
+                            </button>
+                            <button
+                                className="action"
+                                aria-label="Preview as client"
+                                title="Preview as client"
+                                onClick={() => router.push('/portal-preview/' + encodeURIComponent(id))}
+                            >
+                                <ArrowUpRight />
+                            </button>
+                        </div>
                     )}
                     <Button icon={Plus} onClick={create ?? (() => router.push('/tasks?create=1'))}>
                         New task
