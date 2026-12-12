@@ -1,0 +1,20 @@
+# SEO Ops dashboard pilot
+
+## Owner acceptance pilot
+
+This is a separate read-only page at `/experience`. Classic remains the default. The **Try new experience** link appears on the dashboard, client list and active client workspaces only when the server session matches every check. Use **Open client in Classic** to compare the same client or **Back to Classic** to exit. Classic retains its normal permissions and actions.
+
+Set the following server-only values on the intended deployment. Resolve Carlos's authenticated user UUID from the verified owner membership in the intended organization. Do not substitute the membership row ID, an email, a wildcard or a comma-separated list.
+
+```dotenv
+SEO_OPS_OWNER_PILOT=true
+SEO_OPS_OWNER_USER_ID=<verified-auth-user-uuid>
+SEO_OPS_OWNER_ORG_ID=<selected-organization-uuid>
+```
+
+The server checks the active organization, membership role and user on every page request. Only active clients in that organization are listed. No new grants, migrations or integration secrets are needed. The organization-wide design is suppressed when this switch is on and is always suppressed in production. Portal users and public links stay on their existing experience.
+
+1. Confirm Classic opens by default and the pilot entry is absent for another staff account, an owner in another organization and the client portal. A direct request from an ineligible signed-in staff user must return 404.
+2. Compare the 7- and 28-day charts for three active clients, including Ecoworkz if active. The existing agency dashboard and GA4 feature flags still apply. Compare the same dates and properties. Check a client with missing data.
+3. Check top-level task counts, Basecamp links and deliverables against Classic. Event coverage uses the newest matching snapshot among the latest 12 reports. Semrush and Basecamp use saved settings only. Refresh must not start imports, request paid rankings, send messages or push tasks.
+4. Disable `SEO_OPS_OWNER_PILOT` and redeploy to stop new pilot requests. Reload open tabs and verify the link disappears. Keep the organization preview switch off outside the sandbox.

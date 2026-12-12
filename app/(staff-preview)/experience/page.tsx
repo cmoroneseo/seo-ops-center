@@ -1,0 +1,91 @@
+import { notFound } from 'next/navigation';
+import { Geist } from 'next/font/google';
+import { loadDashboardBootstrap } from '@/lib/organization/load-dashboard-session';
+import { ownerPilot, selectedPilotClient } from '@/lib/dashboard/owner-pilot';
+import { eventSummary } from '@/lib/dashboard/events';
+import { createUserSupabaseClient } from '@/lib/supabase/server';
+import { OrganizationProvider } from '@/components/providers/organization-provider';
+import { OwnerReview } from '@/components/approved/OwnerReview';
+import '@/app/(dashboard)/experience.css';
+import '@/app/(dashboard)/approved.css';
+import '@/app/(dashboard)/intelligence.css';
+import './review.css';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Read-only pilot | SEO Ops', robots: { index: false, follow: false } };
+const geist = Geist({ subsets: ['latin'], variable: '--font-ops', preload: false });
+
+export default async function Experience({
+    searchParams,
+}: {
+    searchParams: Promise<{ client?: string | string[] }>;
+}) {
+    const boot = await loadDashboardBootstrap();
+    if (boot.status !== 'ready') notFound();
+    const access = ownerPilot(process.env, boot.session);
+    if (!access) notFound();
+
+    const org = access.organizationId;
+    const db = await createUserSupabaseClient();
+    const { data, error } = await db
+        .from('clients')
+        .select('id,name')
+        .eq('organization_id', org)
+        .eq('status', 'active')
+        .order('name')
+        .order('id');
+    if (error || !data?.length)
+        return (
+            <main className="p-8">
+                <p>{error ? 'Could not load clients.' : 'No active clients in this organization.'}</p>
+                <a href="/dashboard" className="underline">
+                    Back to Classic
+                </a>
+            </main>
+        );
+    const clients = data.map((row) => ({ id: String(row.id), name: String(row.name) }));
+    const client = selectedPilotClient(clients, (await searchParams).client);
+    if (!client) notFound();
+    const counts = (table: string) =>
+        db
+            .from(table)
+            .select('id', { count: 'exact', head: true })
+            .eq('organization_id', org)
+            .eq('client_id', client.id);
+    const [tasks, linked, deliverables, reports] = await Promise.all([
+        counts('tasks').is('parent_task_id', null),
+        counts('tasks').is('parent_task_id', null).not('basecamp_todo_id', 'is', null),
+        counts('deliverables'),
+        db
+            .from('reports')
+            .select('sections,report_month')
+            .eq('organization_id', org)
+            .eq('client_id', client.id)
+            .order('report_month', { ascending: false })
+            .order('updated_at', { ascending: false })
+            .limit(12),
+    ]);
+    const events = reports.data?.map((r) => eventSummary(r.sections, r.report_month)).find(Boolean);
+    return (
+        <OrganizationProvider
+            initial={{ organization: boot.session.organization, memberships: boot.session.memberships }}
+        >
+            <main className={'ops-preview ops-cobalt ' + geist.variable}>
+                <OwnerReview
+                    key={client.id}
+                    {...access}
+                    clients={clients}
+                    client={client}
+                    tasks={tasks.error ? null : tasks.count}
+                    linked={linked.error ? null : linked.count}
+                    deliverables={deliverables.error ? null : deliverables.count}
+                    events={
+                        reports.error
+                            ? 'Saved event coverage is unavailable.'
+                            : (events ?? 'No saved event coverage in the latest 12 reports.')
+                    }
+                />
+            </main>
+        </OrganizationProvider>
+    );
+}
