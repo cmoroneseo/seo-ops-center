@@ -83,7 +83,7 @@ export function WorkspaceSections({
     const [data, set] = useState<Resource>();
     const [error, fail] = useState(false);
     const [attempt, retry] = useState(0);
-    const [category, filter] = useState(view === 2 ? (record ?? '') : '');
+    const [requestedCategory, filter] = useState(view === 2 ? (record ?? '') : '');
     const editable = canEditContent(useCurrentMember().role);
     const [present, toggle] = useState(view === 1 && !!presentation);
     const id = encodeURIComponent(client.id),
@@ -163,6 +163,7 @@ export function WorkspaceSections({
     const start = Date.parse(dates[0]),
         end = Date.parse(dates[dates.length - 1]) + 86400000;
     const health = data?.inventory?.health;
+    const category = health?.categories.some((c) => c.key === requestedCategory) ? requestedCategory : '';
     const ai = data?.ai;
     const campaign = () => tab(campaignWorkspaceEnabled() ? 'campaign-workspace' : 'campaign');
     const queue = () => router.push(prioritiesHref(client.id, days));

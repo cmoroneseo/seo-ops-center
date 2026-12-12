@@ -105,6 +105,7 @@ const CATEGORY_OPTIONS: { value: TaskCategory; label: string }[] = [
     { value: 'technical', label: 'Technical SEO' },
     { value: 'local', label: 'Local SEO' },
     { value: 'links', label: 'Link Building' },
+    { value: 'strategy', label: 'Strategy' },
     { value: 'reporting', label: 'Reporting' },
     { value: 'admin', label: 'Admin' },
 ];
@@ -1229,6 +1230,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                 {CATEGORY_OPTIONS.map(opt => (
                                     <button
                                         key={opt.value}
+                                        aria-pressed={category === opt.value}
                                         onClick={() => handleCategoryChange(category === opt.value ? '' : opt.value)}
                                         className={cn(
                                             "px-3 py-1 rounded-full text-xs font-medium transition-all border",

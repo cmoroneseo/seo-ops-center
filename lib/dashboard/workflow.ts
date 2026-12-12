@@ -31,7 +31,9 @@ export function auditDraft(
     };
 }
 
-export function linkedWork(tasks: Task[], clientId: string, tag: string) {
+export function linkedWork(tasks: Task[], clientId: string, tag: string, linkedId?: string | null) {
+    const direct = linkedId && tasks.find((t) => t.clientId === clientId && t.id === linkedId);
+    if (direct) return direct;
     const matching = tasks.filter((t) => t.clientId === clientId && t.tags?.includes(tag));
     return matching.find((t) => t.status !== 'done') ?? matching[0];
 }
@@ -44,4 +46,22 @@ export function prioritiesHref(clientId: string, days: number, signal?: string) 
 
 export function reportLibraryHref(clientId: string) {
     return '/reports?builder=1&client=' + encodeURIComponent(clientId);
+}
+
+export function priorityTags(signal: string, days: number) {
+    return ['priority-' + signal, days === 7 ? 'search-window-7d' : 'search-window-28d'];
+}
+
+export function evidenceLinks(clientId: string, tags: string[] = []) {
+    const base = '/workspace/' + encodeURIComponent(clientId) + '?tab=overview&studio=';
+    const signal = tags.find((tag) => /^priority-(clicks|impressions|position)$/.test(tag))?.slice(9);
+    const days = tags.includes('search-window-7d') ? 7 : 28;
+    const category = tags.find((tag) => tag.startsWith('audit-'))?.slice(6);
+    const brief = tags.find((tag) => tag.startsWith('brief-'))?.slice(6);
+    return {
+        brief: brief && base + 'briefs&record=' + encodeURIComponent(brief),
+        audit: category && base + 'audit&record=' + encodeURIComponent(category),
+        recommendations: signal && base + 'recommendations&days=' + days,
+        priority: signal && prioritiesHref(clientId, days, signal),
+    };
 }

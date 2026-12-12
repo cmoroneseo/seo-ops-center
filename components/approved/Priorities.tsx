@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
-import { linkedWork } from '@/lib/dashboard/workflow';
+import { linkedWork, priorityTags } from '@/lib/dashboard/workflow';
 import { useRouter } from 'next/navigation';
 import {
     ArrowRight,
@@ -399,7 +399,8 @@ export function Priorities({
                     defaultClientName={s.card.name}
                     defaultTitle={title}
                     defaultDescription={explanation}
-                    defaultTags={[s.tag]}
+                    defaultCategory="strategy"
+                    defaultTags={priorityTags(s.key, model?.buckets.length ?? 28)}
                 />
             )}
         </>

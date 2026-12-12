@@ -1,4 +1,5 @@
 'use client';
+import { linkedWork } from '@/lib/dashboard/workflow';
 import { KeywordCharts } from './KeywordCharts';
 import { asContentBoardRecord, boardLink } from '@/lib/content/board';
 import { canEditContent } from '@/lib/content/access';
@@ -504,12 +505,9 @@ function KeywordTable({ ctx }) {
 }
 function Editor({ item: t, ctx }) {
     const link = boardLink(asContentBoardRecord(t), ctx.clientId);
-    const linkedTask =
-        t.taskId ||
-        ctx.tasks?.find((task) => task.clientId === ctx.clientId && task.tags?.includes('brief-' + t.id))?.id;
-    const delivery = ctx.tasks?.find(
-        (task) => task.id === linkedTask && task.clientId === ctx.clientId,
-    )?.deliverableId;
+    const task = linkedWork(ctx.tasks ?? [], ctx.clientId, 'brief-' + t.id, t.taskId);
+    const linkedTask = task?.id ?? t.taskId;
+    const delivery = task?.deliverableId;
     const router = useRouter();
     return (
         <>

@@ -7,7 +7,13 @@ import type { AiSearchCardModel } from '@/lib/gsc/ai-card';
 import type { DashboardModel } from '@/lib/agency-dashboard/portfolio';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
 import { canEditContent } from '@/lib/content/access';
-import { auditDraft, linkedWork, prioritiesHref, type WorkDraft } from '@/lib/dashboard/workflow';
+import {
+    auditDraft,
+    linkedWork,
+    priorityTags,
+    prioritiesHref,
+    type WorkDraft,
+} from '@/lib/dashboard/workflow';
 import {
     compareRanks,
     domainName,
@@ -658,9 +664,7 @@ export function Recommendations({
     const [filter, setFilter] = useState('All');
     const items: Suggestion[] = [];
     const add = (s: Suggestion) => {
-        s.task =
-            tasks?.find((t) => t.clientId === client.id && t.id === s.linkedId) ??
-            linkedWork(tasks ?? [], client.id, s.draft.tags[0]);
+        s.task = linkedWork(tasks ?? [], client.id, s.draft.tags[0], s.linkedId);
         items.push(s);
     };
     for (const [key, label] of [
@@ -694,7 +698,7 @@ export function Recommendations({
                 clientId: client.id,
                 category: 'strategy',
                 title,
-                tags: ['priority-' + key],
+                tags: priorityTags(key, days),
                 description:
                     reason +
                     '. Compare the queries and pages driving the change before updating the campaign.',

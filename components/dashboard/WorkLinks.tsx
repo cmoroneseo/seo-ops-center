@@ -1,6 +1,7 @@
 'use client';
 
 import { useContext } from 'react';
+import { evidenceLinks } from '@/lib/dashboard/workflow';
 import Link from 'next/link';
 import { Building2, ListChecks, PackageCheck, Target } from 'lucide-react';
 import { campaignWorkspaceEnabled } from '@/lib/campaign-workspace/flag';
@@ -20,30 +21,32 @@ export function WorkLinks({
     const pilot = useContext(ExperienceContext);
     if (!pilot || (!clientId && !deliverableId)) return null;
     const client = clientId ? '/workspace/' + encodeURIComponent(clientId) : null;
-    const signal = tags?.find((t) => /^priority-(clicks|impressions|position)$/.test(t));
-    const brief = tags?.find((t) => t.startsWith('brief-'))?.slice(6);
-    const audit = tags?.some((t) => t.startsWith('audit-'));
+    const links = evidenceLinks(clientId ?? '', tags ?? []);
     const record = deliverableId && encodeURIComponent(deliverableId);
     return (
         <nav aria-label="Related work" className="ops-work-links">
             {client && (
                 <>
-                    {brief && (
-                        <Link
-                            href={client + '?tab=overview&studio=briefs&record=' + encodeURIComponent(brief)}
-                        >
+                    {links.brief && (
+                        <Link href={links.brief}>
                             <ListChecks />
                             Content brief
                         </Link>
                     )}
-                    {audit && (
-                        <Link href={client + '?tab=overview&studio=audit'}>
+                    {links.audit && (
+                        <Link href={links.audit}>
                             <ListChecks />
                             Technical audit
                         </Link>
                     )}
-                    {signal && (
-                        <Link href={client + '?tab=overview&studio=recommendations'}>
+                    {links.priority && (
+                        <Link href={links.priority}>
+                            <ListChecks />
+                            Search evidence
+                        </Link>
+                    )}
+                    {links.recommendations && (
+                        <Link href={links.recommendations}>
                             <ListChecks />
                             Recommendations
                         </Link>

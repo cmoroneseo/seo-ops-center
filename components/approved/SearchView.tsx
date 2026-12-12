@@ -326,7 +326,7 @@ export function SearchView({
                 {id && <ClientNav view={view} change={visit} open={open.length} />}
                 {client && view !== 0 ? (
                     <WorkspaceSections
-                        key={JSON.stringify([client.id, view, query.get('presentation')])}
+                        key={JSON.stringify([client.id, view, query.get('presentation'), query.get('record')])}
                         view={view}
                         visit={visit}
                         client={client}
