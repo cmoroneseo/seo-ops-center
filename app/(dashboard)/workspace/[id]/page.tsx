@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useContext } from 'react';
 import type { WorkDraft } from '@/lib/dashboard/workflow';
+import { sourceHref } from '@/lib/dashboard/sources';
 import {SearchView} from '@/components/approved/SearchView';
 import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { RankingReview } from '@/components/approved/RankingReview';
@@ -570,6 +571,8 @@ export default function ClientDetailPage() {
                         return <Link key={key} aria-current={current === key ? 'page' : undefined}
                             href={'/workspace/' + encodeURIComponent(client.id) + '?tab=' + key}>{label}</Link>;
                     })}
+                    <Link aria-current={activeTab === 'integrations' ? 'page' : undefined}
+                        href={sourceHref(client.id, 'connections', searchParams.get('days') === '7' ? 7 : 28)}>Integrations</Link>
                 </nav>
             )}
 

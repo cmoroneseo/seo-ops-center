@@ -780,3 +780,34 @@
     }
   }
 }
+
+@scope (.approved .sourceView) {
+  .sourceFilters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0 14px 14px;
+  }
+  .sourceFilters button {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--prototype-muted);
+    padding: 7px 9px;
+    border-radius: 8px;
+  }
+  .sourceFilters button:hover {
+    background: var(--wash);
+  }
+  .sourceFilters button[aria-pressed='true'] {
+    background: var(--tint);
+    color: var(--brand);
+  }
+  .sourceFilters b {
+    margin-left: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sourceRow .sourceHint {
+    color: var(--ink);
+    line-height: 1.45;
+  }
+}

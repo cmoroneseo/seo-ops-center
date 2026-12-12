@@ -138,13 +138,17 @@ export function Connections({
     days: number;
 }) {
     const [states, set] = useState<Partial<Record<Source, SourceState>>>({});
+    const [attention, filter] = useState(false);
     const [revision, reload] = useState(0);
     useEffect(() => {
         const controller = new AbortController();
         const signal = controller.signal;
         set({});
         async function read(url: string) {
-            const res = await fetch(url, { signal, cache: 'no-store' });
+            const res = await fetch(url, {
+                signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+                cache: 'no-store',
+            });
             if (!res.ok) throw res.status;
             return res.json();
         }
@@ -177,16 +181,18 @@ export function Connections({
         return () => controller.abort();
     }, [id, org, revision]);
     const base = '/workspace/' + encodeURIComponent(id);
-    const settings = base + '?tab=integrations';
+    const settings = base + '?tab=integrations&days=' + days;
     const href = {
-        gsc: base + '?tab=insights',
+        gsc: base + '?tab=insights&days=' + days,
         ga4: base + '?tab=overview&source=analytics&days=' + days,
         gtm: base + '?tab=overview&studio=reports&days=' + days,
         basecamp: '/tasks?client=' + encodeURIComponent(id) + '&filter=all&basecamp=linked',
-        semrush: base + '?tab=keyword-rankings',
+        semrush: base + '?tab=keyword-rankings&days=' + days,
         ahrefs: base + '?tab=overview&studio=competitors',
         gbp: settings + '&setup=gbp',
     };
+    const concerns = providers.filter(([key]) => states[key]?.tone === 'warn' || states[key] === unavailable);
+    const linked = tasks?.filter((t) => t.clientId === id && t.basecampTodoId).length;
     const pending = Object.keys(states).length < providers.length;
     return (
         <div className="sourceView">
@@ -197,17 +203,31 @@ export function Connections({
                         <RefreshCw /> {pending ? 'Checking…' : 'Refresh status'}
                     </button>
                 </h2>
-                <p>
-                    Saved connections and last recorded syncs. Refresh checks settings without running
-                    imports.
-                </p>
-                {providers.map(([key, name, Icon, action]) => {
+                <p>Refresh checks saved settings only. It won’t contact providers or send tasks.</p>
+                <div className="sourceFilters" role="group" aria-label="Filter integrations">
+                    <button aria-pressed={!attention} onClick={() => filter(false)}>
+                        All integrations <b>{providers.length}</b>
+                    </button>
+                    <button aria-pressed={attention} onClick={() => filter(true)}>
+                        Needs attention <b>{pending ? '…' : concerns.length}</b>
+                    </button>
+                </div>
+                {attention && !concerns.length && (
+                    <p role="status">
+                        {pending
+                            ? 'Checking settings…'
+                            : 'No setup or sync issues found in the available settings.'}
+                    </p>
+                )}
+                {(attention ? concerns : providers).map(([key, name, Icon, action]) => {
                     const row = states[key];
                     const time = Date.parse(row?.synced ?? '');
-                    const linked = tasks?.filter((t) => t.clientId === id && t.basecampTodoId).length;
+
                     const detail =
-                        key === 'basecamp' && linked != null
-                            ? linked + ' linked ' + (linked === 1 ? 'task' : 'tasks')
+                        key === 'basecamp'
+                            ? linked == null
+                                ? 'Task count unavailable'
+                                : linked + ' linked ' + (linked === 1 ? 'task' : 'tasks')
                             : key === 'gtm'
                               ? 'Read-only tags'
                               : key === 'semrush'
@@ -228,7 +248,8 @@ export function Connections({
                             <Icon />
                             <div>
                                 <strong>{name}</strong>
-                                <small>{detail}</small>
+                                {row && row !== unavailable && row !== restricted && <small>{detail}</small>}
+                                {row?.hint && <small className="sourceHint">{row.hint}</small>}
                             </div>
                             <span data-tone={row?.tone}>{row?.label ?? 'Checking…'}</span>
                             <Link href={href[key]}>

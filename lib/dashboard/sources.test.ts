@@ -18,12 +18,19 @@ test('integration state handles missing properties, expired grants and unsynced 
     assert.equal(connection().label, 'Not connected');
 });
 test('project settings do not imply a successful sync', () => {
-    assert.equal(projectState('basecamp', { basecamp_sync_enabled: true }).tone, 'warn');
     assert.equal(
-        projectState('basecamp', { basecamp_sync_enabled: true, basecamp_project_id: 4 }).label,
+        projectState('basecamp', { accountConfigured: true, basecamp_sync_enabled: true }).tone,
+        'warn',
+    );
+    assert.equal(
+        projectState('basecamp', {
+            accountConfigured: true,
+            basecamp_sync_enabled: true,
+            basecamp_project_id: 4,
+        }).label,
         'Sync enabled',
     );
-    assert.equal(projectState('semrush', { accountConfigured: false, projectId: '3' }).tone, 'neutral');
+    assert.equal(projectState('semrush', { accountConfigured: false, projectId: '3' }).tone, 'warn');
     assert.equal(
         projectState('semrush', { accountConfigured: true, projectId: '3' }).label,
         'Project linked',
@@ -96,4 +103,49 @@ test('only active linked Analytics clients missing from the Search Console roste
     assert.equal(extra?.cards[0].ga4?.metrics.sessions.value, null);
     assert.equal(analyticsOnly(['both'], ['both'], range, input), undefined);
     assert.equal(analyticsOnly(['only'], [], range, { ...input, links: null }), undefined);
+});
+
+test('a saved project alone never implies configured task sync', () => {
+    const fields = { basecamp_sync_enabled: true, basecamp_project_id: '202' };
+    assert.equal(projectState('basecamp', fields).label, 'Unavailable');
+    assert.equal(projectState('basecamp', { ...fields, accountConfigured: false }).tone, 'warn');
+    assert.equal(
+        projectState('basecamp', { ...fields, basecamp_sync_enabled: false, accountConfigured: false }).label,
+        'Sync off',
+    );
+    assert.equal(
+        projectState('basecamp', { ...fields, basecamp_project_id: ' ', accountConfigured: true }).label,
+        'Select project',
+    );
+    assert.equal(
+        projectState('semrush', { projectId: 'invalid', accountConfigured: true }).label,
+        'Select project',
+    );
+});
+
+test('Google status responses give service-specific recovery guidance without exposing credentials', async () => {
+    const { toPublicIntegration } = await import('../integrations/public-integration');
+    const status = (service: string, credentials: Record<string, unknown>) =>
+        connection(
+            toPublicIntegration({
+                id: 'integration',
+                organization_id: 'team',
+                client_id: 'client',
+                service,
+                connected_at: '2026-10-01',
+                sync_status: 'active',
+                credentials: { ...credentials, refresh_token: 'private-token' },
+            }),
+        );
+    assert.match(status('gsc', {}).hint!, /verified site/);
+    assert.match(status('ga4', { property_id: '123', granted_scopes: [] }).hint!, /Grant Analytics/);
+    assert.match(status('gtm', {}).hint!, /container/);
+    for (const row of [
+        status('gsc', { site_url: 'sc-domain:example.test' }),
+        status('gtm', { container_id: '3' }),
+        status('ga4', { property_id: '123' }),
+    ]) {
+        assert.equal(row.tone, 'good');
+        assert.doesNotMatch(JSON.stringify(row), /private-token/);
+    }
 });

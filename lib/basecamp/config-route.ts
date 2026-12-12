@@ -106,6 +106,7 @@ export function createBasecampConfigHandlers(dependencies: Dependencies) {
 
                 const fields = client.customFields;
                 return json({
+                    accountConfigured: dependencies.isConfigured(),
                     basecamp_project_id: fields.basecamp_project_id ?? '',
                     // SEO Plan list. The historical single id stays this field.
                     basecamp_todolist_id: fields.basecamp_todolist_id ?? '',
