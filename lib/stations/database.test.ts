@@ -100,7 +100,11 @@ test('station migration seeds the pilot, enforces RPC rules atomically, and isol
     assert.ok(cleared.entered_at);
     await patch({ owner: 'Other team' }, otherOrg, otherClient);
     await move('measure', { ownerOrg: otherOrg, client: otherClient });
-    assert.equal((await readLog()).rows[2].note, 'Contract cycle already completed');
+    // Transitions can share a timestamp. UUID order does not establish insertion order.
+    const renewals = (await readLog()).rows.filter(row =>
+        row.client_id === pilot && row.from_station === 'research' && row.to_station === 'review_renew',
+    );
+    assert.deepEqual(renewals.map(row => row.note), ['Contract cycle already completed']);
 
     await db.exec(`reset role; set role authenticated; set test.org = '${org}'`);
     assert.deepEqual((await readState()).rows.map(row => row.client_id), [pilot]);
