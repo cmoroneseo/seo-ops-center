@@ -172,11 +172,14 @@ async function checkTimeline(page, name, scenario) {
     await strip.waitFor();
     assert.equal(await timeline.getByRole('button', { name: /Create .*publish|change stage/i }).count(), 0);
     if (scenario === 'hrig') {
-        await timeline.getByRole('heading', { name: "7 of 7 marked delivered. 3 aren't live yet." }).waitFor();
+        await timeline.getByText('7 marked delivered', { exact: true }).waitFor();
+        await timeline.getByText('4 marked published · 3 delivered, not marked published', { exact: true }).waitFor();
+        await timeline.getByText('1 piece per contract month', { exact: true }).waitFor();
+        assert.doesNotMatch(await timeline.innerText(), /7 of 7|live yet/);
         assert.equal(await strip.getByRole('button').count(), 7);
         await timeline.getByText('Owed unknown before', { exact: false }).first().waitFor();
         await timeline.getByRole('button', { name: 'About this timeline' }).click();
-        await page.getByText('Pace starts with in-app dates. Imported history has no reliable delivered dates.').waitFor();
+        await page.getByText('Only verified in-app dates count toward pace. Imported dates do not count toward pace.').waitFor();
         await page.screenshot({ path: join(outDir, name + '-info.png') });
         await page.keyboard.press('Escape');
         const earlier = timeline.getByRole('button', { name: /Earlier · M1/ });
@@ -185,7 +188,9 @@ async function checkTimeline(page, name, scenario) {
         await timeline.getByRole('button', { name: /Month 1,.*Fractional HR Vs HRIG/ }).waitFor();
         await timeline.getByRole('button', { name: 'Show last 6' }).click();
     } else {
-        await timeline.getByRole('heading', { name: "5 of 9 marked delivered. 1 isn't live yet." }).waitFor();
+        await timeline.getByText('5 marked delivered', { exact: true }).waitFor();
+        await timeline.getByText('4 marked published · 1 delivered, not marked published', { exact: true }).waitFor();
+        await timeline.getByText('3 pieces per contract month', { exact: true }).waitFor();
         assert.equal(await strip.getByRole('button').count(), 3);
     }
     const month = timeline.getByRole('button', { name: scenario === 'hrig' ? /Month 2,.*PEO vs HR Consulting/ : /Month 2,.*Duct cleaning/ });
@@ -193,10 +198,12 @@ async function checkTimeline(page, name, scenario) {
     const drawer = page.getByRole('dialog', { name: 'Month 2' });
     await drawer.waitFor();
     if (scenario === 'hrig') {
+        await drawer.getByText(/No recorded term/).waitFor();
         await drawer.getByText('Imported from the old sheet, Dec 10', { exact: true }).waitFor();
         await drawer.getByText('Date from the old sheet (unverified): 10/19/2026', { exact: true }).waitFor();
     } else {
         assert.equal(await drawer.getByRole('listitem').count(), 3);
+        await drawer.getByText(/3 owed/).waitFor();
     }
     await page.screenshot({ path: join(outDir, name + '-drawer.png') });
     await page.keyboard.press('Escape');

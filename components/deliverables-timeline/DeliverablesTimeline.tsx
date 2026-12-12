@@ -26,35 +26,42 @@ const stageLabels: Record<Stage, string> = {
 };
 
 const ticks = {
-    live: { label: 'Live', className: 'bg-[#15803D]' },
+    published: { label: 'Marked published', className: 'bg-[#15803D]' },
     delivered: {
-        label: 'Delivered, not live',
+        label: 'Delivered, not marked published',
         className: 'border border-[#b45309] bg-[repeating-linear-gradient(135deg,#b45309_0px,#b45309_3px,#fffbeb_3px,#fffbeb_5px)]',
     },
-    pending: { label: 'Not delivered yet', className: 'border border-muted-foreground bg-transparent' },
+    other: { label: 'Other recorded stage', className: 'border border-muted-foreground bg-transparent' },
 } as const;
 
 function counts(month: TimelineMonth) {
-    return {
-        live: month.pieces.filter(piece => piece.stage === 'published').length,
-        delivered: month.pieces.filter(piece => piece.stage === 'delivered').length,
-        slots: Math.max(month.owed ?? 0, month.pieces.length),
-    };
+    const published = month.pieces.filter(piece => piece.stage === 'published').length;
+    const delivered = month.pieces.filter(piece => piece.stage === 'delivered').length;
+    return { published, delivered, other: month.pieces.length - published - delivered };
+}
+
+function owedLabel(owed: number | null) {
+    return owed === null ? 'No recorded term' : `${owed} owed`;
 }
 
 function monthLabel(month: TimelineMonth, current: boolean) {
-    const { live, delivered, slots } = counts(month);
-    return `Month ${month.number}${current ? ', current month' : ''}, ${monthRange(month)}, ${live} live, ${delivered} delivered not live, ${slots - live - delivered} not delivered`;
+    const { published, delivered, other } = counts(month);
+    const history = month.pieces.length === 0
+        ? 'no pieces recorded'
+        : `${published} marked published, ${delivered} delivered without a publication mark, ${other} other recorded`;
+    return `Month ${month.number}${current ? ', current month' : ''}, ${monthRange(month)}, ${owedLabel(month.owed).toLowerCase()}, ${history}`;
 }
 
 function statusLine(month: TimelineMonth) {
-    const { live, delivered } = counts(month);
+    const { published, delivered } = counts(month);
     if (month.owed === null && month.pieces.some(piece => piece.origin === 'import')) return 'Imported history';
-    const stages = [live ? (month.pieces.length === 1 ? 'Published' : `${live} published`) : '',
-        delivered ? (month.pieces.length === 1 ? 'Delivered · not live' : `${delivered} delivered · not live`) : ''];
-    if (live || delivered) return stages.filter(Boolean).join(' · ');
-    if (month.pieces.length) return month.pieces.length === 1 ? stageLabels[month.pieces[0].stage] : `${month.pieces.length} pieces`;
-    return month.owed === 0 ? 'Nothing owed' : month.owed === null ? 'Owed unknown' : 'Not started';
+    const stages = [
+        published ? `${published} marked published` : '',
+        delivered ? `${delivered} delivered, not marked published` : '',
+    ];
+    if (stages.some(Boolean)) return stages.filter(Boolean).join(' · ');
+    if (month.pieces.length) return month.pieces.length === 1 ? stageLabels[month.pieces[0].stage] : `${month.pieces.length} pieces recorded`;
+    return 'No pieces recorded';
 }
 
 const focusClass = 'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
@@ -68,7 +75,7 @@ function MonthStrip({ months, openMonth }: { months: TimelineMonth[]; openMonth:
     return <div className="mt-5">
         <div role="group" aria-label="Contract month strip" className="flex gap-2 overflow-x-auto px-1 pb-2">
             {months.map(month => {
-                const { slots } = counts(month);
+                const recorded = month.pieces.length;
                 const current = month.number === currentNumber;
                 return <button type="button" key={month.start} aria-label={monthLabel(month, current)}
                     className={cn('min-h-11 min-w-[52px] flex-1 shrink-0 rounded px-0.5 text-left', focusClass)}
@@ -77,12 +84,11 @@ function MonthStrip({ months, openMonth }: { months: TimelineMonth[]; openMonth:
                         M{month.number}{current && <CurrentBadge />}
                     </span>
                     <span aria-hidden className="flex gap-0.5 overflow-x-auto">
-                        {Array.from({ length: slots }, (_, index) => {
-                            const stage = month.pieces[index]?.stage;
-                            const state = stage === 'published' ? 'live' : stage === 'delivered' ? 'delivered' : 'pending';
-                            return <span key={index} className={cn('h-2.5 min-w-[3px] flex-1 rounded-[3px]', ticks[state].className)} />;
+                        {month.pieces.map(piece => {
+                            const state = piece.stage === 'published' ? 'published' : piece.stage === 'delivered' ? 'delivered' : 'other';
+                            return <span key={piece.id} className={cn('h-2.5 min-w-[3px] flex-1 rounded-[3px]', ticks[state].className)} />;
                         })}
-                        {slots === 0 && <span className="h-2.5" />}
+                        {recorded === 0 && <span className="h-2.5" />}
                     </span>
                 </button>;
             })}
@@ -105,7 +111,7 @@ function TimelineDrawer({ month, close, restoreFocus }: {
             {month && <>
                 <div className="relative border-b border-border p-5 pr-16 sm:p-6 sm:pr-20">
                     <DialogTitle>Month {month.number}</DialogTitle>
-                    <DialogDescription className="mt-2">{monthRange(month)} · {statusLine(month)}</DialogDescription>
+                    <DialogDescription className="mt-2">{monthRange(month)} · {owedLabel(month.owed)} · {statusLine(month)}</DialogDescription>
                     <DialogClose asChild>
                         <Button variant="ghost" size="icon" className="absolute top-3 right-3 size-11" aria-label="Close month">
                             <X className="size-4" />
@@ -127,9 +133,6 @@ function TimelineDrawer({ month, close, restoreFocus }: {
                             </div>}
                         </li>)}
                     </ul> : <p className="text-sm text-muted-foreground">No pieces recorded for this month.</p>}
-                    {month.owed !== null && month.owed > month.pieces.length && <p className="text-sm text-muted-foreground">
-                        {month.owed - month.pieces.length} not started yet
-                    </p>}
                 </div>
             </>}
         </DialogContent>
@@ -145,12 +148,14 @@ export function DeliverablesTimeline({ timeline, clientId }: { timeline: Timelin
     const earlierCount = Math.max(0, months.length - visibleMonths);
     const shown = showAll ? months : months.slice(earlierCount);
     const totals = months.reduce((sum, month) => {
-        const { live, delivered, slots } = counts(month);
-        return { marked: sum.marked + live + delivered, notLive: sum.notLive + delivered, slots: sum.slots + slots };
-    }, { marked: 0, notLive: 0, slots: 0 });
+        const { published, delivered } = counts(month);
+        return { published: sum.published + published, delivered: sum.delivered + delivered };
+    }, { published: 0, delivered: 0 });
     const days = current ? daysBetweenDates(timeline.today, current.end) : 0;
     const hasImportedHistory = months.some(month => month.pieces.some(piece => piece.origin === 'import'));
-    const hasKnownOwed = months.some(month => month.owed !== null);
+    const currentTerm = current && timeline.terms
+        .filter(term => term.supersededAt === null && term.effectiveFrom <= current.start)
+        .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
     const earlier = earlierCount === 1 ? 'Earlier · M1' : `Earlier · M1–M${earlierCount}`;
 
     function openMonth(month: TimelineMonth, event: MouseEvent<HTMLButtonElement>) {
@@ -181,14 +186,33 @@ export function DeliverablesTimeline({ timeline, clientId }: { timeline: Timelin
                     </PopoverTrigger>
                     <PopoverContent align="start" className="staff-canvas w-[min(22rem,calc(100vw-2rem))] bg-card text-sm">
                         {hasImportedHistory && <p className="font-semibold">{IMPORT_LABEL}</p>}
-                        <p className="mt-2 text-muted-foreground">Pace starts with in-app dates. Imported history has no reliable delivered dates.</p>
+                        <p className="mt-2 text-muted-foreground">Only verified in-app dates count toward pace. Imported dates do not count toward pace.</p>
                     </PopoverContent>
                 </Popover>
             </div>
-            <h2 className="text-2xl leading-tight font-semibold tracking-tight tabular-nums sm:text-[28px]">
-                {totals.marked}{hasKnownOwed ? ` of ${totals.slots}` : ''} marked delivered.
-                {totals.notLive > 0 && <span className="text-[#a44a08]"> {totals.notLive} {totals.notLive === 1 ? "isn't" : "aren't"} live yet.</span>}
-            </h2>
+            <div className="mt-2 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.78fr)]">
+                <div>
+                    <h2 className="text-sm font-semibold">Recorded delivery history</h2>
+                    <p className="mt-1 text-2xl font-semibold leading-tight tracking-tight tabular-nums sm:text-[28px]">
+                        {totals.published + totals.delivered} marked delivered
+                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+                        {totals.published} marked published · {totals.delivered} delivered, not marked published
+                    </p>
+                    {hasImportedHistory && <p className="mt-2 text-xs text-muted-foreground">Imported dates do not count toward pace.</p>}
+                </div>
+                <div className="border-t border-border pt-3 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
+                    <h2 className="text-sm font-semibold">Current contract term</h2>
+                    <p className="mt-1 text-base font-semibold">
+                        {current.owed === null ? 'No current contract term recorded' : current.owed === 0
+                            ? 'Nothing owed this contract month'
+                            : `${current.owed} ${current.owed === 1 ? 'piece' : 'pieces'} per contract month`}
+                    </p>
+                    {currentTerm && current.owed !== null && <p className="mt-1 text-xs text-muted-foreground">
+                        Effective {dateLabel(currentTerm.effectiveFrom, true)}
+                    </p>}
+                </div>
+            </div>
             <MonthStrip months={months} openMonth={openMonth} />
         </header>
 
@@ -226,14 +250,13 @@ export function DeliverablesTimeline({ timeline, clientId }: { timeline: Timelin
                                 <span className="text-sm font-semibold whitespace-nowrap">M{month.number}{isCurrent && <CurrentBadge />}</span>
                                 <span className="text-[11px] text-muted-foreground tabular-nums">{monthRange(month)}</span>
                             </span>
-                            <span className="text-xs font-semibold text-muted-foreground">{status}</span>
+                            <span className="text-xs font-semibold">{owedLabel(month.owed)}</span>
+                            <span className="text-xs text-muted-foreground">{status}</span>
                             {month.pieces.slice(0, 3).map(piece => <span key={piece.id} className="flex max-w-full items-start gap-1.5 text-xs font-medium leading-5">
                                 <FileText aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                                 <span className="line-clamp-2 [overflow-wrap:anywhere]">{piece.title}</span>
                             </span>)}
                             {month.pieces.length > 3 && <span className="text-xs text-muted-foreground">+{month.pieces.length - 3} more</span>}
-                            {month.owed !== null && month.owed > month.pieces.length &&
-                                <span className="text-xs text-muted-foreground">{month.owed - month.pieces.length} not started yet</span>}
                             {imported && status !== 'Imported history' && <span className="text-xs text-muted-foreground">Imported history</span>}
                             {month.owed === null && timeline.firstTermFrom && <span className="mt-auto text-[11px] text-muted-foreground">
                                 Owed unknown before {dateLabel(timeline.firstTermFrom, true)}
