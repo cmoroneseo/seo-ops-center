@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { AreaChart, Area, CartesianGrid, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts';
 import { MousePointer2, Eye, ChartNoAxesColumnIncreasing, Target, Printer, ChevronLeft } from 'lucide-react';
 import { monthLabel, formatMetric } from '@/lib/reports/sections';
+import { reportWindow } from '@/lib/dashboard/report-window';
 import { PortalLink } from './PortalViewContext';
 import type { ClientReportModel } from '@/lib/reports/render-model';
 
@@ -48,17 +49,14 @@ const fields = [
     ['avg_position', 'Avg. position', 'decimal', ChartNoAxesColumnIncreasing],
     ['ctr', 'CTR', 'percent', Target],
 ] as const;
-export function ReportSummary({ history }: { history: { month: string; data: Record<string, unknown> }[] }) {
+export function ReportSummary({ history, reportMonth }: { reportMonth: string; history: { month: string; data: Record<string, unknown> }[] }) {
     const [selected, choose] = useState(0);
     const [key, label, format] = fields[selected];
-    const months = history
-        .slice()
-        .sort((a, b) => a.month.localeCompare(b.month))
-        .slice(-6);
+    const months = reportWindow(history, reportMonth);
     const latest = months.at(-1);
     if (!latest) return null;
     const points = months.map((m) => {
-        const raw = m.data[key];
+        const raw = m.data?.[key];
         const value =
             typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : null;
         return { month: m.month, value: value !== null && Number.isFinite(value) ? value : null };
@@ -69,7 +67,7 @@ export function ReportSummary({ history }: { history: { month: string; data: Rec
                 <div className="pBody">
                     <article className="pReport">
                         <h2>Performance summary</h2>
-                        <p>Google Search Console · {monthLabel(latest.month)}</p>
+                        <p>{latest.data ? 'Google Search Console · ' : 'No Google Search Console measurements for '}{monthLabel(latest.month)}</p>
                         <div className="pMetrics">
                             {fields.map(([k, name, f, Icon], i) => (
                                 <button key={k} onClick={() => choose(i)} aria-pressed={i === selected}>
@@ -77,7 +75,7 @@ export function ReportSummary({ history }: { history: { month: string; data: Rec
                                         <Icon />
                                         {name}
                                     </span>
-                                    <b>{formatMetric(latest.data[k], f)}</b>
+                                    <b>{formatMetric(latest.data?.[k], f)}</b>
                                 </button>
                             ))}
                         </div>

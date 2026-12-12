@@ -5,6 +5,7 @@ export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export interface ApprovalRow {
   id: string;
   title: string;
+  taskId?: string | null;
   client: {
     id: string;
     name: string;

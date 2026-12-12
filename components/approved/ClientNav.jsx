@@ -70,6 +70,7 @@ export function ClientNav({ view, change, open }) {
         'Tasks',
         'Deliverables',
         'Reports',
+        'Approvals',
     ];
     return (
         <div className="uiWorkspace">

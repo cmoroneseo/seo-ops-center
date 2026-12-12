@@ -215,6 +215,7 @@ test('list route scopes the embedded query to caller organizations and handles a
     }] : [{
       id,
       title: 'Draft',
+      task_id: id,
       client_id: client,
       item_type: 'gbp_post',
       stage: 'draft',
@@ -252,6 +253,15 @@ test('list route scopes the embedded query to caller organizations and handles a
   assert.equal(body.rows[0].group, 'ready_to_send');
   assert.equal(body.rows[0].linkState, 'active');
   assert.equal(body.badgeCount, 1);
+  assert.ok(!operations.some(([method, args]) => method === 'eq' && args[0] === 'client_id'));
+  const scoped = (query: string) => listRequests(new Request('https://local.test/api/approval-requests?workspace=1' + query), undefined, {
+    agencyActor: async () => id,
+    createAdminClient: () => handlerAdmin
+  });
+  assert.equal((await scoped('')).status, 400);
+  const workspace = await (await scoped('&client=' + client)).json();
+  assert.equal(workspace.rows[0].taskId, id);
+  assert.ok(operations.some(([method, args]) => method === 'eq' && args[0] === 'client_id' && args[1] === client));
   assert.ok(operations.some(([method, args]) => method === 'in' && args[0] === 'organization_id' && JSON.stringify(args[1]) === JSON.stringify([org])));
 });
 test('Send permissions allow admins/owners/account manager, and deny viewers, members and bot actors', () => {

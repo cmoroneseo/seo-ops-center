@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
+import { useApprovalBack } from './useApprovalBack';
 import {
   AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
   Eye, Lock, MessageSquare, MoreHorizontal, Pencil, Send,
@@ -123,6 +124,7 @@ interface ViewProps {
 
 export function StaffReviewView({ data, initialSelection, initialMobileScreen = 'list', act = noAction, saveReview, refresh,
   busy = false, sending = false, error, notice, children }: ViewProps) {
+  const back = useApprovalBack(data.request.client_id);
   const draft = data.request.stage === 'draft';
   const editable = data.canWrite && !data.request.archived_at;
   const canSend = !busy && data.canSend && !!data.items.length && !data.request.archived_at;
@@ -570,7 +572,7 @@ export function StaffReviewView({ data, initialSelection, initialMobileScreen = 
     <div className="ar-container">
       <header className="ar-page-header ar-mobile-list">
         <div>
-          <Link className="ar-crumb" href="/approvals"><ChevronLeft size={14} aria-hidden />Approvals</Link>
+          <Link className="ar-crumb" href={back.href}><ChevronLeft size={14} aria-hidden />{back.label}</Link>
           <h1>{data.request.title}</h1>
           <div className="ar-meta">
             {meta.map((entry, index) => <span className="ar-meta-entry" key={index}>{entry}</span>)}

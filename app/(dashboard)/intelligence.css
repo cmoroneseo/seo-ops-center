@@ -639,3 +639,144 @@
     }
   }
 }
+
+@scope (.approved .approvalQueue) {
+  :scope {
+    padding: 22px;
+    min-width: 0;
+    color: var(--ink);
+  }
+  .queueHeading,
+  .stages,
+  form,
+  .queuePages,
+  .related {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .queueHeading > div {
+    margin-right: auto;
+  }
+  h2 {
+    margin: 0;
+  }
+  p,
+  time {
+    color: var(--prototype-muted);
+    font-size: 13px;
+    margin: 4px 0 0;
+  }
+  .stages {
+    margin: 22px 0 14px;
+    gap: 4px;
+  }
+  .stages button {
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--prototype-muted);
+  }
+  .stages button:hover {
+    background: var(--wash);
+  }
+  .stages button[aria-pressed="true"] {
+    background: var(--tint);
+    color: var(--brand);
+  }
+  .stages b {
+    margin-left: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+  form {
+    margin-bottom: 16px;
+  }
+  input,
+  select {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 8px;
+    height: 36px;
+    padding: 0 10px;
+    color: var(--ink);
+    font-size: 14px;
+    min-width: 0;
+  }
+  input {
+    flex: 1 1 180px;
+    max-width: 340px;
+  }
+  section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 180px 105px;
+    gap: 16px;
+    align-items: center;
+    padding: 18px 0;
+    border-top: 1px solid var(--border);
+    overflow-wrap: anywhere;
+  }
+  section:last-child {
+    padding-bottom: 0;
+  }
+  .requestTitle {
+    font-weight: 650;
+    font-size: 15px;
+  }
+  section svg {
+    width: 15px;
+    height: 15px;
+    display: inline;
+    vertical-align: middle;
+    color: var(--prototype-muted);
+  }
+  section a:hover {
+    text-decoration: underline;
+  }
+  strong {
+    font-size: 13px;
+    color: var(--brand);
+  }
+  [data-stage="approved"] {
+    color: var(--success);
+  }
+  [data-stage="changes_requested"] {
+    color: var(--warning);
+  }
+  time {
+    text-align: right;
+  }
+  .related {
+    font-size: 13px;
+    color: var(--brand);
+    margin-top: 8px;
+    gap: 14px;
+  }
+  .related svg {
+    margin-right: 5px;
+    color: inherit;
+  }
+  .queuePages {
+    justify-content: flex-end;
+    font-size: 13px;
+  }
+  @media (max-width: 950px) {
+    :scope {
+      padding: 16px;
+    }
+    .queueHeading > div {
+      width: 100%;
+    }
+    section {
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+    }
+    section > div:first-child {
+      grid-column: 1/-1;
+    }
+    .stages button {
+      padding: 6px;
+    }
+  }
+}

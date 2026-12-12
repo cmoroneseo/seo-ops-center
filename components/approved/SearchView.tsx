@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { ApprovalQueue } from './ApprovalQueue';
 import { Analytics, Connections } from './Sources';
 import { sourceHref } from '@/lib/dashboard/sources';
 import { clientSectionHref } from '@/lib/dashboard/work';
@@ -328,7 +329,9 @@ export function SearchView({
                     </div>
                 )}
                 {id && <ClientNav view={view} change={visit} open={open.length} />}
-                {client && view !== 0 ? (
+                {client && view === 13 ? (
+                    <ApprovalQueue key={client.id} clientId={client.id} tasks={clientTasks} days={days} />
+                ) : client && view !== 0 ? (
                     <WorkspaceSections
                         key={JSON.stringify([
                             client.id,

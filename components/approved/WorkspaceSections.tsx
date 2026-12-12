@@ -39,6 +39,7 @@ export const sections = [
     'tasks',
     'deliverables',
     'reports',
+    'approvals',
 ];
 const titles = [
     '',
@@ -287,8 +288,11 @@ export function WorkspaceSections({
                         Client reports
                         <button
                             className="push evidence"
-                            onClick={() => router.push(reportLibraryHref(client.id))}
+                            onClick={() => visit(13)}
                         >
+                            Approvals
+                        </button>
+                        <button className="evidence" onClick={() => router.push(reportLibraryHref(client.id))}>
                             Report builder <ArrowUpRight />
                         </button>
                     </h2>

@@ -70,7 +70,7 @@ export function PortalReportView({
             <style>{REPORT_PRINT_CSS}</style>
             {pilot ? <>
                 <ReportHeading title={title} period={clientName+' · '+monthLabel(reportMonth)}/>
-                {blocks.some(b=>b.type==='organic_table') && history.gsc?.length ? <ReportSummary history={history.gsc}/> : null}
+                {blocks.some(b=>b.type==='organic_table') ? <ReportSummary reportMonth={reportMonth} history={history.gsc ?? []}/> : null}
             </> : <>
             <div className="print-hidden mb-6 flex flex-wrap items-center justify-between gap-3 text-foreground">
                 <div>
