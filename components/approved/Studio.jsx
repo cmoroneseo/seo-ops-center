@@ -1,4 +1,6 @@
 'use client';
+import { KeywordCharts } from './KeywordCharts';
+import { asContentBoardRecord, boardLink } from '@/lib/content/board';
 import { canEditContent } from '@/lib/content/access';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
 import React, { useState, useRef } from 'react';
@@ -27,7 +29,7 @@ const when = (d) =>
     d ? new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'No date';
 const fmt = (n) => (n == null ? '—' : n.toLocaleString('en-US'));
 const monthKey = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-export function Studio({ map, silos, records, view, visit, record, tab }) {
+export function Studio({ map, silos, records, view, visit, record, tab, tasks }) {
     const [rows, setRows] = useState(records);
     const [message, notify] = useState('');
     const saving = useRef(false);
@@ -79,6 +81,8 @@ export function Studio({ map, silos, records, view, visit, record, tab }) {
     };
     const ctx = {
         editable,
+        clientId: map?.clientId,
+        tasks,
         items,
         source: record,
         visit,
@@ -408,12 +412,25 @@ function KeywordTable({ ctx }) {
     const [needle, set] = useState(''),
         [cluster, choose] = useState(ctx.silos.some((g) => g.id === ctx.source) ? ctx.source : ''),
         [sort, order] = useState('searchVolumeMonthly');
-    const rows = ctx.items
+    const [intent, setIntent] = useState('');
+    const candidates = ctx.items
         .filter(
             (t) =>
                 (!cluster || t.siloId === cluster) &&
                 (t.targetQuery + ' ' + t.title).toLowerCase().includes(needle.trim().toLowerCase()),
         )
+        .map((t) => {
+            const kind = ctx.silos[t.brief.cluster]?.searchIntent;
+            return {
+                ...t,
+                q: t.targetQuery || t.title,
+                volume: t.searchVolumeMonthly,
+                kd: t.keywordDifficulty,
+                intent: kind ? kind[0].toUpperCase() + kind.slice(1).toLowerCase() : 'Unclassified',
+            };
+        });
+    const rows = candidates
+        .filter((t) => !intent || t.intent === intent)
         .sort((a, b) => (b[sort] ?? -1) - (a[sort] ?? -1));
     return (
         <article className="keywordTable">
@@ -425,10 +442,20 @@ function KeywordTable({ ctx }) {
                         aria-label="Search keywords"
                         placeholder="Find a keyword"
                         value={needle}
-                        onChange={(e) => set(e.target.value)}
+                        onChange={(e) => {
+                            set(e.target.value);
+                            setIntent('');
+                        }}
                     />
                 </div>
-                <select aria-label="Topic group" value={cluster} onChange={(e) => choose(e.target.value)}>
+                <select
+                    aria-label="Topic group"
+                    value={cluster}
+                    onChange={(e) => {
+                        choose(e.target.value);
+                        setIntent('');
+                    }}
+                >
                     <option value="">All topics</option>
                     {ctx.silos.map((g) => (
                         <option value={g.id} key={g.id}>
@@ -444,6 +471,12 @@ function KeywordTable({ ctx }) {
                     Rankings <ArrowUpRight />
                 </button>
             </div>
+            <KeywordCharts
+                rows={candidates}
+                intent={intent}
+                onIntent={setIntent}
+                open={(t) => ctx.visit(9, t.id)}
+            />
             <div className="kwRow khead">
                 <span>Keyword</span>
                 <span>Intent</span>
@@ -457,7 +490,7 @@ function KeywordTable({ ctx }) {
                         {t.targetQuery || t.title}
                         <small>{ctx.groups[t.brief.cluster]}</small>
                     </button>
-                    <span>{ctx.silos[t.brief.cluster]?.searchIntent || '—'}</span>
+                    <span>{t.intent}</span>
                     <b>{fmt(t.searchVolumeMonthly)}</b>
                     <b>{fmt(t.keywordDifficulty)}</b>
                     <button className="action connect" onClick={() => ctx.visit(9, t.id)}>
@@ -470,6 +503,10 @@ function KeywordTable({ ctx }) {
     );
 }
 function Editor({ item: t, ctx }) {
+    const link = boardLink(asContentBoardRecord(t), ctx.clientId);
+    const delivery = ctx.tasks?.find(
+        (task) => task.id === t.taskId && task.clientId === ctx.clientId,
+    )?.deliverableId;
     const router = useRouter();
     return (
         <>
@@ -504,6 +541,17 @@ function Editor({ item: t, ctx }) {
                         <div className="record">
                             Status <b className="push">{t.production}</b>
                         </div>
+                        {link.kind === 'approvals' && ctx.clientId && (
+                            <button className="record" onClick={() => router.push(link.href)}>
+                                {link.label} <ArrowUpRight className="push" />
+                            </button>
+                        )}
+                        {link.kind === 'waiting' && <p role="status">{link.label}</p>}
+                        {(link.kind === 'draft' || link.kind === 'live') && (
+                            <a className="record" href={link.href} target="_blank" rel="noopener noreferrer">
+                                {link.label} <ArrowUpRight className="push" />
+                            </a>
+                        )}
                         <label className="record">
                             Deadline{' '}
                             <input
@@ -522,8 +570,16 @@ function Editor({ item: t, ctx }) {
                         <button className="record" onClick={() => ctx.visit(1)}>
                             Campaign strategy <ArrowUpRight className="push" />
                         </button>
-                        <button className="record" onClick={() => ctx.visit(11)}>
-                            Deliverables <ArrowUpRight className="push" />
+                        <button
+                            className="record"
+                            onClick={() =>
+                                delivery
+                                    ? router.push('/deliverables?deliverable=' + encodeURIComponent(delivery))
+                                    : ctx.visit(11)
+                            }
+                        >
+                            {delivery ? 'Linked deliverable' : 'Deliverables'}{' '}
+                            <ArrowUpRight className="push" />
                         </button>
                         <button
                             className="record"

@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
+import { linkedWork } from '@/lib/dashboard/workflow';
 import { useRouter } from 'next/navigation';
 import {
     ArrowRight,
@@ -33,6 +34,7 @@ export function Priorities({
     org,
     full = false,
     clientId,
+    signal,
 }: {
     clients: ClientProject[];
     tasks: Task[];
@@ -41,6 +43,7 @@ export function Priorities({
     org: string;
     full?: boolean;
     clientId?: string;
+    signal?: string | null;
 }) {
     const router = useRouter();
     const storage = 'seo:priorities:' + org + ':' + userId;
@@ -52,9 +55,9 @@ export function Priorities({
             return [];
         }
     });
-    const [status, tab] = useState(0);
+    const [chosenTab, tab] = useState<number>();
     const [client, filter] = useState(clientId ?? '');
-    const [type, kind] = useState('');
+    const [type, kind] = useState<string>(signals.find(([key]) => key === signal)?.[0] ?? '');
     const [mine, onlyMine] = useState(false);
     const [focus, choose] = useState('');
     const [create, edit] = useState(false);
@@ -78,7 +81,7 @@ export function Priorities({
                 if (score <= 0) return [];
                 const id = card.clientId + ':' + key;
                 const tag = 'priority-' + key;
-                const task = all.find((t) => t.clientId === card.clientId && t.tags?.includes(tag));
+                const task = linkedWork(all, card.clientId, tag);
                 const state = task ? (task.status === 'done' ? 3 : 2) : saved.includes(id) ? 1 : 0;
                 const headline =
                     label +
@@ -104,6 +107,8 @@ export function Priorities({
         )
         .sort((a, b) => b.score - a.score);
     const filtered = rows.filter((s) => (!client || s.card.clientId === client) && (!type || s.key === type));
+    const status =
+        chosenTab ?? (signal && type === signal && client === clientId ? filtered[0]?.state : 0) ?? 0;
     const visible = filtered.filter(
         (s) => s.state === status && (!mine || status < 2 || s.task?.assigneeIds?.includes(userId)),
     );

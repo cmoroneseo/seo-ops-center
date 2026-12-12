@@ -40,16 +40,22 @@ export function ClientNav({ view, change, open }) {
     const [delivery, D] = useState(false),
         ref = useRef();
     useEffect(() => {
+        if (!delivery) return;
         const close = (e) => {
-            if (!ref.current?.contains(e.target) || e.key === 'Escape') D(false);
+            if (e.key === 'Escape') {
+                ref.current?.querySelector('[aria-expanded]')?.focus();
+                D(false);
+            } else if (!ref.current?.contains(e.target)) D(false);
         };
         document.addEventListener('pointerdown', close);
         document.addEventListener('keydown', close);
+        document.addEventListener('focusin', close);
         return () => {
             document.removeEventListener('pointerdown', close);
             document.removeEventListener('keydown', close);
+            document.removeEventListener('focusin', close);
         };
-    }, []);
+    }, [delivery]);
     const items = ['Overview', 'Strategy', 'SEO intelligence', 'Content', 'Delivery'];
     const sub = ['Technical audit', 'Competitors', 'AI visibility', 'Recommendations'];
     const group = view < 2 ? view : view < 6 ? 2 : view < 10 ? 3 : 4;

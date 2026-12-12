@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import type { AuditDraft } from '@/lib/dashboard/workflow';
 import { Priorities } from './Priorities';
 import { useSearchParams, useRouter } from 'next/navigation';
 import {
@@ -106,16 +107,18 @@ export function SearchView({
     tasks?: Task[];
     directory?: boolean;
     manage?: () => void;
-    create?: () => void;
+    create?: (draft?: AuditDraft) => void;
 }) {
     const { organization } = useOrganization();
     const { userId } = useCurrentMember();
     const router = useRouter();
     const query = useSearchParams();
     const full = !client && !directory && query.get('view') === 'priorities';
-    const [days, changeDays] = useState(28);
+    const [days, changeDays] = useState(query.get('days') === '7' ? 7 : 28);
     const [metric, onMetric] = useState(0);
     const [sort, order] = useState([1, -1]);
+    const [taskError, setTaskError] = useState(false);
+    const [taskAttempt, reloadTasks] = useState(0);
     const [clientTasks, assign] = useState<Task[] | null>(null);
     const { current, prior, enabled, failed, retry } = useSearch(
         organization?.id ?? '',
@@ -126,17 +129,19 @@ export function SearchView({
     useEffect(() => {
         if (!id) return;
         let active = true;
+        assign(null);
+        setTaskError(false);
         getTasksByClient(id, true)
             .then((items) => {
                 if (active) assign(items);
             })
             .catch(() => {
-                if (active) assign(null);
+                if (active) setTaskError(true);
             });
         return () => {
             active = false;
         };
-    }, [id]);
+    }, [id, taskAttempt]);
     const cards = new Map(current?.cards.map((c) => [c.clientId, c]));
     const card = id ? cards.get(id) : undefined;
     const previous = id ? prior?.cards.find((c) => c.clientId === id) : null;
@@ -163,8 +168,11 @@ export function SearchView({
                 (i
                     ? '?tab=overview&studio=' +
                       sections[i] +
+                      (days === 7 ? '&days=7' : '') +
                       (record ? '&record=' + encodeURIComponent(record) : '')
-                    : ''),
+                    : days === 7
+                      ? '?tab=overview&days=7'
+                      : ''),
         );
     }
     const tabs = [
@@ -185,10 +193,33 @@ export function SearchView({
         userId: userId ?? '',
         model: current,
     };
+    if (full && enabled && !current)
+        return (
+            <div className="approved">
+                <section>
+                    <div className="title">
+                        <h1>Priorities</h1>
+                    </div>
+                    {failed ? (
+                        <div role="alert" className="workspaceNotice">
+                            Unable to load search priorities.
+                            <button className="action" onClick={retry}>
+                                Retry
+                            </button>
+                        </div>
+                    ) : (
+                        <article role="status" className="empty">
+                            Loading search priorities…
+                        </article>
+                    )}
+                </section>
+            </div>
+        );
     if (full)
         return (
             <Priorities
-                key={priorityProps.org + userId + query.get('client')}
+                key={priorityProps.org + userId + query.get('client') + query.get('signal')}
+                signal={query.get('signal')}
                 {...priorityProps}
                 full
                 clientId={query.get('client') ?? undefined}
@@ -274,21 +305,33 @@ export function SearchView({
                             </button>
                         </div>
                     )}
-                    <Button icon={Plus} onClick={create ?? (() => router.push('/tasks?create=1'))}>
+                    <Button
+                        icon={Plus}
+                        onClick={create ? () => create() : () => router.push('/tasks?create=1')}
+                    >
                         New task
                     </Button>
                 </div>
                 {!directory && enabled && current && (
                     <Priorities {...priorityProps} tasks={id ? (clientTasks ?? []) : tasks} clientId={id} />
                 )}
+                {id && taskError && (
+                    <div role="alert" className="workspaceNotice">
+                        Unable to load client tasks.
+                        <button className="action" onClick={() => reloadTasks((n) => n + 1)}>
+                            Retry
+                        </button>
+                    </div>
+                )}
                 {id && <ClientNav view={view} change={visit} open={open.length} />}
                 {client && view !== 0 ? (
                     <WorkspaceSections
-                        key={client.id + view}
+                        key={JSON.stringify([client.id, view, query.get('presentation')])}
                         view={view}
                         visit={visit}
                         client={client}
                         record={query.get('record')}
+                        presentation={query.get('presentation') === '1'}
                         tasks={clientTasks}
                         create={create}
                         model={current}
@@ -510,7 +553,9 @@ export function SearchView({
                                             {!open.length && (
                                                 <p className="empty">
                                                     {id && !clientTasks
-                                                        ? 'Task data unavailable.'
+                                                        ? taskError
+                                                            ? 'Task data unavailable.'
+                                                            : 'Loading tasks…'
                                                         : 'No tasks in this view.'}
                                                 </p>
                                             )}

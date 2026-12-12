@@ -10,19 +10,35 @@ export function WorkLinks({
     clientId,
     deliverableId,
     source,
+    tags,
 }: {
     clientId?: string | null;
     deliverableId?: string | null;
+    tags?: string[] | null;
     source: 'task' | 'deliverable';
 }) {
     const pilot = useContext(ExperienceContext);
     if (!pilot || (!clientId && !deliverableId)) return null;
     const client = clientId ? '/workspace/' + encodeURIComponent(clientId) : null;
+    const signal = tags?.find((t) => /^priority-(clicks|impressions|position)$/.test(t));
+    const audit = tags?.some((t) => t.startsWith('audit-'));
     const record = deliverableId && encodeURIComponent(deliverableId);
     return (
         <nav aria-label="Related work" className="ops-work-links">
             {client && (
                 <>
+                    {audit && (
+                        <Link href={client + '?tab=overview&studio=audit'}>
+                            <ListChecks />
+                            Technical audit
+                        </Link>
+                    )}
+                    {signal && (
+                        <Link href={client + '?tab=overview&studio=recommendations'}>
+                            <ListChecks />
+                            Recommendations
+                        </Link>
+                    )}
                     <Link href={client}>
                         <Building2 />
                         Workspace

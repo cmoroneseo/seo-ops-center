@@ -1082,7 +1082,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                     <span>{task.clientName}</span>
                                 </div>
                             )}
-                            <WorkLinks source="task" clientId={task.clientId} deliverableId={task.deliverableId} />
+                            <WorkLinks source="task" tags={task.tags} clientId={task.clientId} deliverableId={task.deliverableId} />
                             <LiveUrlControl
                                 url={liveUrl}
                                 category={category || task.category}

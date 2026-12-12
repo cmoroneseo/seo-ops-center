@@ -575,6 +575,7 @@ export function CreateTaskModal({
                                 <label htmlFor="create-task-client" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client</label>
                                 <select
                                     id="create-task-client"
+                                    disabled={!!defaultClientId && !!defaultTags?.length}
                                     value={selectedClientId}
                                     onChange={e => changeClient(e.target.value)}
                                     className="w-full mt-1 p-2 rounded-lg border border-border bg-muted/30 text-sm focus:outline-none focus:ring-1 focus:ring-primary"

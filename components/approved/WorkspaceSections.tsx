@@ -8,7 +8,13 @@ import type { AiSearchCardModel } from '@/lib/gsc/ai-card';
 import { getCampaignPlanFull } from '@/lib/supabase/campaign-plans';
 import { getTopicalMapByClient } from '@/lib/supabase/topical-map';
 import { campaignWorkspaceEnabled } from '@/lib/campaign-workspace/flag';
-import { reportsBuilderHref } from '@/lib/reports/close-nav';
+import {
+    auditDraft,
+    linkedWork,
+    prioritiesHref,
+    reportLibraryHref,
+    type AuditDraft,
+} from '@/lib/dashboard/workflow';
 import { Progress } from './ClientNav';
 import { Deck } from '../portal/CampaignDeck';
 import { Studio } from './Studio';
@@ -50,9 +56,10 @@ type Props = {
     view: number;
     client: ClientProject;
     record: string | null;
+    presentation?: boolean;
     visit: (i: number, id?: string) => void;
     tasks: Task[] | null;
-    create?: () => void;
+    create?: (draft?: AuditDraft) => void;
     model?: DashboardModel;
     children: ReactNode;
     days: number;
@@ -61,6 +68,7 @@ export function WorkspaceSections({
     view,
     client,
     record,
+    presentation,
     visit,
     tasks,
     create,
@@ -73,7 +81,7 @@ export function WorkspaceSections({
     const [error, fail] = useState(false);
     const [attempt, retry] = useState(0);
     const [category, filter] = useState('');
-    const [present, toggle] = useState(false);
+    const [present, toggle] = useState(view === 1 && !!presentation);
     const id = encodeURIComponent(client.id),
         org = client.organizationId;
     const tab = (key: string) => router.push('/workspace/' + id + '?tab=' + key);
@@ -106,7 +114,9 @@ export function WorkspaceSections({
                 case 12:
                     return {
                         reports: (
-                            await read<Reports>('/api/reports?orgId=' + encodeURIComponent(org))
+                            await read<Reports>(
+                                '/api/reports?orgId=' + encodeURIComponent(org) + '&clientId=' + id,
+                            )
                         ).reports.filter((r) => r.client_id === client.id),
                     };
                 default: {
@@ -142,7 +152,7 @@ export function WorkspaceSections({
     const health = data?.inventory?.health;
     const ai = data?.ai;
     const campaign = () => tab(campaignWorkspaceEnabled() ? 'campaign-workspace' : 'campaign');
-    const queue = () => router.push('/dashboard?view=priorities&client=' + id + '&days=' + days);
+    const queue = () => router.push(prioritiesHref(client.id, days));
     const changes = [
         ['clicks', 'Organic clicks'],
         ['impressions', 'Impressions'],
@@ -170,11 +180,13 @@ export function WorkspaceSections({
     if (!data)
         return (
             <article aria-busy="true">
-                <p className="empty">Loading client data…</p>
+                <p className="empty" role="status">
+                    Loading client data…
+                </p>
             </article>
         );
     if (view >= 6 && view <= 9 && data.topics)
-        return <Studio {...data.topics} {...{ view, visit, record, tab }} />;
+        return <Studio {...data.topics} {...{ view, visit, record, tab, tasks }} />;
     if (view === 12)
         return (
             <div className="workspace reportSheet">
@@ -185,6 +197,19 @@ export function WorkspaceSections({
                             {client.clientName} · {model?.currentLabel ?? 'Search Console'}
                         </p>
                     </div>
+                    <button
+                        className="action"
+                        onClick={() =>
+                            router.push(
+                                '/workspace/' +
+                                    id +
+                                    '?tab=overview&studio=strategy&presentation=1&days=' +
+                                    days,
+                            )
+                        }
+                    >
+                        Campaign presentation <ArrowUpRight />
+                    </button>
                     <button className="action primary" onClick={() => window.print()}>
                         <Printer />
                         Print / PDF
@@ -213,7 +238,10 @@ export function WorkspaceSections({
                 <article className="reportLinks">
                     <h2>
                         Client reports
-                        <button className="push evidence" onClick={() => router.push(reportsBuilderHref())}>
+                        <button
+                            className="push evidence"
+                            onClick={() => router.push(reportLibraryHref(client.id))}
+                        >
                             Report builder <ArrowUpRight />
                         </button>
                     </h2>
@@ -521,23 +549,45 @@ export function WorkspaceSections({
                         </h2>
                         {health.categories
                             .filter((c) => !category || c.key === category)
-                            .map((c) => (
-                                <div key={c.key} className="record">
-                                    <details className="grow">
-                                        <summary>
-                                            {c.label} · {c.deductions.length} affected URLs
-                                        </summary>
-                                        {c.deductions.map((d) => (
-                                            <p key={d.pageId}>
-                                                {d.url} · {d.reasons.join(', ')}
-                                            </p>
-                                        ))}
-                                    </details>
-                                    <button className="action" onClick={create}>
-                                        New task
-                                    </button>
-                                </div>
-                            ))}
+                            .map((c) => {
+                                const task = linkedWork(tasks ?? [], client.id, 'audit-' + c.key);
+                                return (
+                                    <div key={c.key} className="record auditIssue">
+                                        <details className="grow">
+                                            <summary>
+                                                {c.label} · {c.deductions.length} affected URL
+                                                {c.deductions.length === 1 ? '' : 's'}
+                                            </summary>
+                                            {c.deductions.map((d) => (
+                                                <p key={d.pageId}>
+                                                    {d.url} · {d.reasons.join(', ')}
+                                                </p>
+                                            ))}
+                                        </details>
+                                        {task && (
+                                            <button
+                                                className="action"
+                                                onClick={() =>
+                                                    router.push('/tasks?task=' + encodeURIComponent(task.id))
+                                                }
+                                            >
+                                                {task.status === 'done' ? 'Completed task' : 'View task'}
+                                            </button>
+                                        )}
+                                        {c.deductions.length > 0 &&
+                                            (!task || task.status === 'done') &&
+                                            create && (
+                                                <button
+                                                    className="action"
+                                                    disabled={!tasks}
+                                                    onClick={() => create(auditDraft(client.id, c))}
+                                                >
+                                                    New task
+                                                </button>
+                                            )}
+                                    </div>
+                                );
+                            })}
                         {health.limitations.map((s) => (
                             <p key={s} className="foot">
                                 {s}
@@ -655,7 +705,10 @@ export function WorkspaceSections({
                                     {card?.metrics[key].previous} → {card?.metrics[key].value}
                                 </p>
                             </div>
-                            <button className="action" onClick={queue}>
+                            <button
+                                className="action"
+                                onClick={() => router.push(prioritiesHref(client.id, days, key))}
+                            >
                                 Review evidence
                             </button>
                         </div>

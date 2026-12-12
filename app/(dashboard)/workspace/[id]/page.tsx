@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useContext } from 'react';
+import type { AuditDraft } from '@/lib/dashboard/workflow';
 import {SearchView} from '@/components/approved/SearchView';
 import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
@@ -287,6 +288,7 @@ export default function ClientDetailPage() {
     const [tasksLoading, setTasksLoading] = useState(false);
     const [selectedTask, setSelectedTask] = useState<Task | null>(null);
     const [isTaskDetailOpen, setIsTaskDetailOpen] = useState(false);
+    const [auditTask, setAuditTask] = useState<AuditDraft>();
     const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
     const [timerTaskRequired, setTimerTaskRequired] = useState(false);
     const { runningTimer, pause } = useTimer();
@@ -444,7 +446,10 @@ export default function ClientDetailPage() {
     return (
         <>
         {pilot && activeTab==='overview' && !manageClient && organization?.id===client.organizationId ?
-            <><SearchView key={client.id+activityRefreshKey} client={client} clients={clients} create={()=>setIsCreateTaskOpen(true)}/>
+            <><SearchView key={client.id+activityRefreshKey} client={client} clients={clients} create={(draft) => {
+                setAuditTask(draft);
+                setIsCreateTaskOpen(true);
+            }}/>
             <button className="ml-6 text-sm text-primary" onClick={()=>setManageClient(true)}>Client details & setup</button></> :
         <div className={pilot ? "ops-client space-y-6" : "space-y-6"}>
             {pilot&&manageClient&&<button className="text-sm text-primary" onClick={()=>{setManageClient(false);setActiveTab('overview')}}>← Client overview</button>}
@@ -956,7 +961,13 @@ export default function ClientDetailPage() {
             />
             <CreateTaskModal
                 isOpen={isCreateTaskOpen}
-                onClose={() => { setIsCreateTaskOpen(false); setCalendarDueDate(undefined); }}
+                onClose={() => { setIsCreateTaskOpen(false); setCalendarDueDate(undefined); setAuditTask(undefined); }}
+                {...(auditTask?.clientId === client.id && auditTask ? {
+                    defaultCategory: 'technical',
+                    defaultTitle: auditTask.title,
+                    defaultDescription: auditTask.description,
+                    defaultTags: auditTask.tags,
+                } : {})}
                 onCreated={(created) => {
                     if (created.clientId === client.id) setClientTasks(prev => [created, ...prev]);
                     setActivityRefreshKey(key => key + 1);

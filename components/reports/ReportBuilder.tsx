@@ -5,6 +5,9 @@
 // Right: live white-page canvas that doubles as the print/PDF output.
 
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
+import { useContext } from 'react';
+import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
+import { reportLibraryHref } from '@/lib/dashboard/workflow';
 import { useRouter } from 'next/navigation';
 import {
     ArrowLeft, Download, Search, Plus, ChevronUp, ChevronDown, ChevronRight,
@@ -68,6 +71,7 @@ const monthOptions = Array.from({ length: 12 }, (_, i) => {
 
 export function ReportBuilder({ client, initialReport, metrics, history, organizationId, trackingSnapshot: initialTrackingSnapshot = null, onDataChanged }: Props) {
     const router = useRouter();
+    const preview = useContext(ExperienceContext);
     const [blocks, setBlocks] = useState<Block[]>(() => resolveBlocks(initialReport.sections));
     const [title, setTitle] = useState(initialReport.title);
     const [summary, setSummary] = useState(initialReport.executive_summary ?? '');
@@ -303,7 +307,7 @@ export function ReportBuilder({ client, initialReport, metrics, history, organiz
             {/* Top bar */}
             <div className="print-hidden sticky top-0 z-30 flex items-center justify-between gap-3 bg-card/95 backdrop-blur border-b border-border px-5 py-3">
                 <div className="flex items-center gap-3 min-w-0">
-                    <button aria-label="Back to reports" onClick={() => router.push(reportsBuilderHref())} className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted">
+                    <button aria-label="Back to reports" onClick={() => router.push(preview && client ? reportLibraryHref(client.id) : reportsBuilderHref())} className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted">
                         <ArrowLeft className="h-4 w-4" />
                     </button>
                     <div className="min-w-0">
