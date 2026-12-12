@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { FileText, ChevronRight } from 'lucide-react';
+import { FileText, ChevronRight, ChevronLeft } from 'lucide-react';
 import { PortalLink as Link, usePortalView } from './PortalViewContext';
 import { portalDate, portalToday } from '@/lib/portal/dashboard';
 import { FeedbackThread } from './FeedbackThread';
@@ -16,7 +16,7 @@ export function PortalPending({
     feedback: PortalFeedbackEntry[];
     planId?: string;
 }) {
-    const { readOnly, pilot } = usePortalView();
+    const { readOnly, pilot, clientName } = usePortalView();
     const keyFor = (item: PortalPendingItem) =>
         (item.kind === 'waiting_item' ? 'waiting' : item.kind) + '-' + item.id;
     const [selected, select] = useState('');
@@ -34,7 +34,7 @@ export function PortalPending({
         window.addEventListener('hashchange', sync);
         return () => window.removeEventListener('hashchange', sync);
     }, [pilot]);
-    const active = items.find((i) => keyFor(i) === selected) ?? items[0];
+    const active = items.find((i) => keyFor(i) === selected);
     if (items.length === 0) {
         return (
             <div className="rounded-xl border border-border bg-card p-6">
@@ -48,33 +48,54 @@ export function PortalPending({
     }
 
     return (
-        <div className={pilot ? 'reviewLayout' : undefined}>
+        <div id={pilot ? 'all-approvals' : undefined}>
             {pilot && (
                 <div className="clientDesign">
                     <div className="portal">
                         <div className="pBody">
-                            <article className="pQueue">
-                                <h2>
-                                    Needs your review <span className="counter">{items.length}</span>
-                                </h2>
-                                {items.map((i) => (
-                                    <a
-                                        className="queueLink"
-                                        key={keyFor(i)}
-                                        href={'#' + keyFor(i)}
-                                        aria-current={i === active ? 'true' : undefined}
-                                    >
-                                        <span className="pIcon">
-                                            <FileText />
-                                        </span>
-                                        <div className="grow">
-                                            <strong>{i.title}</strong>
-                                            <small>{i.kind.replaceAll('_', ' ')}</small>
-                                        </div>
-                                        <ChevronRight />
-                                    </a>
-                                ))}
-                            </article>
+                            {active && (
+                                <a className="pLink allApprovals" href="#all-approvals">
+                                    <ChevronLeft />
+                                    All approvals
+                                </a>
+                            )}
+                            <div className="pTitle">
+                                <div>
+                                    <h1>
+                                        {active
+                                            ? active.kind === 'content_review'
+                                                ? 'Content approval'
+                                                : active.kind === 'plan'
+                                                  ? 'Plan approval'
+                                                  : 'Team request'
+                                            : 'Approvals'}
+                                    </h1>
+                                    <p>
+                                        {clientName} · {items.length}{' '}
+                                        {items.length === 1 ? 'request' : 'requests'} awaiting review
+                                    </p>
+                                </div>
+                            </div>
+                            {!active && (
+                                <article className="pQueue">
+                                    <h2>
+                                        Needs your review <span className="counter">{items.length}</span>
+                                    </h2>
+                                    {items.map((i) => (
+                                        <a className="queueLink" key={keyFor(i)} href={'#' + keyFor(i)}>
+                                            <span className="pIcon">
+                                                <FileText />
+                                            </span>
+                                            <div className="grow">
+                                                <strong>{i.title}</strong>
+                                                <small>{i.kind.replaceAll('_', ' ')}</small>
+                                            </div>
+                                            <span className="pPill pending">Ready for review</span>
+                                            <ChevronRight />
+                                        </a>
+                                    ))}
+                                </article>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -130,6 +151,7 @@ export function PortalPending({
                                 <p className="mt-2 text-sm text-muted-foreground">{item.detail}</p>
                             )}
                             <div className="mt-3">
+                                {pilot && <h3 className="mb-3 font-semibold">Your feedback</h3>}
                                 {item.external ? (
                                     readOnly ? (
                                         <p className="text-sm text-muted-foreground">
@@ -138,7 +160,7 @@ export function PortalPending({
                                     ) : (
                                         <a
                                             href={item.href}
-                                            className="text-sm font-medium text-primary hover:underline"
+                                            className="reviewAction text-sm font-medium text-primary hover:underline"
                                         >
                                             Open content review
                                         </a>
@@ -146,7 +168,7 @@ export function PortalPending({
                                 ) : item.kind === 'plan' ? (
                                     <Link
                                         href={item.href}
-                                        className="text-sm font-medium text-primary hover:underline"
+                                        className="reviewAction text-sm font-medium text-primary hover:underline"
                                     >
                                         Review the SEO Plan
                                     </Link>

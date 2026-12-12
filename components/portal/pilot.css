@@ -1271,11 +1271,7 @@
 body:has(.deckRoot dialog[open]) {
     overflow: hidden;
 }
-.portalPilot .reviewLayout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
-    gap: 18px;
-}
+
 .portalPilot .pilotPending > li {
     padding: 26px;
     border-radius: 14px;
@@ -1286,7 +1282,7 @@ body:has(.deckRoot dialog[open]) {
     font-size: 24px;
     letter-spacing: -0.7px;
 }
-.portalPilot .pilotPending > li > div > a {
+.portalPilot .pilotPending .reviewAction {
     display: inline-flex;
     background: #104cfa;
     color: white;
@@ -1306,9 +1302,6 @@ body:has(.deckRoot dialog[open]) {
     padding-inline: 10px;
 }
 @media (max-width: 800px) {
-    .portalPilot .reviewLayout {
-        grid-template-columns: minmax(0, 1fr);
-    }
     .clientDesign .portal .pMast .pNav {
         justify-content: flex-start;
         gap: 4px;
@@ -1426,5 +1419,32 @@ body:has(.deckRoot dialog[open]) {
     }
     .deckRoot .portal .slide + .slide {
         break-before: page;
+    }
+}
+
+.portalPilot .pilotPending > li:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 6px 28px;
+}
+.portalPilot .pilotPending > li > :is(h2, p) {
+    grid-column: 1;
+}
+.portalPilot .pilotPending > li > div {
+    grid-column: 2;
+}
+.portalPilot .pilotPending > li > div.mt-3 {
+    grid-row: 1/5;
+    margin: 0;
+}
+.portalPilot .pilotPending > li > div.mt-3 h3 {
+    color: var(--foreground);
+}
+@media (max-width: 800px) {
+    .portalPilot .pilotPending > li:not([hidden]) {
+        display: block;
+    }
+    .portalPilot .pilotPending > li > div.mt-3 {
+        margin-top: 24px;
     }
 }
