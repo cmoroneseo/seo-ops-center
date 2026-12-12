@@ -142,7 +142,7 @@ function Review({ organizationId, chartsEnabled, client, clients, tasks, linked,
                 ) : card && current.buckets.length ? (
                     <Graph
                         key={days}
-                        stats={stats(card.metrics, card.series, previous?.series)}
+                        stats={stats(card, days, previous)}
                         dates={current.buckets}
                         metric={metric}
                         onMetric={select}

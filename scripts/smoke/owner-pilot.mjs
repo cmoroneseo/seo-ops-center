@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { clientA, clientB, organization } from './mock-supabase.mjs';
 
-function dashboard(url) {
+function dashboard(url, settled) {
     const days = url.searchParams.get('range') === '7d' ? 7 : 28;
     const previous = url.searchParams.get('period') === 'previous';
     const buckets = Array.from({ length: days }, (_, index) =>
@@ -14,9 +14,22 @@ function dashboard(url) {
         previousLabel: 'Previous',
         cards: [clientA, clientB].map(({ id }, i) => ({
             clientId: id,
-            metrics: { clicks: { value: days * (i + 1) } },
+            currentTotals: { days },
+            preliminary: !settled && !previous && i === 0,
+            metrics: { clicks: { value: days * (i + 1), change: 0 } },
             series: { clicks: buckets.map(() => i + 1) },
-            ga4: { mapped: false },
+            ga4: {
+                mapped: i === 0, unavailable: false,
+                metrics: {
+                    sessions: { value: days }, engagementRate: { value: 0 },
+                    organicSessions: { value: previous ? days : days - 1, previous: days, change: previous ? 0 : -1 / days },
+                    keyEvents: { value: 0, previous: 0, change: 0 },
+                },
+                series: {
+                    organicSessions: buckets.map((_, day) => previous || day > 0 ? 1 : null),
+                    keyEvents: buckets.map(() => 0),
+                },
+            },
         })),
     };
 }
@@ -31,6 +44,10 @@ export async function checkPilot(context, { enabled, origin, outDir }) {
     const page = await context.newPage();
     const errors = [];
     const requests = [];
+    let settled = false;
+    let fail = false;
+    let release;
+    const loading = new Promise(resolve => { release = resolve; });
     page.setDefaultTimeout(12000);
     page.on('pageerror', (e) => errors.push(e.message));
     // Record even a one-frame false denial before the charts settle.
@@ -55,7 +72,9 @@ export async function checkPilot(context, { enabled, origin, outDir }) {
                 path.searchParams.get('team') !== organization.id
             )
                 errors.push('Missing pilot or organization scope');
-            return route.fulfill({ json: dashboard(path) });
+            await loading;
+            if (fail) return route.fulfill({ status: 503, body: '' });
+            return route.fulfill({ json: dashboard(path, settled) });
         }
         if (path.pathname === '/api/integrations/status')
             return route.fulfill({ json: { integrations: [] } });
@@ -66,6 +85,12 @@ export async function checkPilot(context, { enabled, origin, outDir }) {
         errors.push('Unexpected request ' + path.pathname);
         await route.abort();
     });
+    let hydrate;
+    const hydration = new Promise(resolve => { hydrate = resolve; });
+    await page.route('**/_next/static/**/*.js', async route => {
+        await hydration;
+        return route.continue();
+    });
     try {
         const button = (name) => page.getByRole('button', { name, exact: true });
         const chart = async (clicks) => {
@@ -74,6 +99,29 @@ export async function checkPilot(context, { enabled, origin, outDir }) {
                 .waitFor();
             assert.equal(await page.evaluate(() => window.falseDenial), false, 'Transient access denial');
         };
+        await page.goto(url + '?client=' + clientA.id, { waitUntil: 'commit' });
+        await page.getByText('Checking access…').waitFor();
+        assert.equal(requests.includes('/api/agency-dashboard'), false);
+        hydrate();
+        await page.getByText('Loading performance…').waitFor();
+        release();
+        await chart(28);
+        for (const days of [28, 7]) {
+            await page.getByLabel('Date range').selectOption(String(days));
+            await chart(days);
+            await page.getByRole('button', { name: /Organic clicks.*Preliminary data/ }).waitFor();
+            await button('Analytics').click();
+            await page.getByText(`Partial comparison · current ${days - 1}/${days}, previous ${days}/${days} days`).waitFor();
+            await page.getByRole('button', { name: /Key events · all channels 0 Unchanged/ }).waitFor();
+            await button('Search Console').click();
+        }
+        settled = true;
+        fail = true;
+        await page.getByLabel('Date range').selectOption('28');
+        await page.getByRole('alert').filter({ hasText: 'Could not load performance' }).waitFor();
+        fail = false;
+        await button('Retry').click();
+        await page.getByRole('button', { name: /Organic clicks 28 Unchanged/ }).waitFor();
         async function checkClient(client, counts) {
             const heading = page.getByRole('heading', { level: 1, name: client.name, exact: true });
             await heading.waitFor();
@@ -89,7 +137,11 @@ export async function checkPilot(context, { enabled, origin, outDir }) {
             await checkClient(client, counts);
             assert.equal(await button('Analytics').getAttribute('aria-pressed'), 'true');
             assert.equal(await page.getByLabel('Date range').inputValue(), '7');
-            await page.getByText(/Choose a GA4 property/).waitFor();
+            if (client.id === clientA.id) {
+                await page.getByText('Partial comparison · current 6/7, previous 7/7 days').waitFor();
+            } else {
+                await page.getByText(/Choose a GA4 property/).waitFor();
+            }
         }
         await page.goto(url + '?client=' + clientA.id + '&range=bogus&panel=unknown');
         await chart(28);
@@ -131,6 +183,8 @@ export async function checkPilot(context, { enabled, origin, outDir }) {
         assert.deepEqual(errors, []);
         console.log('PASS owner pilot access, chart loading, client switching and read-only integrations');
     } finally {
+        hydrate();
+        release();
         await page.close();
     }
 }

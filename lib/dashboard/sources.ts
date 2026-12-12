@@ -102,17 +102,23 @@ export function analyticsStats(ga: Ga4CardView, days: number, prior?: Ga4CardVie
     return analyticsMetrics.map((key) => {
         const m = ga.metrics[key],
             a = ga.series[key];
-        const complete =
-            prior?.mapped &&
-            !prior.unavailable &&
-            [a, prior.series[key]].every(
-                (list) => list.length === days && list.every((n) => n != null && Number.isFinite(n)),
-            );
+        const b = prior?.mapped && !prior.unavailable ? prior.series[key] : [];
+        const measured = (series: typeof a) => series.filter(Number.isFinite).length;
+        const currentDays = measured(a);
+        const previousDays = measured(b);
+        const status = !currentDays ? 'No current measurements'
+            : !previousDays ? 'Previous period unavailable'
+            : currentDays !== days || previousDays !== days
+              ? `Partial comparison · current ${currentDays}/${days}, previous ${previousDays}/${days} days`
+              : ga.changeNote || (m.change == null
+                    ? m.previous === 0 ? 'Previous period was zero' : 'Comparison unavailable'
+                    : null);
         return {
             value: m.value,
-            delta: complete && !ga.changeNote && m.change != null ? m.change * 100 : null,
+            delta: !status && m.change != null ? m.change * 100 : null,
+            status,
             a,
-            b: prior?.mapped && !prior.unavailable ? prior.series[key] : [],
+            b,
         };
     });
 }

@@ -38,6 +38,7 @@ export function inspection(label, index, count, description, select) {
 }
 export function Delta({ value: v, position = false }) {
     if (v == null || !Number.isFinite(v)) return <span>—</span>;
+    if (v === 0) return <span>Unchanged</span>;
     return (
         <span className={'delta ' + (v < 0 !== position ? 'down' : '')}>
             {v < 0 ? '↘' : '↗'} {v > 0 ? '+' : ''}
@@ -107,7 +108,7 @@ export function Graph({ analytics = false, stats, dates, metric: m, onMetric, pr
     return (
         <article className="performanceChart">
             <div className="metrics">
-                {stats.map(({ value, delta }, i) => {
+                {stats.map(({ value, delta, status }, i) => {
                     const Icon = analytics ? [Chart, Target][i] : [MousePointer2, Eye, Chart, Target][i];
                     return (
                         <button
@@ -130,7 +131,7 @@ export function Graph({ analytics = false, stats, dates, metric: m, onMetric, pr
                                             ? value.toFixed(1)
                                             : fmt(value)}
                                 </b>
-                                <Delta value={delta} position={i === 2} />
+                                {status ? <small>{status}</small> : <Delta value={delta} position={i === 2} />}
                             </div>
                         </button>
                     );
@@ -264,9 +265,9 @@ export function Graph({ analytics = false, stats, dates, metric: m, onMetric, pr
                                         <b className="push">{display(v[h])}</b>
                                     </div>
                                 ))}
-                                {compare && a[h] != null && b[h] != null && (
+                                {compare && !stats[m].status && a[h] != null && b[h] != null && (
                                     <Delta
-                                        value={m === 2 ? a[h] - b[h] : 100 * (a[h] / b[h] - 1)}
+                                        value={m === 2 ? a[h] - b[h] : a[h] === b[h] ? 0 : 100 * (a[h] / b[h] - 1)}
                                         position={m === 2}
                                     />
                                 )}

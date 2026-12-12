@@ -116,7 +116,7 @@ test('the portfolio keeps gaps honest and compares only clients with both period
                 previous: totals(100, 800, 12, 7),
                 series: [{ bucket: '2026-10-01', clicks: 80, impressions: 1000, positionWeight: 10000 }],
                 queries: [{ query: 'emergency plumber', clicks: 40 }, { query: 'drain cleaning', clicks: 20 }],
-                incomplete: false,
+                incomplete: true,
             },
             {
                 clientId: 'first',
@@ -142,6 +142,8 @@ test('the portfolio keeps gaps honest and compares only clients with both period
     assert.match(model.summary, /imported /);
 
     const paired = model.cards.find(card => card.clientId === 'paired')!;
+    assert.equal(paired.preliminary, true);
+    assert.equal(model.cards.find(card => card.clientId === 'first')?.preliminary, false);
     assert.equal(paired.reason, null);
     assert.equal(paired.metrics.clicks.value, 80);
     assert.equal(paired.metrics.ctr.value, 0.08);
