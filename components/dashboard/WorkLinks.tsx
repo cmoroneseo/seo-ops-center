@@ -27,6 +27,12 @@ export function WorkLinks({
         <nav aria-label="Related work" className="ops-work-links">
             {client && (
                 <>
+                    {tags?.some((tag) => /^semrush-[a-f0-9]{32}$/.test(tag)) && (
+                        <Link href={client + '?tab=keyword-rankings'}>
+                            <ListChecks />
+                            Keyword rankings
+                        </Link>
+                    )}
                     {links.brief && (
                         <Link href={links.brief}>
                             <ListChecks />

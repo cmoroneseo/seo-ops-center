@@ -5,6 +5,7 @@ import { useContext } from 'react';
 import type { WorkDraft } from '@/lib/dashboard/workflow';
 import {SearchView} from '@/components/approved/SearchView';
 import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
+import { RankingReview } from '@/components/approved/RankingReview';
 import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
 import { downloadCsv } from '@/lib/reports/download-csv';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react';
@@ -708,13 +709,25 @@ export default function ClientDetailPage() {
             )}
 
             {activeTab === 'keyword-rankings' && client.organizationId === organization?.id && (
+                pilot && canEditContent(membership?.role) && !memberLoading ? (
+                    <RankingReview
+                        key={`${organization.id}:${client.id}`}
+                        organizationId={organization.id}
+                        clientId={client.id}
+                        clientName={client.clientName}
+                        site={client.domain ?? undefined}
+                        download={downloadCsv}
+                        revision={activityRefreshKey}
+                        create={draft => { setWorkDraft(draft); setIsCreateTaskOpen(true); }}
+                    />
+                ) : memberLoading ? <p role="status">Checking ranking access…</p> :
                 <SemrushPositionTracking
                     key={`${organization.id}:${client.id}`}
                     organizationId={organization.id}
                     clientId={client.id}
                     clientName={client.clientName}
                     site={client.domain ?? undefined}
-                    viewer={membership?.role === 'viewer'}
+                    viewer={pilot ? !canEditContent(membership?.role) : membership?.role === 'viewer'}
                     download={downloadCsv}
                 />
             )}

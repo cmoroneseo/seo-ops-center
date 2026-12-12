@@ -416,3 +416,226 @@
     justify-content: space-between;
   }
 }
+
+@scope (.approved .rankShell) {
+  :scope {
+    display: grid;
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  .rankReview > h2,
+  .rankTools,
+  .rankModes,
+  .rankTools label,
+  .rankPager,
+  .rankReview a,
+  .rankPager button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .rankReview h2 {
+    justify-content: space-between;
+  }
+  .rankReview h2 span,
+  .rankReview small,
+  .rankReview p,
+  .rankPager,
+  .rankModes button {
+    color: var(--prototype-muted);
+    font-size: 13px;
+    letter-spacing: 0;
+    font-weight: 500;
+    line-height: 1.55;
+  }
+  .rankReview p,
+  .rankTools {
+    padding: 0 20px 16px;
+  }
+  .rankReview p[role='alert'] {
+    color: var(--danger);
+  }
+  .rankReview a:not(.action),
+  .rankReview p button {
+    color: var(--brand);
+    letter-spacing: 0;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .rankTools {
+    gap: 12px;
+  }
+  .rankTools a:first-of-type {
+    margin-left: auto;
+  }
+  .rankFile {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .rankFile input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .rankFile:focus-within {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  .rankTools label:not(.rankFile) {
+    border: 1px solid var(--line);
+    padding: 9px 12px;
+    border-radius: 9px;
+    color: var(--prototype-muted);
+    flex: 1 1 235px;
+    flex-wrap: nowrap;
+  }
+  .rankTools input[type='search'] {
+    background: transparent;
+    color: var(--ink);
+    width: 100%;
+    min-width: 0;
+    font-size: 14px;
+  }
+  .rankModes {
+    gap: 4px;
+  }
+  .rankModes button,
+  .rankPager button {
+    padding: 9px;
+    border-radius: 8px;
+  }
+  .rankModes b {
+    margin-left: 3px;
+  }
+  .rankModes button[aria-pressed='true'],
+  .rankModes button:hover,
+  .rankPager button:not(:disabled):hover {
+    color: var(--brand);
+    background: var(--soft);
+  }
+  .rankLine {
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(125px, 22%) auto;
+    align-items: center;
+    padding: 15px 20px;
+    gap: 14px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .rankLine small {
+    display: block;
+    margin-top: 3px;
+  }
+  .rankMove small[data-up='yes'] {
+    color: var(--success);
+  }
+  .rankMove small[data-up='no'] {
+    color: var(--danger);
+  }
+  .rankLine .action {
+    min-width: 126px;
+    justify-content: center;
+  }
+  .rankPager {
+    border-top: 1px solid var(--line);
+    padding: 10px 15px;
+    justify-content: flex-end;
+  }
+  .rankReview button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  @media (max-width: 720px) {
+    .rankLine {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding: 13px;
+      gap: 10px;
+    }
+    .rankLine > div:first-child {
+      grid-column: 1/-1;
+    }
+    .rankTools,
+    .rankReview p {
+      padding-inline: 13px;
+    }
+    .rankTools a:first-of-type {
+      margin-left: 0;
+    }
+    .rankModes button {
+      padding: 7px;
+    }
+  }
+}
+@scope (.approved .rankShell) {
+  .rankDistribution {
+    margin: 4px 20px 20px;
+    color: var(--prototype-muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rankSeries {
+    display: grid;
+    grid-template-columns: 90px 1fr;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .rankSeries div {
+    display: flex;
+    overflow: hidden;
+    border-radius: 4px;
+    height: 12px;
+  }
+  .rankSeries i + i {
+    border-left: 2px solid var(--surface);
+  }
+  .rankDistribution [data-band='0'] {
+    background: var(--teal);
+  }
+  .rankDistribution [data-band='1'] {
+    background: var(--series);
+  }
+  .rankDistribution [data-band='2'] {
+    background: var(--violet);
+  }
+  .rankDistribution [data-band='3'] {
+    background: var(--prototype-muted);
+  }
+  .rankDistribution [data-band='4'] {
+    background: var(--track);
+  }
+  .rankDistribution figcaption,
+  .rankDistribution figcaption span {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .rankDistribution figcaption {
+    gap: 8px 20px;
+    padding-top: 6px;
+  }
+  .rankDistribution figcaption i {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+  }
+  .rankDistribution figcaption b {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  @media (max-width: 580px) {
+    .rankDistribution {
+      margin-inline: 13px;
+      font-size: 12px;
+    }
+    .rankDistribution figcaption {
+      gap: 6px 13px;
+    }
+  }
+}
