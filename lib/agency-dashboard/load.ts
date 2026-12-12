@@ -3,6 +3,7 @@ import 'server-only';
 import { bingWebmasterEnabled } from '@/lib/bing/flags';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { parseAgencyAggregate, parseTopQueries, QUERY_GAP_LABEL } from './aggregate';
+import { analyticsOnly } from './analytics-only';
 import { ga4CardsEnabled } from './ga4-flag';
 import {
     attachGa4Dashboard,
@@ -95,6 +96,7 @@ export async function loadAgencyDashboard(
         return { ok: false, status: 500, error: 'Could not load the dashboard.' };
     }
     const asOf = text(asOfResult.data)?.slice(0, 10) ?? (asOfResult.data instanceof Date ? asOfResult.data.toISOString().slice(0, 10) : null);
+    const activeIds = clients.rows.map(row => text(row.id)).filter((id): id is string => !!id);
     if (!asOf) {
         const dashboard = assembleDashboard({
             range,
@@ -104,7 +106,22 @@ export async function loadAgencyDashboard(
             aggregates: [],
             freshness: { latestDataDate: null, latestImportedAt: null, settling: false },
         });
-        return { ok: true, dashboard: await finish(admin, organizationId, null, dashboard) };
+        const result = await finish(admin, organizationId, null, dashboard);
+        if (ga4CardsEnabled(process.env) && (range === '7d' || range === '28d')) {
+            // A team without any GSC history has no shared search date. Use the
+            // last stored Analytics day only for the Analytics panel.
+            try {
+                const latest = await admin.from('ga4_history_days').select('day')
+                    .eq('organization_id', organizationId).order('day', { ascending: false }).limit(1).maybeSingle();
+                if (latest.data?.day) {
+                    const current = dashboardWindow(range, latest.data.day);
+                    const window = previous ? dashboardWindow(range, current.previous.end) : current;
+                    const ga4 = await loadGa4Input(admin, organizationId, window);
+                    if (ga4) result.analyticsOnly = analyticsOnly(activeIds, [], window, ga4);
+                }
+            } catch { /* Analytics is optional. Preserve the search response. */ }
+        }
+        return { ok: true, dashboard: result };
     }
 
     const current = dashboardWindow(range, asOf);
@@ -142,7 +159,11 @@ export async function loadAgencyDashboard(
         freshness: parsed.freshness,
     });
     const [bing, ga4] = await Promise.all([bingPromise, ga4Promise]);
-    return { ok: true, dashboard: applySideSources(dashboard, bing, ga4) };
+    const result = applySideSources(dashboard, bing, ga4);
+    if (ga4 && (range === '7d' || range === '28d')) {
+        result.analyticsOnly = analyticsOnly(activeIds, result.cards.map(card => card.clientId), window, ga4);
+    }
+    return { ok: true, dashboard: result };
 }
 
 function applySideSources(dashboard: DashboardModel, bing: BingAttachInput | null, ga4: Ga4AttachInput | null): DashboardModel {

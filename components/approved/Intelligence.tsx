@@ -1,5 +1,6 @@
 'use client';
 import { useState, type ReactNode } from 'react';
+import { sourceHref } from '@/lib/dashboard/sources';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Plus, ListChecks, FileText, Activity, TrendingDown } from 'lucide-react';
 import type { Task, ClientProject, SiteInventoryPayload, TopicalMapRecord } from '@/lib/types';
@@ -653,9 +654,11 @@ export function Recommendations({
     card,
     health,
     days,
+    evidence,
 }: {
     ctx: Context;
     card?: DashboardModel['cards'][number];
+    evidence?: string;
     health?: SiteInventoryPayload['health'];
     days: number;
 }) {
@@ -705,6 +708,23 @@ export function Recommendations({
             },
         });
     }
+
+    if (evidence)
+        add({
+            label: 'Review Analytics',
+            reason: evidence,
+            icon: <TrendingDown />,
+            open: () => router.push(sourceHref(client.id, 'analytics', days)),
+            draft: {
+                clientId: client.id,
+                category: 'strategy',
+                title: 'Investigate the decline in GA4 key events',
+                tags: ['ga4-key-events', 'search-window-' + days + 'd'],
+                description:
+                    evidence +
+                    '. Check event coverage and the channel mix in GA4. Compare the Event report with Tag Manager before changing the campaign. These totals do not establish which channel changed.',
+            },
+        });
     for (const c of health?.categories ?? []) {
         if (!c.deductions.length) continue;
         add({
@@ -806,8 +826,9 @@ export function Recommendations({
             })}
             {!visible.length && <p className="empty">No matching recommendations from the available data.</p>}
             <p className="foot">
-                Based on measured search declines, crawl findings and approved or in-progress content missing
-                an outline. Completed refers to the task. Recheck the source to verify the result.
+                Based on search declines, Analytics changes, crawl findings and approved or in-progress
+                content missing an outline. Completed refers to the task. Recheck the source to verify the
+                result.
             </p>
         </article>
     );

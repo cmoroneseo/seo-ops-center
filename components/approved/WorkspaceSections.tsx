@@ -16,6 +16,9 @@ import {
     type WorkDraft,
 } from '@/lib/dashboard/workflow';
 import { Progress } from './ClientNav';
+import type { ReportSectionsField } from '@/lib/reports/blocks';
+import { analyticsFor, measurementIssue } from '@/lib/dashboard/sources';
+import { eventSummary } from '@/lib/dashboard/events';
 import { Deck } from '../portal/CampaignDeck';
 import { Competitors, Visibility, Recommendations } from './Intelligence';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
@@ -46,7 +49,15 @@ const titles = [
     'Recommendations',
 ];
 type Reports = {
-    reports: { id: string; client_id: string; title: string; report_month: string; status: string }[];
+    reports: {
+        id: string;
+        client_id: string;
+        title: string;
+        report_month: string;
+        status: string;
+        sections?: ReportSectionsField;
+        organization_id?: string;
+    }[];
 };
 type Resource = {
     plan?: CampaignPlan | null;
@@ -64,6 +75,7 @@ type Props = {
     tasks: Task[] | null;
     create?: (draft?: WorkDraft) => void;
     model?: DashboardModel;
+    prior?: DashboardModel;
     children: ReactNode;
     days: number;
 };
@@ -76,6 +88,7 @@ export function WorkspaceSections({
     tasks,
     create,
     model,
+    prior,
     children,
     days,
 }: Props) {
@@ -137,7 +150,11 @@ export function WorkspaceSections({
                             await read<Reports>(
                                 '/api/reports?orgId=' + encodeURIComponent(org) + '&clientId=' + id,
                             )
-                        ).reports.filter((r) => r.client_id === client.id),
+                        ).reports.filter(
+                            (r) =>
+                                r.client_id === client.id &&
+                                (!r.organization_id || r.organization_id === org),
+                        ),
                     };
                 default:
                     return { topics: await topicsForClient() };
@@ -153,6 +170,8 @@ export function WorkspaceSections({
             });
         return () => controller.abort();
     }, [client.id, id, org, view, attempt]);
+    const { ga, dates: gaDates } = analyticsFor(model, client.id);
+    const previousGa = analyticsFor(prior, client.id).ga;
     const card = model?.cards.find((c) => c.clientId === client.id);
     const plan = data?.plan;
     const phases = plan?.phases ?? [];
@@ -243,6 +262,21 @@ export function WorkspaceSections({
                                 ' days.'}
                     </p>
                 </article>
+                {ga?.mapped && !ga.unavailable && (
+                    <article className="pReport">
+                        <h2>Google Analytics 4 · {gaDates?.currentLabel}</h2>
+                        <p>
+                            Organic sessions ·{' '}
+                            {ga.metrics.organicSessions.value?.toLocaleString('en-US') ?? '—'} &nbsp; · &nbsp;
+                            Key events across all channels ·{' '}
+                            {ga.metrics.keyEvents.value?.toLocaleString('en-US') ?? '—'}
+                        </p>
+                        <p>
+                            {ga.series.organicSessions.filter((n) => n != null).length} of {days} days with
+                            organic session data
+                        </p>
+                    </article>
+                )}
                 {children || (
                     <article>
                         <p className="empty">Search performance is unavailable for this period.</p>
@@ -258,20 +292,26 @@ export function WorkspaceSections({
                             Report builder <ArrowUpRight />
                         </button>
                     </h2>
-                    {data.reports?.map((r) => (
-                        <button
-                            key={r.id}
-                            className="record"
-                            onClick={() => router.push('/reports/' + encodeURIComponent(r.id))}
-                        >
-                            <FileText />
-                            <strong className="grow">{r.title}</strong>
-                            <small>
-                                {r.report_month} · {r.status}
-                            </small>
-                            <ChevronRight />
-                        </button>
-                    ))}
+                    {data.reports?.map((r) => {
+                        const snapshot = eventSummary(r.sections, r.report_month);
+                        return (
+                            <button
+                                key={r.id}
+                                className="record"
+                                onClick={() => router.push('/reports/' + encodeURIComponent(r.id))}
+                            >
+                                <FileText />
+                                <span className="grow">
+                                    <strong>{r.title}</strong>
+                                    {snapshot && <small className="block">{snapshot}</small>}
+                                </span>
+                                <small>
+                                    {r.report_month} · {r.status}
+                                </small>
+                                <ChevronRight />
+                            </button>
+                        );
+                    })}
                     {!data.reports?.length && <p className="empty">No saved reports for this client.</p>}
                 </article>
             </div>
@@ -625,7 +665,15 @@ export function WorkspaceSections({
             )}
             {view === 3 && <Competitors ctx={ctx} rivals={data.topics?.map?.seedInput?.rivals ?? []} />}
             {view === 4 && <Visibility ctx={ctx} ai={ai} retry={() => retry((n) => n + 1)} />}
-            {view === 5 && <Recommendations ctx={ctx} card={card} health={health} days={days} />}
+            {view === 5 && (
+                <Recommendations
+                    ctx={ctx}
+                    card={card}
+                    health={health}
+                    days={days}
+                    evidence={measurementIssue(ga, days, previousGa)}
+                />
+            )}
         </div>
     );
 }

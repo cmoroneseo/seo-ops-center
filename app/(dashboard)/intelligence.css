@@ -236,3 +236,183 @@
     }
   }
 }
+
+@scope (.approved) {
+  .sourceTabs,
+  .sourceView h2,
+  .sourceView a,
+  .sourceView h2 button,
+  .sourceTabs > button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sourceTabs {
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    margin: 0 0 18px;
+  }
+  .sourceTabs .uiChoice {
+    margin-right: auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .sourceView {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+    margin-bottom: 18px;
+  }
+  .sourceView article {
+    min-width: 0;
+  }
+  .sourceView h2 {
+    flex-wrap: wrap;
+  }
+  .sourceView h2 .push,
+  .sourceView a,
+  .sourceTabs > button {
+    color: var(--brand);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .sourceView p {
+    padding: 0 22px 18px;
+    color: var(--prototype-muted);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .sourceView h2 .push:disabled {
+    color: var(--prototype-muted);
+  }
+  .sourceView .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sourceView .metrics button {
+    padding: 16px 22px;
+  }
+  .sourceSummary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0 22px 20px;
+    gap: 12px;
+  }
+  .sourceSummary span,
+  .sourceRow small {
+    display: block;
+    font-size: 13px;
+    color: var(--prototype-muted);
+    margin: 4px 0;
+  }
+  .sourceSummary strong {
+    font-size: 22px;
+    letter-spacing: -0.6px;
+  }
+  .sourceRow {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 22px minmax(160px, 1fr) minmax(128px, 0.5fr) 150px 60px;
+    gap: 12px;
+    padding: 16px 22px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+  }
+  .sourceRow > svg {
+    color: var(--prototype-muted);
+  }
+  .sourceRow > span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--prototype-muted);
+    font-weight: 550;
+    font-size: 13px;
+  }
+  .sourceRow > span:before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    background: currentColor;
+    border-radius: 50%;
+  }
+  .sourceRow > span[data-tone='good'] {
+    color: var(--success);
+  }
+  .sourceRow > span[data-tone='warn'] {
+    color: var(--warning);
+  }
+  .sourceRow + p {
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  @media (max-width: 1050px) {
+    .sourceRow {
+      grid-template-columns: 20px minmax(0, 1fr) auto;
+      gap: 10px;
+      padding: 16px;
+    }
+    .sourceRow > a:first-of-type {
+      grid-column: 2;
+    }
+    .sourceRow > a:last-of-type:not(:first-of-type) {
+      justify-self: end;
+    }
+    .sourceRow > span {
+      justify-self: end;
+    }
+  }
+  @media (max-width: 580px) {
+    .sourceSummary {
+      padding: 0 14px 16px;
+      gap: 8px;
+    }
+    .sourceSummary strong {
+      font-size: 18px;
+    }
+    .sourceSummary span {
+      font-size: 12px;
+    }
+    .sourceView p {
+      padding-inline: 14px;
+    }
+    .sourceView .metrics button {
+      padding: 12px;
+    }
+    .sourceView .metrics button .flex {
+      flex-wrap: wrap;
+    }
+    .sourceRow {
+      grid-template-columns: minmax(0, 1fr) auto;
+      font-size: 13px;
+    }
+    .sourceRow > svg {
+      display: none;
+    }
+    .sourceRow > a:first-of-type {
+      grid-column: 1;
+    }
+    .sourceRow > span {
+      font-size: 12px;
+    }
+    .sourceTabs .uiChoice button {
+      font-size: 12px;
+      padding: 8px;
+    }
+  }
+}
+@scope (.approved) {
+  .bcLinkLabel {
+    color: var(--prototype-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .sourceView .metrics .flex {
+    gap: 6px;
+  }
+  .sourceView .metrics button {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+}

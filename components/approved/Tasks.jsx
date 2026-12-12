@@ -135,6 +135,7 @@ export function Tasks({
     Logo,
     allowed = undefined,
     large = false,
+    linkedOnly = false,
     startPeriod = 0,
 }) {
     const [extra, filterMore] = useState({ ...baseline, period: startPeriod });
@@ -273,7 +274,7 @@ export function Tasks({
         scope: pool,
         large,
         statusFor,
-        filterKey: JSON.stringify([selectedClient, filter, query, priority, owner, extra]),
+        filterKey: JSON.stringify([linkedOnly, selectedClient, filter, query, priority, owner, extra]),
         apply: (f) => {
             if (f.clients.length) {
                 setClient(-1);
@@ -332,6 +333,7 @@ export function Tasks({
                     )}
                     <button onClick={() => edit(t)} className={t.done ? 'done' : ''}>
                         {t.title}
+                        {t.basecampTodoId && <small className="bcLinkLabel"> · Basecamp</small>}
                     </button>
                 </div>
                 {(board || !hidden.includes(1)) && (

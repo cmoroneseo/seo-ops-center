@@ -39,6 +39,12 @@ export function WorkLinks({
                             Technical audit
                         </Link>
                     )}
+                    {links.analytics && (
+                        <Link href={links.analytics}>
+                            <ListChecks />
+                            Analytics evidence
+                        </Link>
+                    )}
                     {links.priority && (
                         <Link href={links.priority}>
                             <ListChecks />

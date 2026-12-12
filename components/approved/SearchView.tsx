@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { Analytics, Connections } from './Sources';
+import { sourceHref } from '@/lib/dashboard/sources';
 import { clientSectionHref } from '@/lib/dashboard/work';
 import type { WorkDraft } from '@/lib/dashboard/workflow';
 import { Priorities } from './Priorities';
@@ -80,8 +82,13 @@ function useSearch(id: string, days: number, compare: boolean) {
                         current,
                         prior:
                             prior &&
-                            prior.buckets.length === current.buckets.length &&
-                            prior.buckets[prior.buckets.length - 1] < current.buckets[0]
+                            ((prior.buckets.length === current.buckets.length &&
+                                prior.buckets[prior.buckets.length - 1] < current.buckets[0]) ||
+                                (!current.buckets.length &&
+                                    prior.analyticsOnly &&
+                                    current.analyticsOnly &&
+                                    prior.analyticsOnly.buckets[prior.analyticsOnly.buckets.length - 1] <
+                                        current.analyticsOnly.buckets[0]))
                                 ? prior
                                 : undefined,
                     });
@@ -161,6 +168,8 @@ export function SearchView({
     }
     const base = id ? '/workspace/' + encodeURIComponent(id) : '';
     const view = id ? Math.max(0, sections.indexOf(query.get('studio') ?? '')) : 0;
+    const source = !view && id ? query.get('source') : null;
+    const panel = source === 'analytics' || source === 'connections' ? source : 'search';
     function visit(i: number, record?: string) {
         if (i === 10) return router.push('/tasks?client=' + encodeURIComponent(id!));
         if (i === 11) return router.push(base + '?tab=deliverables');
@@ -239,11 +248,13 @@ export function SearchView({
                                     value={id}
                                     onChange={(e) =>
                                         router.push(
-                                            clientSectionHref(
-                                                e.target.value,
-                                                view ? sections[view] : undefined,
-                                                days,
-                                            ),
+                                            panel !== 'search'
+                                                ? sourceHref(e.target.value, panel, days)
+                                                : clientSectionHref(
+                                                      e.target.value,
+                                                      view ? sections[view] : undefined,
+                                                      days,
+                                                  ),
                                         )
                                     }
                                 >
@@ -264,7 +275,7 @@ export function SearchView({
                         )}
                     </h1>
                     <div className="push" />
-                    {enabled && (!view || view === 12) && (
+                    {enabled && panel !== 'connections' && (!view || view === 12 || view === 5) && (
                         <div className="range">
                             <Calendar />
                             Last {days} days
@@ -333,6 +344,7 @@ export function SearchView({
                         tasks={clientTasks}
                         create={create}
                         model={current}
+                        prior={prior}
                         days={days}
                     >
                         {card && current && current.buckets.length > 0 && (
@@ -350,23 +362,33 @@ export function SearchView({
                 ) : (
                     <>
                         {id && (
-                            <>
-                                <div className="analysisTabs">
-                                    <div className="uiChoice">
+                            <div className="sourceTabs">
+                                <div className="uiChoice" role="group" aria-label="Client data">
+                                    {(['search', 'analytics', 'connections'] as const).map((key, i) => (
                                         <button
-                                            aria-pressed="true"
-                                            onClick={() => router.push(base + '?tab=insights')}
+                                            key={key}
+                                            aria-pressed={panel === key}
+                                            onClick={() =>
+                                                router.push(
+                                                    key === 'search'
+                                                        ? clientSectionHref(id, undefined, days)
+                                                        : sourceHref(id, key, days),
+                                                )
+                                            }
                                         >
-                                            Performance
+                                            {['Search Console', 'Analytics', 'Integrations'][i]}
                                         </button>
-                                        <button onClick={() => router.push(base + '?tab=keyword-rankings')}>
-                                            Opportunities
-                                        </button>
-                                    </div>
+                                    ))}
                                 </div>
-                            </>
+                                <button onClick={() => router.push(base + '?tab=insights')}>
+                                    Search insights <ArrowUpRight />
+                                </button>
+                                <button onClick={() => router.push(base + '?tab=keyword-rankings')}>
+                                    Keyword rankings <ArrowUpRight />
+                                </button>
+                            </div>
                         )}
-                        {failed && (
+                        {failed && panel !== 'connections' && (
                             <p role="alert">
                                 Search performance unavailable. <button onClick={retry}>Retry</button>
                             </p>
@@ -391,7 +413,24 @@ export function SearchView({
                             </>
                         ) : (
                             <>
-                                {enabled &&
+                                {id && panel === 'connections' ? (
+                                    <Connections
+                                        key={organization?.id + ':' + id}
+                                        id={id}
+                                        org={organization?.id ?? ''}
+                                        tasks={clientTasks}
+                                        days={days}
+                                    />
+                                ) : id && panel === 'analytics' ? (
+                                    <Analytics
+                                        id={id}
+                                        model={current}
+                                        prior={prior}
+                                        days={days}
+                                        loading={enabled && !current && !failed}
+                                    />
+                                ) : (
+                                    enabled &&
                                     !failed &&
                                     (current && current.buckets.length && (!client || card) ? (
                                         <Graph
@@ -411,7 +450,8 @@ export function SearchView({
                                                     : 'Loading search performance…'}
                                             </p>
                                         </article>
-                                    ))}
+                                    ))
+                                )}
                                 <div className={id ? 'split' : 'split overviewSplit'}>
                                     {!id ? (
                                         <article>

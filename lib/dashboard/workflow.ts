@@ -1,3 +1,4 @@
+import { sourceHref } from './sources';
 import type { Task } from '../types';
 
 export type WorkDraft = {
@@ -61,7 +62,8 @@ export function evidenceLinks(clientId: string, tags: string[] = []) {
     return {
         brief: brief && base + 'briefs&record=' + encodeURIComponent(brief),
         audit: category && base + 'audit&record=' + encodeURIComponent(category),
-        recommendations: signal && base + 'recommendations&days=' + days,
+        analytics: tags.includes('ga4-key-events') ? sourceHref(clientId, 'analytics', days) : undefined,
+        recommendations: (signal || tags.includes('ga4-key-events')) && base + 'recommendations&days=' + days,
         priority: signal && prioritiesHref(clientId, days, signal),
     };
 }

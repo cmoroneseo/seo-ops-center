@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { Tasks, Button } from './Tasks';
 import type { Task, ClientProject } from '@/lib/types';
@@ -49,6 +49,13 @@ export function TaskHub({
     clientFilter: string | null;
 }) {
     const router = useRouter();
+    const linkedOnly = useSearchParams().get('basecamp') === 'linked';
+    function toggleBasecamp() {
+        const url = new URL(window.location.href);
+        if (linkedOnly) url.searchParams.delete('basecamp');
+        else url.searchParams.set('basecamp', 'linked');
+        window.history.replaceState(null, '', url);
+    }
     const [filter, setFilter] = useState(filters[initial ?? ''] ?? 'Open');
     const [error, report] = useState('');
     const busy = useRef(false);
@@ -169,6 +176,14 @@ export function TaskHub({
                     </Button>
                 )}
             </div>
+            {(linkedOnly || rows.some((row) => row.basecampTodoId && (client < 0 || row.c === client))) && (
+                <div className="tabs">
+                    <button aria-pressed={linkedOnly} onClick={toggleBasecamp}>
+                        {linkedOnly ? 'Show all task sources' : 'Show Basecamp links only'}
+                    </button>
+                    {linkedOnly && <span role="status">Linked to Basecamp</span>}
+                </div>
+            )}
             {relatedId && (
                 <div className="tabs">
                     <button
@@ -190,7 +205,8 @@ export function TaskHub({
                     classic={classic}
                     ids={ids}
                     tasks={rows}
-                    scope={rows}
+                    linkedOnly={linkedOnly}
+                    scope={linkedOnly ? rows.filter((t) => t.basecampTodoId) : rows}
                     c={client}
                     names={names}
                     owners={owners}

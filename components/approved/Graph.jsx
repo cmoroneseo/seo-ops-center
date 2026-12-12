@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { MousePointer2, Eye, ChartNoAxesColumnIncreasing as Chart, Target, Pin, PinOff } from 'lucide-react';
-const labels = ['Organic clicks', 'Impressions', 'Avg. position', 'CTR'];
+const searchLabels = ['Organic clicks', 'Impressions', 'Avg. position', 'CTR'];
 export const fmt = (v) => (v == null ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: 1 }));
 export function inspection(label, index, count, description, select) {
     return {
@@ -46,7 +46,8 @@ export function Delta({ value: v, position = false }) {
         </span>
     );
 }
-export function Graph({ stats, dates, metric: m, onMetric, previousLabel, currentLabel }) {
+export function Graph({ analytics = false, stats, dates, metric: m, onMetric, previousLabel, currentLabel }) {
+    const labels = analytics ? ['Organic sessions', 'Key events · all channels'] : searchLabels;
     const days = dates.length;
     const date = (i) =>
         new Date(dates[i + days - 1] + 'T12:00:00').toLocaleDateString('en-US', {
@@ -107,7 +108,7 @@ export function Graph({ stats, dates, metric: m, onMetric, previousLabel, curren
         <article className="performanceChart">
             <div className="metrics">
                 {stats.map(({ value, delta }, i) => {
-                    const Icon = [MousePointer2, Eye, Chart, Target][i];
+                    const Icon = analytics ? [Chart, Target][i] : [MousePointer2, Eye, Chart, Target][i];
                     return (
                         <button
                             key={i}
@@ -136,7 +137,9 @@ export function Graph({ stats, dates, metric: m, onMetric, previousLabel, curren
                 })}
             </div>
             {best < 0 || days < 2 ? (
-                <p className="empty">No search data for this period.</p>
+                <p className="empty">
+                    {analytics ? 'No Analytics data for this period.' : 'No search data for this period.'}
+                </p>
             ) : (
                 <>
                     <div
