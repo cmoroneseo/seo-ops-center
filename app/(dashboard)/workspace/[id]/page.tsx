@@ -1,5 +1,8 @@
 'use client';
 
+import Link from 'next/link';
+import { useContext } from 'react';
+import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
 import { downloadCsv } from '@/lib/reports/download-csv';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react';
@@ -94,6 +97,7 @@ import { canEditContent } from '@/lib/content/access';
 type Tab = 'overview' | 'projects' | 'campaign' | 'tasks' | 'deliverables' | 'integrations' | 'insights' | 'changes' | 'keyword-rankings' | 'rankings' | 'inventory' | 'topical-map' | 'content' | 'approvals' | 'portal' | 'vault' | 'campaign-workspace';
 
 export default function ClientDetailPage() {
+    const pilot = useContext(ExperienceContext);
     const params = useParams();
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -436,7 +440,7 @@ export default function ClientDetailPage() {
     const atRisk = isClientAtRisk(client);
 
     return (
-        <div className="space-y-6">
+        <div className={pilot ? "ops-client space-y-6" : "space-y-6"}>
             {/* Header Section */}
             <div className="flex flex-col space-y-4">
                 {atRisk && (
@@ -538,6 +542,23 @@ export default function ClientDetailPage() {
                     </div>
                 </div>
             </div>
+
+            {pilot && organization?.id === client.organizationId && (
+                <nav className="ops-client-links" aria-label="Client shortcuts">
+                    {([
+                        ['overview', 'Overview'],
+                        ['insights', 'Performance'],
+                        ['keyword-rankings', 'Keyword rankings'],
+                        [campaignWorkspaceEnabled() ? 'campaign-workspace' : 'campaign', campaignWorkspaceEnabled() ? 'Roadmap' : 'SEO plan'],
+                        ['tasks', 'Tasks'],
+                        ['deliverables', 'Deliverables'],
+                    ] as const).map(([key, label]) => {
+                        const current = activeTab === 'campaign' && planView === 'tasks' ? 'tasks' : activeTab;
+                        return <Link key={key} aria-current={current === key ? 'page' : undefined}
+                            href={'/workspace/' + encodeURIComponent(client.id) + '?tab=' + key}>{label}</Link>;
+                    })}
+                </nav>
+            )}
 
             {timerTaskRequired && (
                 <p className="-mt-3 text-sm text-muted-foreground">

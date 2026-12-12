@@ -1,6 +1,11 @@
 'use client';
 
+import { ModeToggle } from '@/components/ui/mode-toggle';
+import { useContext } from 'react';
+import { ExperienceContext } from './ExperienceContext';
+
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronLeft, Search } from 'lucide-react';
 import { GlobalSearch } from '@/components/dashboard/GlobalSearch';
@@ -8,6 +13,8 @@ import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { UserMenu } from '@/components/dashboard/UserMenu';
 
 export function TopNav({ approvalReview = false }: { approvalReview?: boolean }) {
+  const path = usePathname();
+  const pilot = useContext(ExperienceContext);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   // Global shortcuts. Single owner: moved here from Sidebar.
@@ -29,6 +36,7 @@ export function TopNav({ approvalReview = false }: { approvalReview?: boolean })
 
   return (
     <header className={approvalReview ? 'ar-shell-header' : 'hidden lg:flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background px-4'}>
+      {pilot && <span className="ops-crumb">{path === '/agency' ? 'Search performance' : path === '/workspace' ? 'Clients' : path.startsWith('/workspace/') ? <Link href="/workspace">All clients</Link> : 'Agency overview'}</span>}
       {approvalReview && <Link href="/approvals" className="ar-shell-back"><ChevronLeft size={20} aria-hidden />Approvals</Link>}
       <button
         onClick={() => setIsSearchOpen(true)}
@@ -43,6 +51,7 @@ export function TopNav({ approvalReview = false }: { approvalReview?: boolean })
 
       <div className={`ml-auto flex items-center gap-1 ${approvalReview ? 'ar-shell-user-actions' : ''}`}>
         {approvalReview && <div id="ar-mobile-top-more" />}
+        {pilot && <ModeToggle />}
         <NotificationBell approvalReview={approvalReview} />
         <UserMenu />
       </div>

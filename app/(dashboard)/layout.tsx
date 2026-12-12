@@ -1,7 +1,13 @@
+import { Geist } from 'next/font/google';
+import { dashboardExperience } from '@/lib/dashboard/experience';
+import './experience.css';
+import './client-experience.css';
 import { BrandThemeStyle } from '@/components/providers/brand-theme-style';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { OrganizationProvider } from '@/components/providers/organization-provider';
 import { loadDashboardBootstrap } from '@/lib/organization/load-dashboard-session';
+
+const geist = Geist({ subsets: ['latin'], variable: '--font-ops', preload: false });
 
 /**
  * Server layout for the dashboard segment.
@@ -17,11 +23,12 @@ export default async function DashboardLayout({
 }) {
     const boot = await loadDashboardBootstrap();
     const session = boot.status === 'unknown' ? null : boot.session;
+    const experience = dashboardExperience(process.env, session?.organization?.id);
     return (
         <>
             <BrandThemeStyle theme={session?.theme} />
             <OrganizationProvider initial={session ? { organization: session.organization, memberships: session.memberships } : null}>
-                <DashboardShell>{children}</DashboardShell>
+                <DashboardShell experience={experience} fontClass={geist.variable}>{children}</DashboardShell>
             </OrganizationProvider>
         </>
     );

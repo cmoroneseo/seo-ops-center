@@ -1,5 +1,8 @@
 'use client';
 
+import { useContext } from 'react';
+import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
+import { ClientDirectory } from '@/components/workspace/ClientDirectory';
 import { ClientTable } from '@/components/workspace/ClientTable';
 import { ArchivedClientNotice } from '@/components/workspace/ArchivedClientNotice';
 import { readArchivedClientNotice } from '@/lib/clients/delete-client';
@@ -22,6 +25,7 @@ import { useOrganization } from '@/components/providers/organization-provider';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
 
 export default function WorkspacePage() {
+    const pilot = useContext(ExperienceContext);
     const { organization, isLoading: organizationLoading } = useOrganization();
     const { userId, displayName, email, isOwner } = useCurrentMember();
     const [clients, setClients] = useState<ClientProject[]>([]);
@@ -117,17 +121,19 @@ export default function WorkspacePage() {
 
     if (organizationLoading || loadedOrganizationId !== organizationId) return <div className="p-8">Loading client workspace...</div>;
 
+    const table = <ClientTable clients={filteredClients} overviewByClient={overviewByClient} />;
     return (
-        <div className="space-y-8">
+        <div className={pilot ? "ops-clients" : "space-y-8"}>
             {archivedNotice && <ArchivedClientNotice name={archivedNotice} onDismiss={() => setArchivedNotice(null)} />}
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div>
-                    <h2 className="text-3xl font-bold tracking-tight neon-gradient-text">Workspace</h2>
+                    {pilot ? <h1>Clients</h1> : <h2 className="text-3xl font-bold tracking-tight neon-gradient-text">Workspace</h2>}
                     <p className="text-muted-foreground">Manage your clients and SEO deliverables.</p>
                 </div>
                 <div className="flex items-center gap-3 flex-wrap justify-end">
                     {/* My Clients toggle */}
                     <button
+                        aria-pressed={myClientsOnly}
                         onClick={() => setMyClientsPreference(!myClientsOnly)}
                         className={cn(
                             "flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg border transition-all",
@@ -142,7 +148,7 @@ export default function WorkspacePage() {
 
                     <div className="flex items-center gap-1 bg-muted/50 p-1 rounded-lg border border-border/50">
                         <button
-                            onClick={() => setViewMode('list')}
+                            aria-label="List" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}
                             className={cn(
                                 "flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md transition-all",
                                 viewMode === 'list' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
@@ -152,7 +158,7 @@ export default function WorkspacePage() {
                             <span className="hidden sm:inline">List</span>
                         </button>
                         <button
-                            onClick={() => setViewMode('planning')}
+                            aria-label="Planning" aria-pressed={viewMode === 'planning'} onClick={() => setViewMode('planning')}
                             className={cn(
                                 "flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md transition-all",
                                 viewMode === 'planning' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
@@ -181,14 +187,14 @@ export default function WorkspacePage() {
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <input
                         type="text"
-                        placeholder="Search clients..."
+                        aria-label="Search clients" placeholder="Search clients..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         className="w-full pl-9 pr-4 py-2 rounded-md bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm"
                     />
                     {searchQuery && (
                         <button
-                            onClick={() => setSearchQuery('')}
+                            aria-label="Clear search" onClick={() => setSearchQuery('')}
                             className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                         >
                             <X className="h-3 w-3" />
@@ -232,12 +238,18 @@ export default function WorkspacePage() {
             {/* Main Table */}
             <div className="flex-1">
                 {viewMode === 'list' ? (
-                    <ClientTable clients={filteredClients} overviewByClient={overviewByClient} />
+                    pilot ? <ClientDirectory key={organizationId} clients={filteredClients} summaries={overviewByClient}
+                        fullTable={table} retry={fetchClients} reset={() => {
+                            setManagerFilter('All');
+                            setStatusFilter('All');
+                            setMyClientsPreference(false);
+                            setSearchQuery('');
+                        }} /> : table
                 ) : (
                     <PlanningTable clients={filteredClients} plans={plans} />
                 )}
                 <div className="mt-4 text-sm text-muted-foreground text-center">
-                    Showing {filteredClients.length} of {clients.length} clients
+                    {pilot && viewMode === 'list' ? 'Workspace filters match' : 'Showing'} {filteredClients.length} of {clients.length} clients
                 </div>
             </div>
 

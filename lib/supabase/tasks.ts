@@ -230,6 +230,7 @@ async function childProgressRows(
 // ---------------------------------------------------------------------------
 
 export interface TaskFilters {
+    throwOnError?: boolean;
     clientId?: string;
     status?: TaskStatus | TaskStatus[];
     assigneeId?: string;
@@ -243,7 +244,10 @@ export async function getTasks(
     filters: TaskFilters = {},
 ): Promise<Task[]> {
     const supabase = createClient();
-    if (!supabase) return [];
+    if (!supabase) {
+        if (filters.throwOnError) throw new Error('Tasks unavailable');
+        return [];
+    }
     try {
         let q = supabase
             .from('tasks')
@@ -277,6 +281,7 @@ export async function getTasks(
         return attachSubtaskSnapshots(parents, children);
     } catch (err) {
         console.error('Error fetching tasks:', err);
+        if (filters.throwOnError) throw err;
         return [];
     }
 }

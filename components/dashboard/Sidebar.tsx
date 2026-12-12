@@ -1,5 +1,8 @@
 'use client';
 
+import { useContext } from 'react';
+import { ExperienceContext } from './ExperienceContext';
+
 import { Fragment, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -121,6 +124,7 @@ function NavLink({ link, active, nested = false }: { link: StaffLink; active: bo
 }
 
 export function Sidebar() {
+    const pilot = useContext(ExperienceContext);
     const { organization, memberships, isLoading } = useOrganization();
     const userId = memberships.find(member => member.organizationId === organization?.id)?.userId;
     const count = useMyOverdueCount(organization?.id, userId);
@@ -189,20 +193,22 @@ export function Sidebar() {
     }, [menu]);
 
     return (
-        <aside className="staff-sidebar relative z-40 hidden h-full w-[72px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex xl:w-64">
+        <aside className={cn(pilot ? "ops-sidebar" : "staff-sidebar", "relative z-40 hidden h-full w-[72px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex xl:w-64")}>
             <div className="shrink-0 space-y-2 p-2 xl:p-3">
-                <div className="flex flex-col items-center gap-1 xl:flex-row xl:items-start xl:gap-2.5 xl:px-1">
-                    <Link
+                <div className={pilot ? "flex flex-col items-center gap-2 xl:items-start xl:px-1" : "flex flex-col items-center gap-1 xl:flex-row xl:items-start xl:gap-2.5 xl:px-1"}>
+                    {pilot ? (
+                        <Link href="/dashboard" className="ops-logo" aria-label="SEO Ops home" />
+                    ) : <Link
                         href="/dashboard"
                         title="SEO Ops"
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground"
                     >
                         A
-                    </Link>
+                    </Link>}
                     <div className="min-w-0 w-full xl:flex-1">
-                        <Link href="/dashboard" className="hidden text-sm font-semibold leading-tight xl:block">
+                        {!pilot && <Link href="/dashboard" className="hidden text-sm font-semibold leading-tight xl:block">
                             SEO Ops
-                        </Link>
+                        </Link>}
                         <OrganizationSwitcher />
                     </div>
                 </div>

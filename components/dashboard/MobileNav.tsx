@@ -1,5 +1,9 @@
 'use client';
 
+import { ModeToggle } from '@/components/ui/mode-toggle';
+import { useContext } from 'react';
+import { ExperienceContext } from './ExperienceContext';
+
 import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -50,6 +54,7 @@ const primaryTabs = [
 ];
 
 export function MobileNav() {
+    const pilot = useContext(ExperienceContext);
     const pathname = usePathname();
     const { organization, memberships, setOrganization, isLoading: organizationLoading } = useOrganization();
     const { clients, isLoading: clientsLoading } = useClients({ statuses: ['Active', 'Onboarding', 'Paused', 'Cancelled'] });
@@ -162,6 +167,7 @@ export function MobileNav() {
                     )}
                 </button>
                 <div className="ml-auto flex items-center gap-1">
+                    {pilot && <ModeToggle />}
                     <button
                         onClick={() => setSearchOpen(true)}
                         aria-label="Search"

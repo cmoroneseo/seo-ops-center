@@ -1,0 +1,361 @@
+/* The preview owns only its dashboard subtree. Brand tokens inherit from the
+   organization stylesheet unless this organization opted into cobalt. */
+.ops-preview {
+    color-scheme: light;
+    --background: #f6f8fc;
+    --foreground: #101933;
+    --card: #fff;
+    --popover: #fff;
+    --muted: #f3f5f9;
+    --muted-foreground: #566379;
+    --border: #dfe4ed;
+    --selection: color-mix(in srgb, var(--primary) 11%, var(--card));
+    --ops-link: var(--primary);
+    --card-foreground: var(--foreground);
+    --popover-foreground: var(--foreground);
+    --secondary: var(--muted);
+    --secondary-foreground: var(--foreground);
+    --input: var(--border);
+    --sidebar: var(--background);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-accent: var(--selection);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --radius: 10px;
+    font-family: var(--font-ops), system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--foreground);
+}
+.ops-preview.ops-cobalt {
+    --accent: var(--selection);
+    --accent-foreground: var(--foreground);
+    --primary: #104cfa;
+    --primary-foreground: white;
+    --ops-link: #104cfa;
+    --ring: var(--ops-link);
+}
+.dark .ops-preview {
+    color-scheme: dark;
+    --background: #0b0b0c;
+    --foreground: #f5f5f6;
+    --card: #171719;
+    --popover: #202023;
+    --muted: #202023;
+    --muted-foreground: #afb0b5;
+    --border: #323235;
+    --selection: #262629;
+    --ops-link: var(--primary-on-dark);
+}
+.dark .ops-preview.ops-cobalt {
+    --primary: #2057ec;
+    --ops-link: #85afff;
+    --primary-on-dark: #85afff;
+}
+.ops-preview :focus-visible {
+    outline: 3px solid var(--ops-link);
+    outline-offset: 2px;
+}
+.ops-preview .text-primary {
+    color: var(--ops-link);
+}
+.ops-preview .ops-sidebar [aria-current='page'] {
+    background: var(--selection);
+    color: var(--ops-link);
+    font-weight: 600;
+}
+.ops-logo {
+    height: 36px;
+    width: 36px;
+    background: center/contain no-repeat url(/seo-ops/symbol.svg);
+}
+@media (min-width: 1280px) {
+    .ops-logo {
+        width: 132px;
+        background-image: url(/seo-ops/logo.svg);
+    }
+    .dark .ops-logo {
+        background-image: url(/seo-ops/reverse.svg);
+    }
+}
+@media (min-width: 1024px) {
+    .ops-preview header:has(.ops-crumb) {
+        height: 58px;
+        background: var(--card);
+        padding-inline: 24px;
+    }
+    .ops-crumb {
+        margin-right: auto;
+        font-size: 14px;
+        font-weight: 550;
+    }
+    .ops-crumb + button + div {
+        margin-left: 0;
+    }
+}
+.ops-overview {
+    display: grid;
+    gap: 18px;
+    width: min(100%, 1440px);
+    margin: auto;
+    font-size: 14px;
+    grid-template-columns: minmax(0, 1fr);
+}
+.ops-heading,
+.ops-row,
+.ops-actions,
+.ops-queue a,
+.ops-metrics a > span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.ops-heading,
+.ops-row {
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+.ops-heading h1 {
+    font-size: 28px;
+    line-height: 36px;
+    font-weight: 670;
+    letter-spacing: -0.9px;
+}
+.ops-actions {
+    flex-wrap: wrap;
+}
+.ops-preview .ops-actions a {
+    height: 40px;
+    border-radius: 10px;
+    font-weight: 550;
+}
+.ops-overview p,
+.ops-row span,
+.ops-metrics span,
+.ops-bars span,
+.ops-metrics small {
+    color: var(--muted-foreground);
+}
+.ops-panel,
+.ops-upcoming > div,
+.ops-time > div {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: 0 1px 3px #00000006;
+    min-width: 0;
+}
+.ops-overview :is(h2, h3) {
+    font-size: 17px;
+    letter-spacing: -0.4px;
+    color: var(--foreground);
+    font-weight: 620;
+    text-transform: none;
+}
+.ops-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-bottom: 1px solid var(--border);
+}
+.ops-metrics a {
+    padding: 18px 22px;
+    border-right: 1px solid var(--border);
+}
+.ops-metrics a:last-child {
+    border-right: none;
+}
+.ops-metrics a:hover,
+.ops-queue a:hover,
+.ops-day a:hover,
+.ops-bars button:hover {
+    background: var(--muted);
+}
+.ops-metrics a > span {
+    font-weight: 510;
+    gap: 7px;
+}
+.ops-metrics strong {
+    display: block;
+    font-size: 27px;
+    font-weight: 650;
+    letter-spacing: -0.7px;
+    margin-top: 4px;
+}
+.ops-metrics small {
+    font-size: 14px;
+    font-weight: 450;
+    letter-spacing: 0;
+}
+.ops-schedule,
+.ops-queue {
+    padding: 20px 22px;
+}
+.ops-row span,
+.ops-bars span {
+    font-size: 12px;
+}
+.ops-bars {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    height: 178px;
+    margin-top: 14px;
+    background: repeating-linear-gradient(to top, var(--border) 0 1px, transparent 1px 25%) 0 0 / 100%
+        calc(100% - 27px) no-repeat;
+}
+.ops-bars button {
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    cursor: pointer;
+}
+.ops-bars button[aria-pressed='true'] {
+    background: var(--selection);
+}
+.ops-bars i {
+    width: min(48%, 68px);
+    border-radius: 6px 6px 0 0;
+    background: var(--ops-link);
+}
+.ops-bars span {
+    height: 21px;
+}
+.ops-bars strong {
+    font-size: 13px;
+    font-weight: 570;
+}
+.ops-day {
+    margin-top: 20px;
+    overflow-wrap: anywhere;
+}
+.ops-day button {
+    color: var(--ops-link);
+    cursor: pointer;
+}
+.ops-day .ops-row,
+.ops-queue a {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+}
+.ops-queue a:last-child {
+    border-bottom: 0;
+}
+.ops-queue strong,
+.ops-queue a > svg:last-child {
+    margin-left: auto;
+}
+.ops-queue h2:not(:first-child) {
+    margin-top: 22px;
+}
+.ops-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(285px, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+.ops-grid > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.ops-upcoming > div > div:first-child {
+    background: transparent;
+}
+.ops-upcoming a > div,
+.ops-upcoming a > div > div {
+    min-width: 0;
+}
+.ops-upcoming a > div:last-child {
+    flex-shrink: 0;
+}
+.ops-upcoming a > div:last-child span:first-child {
+    max-width: 88px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ops-grid :is(span, p, div)[class*='text-[10px]'] {
+    font-size: 12px;
+    letter-spacing: 0;
+    text-transform: none;
+}
+@media (max-width: 850px) {
+    .ops-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .ops-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ops-metrics a:nth-child(even) {
+        border-right: 0;
+    }
+    .ops-metrics a:nth-child(-n + 2) {
+        border-bottom: 1px solid var(--border);
+    }
+}
+@media (max-width: 600px) {
+    .ops-metrics a,
+    .ops-queue,
+    .ops-schedule {
+        padding: 14px 12px;
+    }
+    .ops-metrics a > span {
+        font-size: 12px;
+        gap: 4px;
+    }
+    .ops-metrics strong {
+        font-size: 23px;
+    }
+    .ops-bars span {
+        height: 36px;
+        line-height: 16px;
+    }
+    .ops-bars {
+        height: 146px;
+        background-size: 100% calc(100% - 42px);
+    }
+    .ops-upcoming a[href*='?task='] {
+        flex-wrap: wrap;
+        padding: 14px;
+        gap: 6px;
+    }
+    .ops-upcoming a > div:last-child {
+        flex-shrink: 1;
+        flex-wrap: wrap;
+    }
+    .ops-actions {
+        gap: 6px;
+    }
+    .ops-preview .ops-actions a {
+        padding-inline: 9px;
+        font-size: 13px;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .ops-overview :is(a, button) {
+        transition:
+            background-color 140ms ease,
+            color 140ms ease;
+    }
+}
+.ops-metrics .ops-percent {
+    margin-left: 10px;
+    display: inline-block;
+    color: var(--ops-link);
+    font-size: 13px;
+    font-weight: 550;
+}
+.ops-bars span {
+    flex: none;
+}
+@media (max-width: 600px) {
+    .ops-bars time {
+        display: block;
+    }
+    .ops-metrics .ops-percent {
+        margin-left: 6px;
+        font-size: 12px;
+    }
+}

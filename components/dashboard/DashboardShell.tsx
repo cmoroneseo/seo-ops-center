@@ -1,5 +1,7 @@
 'use client';
 
+import { activeExperience, type Experience } from '@/lib/dashboard/experience';
+import { ExperienceContext } from './ExperienceContext';
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { MobileNav } from '@/components/dashboard/MobileNav';
 import { TopNav } from '@/components/dashboard/TopNav';
@@ -13,14 +15,17 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { isClientWorkspacePath } from '@/lib/nav/staff-shell';
-import { OnboardingChecklist } from '@/components/dashboard/OnboardingChecklist';
 import { FeedbackWidget } from '@/components/feedback/FeedbackWidget';
 import { NotepadPanel } from '@/components/notepad/NotepadPanel';
 import { RemindersPanel } from '@/components/reminders/RemindersPanel';
 
 export function DashboardShell({
     children,
+    experience = null,
+    fontClass,
 }: {
+    experience?: Experience | null;
+    fontClass?: string;
     children: React.ReactNode;
 }) {
     const { organization, isLoading } = useOrganization();
@@ -42,6 +47,8 @@ export function DashboardShell({
         return null; // Redirecting
     }
 
+    const pilot = activeExperience(experience, organization?.id, pathname);
+    const themeClass = pilot ? cn('ops-preview', fontClass, pilot.cobalt && 'ops-cobalt') : 'staff-canvas';
     const isSetupPage = pathname.startsWith('/setup-organization');
     const isWorkspace = pathname.startsWith('/workspace');
     const isPlanner = pathname.startsWith('/planner');
@@ -52,7 +59,8 @@ export function DashboardShell({
     return (
         <TimerProvider>
             <ToastGateProvider>
-            <div className="staff-canvas flex h-screen overflow-hidden bg-background text-foreground">
+            <ExperienceContext.Provider value={!!pilot}>
+            <div className={cn(themeClass, "flex h-screen overflow-hidden bg-background text-foreground")}>
                 {!isSetupPage && !isApprovalReview && <Sidebar />}
                 {!isSetupPage && !isApprovalReview && <MobileNav />}
                 <div className={cn("flex flex-1 min-w-0 flex-col", isApprovalReview && "ar-shell")}>
@@ -83,11 +91,9 @@ export function DashboardShell({
                         </main>
                     </div>
                 </div>
-                {/* OnboardingChecklist hidden until tasks are updated for public launch */}
-                {/* {!isSetupPage && <OnboardingChecklist />} */}
             </div>
             {!isSetupPage && (
-                <div className="staff-canvas contents">
+                <div className={cn(themeClass,"contents")}>
                     <FloatingTimer clients={clients} />
                     <TimerNotifications />
                     <FeedbackWidget />
@@ -95,6 +101,7 @@ export function DashboardShell({
                     <RemindersPanel />
                 </div>
             )}
+            </ExperienceContext.Provider>
             </ToastGateProvider>
         </TimerProvider>
     );
