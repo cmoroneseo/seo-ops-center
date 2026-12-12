@@ -1,6 +1,5 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { useAgencyDashboardEnabled } from '@/components/agency-dashboard/use-enabled';
 import { dashboardPortfolioPath } from '@/lib/agency-dashboard/request';
 import type { DashboardModel } from '@/lib/agency-dashboard/portfolio';
 const keys = ['clicks', 'impressions', 'position', 'ctr'] as const;
@@ -19,8 +18,7 @@ export function stats(metrics?: Metrics, series?: Series, prior?: Series) {
     });
 }
 
-export function useSearch(id: string, days: number, compare: boolean) {
-    const enabled = useAgencyDashboardEnabled();
+export function useSearch(id: string, days: number, enabled: boolean) {
     const [data, set] = useState<{
         key: string;
         current?: DashboardModel;
@@ -39,9 +37,7 @@ export function useSearch(id: string, days: number, compare: boolean) {
             return response.json();
         };
         set({ key });
-        const previous = compare
-            ? load(path + '&period=previous').catch(() => undefined)
-            : Promise.resolve(undefined);
+        const previous = load(path + '&period=previous').catch(() => undefined);
         void Promise.all([load(path), previous])
             .then(([current, prior]) => {
                 if (!controller.signal.aborted)
@@ -65,7 +61,7 @@ export function useSearch(id: string, days: number, compare: boolean) {
                 if (!controller.signal.aborted) set({ key, failed: true });
             });
         return () => controller.abort();
-    }, [enabled, id, days, key, reload, compare]);
+    }, [enabled, id, days, key, reload]);
     const result = enabled && data?.key === key ? data : null;
-    return { ...result, enabled, retry: () => retry((i) => i + 1) };
+    return { ...result, retry: () => retry((i) => i + 1) };
 }

@@ -8,7 +8,8 @@ import { delimiter, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { clientA, clientB, startMock, user } from './mock-supabase.mjs';
+import { checkPilot } from './owner-pilot.mjs';
+import { clientA, clientB, startMock, user, organization } from './mock-supabase.mjs';
 
 const host = '127.0.0.1';
 const port = 3100;
@@ -73,6 +74,11 @@ async function withNext(enabled, run) {
                 NEXT_PUBLIC_SUPABASE_ANON_KEY: 'smoke_anon_key',
                 SUPABASE_SERVICE_ROLE_KEY: 'smoke_service_key',
                 NEXT_PUBLIC_SITE_URL: origin,
+                SEO_OPS_OWNER_PILOT: String(enabled),
+                SEO_OPS_OWNER_ORG_ID: organization.id,
+                SEO_OPS_OWNER_USER_ID: user.id,
+                AGENCY_DASHBOARD: 'true',
+                AGENCY_DASHBOARD_ORG_IDS: organization.id,
                 GUIDED_SETUP_ENABLED: String(enabled),
                 GUIDED_SETUP_CLIENT_IDS: enabled ? clientA.id : '',
             },
@@ -186,6 +192,7 @@ async function run() {
                         value: 'base64-' + Buffer.from(JSON.stringify(session)).toString('base64url'),
                         url: origin,
                     }]);
+                    await checkPilot(context, { enabled, origin, outDir });
                     for (const testCase of cases) await checkPage(context, enabled, testCase);
                 } finally {
                     await context.close();

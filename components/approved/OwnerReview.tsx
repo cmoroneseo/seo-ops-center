@@ -12,6 +12,7 @@ type Client = { id: string; name: string };
 type Props = {
     organizationId: string;
     userId: string;
+    chartsEnabled: boolean;
     client: Client;
     clients: Client[];
     tasks: number | null;
@@ -44,11 +45,11 @@ export function OwnerReview(props: Props) {
     return <Review {...props} />;
 }
 
-function Review({ organizationId, client, clients, tasks, linked, deliverables, events }: Props) {
+function Review({ organizationId, chartsEnabled, client, clients, tasks, linked, deliverables, events }: Props) {
     const [days, range] = useState(28);
     const [metric, select] = useState(0);
     const [panel, show] = useState('Search Console');
-    const { current, prior, enabled, failed, retry } = useSearch(organizationId, days, true);
+    const { current, prior, failed, retry } = useSearch(organizationId, days, chartsEnabled);
     const card = current?.cards.find((c) => c.clientId === client.id);
     const previous = prior?.cards.find((c) => c.clientId === client.id);
     return (
@@ -120,7 +121,7 @@ function Review({ organizationId, client, clients, tasks, linked, deliverables, 
                         linkedCount={linked}
                         days={days}
                     />
-                ) : !enabled ? (
+                ) : !chartsEnabled ? (
                     <article className="empty">Performance charts require agency dashboard access.</article>
                 ) : failed ? (
                     <article className="empty" role="alert">

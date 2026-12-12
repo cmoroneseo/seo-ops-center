@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Geist } from 'next/font/google';
 import { loadDashboardBootstrap } from '@/lib/organization/load-dashboard-session';
+import { agencyDashboardEnabled } from '@/lib/agency-dashboard/flags';
 import { ownerPilot, selectedPilotClient } from '@/lib/dashboard/owner-pilot';
 import { eventSummary } from '@/lib/dashboard/events';
 import { createUserSupabaseClient } from '@/lib/supabase/server';
@@ -74,6 +75,7 @@ export default async function Experience({
                 <OwnerReview
                     key={client.id}
                     {...access}
+                    chartsEnabled={agencyDashboardEnabled(process.env, org)}
                     clients={clients}
                     client={client}
                     tasks={tasks.error ? null : tasks.count}
