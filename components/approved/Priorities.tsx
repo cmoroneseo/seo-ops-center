@@ -13,7 +13,7 @@ import {
     SlidersHorizontal,
     Target,
 } from 'lucide-react';
-import { campaignWorkspaceEnabled } from '@/lib/campaign-workspace/flag';
+
 import type { DashboardModel } from '@/lib/agency-dashboard/portfolio';
 import type { ClientProject, Task } from '@/lib/types';
 import { CreateTaskModal } from '@/components/tasks/CreateTaskModal';
@@ -327,13 +327,7 @@ export function Priorities({
                                         <button
                                             className="decisionGoal"
                                             onClick={() =>
-                                                router.push(
-                                                    base +
-                                                        '?tab=' +
-                                                        (campaignWorkspaceEnabled()
-                                                            ? 'campaign-workspace'
-                                                            : 'campaign'),
-                                                )
+                                                router.push(base + '?tab=overview&studio=strategy')
                                             }
                                         >
                                             <Target />

@@ -22,7 +22,8 @@ import { dashboardPortfolioPath } from '@/lib/agency-dashboard/request';
 import type { DashboardModel } from '@/lib/agency-dashboard/portfolio';
 import type { ClientProject, Task } from '@/lib/types';
 import { getTasksByClient } from '@/lib/supabase/tasks';
-import { campaignWorkspaceEnabled } from '@/lib/campaign-workspace/flag';
+import { ClientNav } from './ClientNav';
+import { WorkspaceSections, sections } from './WorkspaceSections';
 import { Clients } from './Clients';
 import { Mark } from './Mark';
 import { Button } from './Tasks';
@@ -152,13 +153,26 @@ export function SearchView({
         return <Mark client={clients[c]} name={clients[c].clientName} />;
     }
     const base = id ? '/workspace/' + encodeURIComponent(id) : '';
+    const view = id ? Math.max(0, sections.indexOf(query.get('studio') ?? '')) : 0;
+    function visit(i: number, record?: string) {
+        if (i === 10) return router.push('/tasks?client=' + encodeURIComponent(id!));
+        if (i === 11) return router.push(base + '?tab=deliverables');
+        router.push(
+            base +
+                (i
+                    ? '?tab=overview&studio=' +
+                      sections[i] +
+                      (record ? '&record=' + encodeURIComponent(record) : '')
+                    : ''),
+        );
+    }
     const tabs = [
-        ['Overview', 'overview'],
-        ['Strategy', campaignWorkspaceEnabled() ? 'campaign-workspace' : 'campaign'],
-        ['SEO intelligence', 'insights'],
-        ['Content', 'content'],
-        ['Delivery', 'deliverables'],
-    ];
+        ['Overview', 0],
+        ['Strategy', 1],
+        ['SEO intelligence', 2],
+        ['Content', 6],
+        ['Delivery', 11],
+    ] as const;
     const open = (id ? (clientTasks ?? []) : tasks.filter((t) => t.assigneeIds?.includes(userId ?? '')))
         .filter((t) => t.status !== 'done')
         .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
@@ -201,7 +215,11 @@ export function SearchView({
                                     aria-label="Switch client"
                                     value={id}
                                     onChange={(e) =>
-                                        router.push('/workspace/' + encodeURIComponent(e.target.value))
+                                        router.push(
+                                            '/workspace/' +
+                                                encodeURIComponent(e.target.value) +
+                                                (view ? '?tab=overview&studio=' + sections[view] : ''),
+                                        )
                                     }
                                 >
                                     {!clients.some((c) => c.id === id) && (
@@ -221,7 +239,7 @@ export function SearchView({
                         )}
                     </h1>
                     <div className="push" />
-                    {enabled && (
+                    {enabled && (!view || view === 12) && (
                         <div className="range">
                             <Calendar />
                             Last {days} days
@@ -252,219 +270,244 @@ export function SearchView({
                 {!directory && enabled && current && (
                     <Priorities {...priorityProps} tasks={id ? (clientTasks ?? []) : tasks} clientId={id} />
                 )}
-                {id && (
-                    <>
-                        <div className="uiWorkspace">
-                            <div className="uiRoutes" role="navigation" aria-label="Client sections">
-                                {tabs.map(([label, tab], i) => (
-                                    <button
-                                        key={tab}
-                                        aria-current={i === 0 ? 'page' : undefined}
-                                        onClick={() => router.push(base + '?tab=' + tab)}
-                                    >
-                                        {label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                        <div className="analysisTabs">
-                            <div className="uiChoice">
-                                <button
-                                    aria-pressed="true"
-                                    onClick={() => router.push(base + '?tab=insights')}
-                                >
-                                    Performance
-                                </button>
-                                <button onClick={() => router.push(base + '?tab=keyword-rankings')}>
-                                    Opportunities
-                                </button>
-                            </div>
-                        </div>
-                    </>
-                )}
-                {failed && (
-                    <p role="alert">
-                        Search performance unavailable. <button onClick={retry}>Retry</button>
-                    </p>
-                )}
-                {directory ? (
-                    <>
-                        <Clients
-                            stats={rows}
-                            Logo={Logo}
-                            Delta={Delta}
-                            Spark={Spark}
-                            fmt={fmt}
-                            go={go}
-                            storageKey={organization?.id + ':' + userId}
-                            days={days}
-                            changeDays={changeDays}
-                        />
-                        <button className="action" style={{ marginTop: 16 }} onClick={manage}>
-                            <Layers />
-                            Manage clients & planning
-                        </button>
-                    </>
+                {id && <ClientNav view={view} change={visit} open={open.length} />}
+                {client && view !== 0 ? (
+                    <WorkspaceSections
+                        key={client.id + view}
+                        view={view}
+                        visit={visit}
+                        client={client}
+                        record={query.get('record')}
+                        tasks={clientTasks}
+                        create={create}
+                        model={current}
+                        days={days}
+                    >
+                        {card && current && current.buckets.length > 0 && (
+                            <Graph
+                                key={days}
+                                stats={series}
+                                dates={current.buckets}
+                                metric={metric}
+                                onMetric={onMetric}
+                                currentLabel={current.currentLabel}
+                                previousLabel={current.previousLabel}
+                            />
+                        )}
+                    </WorkspaceSections>
                 ) : (
                     <>
-                        {enabled &&
-                            !failed &&
-                            (current && current.buckets.length && (!client || card) ? (
-                                <Graph
-                                    key={days}
-                                    stats={series}
-                                    dates={current.buckets}
-                                    metric={metric}
-                                    onMetric={onMetric}
-                                    currentLabel={current.currentLabel}
-                                    previousLabel={current.previousLabel}
-                                />
-                            ) : (
-                                <article>
-                                    <p className="empty">
-                                        {current
-                                            ? 'No Search Console data for this period.'
-                                            : 'Loading search performance…'}
-                                    </p>
-                                </article>
-                            ))}
-                        <div className={id ? 'split' : 'split overviewSplit'}>
-                            {!id ? (
-                                <article>
-                                    <h2>
-                                        <button onClick={() => router.push('/workspace')}>
-                                            Client performance <ArrowRight />
-                                        </button>
-                                    </h2>
-                                    <div className="list">
-                                        <div className="row client head">
-                                            {['Client', labels[metric], 'Change'].map((label, i) => (
-                                                <button
-                                                    key={label}
-                                                    onClick={() =>
-                                                        order([
-                                                            i,
-                                                            sort[0] === i
-                                                                ? -sort[1]
-                                                                : i && metric !== 2
-                                                                  ? -1
-                                                                  : 1,
-                                                        ])
-                                                    }
-                                                >
-                                                    {label}
-                                                    {sort[0] === i &&
-                                                        (sort[1] === 1 ? <ArrowUp /> : <ChevronDown />)}
-                                                </button>
-                                            ))}
-                                            <span>Trend ({days} days)</span>
-                                        </div>
-                                        {rows
-                                            .filter((r) => cards.has(clients[r.i].id))
-                                            .sort((a, b) => {
-                                                if (!sort[0]) return sort[1] * a.name.localeCompare(b.name);
-                                                const key = sort[0] === 1 ? 'value' : 'delta';
-                                                const x = a[key],
-                                                    y = b[key];
-                                                return x == null
-                                                    ? Number(y != null)
-                                                    : y == null
-                                                      ? -1
-                                                      : sort[1] * (x - y);
-                                            })
-                                            .map(({ name, i, a, value, delta }) => (
-                                                <button
-                                                    key={i}
-                                                    className="row client"
-                                                    onClick={() => go(1, i)}
-                                                >
-                                                    <span className="flex">
-                                                        <Logo c={i} />
-                                                        {name}
-                                                    </span>
-                                                    <span>
-                                                        {value == null
-                                                            ? '—'
-                                                            : metric === 3
-                                                              ? (100 * value).toFixed(1) + '%'
-                                                              : fmt(value)}
-                                                    </span>
-                                                    <Delta value={delta} position={metric === 2} />
-                                                    <Spark a={a} reverse={metric === 2} />
-                                                </button>
-                                            ))}
-                                        {!cards.size && (
-                                            <p className="empty">
-                                                {enabled && !current && !failed
-                                                    ? 'Loading clients…'
-                                                    : 'No connected clients.'}
-                                            </p>
-                                        )}
-                                    </div>
-                                </article>
-                            ) : (
-                                <article>
-                                    <h2>Campaign</h2>
-                                    {tabs.slice(1).map(([name, tab]) => (
+                        {id && (
+                            <>
+                                <div className="analysisTabs">
+                                    <div className="uiChoice">
                                         <button
-                                            className="row wide"
-                                            key={tab}
-                                            onClick={() => router.push(base + '?tab=' + tab)}
+                                            aria-pressed="true"
+                                            onClick={() => router.push(base + '?tab=insights')}
                                         >
-                                            <span className="grow">{name}</span>
-                                            <ChevronRight />
+                                            Performance
                                         </button>
-                                    ))}
-                                </article>
-                            )}
-                            <article>
-                                <h2>
-                                    <button
-                                        onClick={() =>
-                                            router.push(id ? base + '?tab=tasks' : '/tasks?filter=mine')
-                                        }
-                                    >
-                                        {id ? 'Open tasks' : 'My tasks'}
-                                        <ArrowRight />
-                                    </button>
-                                </h2>
-                                <div className="list">
-                                    {open.slice(0, 5).map((t) => (
-                                        <div className="row" key={t.id}>
-                                            <button
-                                                className="check"
-                                                aria-label={'Open ' + t.title}
-                                                onClick={() => openTask(t)}
-                                            >
-                                                <Square />
-                                            </button>
-                                            <button className="grow" onClick={() => openTask(t)}>
-                                                {t.title}
-                                            </button>
-                                            <span className="due">
-                                                {t.dueDate
-                                                    ? new Date(t.dueDate + 'T12:00').toLocaleDateString(
-                                                          'en-US',
-                                                          { month: 'short', day: 'numeric' },
-                                                      )
-                                                    : '—'}
-                                            </span>
-                                            <span className={'tag ' + t.priority}>
-                                                <Flag />
-                                                <span>{t.priority}</span>
-                                            </span>
-                                        </div>
-                                    ))}
-                                    {!open.length && (
-                                        <p className="empty">
-                                            {id && !clientTasks
-                                                ? 'Task data unavailable.'
-                                                : 'No tasks in this view.'}
-                                        </p>
-                                    )}
+                                        <button onClick={() => router.push(base + '?tab=keyword-rankings')}>
+                                            Opportunities
+                                        </button>
+                                    </div>
                                 </div>
-                            </article>
-                        </div>
+                            </>
+                        )}
+                        {failed && (
+                            <p role="alert">
+                                Search performance unavailable. <button onClick={retry}>Retry</button>
+                            </p>
+                        )}
+                        {directory ? (
+                            <>
+                                <Clients
+                                    stats={rows}
+                                    Logo={Logo}
+                                    Delta={Delta}
+                                    Spark={Spark}
+                                    fmt={fmt}
+                                    go={go}
+                                    storageKey={organization?.id + ':' + userId}
+                                    days={days}
+                                    changeDays={changeDays}
+                                />
+                                <button className="action" style={{ marginTop: 16 }} onClick={manage}>
+                                    <Layers />
+                                    Manage clients & planning
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                {enabled &&
+                                    !failed &&
+                                    (current && current.buckets.length && (!client || card) ? (
+                                        <Graph
+                                            key={days}
+                                            stats={series}
+                                            dates={current.buckets}
+                                            metric={metric}
+                                            onMetric={onMetric}
+                                            currentLabel={current.currentLabel}
+                                            previousLabel={current.previousLabel}
+                                        />
+                                    ) : (
+                                        <article>
+                                            <p className="empty">
+                                                {current
+                                                    ? 'No Search Console data for this period.'
+                                                    : 'Loading search performance…'}
+                                            </p>
+                                        </article>
+                                    ))}
+                                <div className={id ? 'split' : 'split overviewSplit'}>
+                                    {!id ? (
+                                        <article>
+                                            <h2>
+                                                <button onClick={() => router.push('/workspace')}>
+                                                    Client performance <ArrowRight />
+                                                </button>
+                                            </h2>
+                                            <div className="list">
+                                                <div className="row client head">
+                                                    {['Client', labels[metric], 'Change'].map((label, i) => (
+                                                        <button
+                                                            key={label}
+                                                            onClick={() =>
+                                                                order([
+                                                                    i,
+                                                                    sort[0] === i
+                                                                        ? -sort[1]
+                                                                        : i && metric !== 2
+                                                                          ? -1
+                                                                          : 1,
+                                                                ])
+                                                            }
+                                                        >
+                                                            {label}
+                                                            {sort[0] === i &&
+                                                                (sort[1] === 1 ? (
+                                                                    <ArrowUp />
+                                                                ) : (
+                                                                    <ChevronDown />
+                                                                ))}
+                                                        </button>
+                                                    ))}
+                                                    <span>Trend ({days} days)</span>
+                                                </div>
+                                                {rows
+                                                    .filter((r) => cards.has(clients[r.i].id))
+                                                    .sort((a, b) => {
+                                                        if (!sort[0])
+                                                            return sort[1] * a.name.localeCompare(b.name);
+                                                        const key = sort[0] === 1 ? 'value' : 'delta';
+                                                        const x = a[key],
+                                                            y = b[key];
+                                                        return x == null
+                                                            ? Number(y != null)
+                                                            : y == null
+                                                              ? -1
+                                                              : sort[1] * (x - y);
+                                                    })
+                                                    .map(({ name, i, a, value, delta }) => (
+                                                        <button
+                                                            key={i}
+                                                            className="row client"
+                                                            onClick={() => go(1, i)}
+                                                        >
+                                                            <span className="flex">
+                                                                <Logo c={i} />
+                                                                {name}
+                                                            </span>
+                                                            <span>
+                                                                {value == null
+                                                                    ? '—'
+                                                                    : metric === 3
+                                                                      ? (100 * value).toFixed(1) + '%'
+                                                                      : fmt(value)}
+                                                            </span>
+                                                            <Delta value={delta} position={metric === 2} />
+                                                            <Spark a={a} reverse={metric === 2} />
+                                                        </button>
+                                                    ))}
+                                                {!cards.size && (
+                                                    <p className="empty">
+                                                        {enabled && !current && !failed
+                                                            ? 'Loading clients…'
+                                                            : 'No connected clients.'}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </article>
+                                    ) : (
+                                        <article>
+                                            <h2>Campaign</h2>
+                                            {tabs.slice(1).map(([name, tab]) => (
+                                                <button
+                                                    className="row wide"
+                                                    key={tab}
+                                                    onClick={() => visit(tab)}
+                                                >
+                                                    <span className="grow">{name}</span>
+                                                    <ChevronRight />
+                                                </button>
+                                            ))}
+                                        </article>
+                                    )}
+                                    <article>
+                                        <h2>
+                                            <button
+                                                onClick={() =>
+                                                    router.push(
+                                                        id ? base + '?tab=tasks' : '/tasks?filter=mine',
+                                                    )
+                                                }
+                                            >
+                                                {id ? 'Open tasks' : 'My tasks'}
+                                                <ArrowRight />
+                                            </button>
+                                        </h2>
+                                        <div className="list">
+                                            {open.slice(0, 5).map((t) => (
+                                                <div className="row" key={t.id}>
+                                                    <button
+                                                        className="check"
+                                                        aria-label={'Open ' + t.title}
+                                                        onClick={() => openTask(t)}
+                                                    >
+                                                        <Square />
+                                                    </button>
+                                                    <button className="grow" onClick={() => openTask(t)}>
+                                                        {t.title}
+                                                    </button>
+                                                    <span className="due">
+                                                        {t.dueDate
+                                                            ? new Date(
+                                                                  t.dueDate + 'T12:00',
+                                                              ).toLocaleDateString('en-US', {
+                                                                  month: 'short',
+                                                                  day: 'numeric',
+                                                              })
+                                                            : '—'}
+                                                    </span>
+                                                    <span className={'tag ' + t.priority}>
+                                                        <Flag />
+                                                        <span>{t.priority}</span>
+                                                    </span>
+                                                </div>
+                                            ))}
+                                            {!open.length && (
+                                                <p className="empty">
+                                                    {id && !clientTasks
+                                                        ? 'Task data unavailable.'
+                                                        : 'No tasks in this view.'}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </article>
+                                </div>
+                            </>
+                        )}
                     </>
                 )}
             </section>

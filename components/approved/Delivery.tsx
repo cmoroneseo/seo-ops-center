@@ -125,7 +125,9 @@ export function Delivery({
                                 </div>
                                 <button
                                     className="action connect"
-                                    onClick={() => router.push('/workspace/' + c.id + '?tab=content')}
+                                    onClick={() =>
+                                        router.push('/workspace/' + c.id + '?tab=overview&studio=planner')
+                                    }
                                 >
                                     Open planner
                                     <ChevronRight />
