@@ -115,7 +115,16 @@ export function startMock({ port, appOrigin }) {
         );
         if (req.method === 'HEAD') {
             let count = rows.length;
-            if (Object.hasOwn(pilotWork, table)) {
+            const keys = [...url.searchParams.keys()];
+            const pilotScope = url.searchParams.get('organization_id')?.startsWith('eq.')
+                && url.searchParams.get('client_id')?.startsWith('eq.');
+            // Classic also issues HEAD requests (for example, assignee-filtered task counts).
+            // Only feed the owner pilot work fixtures to its exact read shapes.
+            const pilotTaskCount = table === 'tasks' && url.searchParams.get('parent_task_id') === 'is.null'
+                && keys.every(key => ['select', 'organization_id', 'client_id', 'parent_task_id', 'basecamp_todo_id'].includes(key));
+            const pilotDeliverableCount = table === 'deliverables'
+                && keys.every(key => ['select', 'organization_id', 'client_id'].includes(key));
+            if (pilotScope && (pilotTaskCount || pilotDeliverableCount)) {
                 count = pilotWork[table].filter(row => Array.from(url.searchParams).every(([key, value]) => {
                     if (key === 'select') return true;
                     if (value.startsWith('eq.')) return row[key] === value.slice(3);
