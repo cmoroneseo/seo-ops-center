@@ -25,7 +25,7 @@ export interface ImportUser {
 }
 
 export type ImportFlag = 'MISSING_LAUNCH' | 'MISSING_COUNT' | 'CONFLICT' | 'UNMATCHED' | 'AMBIGUOUS' | 'NOT_IN_APP'
-    | 'OVERLAP_LEGACY' | 'SKIPPED_NOT_ALLOWLISTED';
+    | 'OVERLAP_LEGACY' | 'SKIPPED_NOT_ALLOWLISTED' | 'PILOT_IMPORT_BLOCKED';
 
 export interface SeedPiece {
     contractMonthStart: string;

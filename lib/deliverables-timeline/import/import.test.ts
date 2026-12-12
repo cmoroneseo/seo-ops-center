@@ -269,3 +269,64 @@ test('the API checks its flag and administrator, then previews with only one app
     assert.equal((await response.json()).mode, 'preview');
     assert.equal(runs, 1);
 });
+
+test('HRIG dry run accepts the displayed launch date and an Overview without Client ID', async () => {
+    const overviewCsv = 'Client,Launch Date,Deliverables,Blogs Due/Mo\nThe HR Innovator Group,"Jun 4, 2026",1x/month,1';
+    const report = await runImport({ ...input, overviewCsv });
+    assert.deepEqual(report.candidateClientIds, [HRIG_ID]);
+    const hrig = report.clients.find(client => client.client?.id === HRIG_ID)!;
+    assert.deepEqual(hrig.term, { piecesPerMonth: 1, effectiveFrom: '2026-12-04', allowedTypes: ['blog'] });
+    assert.deepEqual(hrig.stageCounts, { published: 4, delivered: 3 });
+    assert.equal(hrig.events.filter(event => !event.datesVerified).length, 7);
+    assert.equal(hrig.settings?.publisherAssigneeId, ABEL_ID);
+    assert.equal(hrig.piecesTowardPace, 0);
+});
+
+test('HRIG rejects an incomplete or changed pilot before calling the writer', async () => {
+    const overview = (date: string, count = 1) =>
+        `Client,Client ID,Launch Date,Blogs Due/Mo,Deliverables\nThe HR Innovator Group,,"${date}",${count},${count}x/month`;
+    const hrig = input.clients.find(client => client.id === HRIG_ID)!;
+    const variants = [
+        { overviewCsv: overview('Pending') },
+        { overviewCsv: overview('June 31, 2026') },
+        { overviewCsv: overview('Jun 5, 2026') },
+        { overviewCsv: overview('6/4/2026', 2), clients: [{ ...hrig, blogs_due_per_month: 2 }] },
+        { trackerCsv: input.trackerCsv.replace('Fractional HR Vs HRIG', '').replace(/[^\n]*PEO vs HR Consulting[^\n]*/, '') },
+        { users: input.users.filter(user => user.id !== ABEL_ID) },
+    ];
+    let writes = 0;
+    const writer: ImportWriter = { async applyClient() { writes++; return true; } };
+    for (const override of variants) {
+        const preview = await runImport({ ...input, ...override });
+        const apply = await runImport({ ...input, ...override, mode: { dryRun: false, apply: true }, writer });
+        for (const report of [preview, apply]) {
+            assert.deepEqual(report.candidateClientIds, []);
+            assert.equal(report.totals.piecesToCreate, 0);
+            assert.ok(report.clients.find(client => client.client?.id === HRIG_ID)?.flags.includes('PILOT_IMPORT_BLOCKED'));
+        }
+        assert.equal(writes, 0);
+    }
+});
+
+test('the API returns an actionable rejection for a blocked apply', async () => {
+    const { createDeliverablesImportPost } = await import('./route');
+    const org = input.clients[0].organization_id;
+    const overviewCsv = 'Client,Launch Date,Blogs Due/Mo\nThe HR Innovator Group,Pending,1';
+    let writes = 0;
+    const post = createDeliverablesImportPost({
+        enabled: () => true,
+        authorize: async () => ({ ok: true, userId: ABEL_ID, actorName: 'Abel', organizationId: org, organizationName: 'Test', role: 'admin' }),
+        run: (body, _actorId, mode) => runImport({ ...input, ...body, mode,
+            writer: { async applyClient() { writes++; return true; } },
+        }),
+    });
+    const response = await post(new Request('http://localhost/api/deliverables-timeline/import', {
+        method: 'POST',
+        body: JSON.stringify({ organizationId: org, trackerCsv: input.trackerCsv, overviewCsv, dryRun: false, apply: true }),
+    }));
+    assert.equal(response.status, 422);
+    const report = await response.json();
+    assert.match(report.needsAPerson.find((client: { name: string }) => client.name === 'The HR Innovator Group').notes.join(' '),
+        /one-blog monthly term starting December 4, 2026/);
+    assert.equal(writes, 0);
+});

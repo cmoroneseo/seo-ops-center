@@ -39,7 +39,8 @@ export function parseTracker(csv: string): TrackerRow[] {
 export function parseOverview(csv: string): OverviewRow[] {
     const [header, ...rows] = parseCsv(csv);
     const columns = header?.map(value => value.trim()) ?? [];
-    const required = ['Client', 'Client ID', 'Launch Date', 'Blogs Due/Mo'];
+    // Some sheet exports omit the optional slug column; the Overview join still requires an exact, unique match.
+    const required = ['Client', 'Launch Date', 'Blogs Due/Mo'];
     if (!required.every(column => columns.includes(column))) throw new Error('Invalid Client Overview CSV header');
     return rows.flatMap(row => {
         const cell = (column: string) => row[columns.indexOf(column)]?.trim() ?? '';
@@ -117,7 +118,11 @@ export function parseCalendarMonth(value: string): string | null {
 export function parseSheetDate(value: string): string | null {
     const trimmed = value.trim();
     const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed);
-    const date = match ? `${match[3]}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}` : trimmed;
+    const named = /^([a-z]+)\s+(\d{1,2}),\s+(\d{4})$/i.exec(trimmed);
+    const month = named ? parseCalendarMonth(`${named[1]} ${named[3]}`) : null;
+    let date = trimmed;
+    if (match) date = `${match[3]}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}`;
+    else if (named && month) date = `${month}-${named[2].padStart(2, '0')}`;
     return isDateString(date) ? date : null;
 }
 

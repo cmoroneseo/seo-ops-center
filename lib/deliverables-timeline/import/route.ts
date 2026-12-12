@@ -55,7 +55,8 @@ export function createDeliverablesImportPost({ enabled, authorize, run }: Depend
             }
             const apply = applyRequested(input.data);
             const report = await run({ ...input.data, organizationId: auth.organizationId }, auth.userId, { dryRun: !apply, apply });
-            return Response.json(report, { headers });
+            const blocked = apply && report.clients.some(client => client.flags.includes('PILOT_IMPORT_BLOCKED'));
+            return Response.json(report, { headers, status: blocked ? 422 : 200 });
         } catch {
             return Response.json({ error: 'Deliverables import failed' }, { status: 500, headers });
         }

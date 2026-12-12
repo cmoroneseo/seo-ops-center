@@ -156,6 +156,29 @@ function summarizeClient(
     return report;
 }
 
+// The one-time pilot must not consume its import slot with a partial or different batch.
+function flagIncompletePilot(report: ClientReport, users: readonly ImportUser[]) {
+    if (report.client?.id !== HRIG_ID || report.alreadyApplied || !report.rowsFound) return;
+    const { term, settings, pieces, events, stageCounts } = report;
+    const blockers: string[] = [];
+    if (term?.effectiveFrom !== '2026-12-04' || term.piecesPerMonth !== 1
+        || term.allowedTypes.length !== 1 || term.allowedTypes[0] !== 'blog') {
+        blockers.push('The expected one-blog monthly term starting December 4, 2026 was not confirmed in the app and Overview.');
+    }
+    if (report.rowsFound !== 7 || pieces.length !== 7 || events.length !== 7
+        || stageCounts.published !== 4 || stageCounts.delivered !== 3) {
+        blockers.push('Expected seven historical pieces and events: four marked published and three delivered.');
+    }
+    if (settings?.publisher !== 'team' || settings.publisherAssigneeId !== ABEL_ID
+        || settings.paceFrom !== null || !users.some(user => user.id === ABEL_ID)) {
+        blockers.push('The expected team publisher must be an organization member, with no imported history counted toward pace.');
+    }
+    if (blockers.length) {
+        report.flags.push('PILOT_IMPORT_BLOCKED');
+        report.notes.push(...blockers);
+    }
+}
+
 export async function runImport(input: ImportInput) {
     const apply = applyRequested(input.mode);
     const writer = input.writer;
@@ -205,6 +228,7 @@ export async function runImport(input: ImportInput) {
                 report.notes.push('Comparison for review only: tracker and Overview agree on the name, but Overview matches neither the exact app name nor app slug');
             }
         }
+        flagIncompletePilot(report, input.users);
         return report;
     });
     for (const row of overview) {
@@ -218,6 +242,7 @@ export async function runImport(input: ImportInput) {
     const batches: ImportBatch[] = clients.flatMap(report => {
         const { client, pieces, events, settings, term } = report;
         return client && IMPORT_CLIENT_ALLOWLIST.includes(client.id) && !report.alreadyApplied
+            && !report.flags.includes('PILOT_IMPORT_BLOCKED')
             && (pieces.length > 0 || (term?.piecesPerMonth ?? 0) > 0 || settings)
             ? [{ client, snapshotSha256, report, pieces, events, term, settings }]
             : [];
