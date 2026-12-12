@@ -5,7 +5,7 @@
     padding: 0;
   }
   .ops-preview main[data-approved]:is([data-approved="/planner"],[data-approved="/reports/close"],[data-approved="/training"]) > :not(.approved):not(.fixed),
-  .ops-preview main[data-approved] > div:has(> [data-ops-builder]) {
+  .ops-preview main[data-approved] > div:not(.fixed):has(> [data-ops-builder]) {
     margin: 0;
     padding: 0;
     height: 100%;
@@ -171,6 +171,22 @@
     flex-wrap: wrap;
     padding: 14px 20px;
     background: var(--card);
+  }
+  /* Show the full title at rest. Keep the single-line editor and its Enter shortcut. */
+  .ops-preview [data-ops-drawer] .ops-task-title {display: block; position: relative}
+  .ops-preview [data-ops-drawer] .ops-task-title:not(:focus-within) span {
+    display: block;
+    overflow-wrap: anywhere;
+    font-size: 20px;
+    line-height: 1.4;
+    font-weight: 700;
+    letter-spacing: -.025em;
+  }
+  .ops-preview [data-ops-drawer] .ops-task-title:not(:focus-within) input {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    opacity: 0;
   }
   .ops-preview [data-ops-drawer="delivery"] > div {padding: 20px 24px}
   .ops-preview [data-ops-drawer="delivery"] .ops-drawer-label {

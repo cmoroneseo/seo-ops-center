@@ -1056,23 +1056,26 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                         {saveError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{saveError}</p>}
                         {/* Title */}
                         <div>
-                            <input
-                                type="text"
-                                disabled={saving}
-                                value={title}
-                                onChange={e => {
-                                    titleRef.current = e.target.value;
-                                    setTitle(e.target.value);
-                                }}
-                                onBlur={() => { void commitTitle(); }}
-                                onKeyDown={event => {
-                                    if (event.key !== 'Enter') return;
-                                    event.preventDefault();
-                                    void commitTitle();
-                                }}
-                                className="w-full bg-transparent border-none text-xl font-bold p-0 focus:ring-0 placeholder:text-muted-foreground"
-                                placeholder="Task title…"
-                            />
+                            <label className="ops-task-title">
+                                <span aria-hidden="true" className="hidden">{title || 'Task title…'}</span>
+                                <input
+                                    aria-label="Task title" type="text"
+                                    disabled={saving}
+                                    value={title}
+                                    onChange={e => {
+                                        titleRef.current = e.target.value;
+                                        setTitle(e.target.value);
+                                    }}
+                                    onBlur={() => { void commitTitle(); }}
+                                    onKeyDown={event => {
+                                        if (event.key !== 'Enter') return;
+                                        event.preventDefault();
+                                        void commitTitle();
+                                    }}
+                                    className="w-full bg-transparent border-none text-xl font-bold p-0 focus:ring-0 placeholder:text-muted-foreground"
+                                    placeholder="Task title…"
+                                />
+                            </label>
                             {task.clientName && (
                                 <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
                                     <Building2 className="h-3.5 w-3.5" />
