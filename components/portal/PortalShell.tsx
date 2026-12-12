@@ -10,6 +10,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { PortalClientScope, PortalContact } from '@/lib/portal/session';
 import './portal.css';
 import './pilot.css';
+import './report-pilot.css';
 import { Geist } from 'next/font/google';
 import { PortalHeader } from './PortalHeader';
 const geist = Geist({ subsets: ['latin'], variable: '--font-ops', preload: false });

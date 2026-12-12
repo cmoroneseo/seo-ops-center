@@ -1,3 +1,4 @@
+import { SharedDocumentReader } from '@/components/portal/SharedDocumentReader';
 import type { Metadata } from 'next';
 import { FileText, LinkIcon, TimerOff } from 'lucide-react';
 
@@ -50,5 +51,6 @@ export default async function ReviewPage({ params }: { params: Promise<{ token: 
     // Fire-and-forget: a failed counter must never block the review.
     void recordPortalView(result.payload.linkId).catch(() => {});
 
+    if (result.pilot) return <SharedDocumentReader clientName={result.payload.clientName} batch={result.payload.batch} documents={result.payload.documents} />;
     return <ReviewPortal payload={{ ...result.payload, allowComments: false }} token={token} />;
 }

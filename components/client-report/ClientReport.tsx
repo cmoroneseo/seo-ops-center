@@ -2,7 +2,8 @@
 
 import { Printer } from 'lucide-react';
 import { Receipt } from '@/components/reporting/Receipt';
-import { PortalLink } from '@/components/portal/PortalViewContext';
+import { ReportHeading, DailyTrend } from '@/components/portal/ReportSummary'
+import { PortalLink, usePortalView } from '@/components/portal/PortalViewContext';
 import { CLIENT_REPORT_PRINT_CSS } from '@/lib/reports/client-html';
 import {
     forAudience,
@@ -197,8 +198,76 @@ export function ClientReport({
     roadmapBeforeDetail?: boolean;
 }) {
     const visible = forAudience(model, audience);
+    const pilot = usePortalView().pilot && audience === 'client';
+    const hero = visible.summary.find((b) => b.kind === 'hero');
+    const numbers = hero?.pieces.filter((p) => p.kind === 'value') ?? [];
+    if (pilot)
+        return (
+            <article className="client-report snapshotPilot">
+                <style>{CLIENT_REPORT_PRINT_CSS}</style>
+                <ReportHeading
+                    title="Search report"
+                    period={visible.clientName + ' · ' + visible.monthName + ' ' + visible.year}
+                >
+                    {visible.switcher.map((chip) =>
+                        chip.disabled || !chip.href ? (
+                            <button disabled key={chip.month} title={chip.tooltip ?? undefined}>
+                                {chip.label}
+                            </button>
+                        ) : (
+                            <PortalLink
+                                key={chip.month}
+                                href={chip.href}
+                                aria-current={chip.current ? 'page' : undefined}
+                            >
+                                {chip.label}
+                            </PortalLink>
+                        ),
+                    )}
+                </ReportHeading>
+                <div id="report-print-area" className="space-y-5">
+                    <section className="client-report-page space-y-5" data-page="summary">
+                        <p className="hidden print:block">
+                            {visible.clientName} · {visible.monthName} {visible.year}
+                        </p>
+                        {visible.summary.map((block) =>
+                            block.kind === 'hero' ? (
+                                <div className="snapshotIntro" key={block.kind}>
+                                    <h2>Performance summary</h2>
+                                    <BlockView block={block} />
+                                    {numbers.length > 0 && (
+                                        <div className="snapshotStats print:hidden">
+                                            {numbers.map((v, i) => (
+                                                <div key={i}>
+                                                    <span>{v.receipt.title}</span>
+                                                    <Pieces pieces={[v]} />
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {visible.trend && <DailyTrend points={visible.trend} />}
+                                </div>
+                            ) : (
+                                <BlockView key={block.kind} block={block} />
+                            ),
+                        )}
+                    </section>
+                    {roadmap && roadmapBeforeDetail ? <RoadmapPage roadmap={roadmap} /> : null}
+                    <section className="client-report-page snapshotDetails" data-page="detail">
+                        {visible.detail.map((block) => (
+                            <BlockView key={block.kind} block={block} />
+                        ))}
+                    </section>
+                    {roadmap && !roadmapBeforeDetail ? <RoadmapPage roadmap={roadmap} /> : null}
+                </div>
+            </article>
+        );
+
     return (
-        <article className="client-report mx-auto max-w-[920px] px-4 py-6 text-[#1c1917]" style={{ background: '#f6f5f7' }}>
+        <article
+            className="client-report mx-auto max-w-[920px] px-4 py-6 text-[#1c1917]"
+            style={{ background: '#f6f5f7' }}
+        >
             <style>{CLIENT_REPORT_PRINT_CSS}</style>
             {visible.staffBanner ? (
                 <div className="amonly-block draftbar mb-4 rounded-xl border border-[#fed7aa] bg-[#fff7ed] px-4 py-3 text-sm text-[#9a3412]">
@@ -207,43 +276,63 @@ export function ClientReport({
             ) : null}
             <div className="client-report-chrome mb-6 flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--chart-1)' }}>{visible.agencyName}</p>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--chart-1)' }}>
+                        {visible.agencyName}
+                    </p>
                     <p className="text-sm text-[#78716c]">{visible.clientName} · Google Search report</p>
                 </div>
                 <div className="client-report-switcher flex flex-wrap items-center gap-2">
-                    {visible.switcher.map(chip => chip.disabled || !chip.href ? (
-                        <button
-                            key={chip.month}
-                            type="button"
-                            disabled
-                            title={chip.tooltip ?? undefined}
-                            className="rounded-full border border-[#e7e5e4] bg-white px-3 py-1.5 text-sm text-[#a8a29e]"
-                        >
-                            {chip.label}
-                        </button>
-                    ) : (
-                        <PortalLink
-                            key={chip.month}
-                            href={chip.href}
-                            aria-current={chip.current ? 'page' : undefined}
-                            className={`rounded-full border px-3 py-1.5 text-sm ${chip.current ? 'border-[#1c1917] bg-[#1c1917] text-white' : 'border-[#e7e5e4] bg-white text-[#44403c]'}`}
-                        >
-                            {chip.label}
-                        </PortalLink>
-                    ))}
-                    <button type="button" className="btn inline-flex items-center gap-1.5 rounded-full border border-[#e7e5e4] bg-white px-3 py-1.5 text-sm" onClick={() => window.print()}>
+                    {visible.switcher.map((chip) =>
+                        chip.disabled || !chip.href ? (
+                            <button
+                                key={chip.month}
+                                type="button"
+                                disabled
+                                title={chip.tooltip ?? undefined}
+                                className="rounded-full border border-[#e7e5e4] bg-white px-3 py-1.5 text-sm text-[#a8a29e]"
+                            >
+                                {chip.label}
+                            </button>
+                        ) : (
+                            <PortalLink
+                                key={chip.month}
+                                href={chip.href}
+                                aria-current={chip.current ? 'page' : undefined}
+                                className={`rounded-full border px-3 py-1.5 text-sm ${chip.current ? 'border-[#1c1917] bg-[#1c1917] text-white' : 'border-[#e7e5e4] bg-white text-[#44403c]'}`}
+                            >
+                                {chip.label}
+                            </PortalLink>
+                        ),
+                    )}
+                    <button
+                        type="button"
+                        className="btn inline-flex items-center gap-1.5 rounded-full border border-[#e7e5e4] bg-white px-3 py-1.5 text-sm"
+                        onClick={() => window.print()}
+                    >
                         <Printer size={14} aria-hidden="true" /> Download PDF
                     </button>
                 </div>
             </div>
             <div id="report-print-area" className="space-y-8">
                 <section className="client-report-page space-y-6" data-page="summary">
-                    <p className="text-xs font-semibold tracking-[0.16em]" style={{ color: 'var(--chart-1)' }}>{visible.monthName.toUpperCase()} {visible.year}</p>
-                    {visible.summary.map(block => <BlockView key={block.kind} block={block} />)}
+                    <p
+                        className="text-xs font-semibold tracking-[0.16em]"
+                        style={{ color: 'var(--chart-1)' }}
+                    >
+                        {visible.monthName.toUpperCase()} {visible.year}
+                    </p>
+                    {visible.summary.map((block) => (
+                        <BlockView key={block.kind} block={block} />
+                    ))}
                 </section>
                 {roadmap && roadmapBeforeDetail ? <RoadmapPage roadmap={roadmap} /> : null}
                 <section className="client-report-page space-y-6" data-page="detail">
-                    {visible.detail.map(block => <BlockView key={`${block.kind}-${block.kind === 'whats_next' ? block.audience : ''}`} block={block} />)}
+                    {visible.detail.map((block) => (
+                        <BlockView
+                            key={`${block.kind}-${block.kind === 'whats_next' ? block.audience : ''}`}
+                            block={block}
+                        />
+                    ))}
                 </section>
                 {roadmap && !roadmapBeforeDetail ? <RoadmapPage roadmap={roadmap} /> : null}
             </div>

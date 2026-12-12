@@ -1,6 +1,8 @@
 'use client';
 
 import './page-review.css';
+import { ReviewHeader } from '../portal/ReviewHeader';
+import { ChevronLeft, FileText } from 'lucide-react';
 
 import { Check, Clock, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -153,7 +155,9 @@ export function PublicPageReview({
       setBusy(false);
     }
   }
-  return <main className="public-page-review">
+  const pilot = view.pilot && view.state === 'active';
+  return <main className={pilot?'public-page-review reviewPilot':'public-page-review'}>
+    {pilot ? <ReviewHeader client={view.clientName}/> : <>
     <header className="bg-[#16252B] px-5 py-4 text-white">
       <div className="mx-auto max-w-6xl">
         <strong>MARKETING EMPIRE GROUP</strong>
@@ -165,6 +169,7 @@ export function PublicPageReview({
         {view.clientName}
       </strong></div>
     </div>
+    </>}
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8">
       {view.state !== 'active' ? <section className="rounded-2xl border bg-white p-6">
         <h1 className="text-2xl font-bold">This review link is no longer available</h1>
@@ -210,14 +215,18 @@ export function PublicPageReview({
         </form>
       </section> : <>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-bold">Review your {view.items.length === 1 ? 'page' : 'pages'}</h1>
+          {pilot ? <div>
+            {item && view.items.length>1 && <button className="reviewBack" onClick={()=>{setSelected(null);window.scrollTo(0,0)}}><ChevronLeft size={16}/>All approvals</button>}
+            <h1>{item?'Content approval':'Approvals'}</h1>
+            <p>{view.title}</p>
+          </div> : <h1 className="text-3xl font-bold">Review your {view.items.length === 1 ? 'page' : 'pages'}</h1>}
           <TypeChip row={{
             itemType: 'page',
             pageKinds: [...new Set(view.items.map(item => item.version.payload.pageKind))]
           }} />
         </div>
-        {view.items.length >= 2 && <section className="mb-6 rounded-2xl border bg-white p-5" aria-label="Pages overview">
-          <h2 className="text-xl font-bold">Pages to review</h2>
+        {view.items.length >= 2 && (!pilot || !item) && <section className="mb-6 rounded-2xl border bg-white p-5" aria-label="Pages overview">
+          <h2 className="text-xl font-bold">{pilot?"Content approvals":"Pages to review"}</h2>
           <p>{Object.keys(decisions).length} of {view.items.length} pages reviewed</p>
           <ul className="divide-y">
             {view.items.map(page => {
@@ -225,7 +234,8 @@ export function PublicPageReview({
               const Icon = status === 'approved' ? Check : status === 'changes_requested' ? Pencil : Clock;
               const label = status === 'approved' ? 'Approved' : status === 'changes_requested' ? 'Changes requested' : 'Not reviewed yet';
               return <li key={page.id} className="py-4">
-              <button className="flex min-h-12 w-full flex-col items-start gap-2 text-left" onClick={() => setSelected(page.id)}>
+              <button className="flex min-h-12 w-full flex-col items-start gap-2 text-left" onClick={() => {setSelected(page.id); if(pilot)window.scrollTo(0,0)}}>
+                {pilot&&<FileText className="reviewFile" size={20}/>}
                 <TypeChip row={{
                   itemType: 'page',
                   pageKinds: [page.version.payload.pageKind]
@@ -251,7 +261,7 @@ export function PublicPageReview({
           {!loaded ? <p role="status">Loading page…</p> : loaded.version.id !== item.version.id ? <p role="alert">This page was updated. Refresh before reviewing it.</p> : <div className="min-w-0">
             <PageComments token={token} itemId={item.id} versionId={loaded.version.id} versionNo={loaded.version.versionNo} domain={view.domain} payload={loaded.version.payload} outline={loaded.version.outline} photoUrl={loaded.photoUrl} photoHash={loaded.photoHash} images={loaded.images} drafts={drafts} onChange={setDrafts} comments={loaded.comments} locked={item.locked}>
             <div className="space-y-5">
-              <nav className="rounded-xl border bg-white p-5" aria-label="Page sections">
+              {(!pilot || loaded.version.outline.length>0) && <nav className="rounded-xl border bg-white p-5" aria-label="Page sections">
                 <h2 className="mb-3 font-bold">On this page</h2>
                 <select aria-label="Jump to section" className="w-full rounded border p-2 lg:hidden" defaultValue="" onChange={event => document.getElementById(event.target.value)?.scrollIntoView({
                   behavior: 'smooth'
@@ -268,9 +278,9 @@ export function PublicPageReview({
                     </a>
                   </li>)}
                 </ul>
-              </nav>
-              <section className="space-y-3 rounded-xl border bg-white p-5">
-                <h2 className="text-xl font-bold">Your decision on this page</h2>
+              </nav>}
+              <section className="reviewDecision space-y-3 rounded-xl border bg-white p-5">
+                <h2 className="text-xl font-bold">{pilot?'Your feedback':'Your decision on this page'}</h2>
                 <p>Applies to version {item.version.versionNo} only. Sign-off doesn’t set the publish date.</p>
                 {item.locked ? <p>This decision is locked because the agency already acted on it.</p> : <>
                   <button className={`${button} w-full ${decisions[item.id]?.decision === 'approved' ? 'bg-[#1B6B34] !text-white' : ''}`} aria-pressed={decisions[item.id]?.decision === 'approved'} onClick={() => choose(item, 'approved')}>Approve page</button>
@@ -300,6 +310,7 @@ export function PublicPageReview({
           </label>)}
         </section>}
         <div className="mt-6 rounded-xl border bg-white p-5">
+          {pilot && item && view.items.length>1 && <button className="reviewBack" onClick={()=>{setSelected(null);window.scrollTo(0,0)}}><ChevronLeft size={16}/>Back to all pages</button>}
           <p className="mb-3">
             {ready ? 'Your review is ready to send.' : 'Choose Approve or Request changes for each page before sending.'}
           </p>

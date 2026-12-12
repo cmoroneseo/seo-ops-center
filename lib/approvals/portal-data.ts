@@ -1,4 +1,5 @@
 import 'server-only';
+import { dashboardExperience } from '@/lib/dashboard/experience';
 
 import { createAdminClient } from '../supabase/admin';
 import { hashToken, shareLinkDenial, type ShareLinkDenial } from './token';
@@ -68,7 +69,7 @@ export interface PortalPayload {
 }
 
 export type PortalResult =
-    | { ok: true; payload: PortalPayload }
+    | { ok: true; pilot: boolean; payload: PortalPayload }
     | { ok: false; denial: ShareLinkDenial };
 
 /**
@@ -118,6 +119,7 @@ export async function resolveShareToken(token: string): Promise<PortalResult> {
     if (docs.length === 0) {
         return {
             ok: true,
+            pilot: Boolean(dashboardExperience(process.env, link!.organization_id)),
             payload: {
                 linkId: link!.id,
                 allowComments: link!.allow_comments,
@@ -192,6 +194,7 @@ export async function resolveShareToken(token: string): Promise<PortalResult> {
 
     return {
         ok: true,
+        pilot: Boolean(dashboardExperience(process.env, link!.organization_id)),
         payload: {
             linkId: link!.id,
             allowComments: link!.allow_comments,

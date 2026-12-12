@@ -1,5 +1,5 @@
 import { PublicPageReview } from '@/components/approvals-v2/PublicPageReview';
-import { loadApprovalReview } from '@/lib/approvals-v2/public';
+import { loadReviewPage } from '@/lib/approvals-v2/public';
 import type { Metadata } from 'next';
 
 import { PublicReview, type ReviewPost } from '@/components/gbp-approvals/PublicReview';
@@ -7,15 +7,15 @@ import { PublicReview, type ReviewPost } from '@/components/gbp-approvals/Public
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
-    const view = await loadApprovalReview((await params).token).catch(() => null);
+    const view = await loadReviewPage((await params).token).catch(() => null);
     return { title: view && 'itemType' in view ? 'Review your page' : 'Review your Google posts', robots: { index: false, follow: false } };
 }
 
 export default async function ReviewPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
-    let view: Awaited<ReturnType<typeof loadApprovalReview>> = null;
+    let view: Awaited<ReturnType<typeof loadReviewPage>> = null;
     try {
-        view = await loadApprovalReview(token);
+        view = await loadReviewPage(token);
     } catch {
         view = null;
     }

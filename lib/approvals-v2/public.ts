@@ -1,3 +1,4 @@
+import { dashboardExperience } from '@/lib/dashboard/experience';
 import { safeClientLogoUrl } from './client-logo';
 import { createHash } from 'node:crypto';
 import { carryAnchor, type CommentAnchor } from './carry';
@@ -29,6 +30,7 @@ export interface PublicPageItem {
   } | null;
 }
 export interface PublicPageView {
+  pilot?: boolean;
   itemType: 'page';
   state: 'active' | 'expired' | 'revoked';
   clientName: string;
@@ -51,7 +53,7 @@ export async function signRequestAsset(requestId: string, path: string, signer =
   return signer(path);
 }
 export async function loadApprovalReviewForToken(token: string,
-  { createAdminClient: adminFactory, signApprovalPhoto: sign } = { createAdminClient, signApprovalPhoto }) {
+  { createAdminClient: adminFactory, signApprovalPhoto: sign } = { createAdminClient, signApprovalPhoto }, includeDesign = false) {
   if (token.length < 20 || token.length > 500) return null;
   const admin = adminFactory();
   const {
@@ -65,12 +67,13 @@ export async function loadApprovalReviewForToken(token: string,
   if (data.itemType === 'page') {
     const link = await admin.from('approval_links').select('request_id').eq('token_hash', hashToken(token)).maybeSingle();
     if (link.error || !link.data) return null;
-    const request = await admin.from('approval_requests').select('sent_at,clients!approval_requests_client_id_fkey(domain)').eq('id', link.data.request_id).maybeSingle();
+    const request = await admin.from('approval_requests').select('organization_id,sent_at,clients!approval_requests_client_id_fkey(domain)').eq('id', link.data.request_id).maybeSingle();
     const client = request.data?.clients as {
       domain?: string;
     } | null;
     return {
       ...data,
+      ...(includeDesign && data.state === 'active' && dashboardExperience(process.env, request.data?.organization_id) ? {pilot:true} : {}),
       sentAt: request.data?.sent_at ?? undefined,
       domain: client?.domain ?? undefined
     } as PublicPageView;
@@ -89,6 +92,7 @@ export async function loadApprovalReviewForToken(token: string,
   return projectPublicReview({ ...data, clientLogoUrl }, path => paths.get(path) ?? null);
 }
 export const loadApprovalReview = cache(loadApprovalReviewForToken);
+export const loadReviewPage = cache((token: string) => loadApprovalReviewForToken(token, undefined, true));
 export function createPublicItem(dependencies = {
   createAdminClient,
   signApprovalPhoto

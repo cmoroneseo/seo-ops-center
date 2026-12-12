@@ -1,3 +1,4 @@
+import { dashboardExperience } from '@/lib/dashboard/experience';
 /**
  * Portal reads of a frozen client report. The contact's organization and
  * client come from the session, never from the page URL.
@@ -48,6 +49,7 @@ export async function loadClientReportModel(contact: PortalClientScope, reportId
     if (!snapshot) return null;
     const reports = await loadPortalReports(contact);
     const model = clientReportFromSnapshot(snapshot, {
+        includeTrend: Boolean(dashboardExperience(process.env, contact.organizationId)),
         reports: reports.map(report => ({ month: report.reportMonth, reportId: report.id })),
     });
     return model ? forAudience(model, 'client') : null;

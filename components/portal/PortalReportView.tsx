@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { PortalLink as Link } from './PortalViewContext';
+import { ReportHeading, ReportSummary } from './ReportSummary'
+import { PortalLink as Link, usePortalView } from './PortalViewContext';
 import { RenderBlock, type ReportContext } from '@/components/reports/ReportBlocks';
 import { blocksForClientRender, splitReportPages, type ReportSectionsField } from '@/lib/reports/blocks';
 import { REPORT_PRINT_CSS } from '@/lib/reports/print-style';
@@ -37,6 +38,7 @@ export function PortalReportView({
     roadmap?: ClientRoadmap | null;
     trackingSnapshot?: TrackedKeywordReportSnapshot | null;
 }) {
+    const {pilot}=usePortalView()
     const blocks = useMemo(() => blocksForClientRender(sections), [sections]);
     const pages = useMemo(() => splitReportPages(blocks), [blocks]);
 
@@ -66,6 +68,10 @@ export function PortalReportView({
     return (
         <div>
             <style>{REPORT_PRINT_CSS}</style>
+            {pilot ? <>
+                <ReportHeading title={title} period={clientName+' · '+monthLabel(reportMonth)}/>
+                {blocks.some(b=>b.type==='organic_table') && history.gsc?.length ? <ReportSummary history={history.gsc}/> : null}
+            </> : <>
             <div className="print-hidden mb-6 flex flex-wrap items-center justify-between gap-3 text-foreground">
                 <div>
                     <Link href="/portal/reports" className="text-sm text-muted-foreground hover:text-foreground">All reports</Link>
@@ -82,6 +88,7 @@ export function PortalReportView({
                 </button>
             </div>
             <p className="print-hidden mb-4 text-xs text-muted-foreground">To download a PDF, choose Save as PDF in your browser’s print dialog.</p>
+            </>}
             <div id="report-print-area" className="mx-auto max-w-[860px] space-y-6">
                 {pages.map((page, index) => (
                     <div key={index} className="report-page space-y-7 rounded-xl border border-border/40 bg-white px-6 py-8 text-neutral-900 shadow-sm sm:px-10">
