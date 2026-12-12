@@ -70,6 +70,25 @@ test('a measured zero is distinct from incomplete coverage and does not imply or
         undefined,
     );
 });
+test('Analytics compares each metric using its own observed days, including measured zeros', () => {
+    for (const days of [7, 28]) {
+        const zeros = Array<number>(days).fill(0);
+        const full = {
+            ...ga,
+            metrics: { ...ga.metrics, keyEvents: { value: 0, previous: 0, change: 0 } },
+            series: { ...ga.series, organicSessions: zeros, keyEvents: zeros },
+        };
+        const partial = { ...full, series: { ...full.series, organicSessions: [null, ...zeros.slice(1)] } };
+        const [sessions, events] = analyticsStats(partial, days, full);
+        assert.equal(sessions.status, `Partial comparison · current ${days - 1}/${days}, previous ${days}/${days} days`);
+        assert.equal(sessions.delta, null);
+        assert.equal(events.value, 0);
+        assert.equal(events.delta, 0);
+        assert.equal(events.status, null);
+        assert.equal(analyticsStats(full, days)[1].status, 'Previous period unavailable');
+        assert.match(analyticsStats(full, days, partial)[0].status!, /Partial comparison/);
+    }
+});
 test('event summaries only use valid matching snapshots and identify saved event lists', () => {
     const snapshot = kentinaOctoberFixture();
     const doc = { version: 2, blocks: [{ id: 'x', type: 'gtm_events', props: { snapshot } }] } as const;

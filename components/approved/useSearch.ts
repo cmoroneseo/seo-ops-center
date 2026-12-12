@@ -3,17 +3,26 @@ import { useState, useEffect } from 'react';
 import { dashboardPortfolioPath } from '@/lib/agency-dashboard/request';
 import type { DashboardModel } from '@/lib/agency-dashboard/portfolio';
 const keys = ['clicks', 'impressions', 'position', 'ctr'] as const;
-type Metrics = DashboardModel['kpis'];
-type Series = DashboardModel['kpiSeries'];
+type Card = DashboardModel['cards'][number];
 
-export function stats(metrics?: Metrics, series?: Series, prior?: Series) {
+export function stats(card: Card, days: number, prior?: Card) {
+    const covered = card.currentTotals?.days ?? 0;
+    const previousDays = prior?.currentTotals?.days ?? 0;
+    const coverage = !covered ? 'No Search Console measurements'
+        : covered < days ? `Partial coverage · ${covered}/${days} days` : null;
+    const status = [card.preliminary && 'Preliminary data', coverage].filter(Boolean).join(' · ')
+        || (!previousDays ? 'Previous period unavailable'
+            : prior?.preliminary ? 'Previous period preliminary'
+            : previousDays < days ? `Partial previous period · ${previousDays}/${days} days` : null);
     return keys.map((key) => {
-        const m = metrics?.[key];
+        const m = card.metrics[key];
+        const delta = key === 'position' ? m?.absolute : m?.change == null ? null : m.change * 100;
         return {
             value: m?.value ?? null,
-            delta: key === 'position' ? (m?.absolute ?? null) : m?.change == null ? null : m.change * 100,
-            a: series?.[key] ?? [],
-            b: prior?.[key] ?? [],
+            delta: status ? null : delta,
+            status: status || (delta == null ? 'Comparison unavailable' : null),
+            a: card.series[key] ?? [],
+            b: prior?.series[key] ?? [],
         };
     });
 }
