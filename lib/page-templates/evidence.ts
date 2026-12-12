@@ -1,4 +1,4 @@
-import type { TemplateId } from './templates';
+import type { PagePlaybookId } from './types';
 
 export type TemplateReference = {
     title: string;
@@ -12,8 +12,8 @@ export const RESEARCH_DATE = 'December 3, 2026 (UTC)';
 export const GOOGLE_DOORWAY_GUIDANCE = 'https://developers.google.com/search/docs/essentials/spam-policies#doorway-abuse';
 export const GOOGLE_HELPFUL_CONTENT = 'https://developers.google.com/search/docs/fundamentals/creating-helpful-content';
 
-export const TEMPLATE_REFERENCES: Record<TemplateId, readonly TemplateReference[]> = {
-    'service-page': [
+export const TEMPLATE_REFERENCES: Record<PagePlaybookId, readonly TemplateReference[]> = {
+    service: [
         {
             title: 'True Quality Plumbing · Water heater repair',
             url: 'https://truequalityplumbing.com/services/water-heater-repair/',
@@ -29,7 +29,7 @@ export const TEMPLATE_REFERENCES: Record<TemplateId, readonly TemplateReference[
             caveat: 'Condense long lists and verify any financing, availability, and credential language.',
         },
     ],
-    'city-page': [
+    location: [
         {
             title: 'Staiger Plumbing · Chino Hills',
             url: 'https://staigerplumbing.org/service-areas/chino-hills',
@@ -44,8 +44,6 @@ export const TEMPLATE_REFERENCES: Record<TemplateId, readonly TemplateReference[
             pattern: 'Sets commercial audience expectations before showing jump links and distinct service categories.',
             caveat: 'An established national brand is not a baseline for a local operator; adapt only the useful navigation.',
         },
-    ],
-    'service-in-city': [
         {
             title: 'Veteran’s Choice · Temecula AC repair',
             url: 'https://veteranschoiceinc.com/location/temecula-ca/air-conditioning-repair/',
@@ -61,4 +59,7 @@ export const TEMPLATE_REFERENCES: Record<TemplateId, readonly TemplateReference[
             caveat: 'Confirm where project images were taken and verify HOA requirements at the property level. Avoid repeated neighborhood copy.',
         },
     ],
+    'services-hub': [],
+    'blog-index': [],
+    'blog-post': [],
 };

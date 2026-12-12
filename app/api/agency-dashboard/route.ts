@@ -1,3 +1,4 @@
+import { ownerPilotIdentity } from '@/lib/dashboard/owner-pilot';
 import { NextResponse } from 'next/server';
 import { agencyDashboardEnabled } from '@/lib/agency-dashboard/flags';
 import { loadAgencyDashboard } from '@/lib/agency-dashboard/load';
@@ -21,7 +22,13 @@ export async function GET(request: Request) {
     }
     const range = url.searchParams.get('range') ?? '28d';
     if (!isDashboardRange(range)) return NextResponse.json({ error: 'Choose a date range.' }, { status: 400, headers: NO_STORE });
-    const result = await loadAgencyDashboard(session.organizationId, range);
+    const pilot = url.searchParams.get('ownerPilot') === '1';
+    if (pilot && !ownerPilotIdentity(process.env, session)) {
+        return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
+    }
+    const result = pilot
+        ? await loadAgencyDashboard(session.organizationId, range, url.searchParams.get('period') === 'previous', true)
+        : await loadAgencyDashboard(session.organizationId, range);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status, headers: NO_STORE });
     return NextResponse.json(result.dashboard, { headers: NO_STORE });
 }

@@ -328,6 +328,7 @@ test('config stores the onboarding list separately from the SEO Plan push list',
     assert.equal(saved?.basecamp_onboarding_todolist_id, '45');
 
     const loaded = await responseBody(await get(request(), 'client-a'));
+    assert.equal(loaded.accountConfigured, true);
     assert.equal(loaded.basecamp_todolist_id, '44');
     assert.equal(loaded.basecamp_onboarding_todolist_id, '45');
 });
@@ -408,4 +409,27 @@ test('config keeps a saved onboarding list when an older client omits the field'
     assert.equal(response.status, 200);
     assert.equal(saved?.basecamp_onboarding_todolist_id, '45');
     assert.equal(saved?.keep_me, true);
+});
+
+test('checking a saved project reports missing account configuration without contacting Basecamp', async () => {
+    const { createBasecampConfigHandlers } = await loadRouteModule();
+    const { get } = createBasecampConfigHandlers({
+        authorizeClient: async () => authorized,
+        createStore: () => ({
+            getClient: async () => ({
+                id: 'client-a', name: 'Client A', organizationId: 'org-a',
+                customFields: { basecamp_sync_enabled: true, basecamp_project_id: '202' },
+            }),
+            updateClientCustomFields: async () => assert.fail('Unexpected write'),
+            logActivity: async () => assert.fail('Unexpected activity'),
+        }),
+        createAccessSource: () => assert.fail('Unexpected catalog lookup'),
+        isConfigured: () => false,
+        listProjects: async () => assert.fail('Unexpected provider call'),
+        listTodolists: async () => assert.fail('Unexpected provider call'),
+    });
+    const body = await responseBody(await get(request(), 'client-a'));
+    assert.equal(body.accountConfigured, false);
+    assert.equal(body.basecamp_sync_enabled, true);
+    assert.equal(body.basecamp_project_id, '202');
 });

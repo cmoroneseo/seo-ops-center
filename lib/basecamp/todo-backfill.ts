@@ -13,7 +13,7 @@ export function planBasecampTodoBackfill(
     options: TodoSyncOptions,
 ) {
     const { patch, changes } = applyBasecampTodoToTask(task, recording, options);
-    const planned: string[] = changes.map(change => change === 'due_date' ? 'update_due_date' : change);
+    const planned: string[] = changes.map(change => change === 'description' ? change : `update_${change}`);
     if (recording.due_on === null && task.due_date !== null) {
         planned.push(changes.includes('due_date') ? 'bc_null_app_has_date' : 'bc_null_app_has_date, skipped by default');
     }

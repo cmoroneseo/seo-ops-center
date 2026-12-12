@@ -161,12 +161,26 @@ test('a provider null clears the date, and UTC-equivalent timestamps stay unchan
 
 
 test('steps sync due dates while preserving the app subtask description and custom fields', () => {
-    const task = { due_date: '2026-12-07', description: 'App notes', custom_fields: { kept: true } };
-    const step = { kind: 'step' as const, due_on: '2026-12-11' };
+    const task = { title: 'Review', due_date: '2026-12-07', description: 'App notes', custom_fields: { kept: true } };
+    const step = { kind: 'step' as const, title: task.title, due_on: '2026-12-11' };
     const result = applyBasecampTodoToTask(task, step);
     assert.deepEqual(result, { patch: { due_date: '2026-12-11T00:00:00.000Z' }, changes: ['due_date'] });
     assert.deepEqual(applyBasecampTodoToTask({ ...task, ...result.patch }, step).patch, {});
     assert.deepEqual(applyBasecampTodoToTask(task, { ...step, due_on: null }).patch, {});
+});
+
+test('only a step with a new nonempty title produces a title patch when fields are enabled', () => {
+    const task = { title: ' Review ', due_date: null, description: null, custom_fields: null };
+    const step = { kind: 'step' as const, title: ' Revised ', due_on: null };
+    const result = applyBasecampTodoToTask(task, step);
+    assert.deepEqual(result, { patch: { title: 'Revised' }, changes: ['title'] });
+    assert.deepEqual(applyBasecampTodoToTask({ ...task, ...result.patch }, step), { patch: {}, changes: [] });
+    for (const title of ['  Review  ', '   ']) {
+        assert.deepEqual(applyBasecampTodoToTask(task, { ...step, title }), { patch: {}, changes: [] });
+    }
+    const todo = { title: 'Revised', due_on: null, description: null };
+    assert.deepEqual(applyBasecampTodoToTask(task, todo), { patch: {}, changes: [] });
+    assert.deepEqual(applyBasecampTodoToTask(task, step, {}, { syncFields: false }), { patch: {}, changes: [] });
 });
 
 test('backfill reports date differences, protected blanks, and completion drift independently', async () => {
@@ -186,5 +200,10 @@ test('backfill reports date differences, protected blanks, and completion drift 
     assert.deepEqual(planBasecampTodoBackfill(task, remote, { clearAppDueDateWhenBasecampHasNone: true }), {
         patch: { due_date: null, custom_fields: { kept: true, basecamp_description_html: '<p>Review</p>' } },
         changes: ['due_date'], plannedChange: 'update_due_date + bc_null_app_has_date + complete_in_app',
+    });
+    assert.deepEqual(planBasecampTodoBackfill(task, {
+        kind: 'step', title: 'Renamed', due_on: '2026-12-07', completed: false,
+    }, {}), {
+        patch: { title: 'Renamed' }, changes: ['title'], plannedChange: 'update_title',
     });
 });

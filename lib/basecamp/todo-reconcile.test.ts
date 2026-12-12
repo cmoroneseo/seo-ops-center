@@ -86,6 +86,25 @@ test('scoped preview produces the same plan as apply with clean, bounded descrip
     }, ['due_date', 'description'], now(), 'Basecamp', { status: 'done', logReopen: true }]]);
 });
 
+test('the scoped preview shows old and new titles for linked steps', async () => {
+    const child = { ...scopedTask, parentTaskId: 'parent-task', basecampParentTodoId: '100' };
+    const result = await reconcileScopedBasecampTodos(scope, {
+        listByIds: async () => [child],
+        readTodo: unexpectedCall,
+        readSteps: async () => ({
+            ok: true,
+            steps: [normalizeBasecampTodoStep({ id: 77, title: 'Renamed step', parent: { id: 100 } })!],
+        }),
+        save: unexpectedCall,
+        pause: unexpectedCall,
+        now,
+    });
+    assert.ok('plan' in result);
+    assert.deepEqual(result.plan, [{
+        taskId: child.id, clientName: child.clientName, field: 'title', before: child.title, after: 'Renamed step',
+    }]);
+});
+
 test('scoped reconcile rejects missing, foreign, unlinked, or unexpected rows before contacting Basecamp', async () => {
     for (const [rows, rejected] of [
         [[], [scopedTask.id]],
@@ -338,10 +357,14 @@ test('cron guards disabled runs, then writes a guarded patch and activity for ac
     readingStep = true;
     assert.equal((await (await GET(authorized())).json()).updated, 1);
     const stepWrite = writes[0].body;
-    assert.deepEqual(Object.keys(stepWrite).sort(), ['completed_at', 'last_synced_at', 'status', 'status_history']);
+    assert.deepEqual(Object.keys(stepWrite).sort(), ['completed_at', 'last_synced_at', 'status', 'status_history', 'title']);
     assert.equal(stepWrite.status, 'todo');
+    assert.equal(stepWrite.title, 'Checklist title');
     assert.equal(stepWrite.completed_at, null);
-    assert.deepEqual(writes.slice(1).map(write => write.body.event_type), ['task.status_changed']);
+    assert.deepEqual(writes.slice(1).map(write => write.body.event_type), ['task.status_changed', 'task.title_synced']);
+    assert.deepEqual(writes[2].body.metadata, {
+        taskId: task.id, previousTitle: task.title, title: 'Checklist title', source: 'basecamp',
+    });
 });
 
 test('reconcile completes and reopens to-dos and steps, preserving step notes and other open statuses', async () => {
@@ -374,7 +397,7 @@ test('reconcile completes and reopens to-dos and steps, preserving step notes an
                 { id: 83, due_on: '2026-12-07', completed: true, parent: { id: 100 } },
                 { id: 84, due_on: '2026-12-11', completed: false, parent: { id: 999 } },
             ];
-            return { ok: true, steps: providerSteps.map(item => normalizeBasecampTodoStep({ ...item, title: 'Step' })!) };
+            return { ok: true, steps: providerSteps.map(item => normalizeBasecampTodoStep({ ...item, title: task.title })!) };
         },
         save: async (...args) => { writes.push(args); return true; },
         pause: async () => {},

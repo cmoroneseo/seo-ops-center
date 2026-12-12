@@ -1,0 +1,813 @@
+@scope (.approved .intel) {
+  article,
+  .grow,
+  .duo > * {
+    min-width: 0;
+  }
+  article {
+    overflow-wrap: anywhere;
+  }
+  article > h2 {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .intelBody,
+  .intelPlot {
+    padding: 0 22px 20px;
+  }
+  .intelBody form,
+  .intelImport form {
+    display: grid;
+    gap: 14px;
+  }
+  .intelBody label,
+  .intelImport label {
+    display: grid;
+    font-size: 13px;
+    gap: 8px;
+    font-weight: 600;
+  }
+  .intelBody input,
+  .intelImport textarea,
+  .intelAxis select {
+    font: inherit;
+    font-weight: 450;
+    min-width: 0;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 10px 12px;
+    border-radius: 8px;
+  }
+  .intelBody input,
+  .intelImport textarea {
+    width: 100%;
+    font-size: 14px;
+  }
+  .intelImport textarea {
+    min-height: 108px;
+    resize: vertical;
+    line-height: 1.6;
+  }
+  .intelBody small,
+  .intelImport p,
+  .intelAxis small,
+  .intelLegend,
+  .record .grow small {
+    color: var(--prototype-muted);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .intelBody [role='alert'],
+  .intelImport [role='alert'] {
+    color: var(--danger);
+    font-size: 14px;
+  }
+  .intelControls,
+  .intelTabs,
+  .intelAxis,
+  .intelLegend,
+  .intelLegend span,
+  .intelImport summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .intelImport {
+    padding: 18px 22px;
+  }
+  .intelImport summary {
+    cursor: pointer;
+    list-style: none;
+    font-weight: 620;
+    font-size: 15px;
+  }
+  .intelImport summary::-webkit-details-marker {
+    display: none;
+  }
+  .intelImport summary span {
+    margin-left: auto;
+    color: var(--brand);
+    font-size: 13px;
+  }
+  .intelImport summary::after {
+    content: '+';
+    color: var(--brand);
+    font-size: 17px;
+  }
+  .intelImport[open] summary::after {
+    content: '−';
+  }
+  .intelImport p {
+    margin: 12px 0;
+  }
+  .intelImport form button {
+    justify-self: start;
+  }
+  .intelPlot {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    justify-content: center;
+    gap: 12px;
+  }
+  .intelPlot > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    cursor: crosshair;
+  }
+  .intelAxis {
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .intelAxis select {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .intelLegend span {
+    gap: 6px;
+  }
+  .intelLegend i {
+    display: block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .intelLegend b {
+    color: var(--ink);
+  }
+  .intelBar {
+    height: 9px;
+    background: var(--track);
+    border-radius: 4px;
+    overflow: hidden;
+    margin: 9px 0;
+  }
+  .intelBar i {
+    display: block;
+    background: var(--series);
+    height: 100%;
+    border-radius: inherit;
+  }
+  .intelTabs {
+    padding: 16px 20px;
+    gap: 4px;
+  }
+  .intelTabs button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    color: var(--prototype-muted);
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .intelTabs button[aria-pressed='true'],
+  .intelTabs button:hover {
+    background: var(--tint);
+    color: var(--brand);
+  }
+  .intelTabs span {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+  }
+  .record {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .record .grow {
+    flex: 1 1 180px;
+  }
+  .record .grow small {
+    display: block;
+    margin-top: 5px;
+  }
+  .intelRec > svg {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    padding: 6px;
+    color: var(--brand);
+    background: var(--tint);
+    flex: none;
+  }
+  .intelRec .evidence {
+    margin-top: 6px;
+    font-size: 13px;
+  }
+  .record .action {
+    margin-left: auto;
+  }
+  button:disabled {
+    cursor: default;
+    opacity: 0.65;
+  }
+  @media (max-width: 760px) {
+    .intelBody,
+    .intelPlot {
+      padding: 0 14px 16px;
+    }
+    .intelImport,
+    .intelTabs {
+      padding: 14px;
+    }
+    .intelTabs button {
+      padding: 8px;
+      font-size: 13px;
+    }
+    .intelRec > svg {
+      align-self: flex-start;
+    }
+    .intelBody input,
+    .intelImport textarea {
+      font-size: 16px;
+    }
+    .intelAxis small {
+      font-size: 11px;
+    }
+    .intelAxis select {
+      max-width: 125px;
+    }
+    .record .action {
+      min-height: 40px;
+    }
+  }
+}
+
+@scope (.approved) {
+  .sourceTabs,
+  .sourceView h2,
+  .sourceView a,
+  .sourceView h2 button,
+  .sourceTabs > button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sourceTabs {
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    margin: 0 0 18px;
+  }
+  .sourceTabs .uiChoice {
+    margin-right: auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .sourceView {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+    margin-bottom: 18px;
+  }
+  .sourceView article {
+    min-width: 0;
+  }
+  .sourceView h2 {
+    flex-wrap: wrap;
+  }
+  .sourceView h2 .push,
+  .sourceView a,
+  .sourceTabs > button {
+    color: var(--brand);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .sourceView p {
+    padding: 0 22px 18px;
+    color: var(--prototype-muted);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .sourceView h2 .push:disabled {
+    color: var(--prototype-muted);
+  }
+  .sourceView .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sourceView .metrics button {
+    padding: 16px 22px;
+  }
+  .sourceSummary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0 22px 20px;
+    gap: 12px;
+  }
+  .sourceSummary span,
+  .sourceRow small {
+    display: block;
+    font-size: 13px;
+    color: var(--prototype-muted);
+    margin: 4px 0;
+  }
+  .sourceSummary strong {
+    font-size: 22px;
+    letter-spacing: -0.6px;
+  }
+  .sourceRow {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 22px minmax(160px, 1fr) minmax(128px, 0.5fr) 150px 60px;
+    gap: 12px;
+    padding: 16px 22px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+  }
+  .sourceRow > svg {
+    color: var(--prototype-muted);
+  }
+  .sourceRow > span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--prototype-muted);
+    font-weight: 550;
+    font-size: 13px;
+  }
+  .sourceRow > span:before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    background: currentColor;
+    border-radius: 50%;
+  }
+  .sourceRow > span[data-tone='good'] {
+    color: var(--success);
+  }
+  .sourceRow > span[data-tone='warn'] {
+    color: var(--warning);
+  }
+  .sourceRow + p {
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  @media (max-width: 1050px) {
+    .sourceRow {
+      grid-template-columns: 20px minmax(0, 1fr) auto;
+      gap: 10px;
+      padding: 16px;
+    }
+    .sourceRow > a:first-of-type {
+      grid-column: 2;
+    }
+    .sourceRow > a:last-of-type:not(:first-of-type) {
+      justify-self: end;
+    }
+    .sourceRow > span {
+      justify-self: end;
+    }
+  }
+  @media (max-width: 580px) {
+    .sourceSummary {
+      padding: 0 14px 16px;
+      gap: 8px;
+    }
+    .sourceSummary strong {
+      font-size: 18px;
+    }
+    .sourceSummary span {
+      font-size: 12px;
+    }
+    .sourceView p {
+      padding-inline: 14px;
+    }
+    .sourceView .metrics button {
+      padding: 12px;
+    }
+    .sourceView .metrics button .flex {
+      flex-wrap: wrap;
+    }
+    .sourceRow {
+      grid-template-columns: minmax(0, 1fr) auto;
+      font-size: 13px;
+    }
+    .sourceRow > svg {
+      display: none;
+    }
+    .sourceRow > a:first-of-type {
+      grid-column: 1;
+    }
+    .sourceRow > span {
+      font-size: 12px;
+    }
+    .sourceTabs .uiChoice button {
+      font-size: 12px;
+      padding: 8px;
+    }
+  }
+}
+@scope (.approved) {
+  .bcLinkLabel {
+    color: var(--prototype-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .sourceView .metrics .flex {
+    gap: 6px;
+  }
+  .sourceView .metrics button {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+}
+
+@scope (.approved .rankShell) {
+  :scope {
+    display: grid;
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  .rankReview > h2,
+  .rankTools,
+  .rankModes,
+  .rankTools label,
+  .rankPager,
+  .rankReview a,
+  .rankPager button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .rankReview h2 {
+    justify-content: space-between;
+  }
+  .rankReview h2 span,
+  .rankReview small,
+  .rankReview p,
+  .rankPager,
+  .rankModes button {
+    color: var(--prototype-muted);
+    font-size: 13px;
+    letter-spacing: 0;
+    font-weight: 500;
+    line-height: 1.55;
+  }
+  .rankReview p,
+  .rankTools {
+    padding: 0 20px 16px;
+  }
+  .rankReview p[role='alert'] {
+    color: var(--danger);
+  }
+  .rankReview a:not(.action),
+  .rankReview p button {
+    color: var(--brand);
+    letter-spacing: 0;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .rankTools {
+    gap: 12px;
+  }
+  .rankTools a:first-of-type {
+    margin-left: auto;
+  }
+  .rankFile {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .rankFile input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .rankFile:focus-within {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  .rankTools label:not(.rankFile) {
+    border: 1px solid var(--line);
+    padding: 9px 12px;
+    border-radius: 9px;
+    color: var(--prototype-muted);
+    flex: 1 1 235px;
+    flex-wrap: nowrap;
+  }
+  .rankTools input[type='search'] {
+    background: transparent;
+    color: var(--ink);
+    width: 100%;
+    min-width: 0;
+    font-size: 14px;
+  }
+  .rankModes {
+    gap: 4px;
+  }
+  .rankModes button,
+  .rankPager button {
+    padding: 9px;
+    border-radius: 8px;
+  }
+  .rankModes b {
+    margin-left: 3px;
+  }
+  .rankModes button[aria-pressed='true'],
+  .rankModes button:hover,
+  .rankPager button:not(:disabled):hover {
+    color: var(--brand);
+    background: var(--soft);
+  }
+  .rankLine {
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(125px, 22%) auto;
+    align-items: center;
+    padding: 15px 20px;
+    gap: 14px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .rankLine small {
+    display: block;
+    margin-top: 3px;
+  }
+  .rankMove small[data-up='yes'] {
+    color: var(--success);
+  }
+  .rankMove small[data-up='no'] {
+    color: var(--danger);
+  }
+  .rankLine .action {
+    min-width: 126px;
+    justify-content: center;
+  }
+  .rankPager {
+    border-top: 1px solid var(--line);
+    padding: 10px 15px;
+    justify-content: flex-end;
+  }
+  .rankReview button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  @media (max-width: 720px) {
+    .rankLine {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding: 13px;
+      gap: 10px;
+    }
+    .rankLine > div:first-child {
+      grid-column: 1/-1;
+    }
+    .rankTools,
+    .rankReview p {
+      padding-inline: 13px;
+    }
+    .rankTools a:first-of-type {
+      margin-left: 0;
+    }
+    .rankModes button {
+      padding: 7px;
+    }
+  }
+}
+@scope (.approved .rankShell) {
+  .rankDistribution {
+    margin: 4px 20px 20px;
+    color: var(--prototype-muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rankSeries {
+    display: grid;
+    grid-template-columns: 90px 1fr;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .rankSeries div {
+    display: flex;
+    overflow: hidden;
+    border-radius: 4px;
+    height: 12px;
+  }
+  .rankSeries i + i {
+    border-left: 2px solid var(--surface);
+  }
+  .rankDistribution [data-band='0'] {
+    background: var(--teal);
+  }
+  .rankDistribution [data-band='1'] {
+    background: var(--series);
+  }
+  .rankDistribution [data-band='2'] {
+    background: var(--violet);
+  }
+  .rankDistribution [data-band='3'] {
+    background: var(--prototype-muted);
+  }
+  .rankDistribution [data-band='4'] {
+    background: var(--track);
+  }
+  .rankDistribution figcaption,
+  .rankDistribution figcaption span {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .rankDistribution figcaption {
+    gap: 8px 20px;
+    padding-top: 6px;
+  }
+  .rankDistribution figcaption i {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+  }
+  .rankDistribution figcaption b {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  @media (max-width: 580px) {
+    .rankDistribution {
+      margin-inline: 13px;
+      font-size: 12px;
+    }
+    .rankDistribution figcaption {
+      gap: 6px 13px;
+    }
+  }
+}
+
+@scope (.approved .approvalQueue) {
+  :scope {
+    padding: 22px;
+    min-width: 0;
+    color: var(--ink);
+  }
+  .queueHeading,
+  .stages,
+  form,
+  .queuePages,
+  .related {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .queueHeading > div {
+    margin-right: auto;
+  }
+  h2 {
+    margin: 0;
+  }
+  p,
+  time {
+    color: var(--prototype-muted);
+    font-size: 13px;
+    margin: 4px 0 0;
+  }
+  .stages {
+    margin: 22px 0 14px;
+    gap: 4px;
+  }
+  .stages button {
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--prototype-muted);
+  }
+  .stages button:hover {
+    background: var(--wash);
+  }
+  .stages button[aria-pressed="true"] {
+    background: var(--tint);
+    color: var(--brand);
+  }
+  .stages b {
+    margin-left: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+  form {
+    margin-bottom: 16px;
+  }
+  input,
+  select {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 8px;
+    height: 36px;
+    padding: 0 10px;
+    color: var(--ink);
+    font-size: 14px;
+    min-width: 0;
+  }
+  input {
+    flex: 1 1 180px;
+    max-width: 340px;
+  }
+  section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 180px 105px;
+    gap: 16px;
+    align-items: center;
+    padding: 18px 0;
+    border-top: 1px solid var(--border);
+    overflow-wrap: anywhere;
+  }
+  section:last-child {
+    padding-bottom: 0;
+  }
+  .requestTitle {
+    font-weight: 650;
+    font-size: 15px;
+  }
+  section svg {
+    width: 15px;
+    height: 15px;
+    display: inline;
+    vertical-align: middle;
+    color: var(--prototype-muted);
+  }
+  section a:hover {
+    text-decoration: underline;
+  }
+  strong {
+    font-size: 13px;
+    color: var(--brand);
+  }
+  [data-stage="approved"] {
+    color: var(--success);
+  }
+  [data-stage="changes_requested"] {
+    color: var(--warning);
+  }
+  time {
+    text-align: right;
+  }
+  .related {
+    font-size: 13px;
+    color: var(--brand);
+    margin-top: 8px;
+    gap: 14px;
+  }
+  .related svg {
+    margin-right: 5px;
+    color: inherit;
+  }
+  .queuePages {
+    justify-content: flex-end;
+    font-size: 13px;
+  }
+  @media (max-width: 950px) {
+    :scope {
+      padding: 16px;
+    }
+    .queueHeading > div {
+      width: 100%;
+    }
+    section {
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+    }
+    section > div:first-child {
+      grid-column: 1/-1;
+    }
+    .stages button {
+      padding: 6px;
+    }
+  }
+}
+
+@scope (.approved .sourceView) {
+  .sourceFilters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0 14px 14px;
+  }
+  .sourceFilters button {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--prototype-muted);
+    padding: 7px 9px;
+    border-radius: 8px;
+  }
+  .sourceFilters button:hover {
+    background: var(--wash);
+  }
+  .sourceFilters button[aria-pressed='true'] {
+    background: var(--tint);
+    color: var(--brand);
+  }
+  .sourceFilters b {
+    margin-left: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sourceRow .sourceHint {
+    color: var(--ink);
+    line-height: 1.45;
+  }
+}

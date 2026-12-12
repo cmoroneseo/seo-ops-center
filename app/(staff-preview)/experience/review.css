@@ -1,0 +1,47 @@
+@scope (.approved.ownerReview) {
+  :scope {
+    min-height: 100dvh;
+    color: var(--ink);
+    background: var(--canvas);
+    font-family: var(--font-ops), system-ui, sans-serif;
+  }
+  section {
+    max-width: 1200px;
+    margin: auto;
+    padding: clamp(14px, 3vw, 36px);
+  }
+  .reviewHeader, .reviewHeader > * {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 550;
+    font-size: 14px;
+    color: var(--prototype-muted);
+  }
+  .reviewHeader {
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 16px;
+    margin-bottom: 24px;
+  }
+  .reviewHeader a {
+    color: var(--brand);
+  }
+  .reviewHeader svg {
+    width: 16px;
+    height: 16px;
+  }
+  .title { flex-wrap: wrap; }
+  .switchClient { max-width: 100%; min-width: 0; }
+  .title h1 { min-width: 0; overflow-wrap: anywhere; }
+  .reviewEvidence { margin-top: 18px; }
+  .workLinks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .reviewEvidence .sourceSummary > div { display: flex; flex-direction: column; justify-content: space-between; }
+  .sourceRow { grid-template-columns: 22px minmax(0,1fr) auto; }
+  @media(max-width: 650px) {
+    .sourceRow { grid-template-columns: minmax(0,1fr) auto; }
+    .sourceRow > svg { display: none; }
+    .title .switchClient { width: fit-content; }
+    .title .push { display: none; }
+  }
+}
