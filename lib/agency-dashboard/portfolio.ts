@@ -72,6 +72,7 @@ export interface DashboardCard {
 }
 
 export interface DashboardModel {
+    analyticsOnly?: ReturnType<typeof import('./analytics-only').analyticsOnly>;
     range: DashboardRange;
     currentLabel: string;
     previousLabel: string;
