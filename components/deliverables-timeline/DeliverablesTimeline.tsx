@@ -156,6 +156,7 @@ export function DeliverablesTimeline({ timeline, clientId }: { timeline: Timelin
     const currentTerm = current && timeline.terms
         .filter(term => term.supersededAt === null && term.effectiveFrom <= current.start)
         .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+    const firstTermFrom = timeline.firstTermFrom;
     const earlier = earlierCount === 1 ? 'Earlier · M1' : `Earlier · M1–M${earlierCount}`;
 
     function openMonth(month: TimelineMonth, event: MouseEvent<HTMLButtonElement>) {
@@ -229,6 +230,9 @@ export function DeliverablesTimeline({ timeline, clientId }: { timeline: Timelin
                 </button>}
             </div>
             {current.owed === null && <p className="mb-3 text-sm font-medium text-muted-foreground">Set content owed per month</p>}
+            {firstTermFrom && months.some(month => month.owed === null && month.start < firstTermFrom) && (
+                <p className="mb-3 text-xs text-muted-foreground">Owed unknown before {dateLabel(firstTermFrom, true)}</p>
+            )}
             <ol className={cn('grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3', months.length >= 6 ? 'xl:grid-cols-7' : 'xl:grid-cols-4')}>
                 {!showAll && earlierCount > 0 && <li>
                     <button type="button" aria-expanded={false} onClick={() => setShowAll(true)}
@@ -258,9 +262,6 @@ export function DeliverablesTimeline({ timeline, clientId }: { timeline: Timelin
                             </span>)}
                             {month.pieces.length > 3 && <span className="text-xs text-muted-foreground">+{month.pieces.length - 3} more</span>}
                             {imported && status !== 'Imported history' && <span className="text-xs text-muted-foreground">Imported history</span>}
-                            {month.owed === null && timeline.firstTermFrom && <span className="mt-auto text-[11px] text-muted-foreground">
-                                Owed unknown before {dateLabel(timeline.firstTermFrom, true)}
-                            </span>}
                         </button>
                     </li>;
                 })}
