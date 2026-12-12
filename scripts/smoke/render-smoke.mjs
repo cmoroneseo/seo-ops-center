@@ -56,7 +56,7 @@ async function waitForNext(child, getSpawnError) {
     throw new Error(`Timed out waiting for ${origin}. See ${logPath}`);
 }
 
-async function withNext(enabled, run) {
+async function withNext(enabled, run, chartsEnabled = true) {
     // Check the port before starting so a readiness probe cannot hit an existing app.
     const probe = createServer().listen(port, host);
     await once(probe, 'listening');
@@ -77,7 +77,7 @@ async function withNext(enabled, run) {
                 SEO_OPS_OWNER_PILOT: String(enabled),
                 SEO_OPS_OWNER_ORG_ID: organization.id,
                 SEO_OPS_OWNER_USER_ID: user.id,
-                AGENCY_DASHBOARD: 'true',
+                AGENCY_DASHBOARD: String(chartsEnabled),
                 AGENCY_DASHBOARD_ORG_IDS: organization.id,
                 GUIDED_SETUP_ENABLED: String(enabled),
                 GUIDED_SETUP_CLIENT_IDS: enabled ? clientA.id : '',
@@ -160,6 +160,23 @@ async function checkPage(context, enabled, { name, path, heading, noBanner, stat
     else console.log(`PASS ${label}`);
 }
 
+async function addSmokeSession(context) {
+    const session = {
+        access_token: 'smoke-access', refresh_token: 'smoke-refresh', token_type: 'bearer',
+        expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user,
+    };
+    const ref = new URL(supabaseUrl).hostname.split('.')[0];
+    await context.route(/^https?:\/\//, route => {
+        const target = new URL(route.request().url()).origin;
+        return target === origin || target === supabaseUrl ? route.continue() : route.abort();
+    });
+    await context.addCookies([{
+        name: `sb-${ref}-auth-token`,
+        value: 'base64-' + Buffer.from(JSON.stringify(session)).toString('base64url'),
+        url: origin,
+    }]);
+}
+
 async function run() {
     mkdirSync(outDir, { recursive: true });
     writeFileSync(logPath, '');
@@ -182,23 +199,33 @@ async function run() {
             await withNext(enabled, async () => {
                 const context = await browser.newContext();
                 try {
-                    const session = {
-                        access_token: 'smoke-access', refresh_token: 'smoke-refresh', token_type: 'bearer',
-                        expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user,
-                    };
-                    const ref = new URL(supabaseUrl).hostname.split('.')[0];
-                    await context.addCookies([{
-                        name: `sb-${ref}-auth-token`,
-                        value: 'base64-' + Buffer.from(JSON.stringify(session)).toString('base64url'),
-                        url: origin,
-                    }]);
+                    await addSmokeSession(context);
                     await checkPilot(context, { enabled, origin, outDir });
-                    for (const testCase of cases) await checkPage(context, enabled, testCase);
+                    if (!process.argv.includes('--pilot-only')) {
+                        for (const testCase of cases) await checkPage(context, enabled, testCase);
+                    }
                 } finally {
                     await context.close();
                 }
             });
         }
+        await withNext(true, async () => {
+            const context = await browser.newContext();
+            try {
+                await addSmokeSession(context);
+                const page = await context.newPage();
+                const chartRequests = [];
+                page.on('request', req => {
+                    if (new URL(req.url()).pathname === '/api/agency-dashboard') chartRequests.push(req.url());
+                });
+                await page.goto(origin + '/experience');
+                await page.getByText('Performance charts require agency dashboard access.').waitFor();
+                assert.deepEqual(chartRequests, []);
+                console.log('PASS owner pilot with chart eligibility denied');
+            } finally {
+                await context.close();
+            }
+        }, false);
     } finally {
         try {
             await browser?.close();

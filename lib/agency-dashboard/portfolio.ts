@@ -55,6 +55,7 @@ export interface DashboardCard {
     reason: GapReason | null;
     reasonLabel: string | null;
     coverageLabel: string | null;
+    preliminary?: boolean;
     syncWarning: string | null;
     metrics: Record<MetricKey, MetricView>;
     series: Record<MetricKey, Array<number | null>>;
@@ -189,6 +190,7 @@ export function assembleDashboard(input: {
             reason,
             reasonLabel: reason ? GAP_LABEL[reason] : null,
             coverageLabel,
+            preliminary: aggregate?.incomplete,
             syncWarning: !reason && client.syncStatus === 'error' ? 'Last sync failed' : null,
             metrics,
             series,
