@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useContext, useState } from 'react';
+import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { Grid3X3 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DeliverableType, FulfillmentCell } from '@/lib/types';
@@ -25,6 +27,8 @@ interface FulfillmentMatrixProps {
 }
 
 export function FulfillmentMatrix({ clients, cells, daysLeftInMonth, onCellClick }: FulfillmentMatrixProps) {
+    const pilot = useContext(ExperienceContext);
+    const [onlyWork, setOnlyWork] = useState(true);
     const cellFor = (clientId: string, type: DeliverableType) =>
         cells.find((c) => c.clientId === clientId && c.type === type);
 
@@ -38,6 +42,7 @@ export function FulfillmentMatrix({ clients, cells, daysLeftInMonth, onCellClick
             client: cl,
             hasWork: cells.some((c) => c.clientId === cl.id && (c.promised > 0 || c.generated > 0)),
         }))
+        .filter(row => !pilot || !onlyWork || row.hasWork)
         .sort((a, b) => Number(b.hasWork) - Number(a.hasWork) || a.client.name.localeCompare(b.client.name));
 
     return (
@@ -45,19 +50,20 @@ export function FulfillmentMatrix({ clients, cells, daysLeftInMonth, onCellClick
             <div className="p-4 border-b border-border bg-muted/30">
                 <h3 className="font-semibold flex items-center gap-2">
                     <Grid3X3 className="h-4 w-4 text-primary" />
-                    This month's work
+                    {pilot ? 'Fulfillment by client' : "This month's work"}
                 </h3>
+                {pilot && <label className="ops-matrix-filter"><input type="checkbox" checked={onlyWork} onChange={e => setOnlyWork(e.target.checked)}/>Only clients with work</label>}
             </div>
             {/* Mobile: stacked cards (table side-scroll is unusable on a phone) */}
             <div className="md:hidden divide-y divide-border/50">
                 {rows.length === 0 && (
-                    <div className="text-center py-10 text-muted-foreground text-sm">No active clients yet.</div>
+                    <div className="text-center py-10 text-muted-foreground text-sm">{pilot && onlyWork ? 'No work scheduled this month.' : 'No active clients yet.'}</div>
                 )}
                 {rows.map(({ client, hasWork }) => {
                     const clientCells = columns
                         .map((t) => ({ t, cell: cellFor(client.id, t) }))
                         .filter(({ cell }) => cell && (cell.promised > 0 || cell.generated > 0));
-                    if (!hasWork || clientCells.length === 0) return null;
+                    if (!pilot && (!hasWork || clientCells.length === 0)) return null;
                     return (
                         <div key={client.id} className="p-4">
                             <Link href={`/workspace/${client.id}`} className="font-medium hover:text-primary transition-colors">
@@ -66,6 +72,7 @@ export function FulfillmentMatrix({ clients, cells, daysLeftInMonth, onCellClick
                             {client.accountManager && (
                                 <span className="block text-[10px] text-muted-foreground mb-2">{client.accountManager}</span>
                             )}
+                            {pilot && !hasWork && <p className="text-xs text-muted-foreground">No work this month</p>}
                             <div className="flex flex-wrap gap-2 mt-2">
                                 {clientCells.map(({ t, cell }) => {
                                     const c = cell!;
@@ -131,6 +138,7 @@ export function FulfillmentMatrix({ clients, cells, daysLeftInMonth, onCellClick
                                     return (
                                         <td key={t} className="text-center px-3 py-2.5">
                                             <button
+                                                aria-label={pilot ? [client.name, deliverableTypeLabel(t), fulfillmentCellLabel(cell), pace?.status].filter(Boolean).join(', ') : undefined}
                                                 onClick={() => onCellClick(client.id, t)}
                                                 title={pace ? `${pace.status} — ${pace.reason}${cell.generated > cell.promised && cell.promised > 0 ? ` (${cell.generated} generated / ${cell.promised} promised)` : ''}` : 'No promise configured for this month'}
                                                 className={cn(
@@ -148,7 +156,7 @@ export function FulfillmentMatrix({ clients, cells, daysLeftInMonth, onCellClick
                         {rows.length === 0 && (
                             <tr>
                                 <td colSpan={columns.length + 1} className="text-center py-10 text-muted-foreground text-sm">
-                                    No active clients yet.
+                                    {pilot && onlyWork ? 'No work scheduled this month.' : 'No active clients yet.'}
                                 </td>
                             </tr>
                         )}

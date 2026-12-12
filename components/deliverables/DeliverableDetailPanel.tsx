@@ -1,5 +1,7 @@
 'use client';
 
+import { WorkLinks } from '@/components/dashboard/WorkLinks';
+
 import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useEffect, useState } from 'react';
 import { X, Calendar, ExternalLink, ListTodo, Check, Trash2 } from 'lucide-react';
@@ -154,16 +156,17 @@ export function DeliverableDetailPanel({
                             {deliverable.generatedBy === 'cron' ? ' · Auto-generated' : ''}
                         </p>
                     </div>
-                    <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors shrink-0 ml-2">
+                    <button aria-label="Close deliverable" onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors shrink-0 ml-2">
                         <X className="h-4 w-4" />
                     </button>
                 </div>
 
                 <div className="p-4 space-y-5">
+                    <WorkLinks source="deliverable" clientId={deliverable.clientId} deliverableId={deliverable.id} />
                     {/* Status stepper */}
                     <div>
                         <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Status</label>
-                        <div className="flex items-center gap-1 mt-2">
+                        <div data-delivery-steps="" className="flex items-center gap-1 mt-2">
                             {DELIVERABLE_STATUSES.map((s, i) => {
                                 const currentIdx = DELIVERABLE_STATUSES.indexOf(deliverable.status);
                                 const reached = i <= currentIdx;
@@ -175,6 +178,7 @@ export function DeliverableDetailPanel({
                                             if (s === 'Published') markPublished();
                                             else void patch({ status: s as DeliverableStatus });
                                         }}
+                                        aria-pressed={s === deliverable.status}
                                         title={s}
                                         className={cn(
                                             'flex-1 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded border transition-all',

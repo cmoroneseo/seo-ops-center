@@ -17,6 +17,6 @@ export function dashboardExperience(env: Switches, id?: string | null): Experien
 
 export function activeExperience(config: Experience | null, organizationId: string | undefined, path: string) {
     if (!config || config.organizationId !== organizationId) return null;
-    const eligible = path === '/dashboard' || path === '/agency' || /^\/workspace(?:\/[^/]+)?\/?$/.test(path);
+    const eligible = path === '/dashboard' || path === '/agency' || path === '/tasks' || path === '/deliverables' || /^\/workspace(?:\/[^/]+)?\/?$/.test(path);
     return eligible ? config : null;
 }

@@ -1,6 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
+import { matchingWork } from '@/lib/dashboard/work';
+import { PackageCheck, Search } from 'lucide-react';
+import { useContext, useState, useEffect } from 'react';
 import { Plus, LayoutGrid, List, Calendar, X, LayoutTemplate, CheckCircle2 } from 'lucide-react';
 import { TaskCard } from '@/components/tasks/TaskCard';
 import { TaskListView } from '@/components/tasks/TaskListView';
@@ -31,6 +34,9 @@ const columns = [
 
 export default function TasksPage() {
     const searchParams = useSearchParams();
+    const pilot = useContext(ExperienceContext);
+    const [search, setSearch] = useState('');
+    const relatedId = pilot ? searchParams.get('deliverable') : null;
     const clientFilter = searchParams.get('client');
     const taskQuery = searchParams.get('task');
     const clearClientParams = new URLSearchParams(searchParams.toString());
@@ -49,6 +55,8 @@ export default function TasksPage() {
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [createdTaskId, setCreatedTaskId] = useState<string | null>(null);
     const [tasks, setTasks] = useState<Task[]>([]);
+    const [taskError, setTaskError] = useState(false);
+    const [retry, setRetry] = useState(0);
     const [loading, setLoading] = useState(true);
     const [loadedTasksOrganizationId, setLoadedTasksOrganizationId] = useState<string | null>(null);
     const filterMode = resolveTaskFilter(searchParams.get('filter'), searchParams.has('client'));
@@ -73,14 +81,24 @@ export default function TasksPage() {
             return;
         }
         setLoading(true);
-        void getTasks(organizationId).then(data => {
+        setTaskError(false);
+        void getTasks(organizationId, {
+            deliverableId: relatedId || undefined,
+            throwOnError: pilot,
+        }).then(data => {
             if (cancelled) return;
             setTasks(data);
             setLoadedTasksOrganizationId(organizationId);
             setLoading(false);
+        }).catch(() => {
+            if (cancelled) return;
+            setTasks([]);
+            setLoadedTasksOrganizationId(null);
+            setTaskError(true);
+            setLoading(false);
         });
         return () => { cancelled = true; };
-    }, [organization?.id]);
+    }, [organization?.id, relatedId, pilot, retry]);
 
     useEffect(() => {
         const context = {
@@ -107,7 +125,8 @@ export default function TasksPage() {
         loadedTasksOrganizationId !== (organization?.id ?? null) ||
         (filterMode === 'mine' && memberLoading);
     const scopedTasks = isLoading ? [] : tasks.filter(task => matchesTaskClientFilter(task, clientFilter));
-    const filteredTasks = filterTasks(scopedTasks, filterMode, today, userId);
+    const results = pilot ? matchingWork(scopedTasks, relatedId, search) : scopedTasks;
+    const filteredTasks = filterTasks(results, filterMode, today, userId);
     const groups = groupMyTasks(filterMode === 'mine' ? filteredTasks : [], today);
     const createdTask = createdTaskId
         ? tasks.find(task => task.id === createdTaskId && task.organizationId === organization?.id)
@@ -138,16 +157,17 @@ export default function TasksPage() {
     };
 
     const handleTaskCreated = (created: Task) => {
+        setSearch('');
         setTasks(prev => [created, ...prev]);
         setCreatedTaskId(created.id);
     };
 
     return (
-        <div className="mx-auto flex h-full min-w-0 w-full max-w-7xl flex-col space-y-6 overflow-x-hidden overflow-y-auto px-0 py-0 custom-scrollbar sm:p-6">
+        <div data-work={pilot ? "tasks" : undefined} className="mx-auto flex h-full min-w-0 w-full max-w-7xl flex-col space-y-6 overflow-x-hidden overflow-y-auto px-0 py-0 custom-scrollbar sm:p-6">
             <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                     <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{filterMode === 'mine' ? 'My Tasks' : 'Task List'}</h2>
-                    <p className="text-muted-foreground text-sm">{filterMode === 'mine' ? (isLoading ? 'Loading tasks…' : myTasksSubtitle(groups)) : 'View and manage team tasks.'}</p>
+                    <p className="text-muted-foreground text-sm">{taskError ? 'Tasks unavailable' : filterMode === 'mine' ? (isLoading ? 'Loading tasks…' : myTasksSubtitle(groups)) : 'View and manage team tasks.'}</p>
                     <span role="status" className="sr-only">{createdTaskMessage}</span>
                 </div>
                 <div className="flex max-w-full flex-wrap items-center gap-2">
@@ -155,6 +175,7 @@ export default function TasksPage() {
                     <div className="flex shrink-0 items-center gap-1 rounded-lg bg-muted p-1">
                         <button
                             onClick={() => setView('kanban')}
+                            aria-pressed={view === 'kanban'}
                             title="Kanban view"
                             className={cn(
                                 "p-1.5 rounded-md transition-all",
@@ -165,6 +186,7 @@ export default function TasksPage() {
                         </button>
                         <button
                             onClick={() => setView('list')}
+                            aria-pressed={view === 'list'}
                             title="List view"
                             className={cn(
                                 "p-1.5 rounded-md transition-all",
@@ -175,6 +197,7 @@ export default function TasksPage() {
                         </button>
                         <button
                             onClick={() => setView('calendar')}
+                            aria-pressed={view === 'calendar'}
                             title="Calendar view"
                             className={cn(
                                 "p-1.5 rounded-md transition-all",
@@ -185,6 +208,7 @@ export default function TasksPage() {
                         </button>
                     </div>
 
+                    {!relatedId && <>
                     {/* Templates */}
                     <button
                         onClick={() => setIsTemplateLibraryOpen(true)}
@@ -202,6 +226,7 @@ export default function TasksPage() {
                         <Plus className="h-4 w-4 shrink-0" />
                         New Task
                     </button>
+                    </>}
                 </div>
             </div>
 
@@ -230,6 +255,16 @@ export default function TasksPage() {
                 </div>
             )}
 
+            {pilot && <div className="ops-task-tools">
+                <label>
+                    <Search size={16} />
+                    <input type="search" aria-label="Search tasks, clients or tags" placeholder="Search tasks, clients or tags" value={search} onChange={e => setSearch(e.target.value)} />
+                </label>
+                {relatedId && <Link href="/tasks?filter=all" aria-label="Clear linked deliverable filter">Linked tasks <X size={14}/></Link>}
+                <Link href={relatedId ? '/deliverables?deliverable=' + encodeURIComponent(relatedId) : '/deliverables'}>
+                    <PackageCheck size={16}/>{relatedId ? 'Open deliverable' : 'Deliverables'}
+                </Link>
+            </div>}
             <nav aria-label="Task filters" className="flex max-w-full shrink-0 flex-wrap gap-2">
                 {(Object.keys(taskFilterLabels) as TaskFilter[]).map(filter => {
                     const params = new URLSearchParams(searchParams.toString());
@@ -240,7 +275,8 @@ export default function TasksPage() {
                             className={cn("rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors",
                                 filterMode === filter ? "border-primary bg-primary/10 text-primary" : "border-border bg-card hover:bg-muted")}
                         >
-                            {taskFilterLabels[filter]}
+                            {pilot && filter === 'mine' ? 'My tasks' : taskFilterLabels[filter]}
+                            {pilot && !isLoading && <span>{filterTasks(results, filter, today, userId).length}</span>}
                         </Link>
                     );
                 })}
@@ -260,24 +296,34 @@ export default function TasksPage() {
             )}
 
             <div className="min-h-0 min-w-0 flex-1">
-                {isLoading ? (
+                {taskError ? (
+                    <div role="alert" className="ops-work-empty">
+                        Tasks could not be loaded. <button onClick={() => setRetry(value => value + 1)}>Retry</button>
+                    </div>
+                ) : isLoading ? (
                     <div className="flex items-center justify-center h-64 text-muted-foreground text-sm">
                         Loading tasks...
+                    </div>
+                ) : pilot && !filteredTasks.length && (relatedId || search.trim()) ? (
+                    <div className="ops-work-empty" role="status">
+                        <p>{relatedId && !results.length && !search.trim() ? 'No tasks are linked to this deliverable.' : 'No tasks match this view.'}</p>
+                        {search.trim() && <button onClick={() => setSearch('')}>Clear search</button>}
+                        {filterMode !== 'all' && <Link href={'/tasks?filter=all' + (relatedId ? '&deliverable=' + encodeURIComponent(relatedId) : '')}>View all tasks</Link>}
                     </div>
                 ) : view === 'calendar' ? (
                     <TaskCalendarView
                         tasks={filteredTasks}
                         onTaskClick={handleTaskClick}
                         onTaskUpdated={handleTaskUpdated}
-                        onDateClick={(date) => {
+                        onDateClick={relatedId ? undefined : (date) => {
                             setCalendarCreateDate(date);
                             setIsCreateOpen(true);
                         }}
                     />
                 ) : view === 'kanban' ? (
-                    <div className="flex h-full min-w-0 max-w-full gap-6 overflow-x-auto pb-4 custom-scrollbar">
+                    <div data-work-board="" className="flex h-full min-w-0 max-w-full gap-6 overflow-x-auto pb-4 custom-scrollbar">
                         {columns.map((col) => (
-                            <div key={col.id} className="flex h-full w-80 shrink-0 flex-col rounded-xl border border-border/50 bg-card/50 p-4">
+                            <div data-lane={col.id} key={col.id} className="flex h-full w-80 shrink-0 flex-col rounded-xl border border-border/50 bg-card/50 p-4">
                                 <div className="mb-4 flex items-center justify-between">
                                     <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">{col.title}</h3>
                                     <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
@@ -289,7 +335,9 @@ export default function TasksPage() {
                                         .filter((task) => task.status === col.id)
                                         .map((task) => (
                                             <div key={task.id} onClick={() => handleTaskClick(task)}>
+                                                {pilot && <button className="sr-only focus:not-sr-only" onClick={event => { event.stopPropagation(); handleTaskClick(task); }}>Open {task.title}</button>}
                                                 <TaskCard
+                                                    showClient={pilot}
                                                     task={task}
                                                     clientId={task.clientId}
                                                     clientName={task.clientName}

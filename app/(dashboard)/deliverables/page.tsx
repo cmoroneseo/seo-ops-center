@@ -1,7 +1,10 @@
 'use client';
 
 import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
+import { deliveryProgress } from '@/lib/dashboard/work';
+import Link from 'next/link';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import {
     Package, PackageCheck, ChevronLeft, ChevronRight,
     Factory, AlertTriangle, Percent, X, Calendar, User as UserIcon,
@@ -30,6 +33,7 @@ type Lens = 'queue' | 'clients' | 'agency';
 const DELIVERED = ['Approved', 'Published'];
 
 export default function DeliverablesPage() {
+    const pilot = useContext(ExperienceContext);
     const { organization } = useOrganization();
     const { userId, displayName, email, isOwner } = useCurrentMember();
     const { clients } = useClients({ statuses: ['Active', 'Onboarding'] });
@@ -69,12 +73,22 @@ export default function DeliverablesPage() {
         if (lens === null && userId) setLens(isOwner ? 'agency' : 'queue');
     }, [userId, isOwner, lens]);
 
-    const refetch = useCallback(() => {
-        if (!organization) return;
-        getFulfillmentMatrix(organization.id, month).then(setData);
-    }, [organization?.id, month]);
+    const [revision, refresh] = useState(0);
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+        setData(null);
+        setCellFilter(null);
+    }, [recordOrganizationId, month]);
 
-    useEffect(() => { refetch(); }, [refetch]);
+    useEffect(() => {
+        if (!recordOrganizationId) return;
+        let cancelled = false;
+        setFailed(false);
+        getFulfillmentMatrix(recordOrganizationId, month).then(next => {
+            if (!cancelled) setData(next);
+        }).catch(() => { if (!cancelled) setFailed(true); });
+        return () => { cancelled = true; };
+    }, [recordOrganizationId, month, revision]);
 
     const clientNameById = useMemo(
         () => new Map(clients.map((c) => [c.id, c.clientName])),
@@ -118,6 +132,10 @@ export default function DeliverablesPage() {
     ).length;
     const fulfillmentPct = promised != null && promised > 0 ? Math.round((delivered / promised) * 100) : null;
 
+    const queue = activeLens === 'queue';
+    const total = queue ? lensDeliverables.length : promised;
+    const progress = deliveryProgress(delivered, total);
+
     // Cell drill-down list
     const cellItems = cellFilter
         ? deliverables.filter((d) => d.clientId === cellFilter.clientId && d.type === cellFilter.type)
@@ -126,10 +144,11 @@ export default function DeliverablesPage() {
     const onUpdated = (d: Deliverable) => {
         setData((prev) => prev ? { ...prev, deliverables: prev.deliverables.map((x) => x.id === d.id ? d : x) } : prev);
         setSelected(d);
+        if (pilot) refresh(value => value + 1);
     };
 
     return (
-        <div className="space-y-6">
+        <div data-work={pilot ? "delivery" : undefined} className="space-y-6">
             {recordError && <p role="alert" className="text-sm text-destructive">{recordError}</p>}
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -139,10 +158,10 @@ export default function DeliverablesPage() {
                         Deliverables
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
-                        Promised vs delivered across every client agreement
+                        {pilot ? 'Track monthly commitments, deadlines and completed work.' : 'Promised vs delivered across every client agreement'}
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div data-delivery-controls="" className="flex items-center gap-3">
                     {/* Lens switcher */}
                     <div className="flex bg-card rounded-lg p-1 border border-border">
                         {([
@@ -151,7 +170,7 @@ export default function DeliverablesPage() {
                             { key: 'agency', label: 'Agency' },
                         ] as { key: Lens; label: string }[]).map((l) => (
                             <button
-                                key={l.key}
+                                key={l.key} aria-pressed={activeLens === l.key}
                                 onClick={() => setLens(l.key)}
                                 className={cn(
                                     'px-3 py-1.5 text-xs font-medium rounded transition-all',
@@ -174,11 +193,32 @@ export default function DeliverablesPage() {
                             <ChevronRight aria-hidden="true" className="h-4 w-4" />
                         </button>
                     </div>
-                    <p className="text-xs text-muted-foreground">Deliverables are generated daily.</p>
+                    {pilot ? <Link href="/tasks" className="text-sm font-medium text-primary">Tasks →</Link> : <p className="text-xs text-muted-foreground">Deliverables are generated daily.</p>}
                 </div>
             </div>
 
-            {/* KPI strip */}
+            {failed && <p role="alert">Could not refresh deliverables. <button onClick={() => refresh(value => value + 1)}>Retry</button></p>}
+            {pilot ? (
+                <section className="ops-delivery-summary" aria-label="Monthly delivery progress">
+                    <div>
+                        <span>{queue ? 'Assigned work completed' : 'Commitments fulfilled'}</span>
+                        <strong>{data && progress !== null ? progress + '%' : '—'}</strong>
+                        <div className="ops-meter" aria-hidden="true"><i style={{width: Math.min(progress ?? 0, 100) + '%'}} /></div>
+                        <small>{daysLeft} days left in {monthDisplay(month)}</small>
+                    </div>
+                    {([
+                        [queue ? 'Assigned' : 'Promised', total, Package],
+                        ['Delivered', delivered, PackageCheck],
+                        ['In progress', inProduction, Factory],
+                        ['Overdue', overdueCount, AlertTriangle],
+                    ] as const).map(([label, value, Icon]) => (
+                        <div key={label} data-late={label === 'Overdue' && overdueCount > 0}>
+                            <span><Icon size={16}/>{label}</span>
+                            <strong>{data ? value ?? '—' : '—'}</strong>
+                        </div>
+                    ))}
+                </section>
+            ) : (
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                 <KPICard title="Promised" value={promisedLabel} change={monthDisplay(month)} trend="neutral" icon={Package} />
                 <KPICard title="Delivered" value={data ? String(delivered) : '—'} change={promised != null && promised > 0 ? `of ${promised}` : ''} trend={promised != null && delivered >= promised && promised > 0 ? 'up' : 'neutral'} icon={PackageCheck} />
@@ -187,7 +227,9 @@ export default function DeliverablesPage() {
                 <KPICard title="Share of promised work delivered" value={fulfillmentPct === null ? '—' : `${fulfillmentPct}%`} change={`${daysLeft} days left`} trend={fulfillmentPct !== null && fulfillmentPct >= 100 ? 'up' : 'neutral'} icon={Percent} />
             </div>
 
-            {/* Matrix + rail */}
+            )}
+            {pilot && !data ? (!failed && <p role="status">Loading monthly work…</p>) : (
+            /* Matrix + rail */
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2">
                     {activeLens === 'queue' ? (
@@ -252,6 +294,7 @@ export default function DeliverablesPage() {
                 />
             </div>
 
+            )}
             {/* Cell drill-down slide-over */}
             {cellFilter && (
                 <div className="fixed inset-0 z-40 flex justify-end bg-black/50 backdrop-blur-sm" onClick={() => setCellFilter(null)}>
@@ -303,7 +346,10 @@ export default function DeliverablesPage() {
                 isOpen={selected !== null}
                 onClose={closeRecord}
                 onUpdated={onUpdated}
-                onDeleted={(id) => setData((prev) => prev ? { ...prev, deliverables: prev.deliverables.filter((d) => d.id !== id) } : prev)}
+                onDeleted={(id) => {
+                    setData((prev) => prev ? { ...prev, deliverables: prev.deliverables.filter((d) => d.id !== id) } : prev);
+                    if (pilot) refresh(value => value + 1);
+                }}
                 organizationId={organization?.id ?? ''}
                 clientName={selected ? clientNameById.get(selected.clientId) : undefined}
                 clientDomain={selected ? clientDomainById.get(selected.clientId) : undefined}

@@ -1,6 +1,6 @@
 # SEO Ops dashboard pilot
 
-The pilot is available on authenticated routes `/dashboard`, `/workspace`, `/workspace/[id]` and `/agency`. It is disabled by default. The server passes only the active organization’s matching configuration to the shell. The client verifies the active organization and route again. Existing authorization, report flags and data policies continue to apply.
+The pilot is available on authenticated routes `/dashboard`, `/workspace`, `/workspace/[id]`, `/agency`, `/tasks` and `/deliverables`. It is disabled by default. The server passes only the active organization’s matching configuration to the shell. The client verifies the active organization and route again. Existing authorization, report flags and data policies continue to apply.
 
 ## Local or preview setup
 
@@ -25,3 +25,10 @@ The first two settings enable the design. The third selects the approved cobalt 
 - Open a client and follow the task, deliverable, campaign and search links. Confirm that the selected client persists and that nested setup pages retain the existing layout.
 - In search performance, use arrow keys on the date slider. Check missing values, zero clicks, Latest and ranking direction. Lower positions should appear higher on the plot. Agency reporting and GA4 still require their own access settings.
 - Run `node --import tsx --test lib/dashboard/experience.test.ts lib/workspace/directory.test.ts`, `npm test`, `npm run typecheck` and `npm run build`. A production build requires the public Supabase browser configuration.
+
+## Tasks and deliverables
+
+- Search matches title, client and tags within the current client or linked deliverable. Filter counts use those results. Check My tasks, All Tasks, board and calendar. A linked task list shows existing top-level tasks. Use Create production task in the deliverable panel to add a linked task.
+- From task details, verify Workspace, Campaign and Linked deliverable. Unlinked client tasks lead to Client deliverables instead. Campaign uses the enabled campaign destination for the client.
+- In Deliverables, check the month and three scopes. My Queue measures completed work against assigned records. My Clients and Agency use promises. Approved and published items count as delivered. An absent or zero denominator shows a dash. Progress above 100% keeps its numeric value.
+- Turn off Only clients with work to see clients without scheduled work. Open a matrix cell, then a record, and check Linked tasks. Check overdue and upcoming items in Needs Attention. Check keyboard focus, charcoal contrast and mobile wrapping.

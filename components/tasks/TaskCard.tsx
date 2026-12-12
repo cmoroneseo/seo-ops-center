@@ -13,10 +13,11 @@ interface TaskCardProps {
     task: Task;
     clientId?: string;
     clientName?: string;
+    showClient?: boolean;
     memberMap?: Record<string, string>;
 }
 
-export function TaskCard({ task, clientId, clientName, memberMap = {} }: TaskCardProps) {
+export function TaskCard({ task, clientId, clientName, showClient, memberMap = {} }: TaskCardProps) {
     const { pendingTaskId, notice, onTimer, runningTimer, pausedTimers, getElapsedSeconds } = useTaskTimerClick();
     const timer = planRowTimerView(task.id, runningTimer, pausedTimers, getElapsedSeconds);
     const timerPending = pendingTaskId === task.id;
@@ -35,15 +36,19 @@ export function TaskCard({ task, clientId, clientName, memberMap = {} }: TaskCar
     const canStartTimer = !!(clientId || task.clientId || task.projectId);
 
     return (
-        <div className="group relative flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-sm transition-all hover:shadow-md hover:border-primary/50">
+        <div data-work-priority={task.priority} className="group relative flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-sm transition-all hover:shadow-md hover:border-primary/50">
             <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
+                {showClient && <div className="mb-2 flex flex-wrap gap-2 text-xs font-medium text-muted-foreground">
+                    {clientName && <span>{clientName}</span>}
+                    {task.deliverableId && <span className="text-primary">· Deliverable</span>}
+                </div>}
                 <h4 className="font-medium text-foreground text-sm leading-snug">{task.title}</h4>
                 {taskDescriptionText(task.description) && (
                     <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{taskDescriptionText(task.description)}</p>
                 )}
             </div>
-                <span className={cn(
+                <span title={task.priority + " priority"} className={cn(
                     "h-2 w-2 shrink-0 rounded-full mt-1",
                     task.priority === 'urgent' ? "bg-red-600 ring-1 ring-red-600/40" :
                     task.priority === 'high' ? "bg-red-500" :

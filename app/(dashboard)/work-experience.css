@@ -1,0 +1,510 @@
+.ops-preview {
+    --work-danger: #bb3142;
+    --work-watch: #925409;
+    --work-done: #087652;
+}
+.dark .ops-preview {
+    --work-danger: #ff9098;
+    --work-watch: #ffca76;
+    --work-done: #62deb7;
+}
+[data-work] {
+    max-width: 1440px;
+    margin-inline: auto;
+    min-width: 0;
+    --rule: 1px solid var(--border);
+}
+[data-work='tasks'] {
+    padding: 0;
+    height: auto;
+    overflow: visible;
+}
+[data-work='tasks'] > div:first-child h2,
+[data-work='delivery'] h1.neon-gradient-text {
+    background: none;
+    color: var(--foreground);
+    -webkit-text-fill-color: currentColor;
+    font-size: 28px;
+    letter-spacing: -0.035em;
+    line-height: 1.25;
+}
+[data-work='delivery'] h1 > svg {
+    display: none;
+}
+[data-work] > div:first-child button {
+    box-shadow: none;
+    font-weight: 550;
+}
+[data-work] button,
+[data-work-board] [data-work-priority] {
+    cursor: pointer;
+}
+[data-work] button:disabled {
+    cursor: default;
+}
+[data-work='tasks'] > div:first-child [aria-pressed='true'],
+[data-work] [data-delivery-controls] [aria-pressed='true'] {
+    background: var(--selection);
+    color: var(--ops-link);
+}
+[data-work='tasks'] > div:first-child div:has(> button[aria-pressed]) {
+    background: var(--card);
+    border: var(--rule);
+}
+[data-work='tasks'] > nav {
+    margin-block: 0 18px;
+    gap: 5px;
+    padding: 4px 0;
+}
+[data-work='tasks'] > nav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 9px;
+    font-size: 13px;
+    background: transparent;
+    color: var(--muted-foreground);
+    border: none;
+}
+[data-work='tasks'] > nav span {
+    font-size: 12px;
+    font-weight: 600;
+}
+[data-work='tasks'] > nav a:is(:hover, [aria-current]) {
+    background: var(--selection);
+    color: var(--ops-link);
+}
+.ops-task-tools,
+.ops-work-links,
+.ops-task-tools label,
+.ops-task-tools a,
+.ops-work-links a,
+.ops-matrix-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+.ops-task-tools,
+.ops-work-links,
+[data-delivery-controls] {
+    flex-wrap: wrap;
+}
+.ops-task-tools {
+    margin-bottom: 10px;
+}
+.ops-task-tools label {
+    color: var(--muted-foreground);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0 12px;
+    min-height: 40px;
+    width: min(100%, 360px);
+}
+.ops-task-tools label:focus-within {
+    outline: 2px solid var(--ops-link);
+}
+.ops-task-tools input {
+    flex: 1;
+    min-width: 0;
+    color: var(--foreground);
+    outline: none !important;
+}
+.ops-task-tools a:last-child {
+    margin-left: auto;
+}
+.ops-work-links {
+    margin-block: 14px;
+}
+.ops-task-tools a,
+.ops-work-links a,
+.ops-work-empty :is(a, button) {
+    color: var(--ops-link);
+    font-weight: 550;
+    min-height: 34px;
+}
+.ops-work-links a {
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--selection);
+    font-size: 12px;
+}
+.ops-work-links svg {
+    width: 15px;
+    height: 15px;
+}
+.ops-work-links a:hover,
+.ops-task-tools a:hover {
+    text-decoration: underline;
+}
+.ops-preview [data-task-panel] > div:first-child {
+    background: var(--card);
+    min-height: 58px;
+}
+.ops-preview [data-task-panel] input[placeholder='Task title…'] {
+    font-size: 22px;
+    letter-spacing: -0.025em;
+    line-height: 1.4;
+}
+.ops-work-empty {
+    background: var(--card);
+    padding: 44px 14px;
+    text-align: center;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    font-size: 14px;
+}
+.ops-work-empty :is(a, button) {
+    margin: 12px;
+}
+[data-work] table {
+    font-size: 13px;
+}
+[data-work] table th {
+    font-size: 12px;
+    text-transform: none;
+    letter-spacing: 0;
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-weight: 550;
+}
+[data-work] table td {
+    padding-block: 14px;
+    overflow-wrap: anywhere;
+}
+[data-work] tbody tr:hover {
+    background: var(--muted);
+}
+[data-work='tasks'] section > h3 {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 10px;
+}
+[data-work='tasks'] section > h3 span {
+    background: var(--card);
+    border: var(--rule);
+}
+[data-work='tasks'] #my-tasks-overdue,
+[data-work='tasks'] #my-tasks-overdue ~ div td:last-child,
+[data-work='tasks'] td:is([data-priority='high'], [data-priority='urgent']) {
+    color: var(--work-danger);
+}
+[data-work] [data-state='done'] td:nth-child(3) {
+    color: var(--work-done);
+}
+[data-work] [data-state='in_progress'] td:nth-child(3) {
+    color: var(--ops-link);
+}
+[data-work] [data-work-board] {
+    gap: 14px;
+    align-items: flex-start;
+    scroll-snap-type: x proximity;
+    height: auto;
+}
+[data-work] [data-lane] {
+    flex: 1 0 min(288px, 90%);
+    scroll-snap-align: start;
+    padding: 12px;
+    background: var(--muted);
+    border: var(--rule);
+    height: auto;
+}
+[data-work] [data-lane] > div:last-child {
+    padding: 0;
+    overflow: visible;
+}
+[data-work] [data-lane] > div:first-child {
+    padding: 4px;
+    margin-bottom: 10px;
+}
+[data-work] [data-lane] h3 {
+    font-weight: 600;
+    color: var(--foreground);
+    text-transform: none;
+    letter-spacing: 0;
+}
+[data-work] [data-lane] h3:before {
+    content: '';
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 8px;
+    background: var(--muted-foreground);
+}
+[data-work] [data-lane='in_progress'] h3:before {
+    background: var(--ops-link);
+}
+[data-work] [data-lane='done'] h3:before {
+    background: var(--work-done);
+}
+[data-work] [data-work-priority] {
+    box-shadow: none;
+    border-radius: 11px;
+    overflow-wrap: anywhere;
+}
+[data-work] [data-work-priority]:hover {
+    border-color: var(--ops-link);
+}
+[data-work] [data-work-priority] h4 {
+    font-weight: 600;
+}
+[data-work] [data-work-priority] > div {
+    flex-wrap: wrap;
+}
+[data-work] [data-work-priority] > div:first-child {
+    flex-wrap: nowrap;
+}
+.ops-delivery-summary {
+    display: grid;
+    grid-template-columns: 1.6fr repeat(4, 1fr);
+    border: var(--rule);
+    border-radius: 15px;
+    overflow: hidden;
+    background: var(--card);
+}
+.ops-delivery-summary > div {
+    display: flex;
+    justify-content: center;
+    flex-direction: column;
+    padding: 20px;
+    gap: 8px;
+}
+.ops-delivery-summary > div + div {
+    border-left: var(--rule);
+}
+.ops-delivery-summary span,
+.ops-delivery-summary small {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--muted-foreground);
+    font-weight: 500;
+}
+.ops-delivery-summary small {
+    font-size: 12px;
+}
+.ops-delivery-summary strong {
+    font-size: 28px;
+    letter-spacing: -0.04em;
+    line-height: 1.15;
+    font-weight: 600;
+}
+.ops-delivery-summary [data-late='true'] :is(strong, svg) {
+    color: var(--work-danger);
+}
+.ops-meter {
+    background: var(--border);
+    border-radius: 5px;
+    height: 6px;
+    overflow: hidden;
+}
+.ops-meter i {
+    display: block;
+    background: var(--ops-link);
+    height: 100%;
+}
+[data-work='delivery'] .lg\:col-span-2 {
+    min-width: 0;
+}
+[data-work='delivery'] .lg\:col-span-2 > div > div:first-child {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.ops-matrix-filter {
+    cursor: pointer;
+    color: var(--muted-foreground);
+}
+.ops-matrix-filter input {
+    accent-color: var(--primary);
+    width: 16px;
+    height: 16px;
+}
+[data-work='delivery'] h3 {
+    font-size: 15px;
+    letter-spacing: -0.01em;
+}
+[data-work='delivery'] td button {
+    border-radius: 7px;
+    min-height: 32px;
+    font-weight: 550;
+    transform: none;
+}
+[data-work='delivery'] td button:hover {
+    outline: 2px solid var(--ops-link);
+}
+[data-work='delivery'] td span {
+    font-size: 12px;
+}
+[data-work='delivery'] [data-risk-rail] {
+    align-self: start;
+    min-width: 0;
+}
+[data-work='delivery'] [data-risk-rail] button {
+    flex-wrap: wrap;
+    padding: 13px;
+    border-left: 3px solid var(--work-watch);
+    border-radius: 9px;
+}
+[data-work='delivery'] [data-risk-rail] button[data-urgent='true'] {
+    border-left-color: var(--work-danger);
+}
+[data-work='delivery'] [data-risk-rail] button > div:nth-child(2) {
+    flex-basis: 145px;
+}
+[data-work='delivery'] [data-risk-rail] button > div:nth-child(2) > div {
+    flex-wrap: wrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+}
+[data-work='delivery'] [data-risk-rail] button > div:nth-child(2) > div:first-child {
+    font-size: 13px;
+    font-weight: 550;
+}
+[data-work='delivery'] [data-risk-rail] .text-yellow-500 {
+    color: var(--work-watch);
+}
+[data-work='delivery'] [data-risk-rail] .text-red-500 {
+    color: var(--work-danger);
+}
+@media (max-width: 1180px) {
+    .ops-delivery-summary > div {
+        padding: 14px;
+    }
+}
+@media (max-width: 900px) {
+    .ops-delivery-summary {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .ops-delivery-summary > div:first-child {
+        grid-column: 1/-1;
+    }
+    .ops-delivery-summary > div + div {
+        border-top: var(--rule);
+    }
+    .ops-delivery-summary > div:nth-child(even) {
+        border-left: 0;
+    }
+    .ops-delivery-summary strong {
+        font-size: 24px;
+    }
+    [data-work='tasks'] > nav {
+        overflow: auto;
+        flex-wrap: nowrap;
+        white-space: nowrap;
+    }
+    [data-work] [data-lane] {
+        flex-basis: min(300px, 88%);
+    }
+}
+[data-work],
+[data-work] [data-risk-rail] button,
+[data-work] table td a,
+[data-work='tasks'] table td button:not([data-task-timer]),
+[data-work='delivery'] button .font-medium.truncate {
+    color: var(--foreground);
+}
+[data-work] table td a:hover {
+    color: var(--ops-link);
+}
+[data-work] .text-red-500 {
+    color: var(--work-danger);
+}
+[data-work] .text-yellow-500 {
+    color: var(--work-watch);
+}
+[data-work] .text-green-500 {
+    color: var(--work-done);
+}
+[data-work] .text-blue-500 {
+    color: var(--ops-link);
+}
+[data-work='delivery'] button[title] span.uppercase {
+    opacity: 1;
+}
+.ops-preview [data-delivery-steps] {
+    flex-wrap: wrap;
+}
+.ops-preview [data-delivery-steps] button {
+    text-transform: none;
+    letter-spacing: 0;
+    white-space: nowrap;
+    flex: 1 1 auto;
+    padding: 8px;
+    font-size: 12px;
+    font-weight: 550;
+    border-radius: 7px;
+}
+.ops-preview [data-delivery-steps] button[aria-pressed='false'] {
+    color: var(--muted-foreground);
+}
+.ops-preview [data-delivery-steps] button[aria-pressed='true'] {
+    outline: 1px solid currentColor;
+}
+.ops-preview [aria-label='Deliverable details'] {
+    max-width: min(100%, 490px);
+}
+.ops-preview [aria-label='Deliverable details'] > div {
+    padding: 20px;
+}
+.ops-preview [aria-label='Deliverable details'] .ops-work-links {
+    margin-top: 0;
+}
+@media (max-width: 600px) {
+    [data-work='tasks'] > nav {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+        white-space: normal;
+    }
+    [data-work='tasks'] > nav a {
+        font-size: 12px;
+        padding: 6px;
+        justify-content: center;
+        gap: 4px;
+        background: var(--card);
+        text-align: center;
+    }
+    [data-work='tasks'] > nav a[aria-current] {
+        background: var(--selection);
+    }
+    .ops-preview [aria-label='Deliverable details'] > div {
+        padding: 14px;
+    }
+    .ops-preview [data-delivery-steps] button {
+        min-height: 40px;
+    }
+}
+.ops-preview [data-task-panel] [data-task-fields] {
+    background: var(--muted);
+    padding: 16px;
+    border-radius: 12px;
+}
+.ops-preview [data-task-panel] [data-task-fields] select {
+    background: var(--card);
+    min-height: 40px;
+}
+.ops-preview [data-task-panel] label[class*='tracking-wider'] {
+    font-size: 12px;
+    font-weight: 550;
+    letter-spacing: 0;
+    text-transform: none;
+}
+.ops-preview [data-task-panel] textarea {
+    line-height: 1.6;
+}
+@media (max-width: 480px) {
+    .ops-preview [data-task-panel] > div:nth-child(2) {
+        padding: 16px;
+    }
+    .ops-preview [data-task-panel] [data-task-fields] {
+        padding: 12px;
+        gap: 8px;
+    }
+}

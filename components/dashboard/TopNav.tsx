@@ -36,7 +36,7 @@ export function TopNav({ approvalReview = false }: { approvalReview?: boolean })
 
   return (
     <header className={approvalReview ? 'ar-shell-header' : 'hidden lg:flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background px-4'}>
-      {pilot && <span className="ops-crumb">{path === '/agency' ? 'Search performance' : path === '/workspace' ? 'Clients' : path.startsWith('/workspace/') ? <Link href="/workspace">All clients</Link> : 'Agency overview'}</span>}
+      {pilot && <span className="ops-crumb">{path === '/tasks' ? 'Tasks' : path === '/deliverables' ? 'Deliverables' : path === '/agency' ? 'Search performance' : path === '/workspace' ? 'Clients' : path.startsWith('/workspace/') ? <Link href="/workspace">All clients</Link> : 'Agency overview'}</span>}
       {approvalReview && <Link href="/approvals" className="ar-shell-back"><ChevronLeft size={20} aria-hidden />Approvals</Link>}
       <button
         onClick={() => setIsSearchOpen(true)}

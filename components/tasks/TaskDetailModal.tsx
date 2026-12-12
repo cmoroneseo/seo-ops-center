@@ -1,5 +1,7 @@
 'use client';
 
+import { WorkLinks } from '@/components/dashboard/WorkLinks';
+
 import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { commentAuthor } from '@/lib/tasks/comment-author';
 import { memberChipLabel } from '@/lib/tasks/member-chip-label';
@@ -978,7 +980,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
     const hoursOk = parseFloat(hoursValue) > 0;
 
     const panel = (
-                <div className="flex flex-col h-full">
+                <div data-task-panel="" className="flex flex-col h-full">
                     {/* Header */}
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-background/50 shrink-0">
                         <div className="flex items-center gap-2">
@@ -1076,6 +1078,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                     <span>{task.clientName}</span>
                                 </div>
                             )}
+                            <WorkLinks source="task" clientId={task.clientId} deliverableId={task.deliverableId} />
                             <LiveUrlControl
                                 url={liveUrl}
                                 category={category || task.category}
@@ -1120,7 +1123,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                         </div>
 
                         {/* Status & Priority */}
-                        <div className="grid grid-cols-2 gap-4">
+                        <div data-task-fields="" className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground" htmlFor={`${fieldId}-status`}>Status</label>
                                 <div className="relative">

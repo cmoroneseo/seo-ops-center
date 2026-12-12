@@ -36,7 +36,7 @@ export function AtRiskRail({ deliverables, clientNameById, onItemClick }: AtRisk
                 <div className="space-y-2">
                     {items.map((d) => (
                         <button
-                            key={d.id}
+                            key={d.id} data-urgent={critical}
                             onClick={() => onItemClick(d)}
                             className="w-full text-left border border-border/50 rounded-lg p-2.5 hover:bg-muted/30 transition-all flex items-center gap-2.5"
                         >
@@ -64,7 +64,7 @@ export function AtRiskRail({ deliverables, clientNameById, onItemClick }: AtRisk
     );
 
     return (
-        <div className="rounded-xl border border-border bg-card overflow-hidden">
+        <div data-risk-rail="" className="rounded-xl border border-border bg-card overflow-hidden">
             <div className="p-4 border-b border-border bg-muted/30">
                 <h3 className="font-semibold flex items-center gap-2">
                     <AlertTriangle className="h-4 w-4 text-yellow-500" />

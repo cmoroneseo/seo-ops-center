@@ -230,6 +230,7 @@ async function childProgressRows(
 // ---------------------------------------------------------------------------
 
 export interface TaskFilters {
+    deliverableId?: string;
     throwOnError?: boolean;
     clientId?: string;
     status?: TaskStatus | TaskStatus[];
@@ -255,6 +256,7 @@ export async function getTasks(
             .eq('organization_id', organizationId)
             .is('parent_task_id', null); // top-level only; subtasks fetched separately
 
+        if (filters.deliverableId) q = q.eq('deliverable_id', filters.deliverableId);
         if (filters.clientId) q = q.eq('client_id', filters.clientId);
         if (filters.assigneeId) q = q.contains('assignee_ids', [filters.assigneeId]);
         if (filters.category) q = q.eq('category', filters.category);
