@@ -1,4 +1,5 @@
 import { Geist } from 'next/font/google';
+import { ownerPilot } from '@/lib/dashboard/owner-pilot';
 import { dashboardExperience } from '@/lib/dashboard/experience';
 import './experience.css';
 import './client-experience.css';
@@ -32,7 +33,7 @@ export default async function DashboardLayout({
         <>
             <BrandThemeStyle theme={session?.theme} />
             <OrganizationProvider initial={session ? { organization: session.organization, memberships: session.memberships } : null}>
-                <DashboardShell experience={experience} fontClass={geist.variable}>{children}</DashboardShell>
+                <DashboardShell ownerAccess={ownerPilot(process.env, session)} experience={experience} fontClass={geist.variable}>{children}</DashboardShell>
             </OrganizationProvider>
         </>
     );

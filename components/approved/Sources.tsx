@@ -34,7 +34,9 @@ export function Analytics({
     prior,
     days,
     loading,
+    readOnly = false,
 }: {
+    readOnly?: boolean;
     id: string;
     model?: DashboardModel;
     prior?: DashboardModel;
@@ -51,9 +53,11 @@ export function Analytics({
             <article>
                 <h2>
                     Google Analytics 4{' '}
-                    <Link className="push" href={base + '?tab=integrations&setup=ga4'}>
-                        GA4 settings <ArrowUpRight />
-                    </Link>
+                    {!readOnly && (
+                        <Link className="push" href={base + '?tab=integrations&setup=ga4'}>
+                            GA4 settings <ArrowUpRight />
+                        </Link>
+                    )}
                 </h2>
                 {usable ? (
                     <div className="sourceSummary">
@@ -103,13 +107,17 @@ export function Analytics({
             <article>
                 <h2>
                     Event measurement
-                    <Link className="push" href={base + '?tab=overview&studio=reports&days=' + days}>
-                        Open reports <ArrowUpRight />
-                    </Link>
+                    {!readOnly && (
+                        <Link className="push" href={base + '?tab=overview&studio=reports&days=' + days}>
+                            Open reports <ArrowUpRight />
+                        </Link>
+                    )}
                 </h2>
                 <p>
-                    Key events include all channels. Use the Event report block to compare GA4 events with
-                    live Google Tag Manager tags. Tag access is read-only.
+                    Key events include all channels.{' '}
+                    {readOnly
+                        ? 'The latest saved event coverage appears below when available.'
+                        : 'Use the Event report block to compare GA4 events with live Google Tag Manager tags. Tag access is read-only.'}
                 </p>
                 {usable && ga.changeNote && <p>{ga.changeNote}</p>}
             </article>
@@ -131,7 +139,11 @@ export function Connections({
     org,
     tasks,
     days,
+    readOnly = false,
+    linkedCount,
 }: {
+    readOnly?: boolean;
+    linkedCount?: number | null;
     id: string;
     org: string;
     tasks: Task[] | null;
@@ -192,7 +204,9 @@ export function Connections({
         gbp: settings + '&setup=gbp',
     };
     const concerns = providers.filter(([key]) => states[key]?.tone === 'warn' || states[key] === unavailable);
-    const linked = tasks?.filter((t) => t.clientId === id && t.basecampTodoId).length;
+    const linked = readOnly
+        ? linkedCount
+        : tasks?.filter((t) => t.clientId === id && t.basecampTodoId).length;
     const pending = Object.keys(states).length < providers.length;
     return (
         <div className="sourceView">
@@ -252,11 +266,13 @@ export function Connections({
                                 {row?.hint && <small className="sourceHint">{row.hint}</small>}
                             </div>
                             <span data-tone={row?.tone}>{row?.label ?? 'Checking…'}</span>
-                            <Link href={href[key]}>
-                                {action}
-                                <ArrowUpRight />
-                            </Link>
-                            {key !== 'gbp' && row !== restricted && (
+                            {!readOnly && (
+                                <Link href={href[key]}>
+                                    {action}
+                                    <ArrowUpRight />
+                                </Link>
+                            )}
+                            {!readOnly && key !== 'gbp' && row !== restricted && (
                                 <Link
                                     aria-label={name + ' settings'}
                                     href={
@@ -272,11 +288,13 @@ export function Connections({
                         </div>
                     );
                 })}
-                <p>
-                    <Link href={settings}>
-                        Manage all integrations <ArrowUpRight />
-                    </Link>
-                </p>
+                {!readOnly && (
+                    <p>
+                        <Link href={settings}>
+                            Manage all integrations <ArrowUpRight />
+                        </Link>
+                    </p>
+                )}
             </article>
         </div>
     );

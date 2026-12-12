@@ -23,13 +23,15 @@ import { RemindersPanel } from '@/components/reminders/RemindersPanel';
 export function DashboardShell({
     children,
     experience = null,
+    ownerAccess = null,
     fontClass,
 }: {
+    ownerAccess?: { organizationId: string; userId: string } | null;
     experience?: Experience | null;
     fontClass?: string;
     children: React.ReactNode;
 }) {
-    const { organization, isLoading } = useOrganization();
+    const { organization, memberships, isLoading } = useOrganization();
     const { clients } = useClients({ statuses: ['Active'] });
     const router = useRouter();
     const pathname = usePathname();
@@ -51,6 +53,10 @@ export function DashboardShell({
         return null; // Redirecting
     }
 
+    const reviewClient = /^\/workspace\/([a-f0-9-]+)\/?$/i.exec(pathname)?.[1];
+    const canReview = ownerAccess && organization?.id === ownerAccess.organizationId &&
+        memberships.some(m => m.organizationId === organization.id && m.userId === ownerAccess.userId && m.role === 'owner') &&
+        (pathname === '/dashboard' || pathname === '/workspace' || clients.some(c => c.id === reviewClient));
     const pilot = activeExperience(experience, organization?.id, pathname);
     const isApprovalReview = /^\/approvals\/[^/]+\/?$/.test(pathname);
     const approved = !!pilot && !classic && !isApprovalReview;
@@ -96,6 +102,12 @@ export function DashboardShell({
                                     : "p-4 sm:p-6 lg:p-8 pt-[calc(3.5rem+1rem)] pb-[14rem] lg:pt-8 lg:pb-8",
                             isClientWorkspacePath(pathname) && "max-lg:pt-[calc(3.5rem+2.75rem+1rem+env(safe-area-inset-top))]"
                         )}>
+                            {canReview && (
+                                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+                                    <span className="font-medium">New experience · Read-only pilot</span>
+                                    <a className="font-semibold text-primary hover:underline" href={reviewClient ? '/experience?client=' + encodeURIComponent(reviewClient) : '/experience'}>Try new experience →</a>
+                                </div>
+                            )}
                             {children}
                         </main>
                     </div>
