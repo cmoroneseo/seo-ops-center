@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 
 const createdAt = '2026-01-01T00:00:00.000Z';
-const organization = {
+export const organization = {
     id: '11111111-1111-4111-8111-111111111111',
     name: 'Smoke Org', slug: 'smoke', created_at: createdAt, is_internal: false, settings: {},
 };
