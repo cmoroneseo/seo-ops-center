@@ -5,7 +5,8 @@ import {Delivery} from '@/components/approved/Delivery';
 import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { deliveryProgress } from '@/lib/dashboard/work';
 import Link from 'next/link';
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Package, PackageCheck, ChevronLeft, ChevronRight,
     Factory, AlertTriangle, Percent, X, Calendar, User as UserIcon,
@@ -45,26 +46,58 @@ export default function DeliverablesPage() {
     const month = monthKey(monthOffset);
     const [data, setData] = useState<FulfillmentMatrixData | null>(null);
     const [lens, setLens] = useState<Lens | null>(null);
-    const [selected, setSelected] = useState<Deliverable | null>(null);
+    const [selection, setSelection] = useState<{ org: string; item: Deliverable } | null>(null);
+    const cellSelection = useRef<typeof selection>(null);
+    const recordId = useSearchParams().get('deliverable');
+    const recordOrganizationId = organization?.id;
+    const selected = selection && selection.org === recordOrganizationId &&
+        (!pilot || selection.item.id === recordId) ? selection.item : null;
     const [cellFilter, setCellFilter] = useState<{ clientId: string; type: DeliverableType } | null>(null);
 
     const [recordError, setRecordError] = useState('');
-    const recordOrganizationId = organization?.id;
+    const [loadingRecord, setLoadingRecord] = useState(false);
     useEffect(() => {
-        if (!recordOrganizationId) return;
         let cancelled = false;
-        setSelected(null);
+        const local = cellSelection.current;
+        cellSelection.current = null;
         setRecordError('');
-        const id = new URLSearchParams(window.location.search).get('deliverable');
-        if (id) getDeliverable(recordOrganizationId, id).then(record => {
+        setLoadingRecord(false);
+        if (!recordOrganizationId || !recordId) {
+            setSelection(null);
+            return;
+        }
+        if (local?.org === recordOrganizationId && local.item.id === recordId) {
+            setSelection(local);
+            return;
+        }
+        setSelection(null);
+        setLoadingRecord(true);
+        getDeliverable(recordOrganizationId, recordId).then(record => {
             if (cancelled) return;
-            if (record) setSelected(record);
+            if (record) setSelection({ org: recordOrganizationId, item: record });
             else setRecordError('This deliverable is unavailable in the current organization.');
-        }).catch(() => { if (!cancelled) setRecordError('The deliverable could not be loaded. Refresh to retry.'); });
+        }).catch(() => {
+            if (!cancelled) setRecordError('The deliverable could not be loaded. Refresh to retry.');
+        }).finally(() => {
+            if (!cancelled) setLoadingRecord(false);
+        });
         return () => { cancelled = true; };
-    }, [recordOrganizationId]);
+    }, [recordOrganizationId, recordId]);
+
+    const openRecord = (item: Deliverable) => {
+        if (!recordOrganizationId) return;
+        const next = { org: recordOrganizationId, item };
+        setSelection(next);
+        if (!pilot || item.id === recordId) return;
+        cellSelection.current = next;
+        const url = new URL(window.location.href);
+        url.searchParams.set('deliverable', item.id);
+        window.history.replaceState(null, '', url);
+    };
     const closeRecord = () => {
-        setSelected(null);
+        cellSelection.current = null;
+        setSelection(null);
+        setRecordError('');
         const url = new URL(window.location.href);
         url.searchParams.delete('deliverable');
         window.history.replaceState(null, '', url);
@@ -145,14 +178,15 @@ export default function DeliverablesPage() {
 
     const onUpdated = (d: Deliverable) => {
         setData((prev) => prev ? { ...prev, deliverables: prev.deliverables.map((x) => x.id === d.id ? d : x) } : prev);
-        setSelected(d);
+        if (recordOrganizationId && d.id === selected?.id) setSelection({ org: recordOrganizationId, item: d });
         if (pilot) refresh(value => value + 1);
     };
 
     return (
         <>
+        {loadingRecord && <p role="status">Loading deliverable…</p>}
         {pilot && !matrix && !failed && !recordError ?
-          <Delivery key={organization?.id} clients={clients} items={data?.deliverables} month={monthDisplay(month)} manage={()=>setMatrix(true)} open={setSelected}/> :
+          <Delivery key={organization?.id} clients={clients} items={data?.deliverables} month={monthDisplay(month)} manage={()=>setMatrix(true)} open={openRecord}/> :
         <div data-work={pilot ? "delivery" : undefined} className="space-y-6">
             {pilot&&<button className="text-primary text-sm" onClick={()=>{setRecordError('');closeRecord();setMatrix(false)}}>← Monthly deliverables</button>}
             {recordError && <p role="alert" className="text-sm text-destructive">{recordError}</p>}
@@ -258,7 +292,7 @@ export default function DeliverablesPage() {
                                         .map((d) => (
                                             <button
                                                 key={d.id}
-                                                onClick={() => setSelected(d)}
+                                                onClick={() => openRecord(d)}
                                                 className="w-full text-left border border-border/50 rounded-lg p-3 hover:bg-muted/30 transition-all flex items-center gap-3"
                                             >
                                                 <div className={cn('p-2 rounded-md shrink-0', typeIconClass(d.type))}>
@@ -296,7 +330,7 @@ export default function DeliverablesPage() {
                 <AtRiskRail
                     deliverables={lensDeliverables}
                     clientNameById={clientNameById}
-                    onItemClick={setSelected}
+                    onItemClick={openRecord}
                 />
             </div>
 
@@ -321,7 +355,7 @@ export default function DeliverablesPage() {
                             {cellItems.map((d) => (
                                 <button
                                     key={d.id}
-                                    onClick={() => setSelected(d)}
+                                    onClick={() => openRecord(d)}
                                     className="w-full text-left border border-border/50 rounded-lg p-3 hover:bg-muted/30 transition-all"
                                 >
                                     <div className="flex items-start justify-between gap-2">
@@ -349,6 +383,7 @@ export default function DeliverablesPage() {
 
         </div>}
             <DeliverableDetailPanel
+                key={selected?.id}
                 deliverable={selected}
                 isOpen={selected !== null}
                 onClose={closeRecord}

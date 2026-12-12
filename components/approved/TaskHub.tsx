@@ -7,6 +7,7 @@ import { Tasks, Button } from './Tasks';
 import type { Task, ClientProject } from '@/lib/types';
 import { updateTask } from '@/lib/supabase/tasks';
 import { localDateKey } from '@/lib/tasks/my-tasks';
+import { taskClientIndex } from '@/lib/dashboard/work';
 import { Mark } from './Mark';
 
 const filters: Record<string, string> = {
@@ -42,7 +43,7 @@ export function TaskHub({
     userId: string;
     open: (t: Task, finish?: boolean) => void;
     updated: (t: Task) => void;
-    create: () => void;
+    create: (clientId: string | null) => void;
     classic: () => void;
     relatedId: string | null;
     clientFilter: string | null;
@@ -59,16 +60,15 @@ export function TaskHub({
     const names = ids.map(
         (id) => byId.get(id)?.clientName ?? tasks.find((t) => t.clientId === id)?.clientName ?? 'No client',
     );
-    const [selection, setSelection] = useState<string | null | undefined>();
-    const client =
-        selection === undefined
-            ? clientFilter
-                ? ids.findIndex((id, i) => id === clientFilter || names[i] === clientFilter)
-                : -1
-            : selection === null
-              ? -1
-              : ids.indexOf(selection);
-    const select = (i: number) => setSelection(ids[i] ?? null);
+    const [unlinked, setUnlinked] = useState(false);
+    const client = unlinked && !clientFilter ? ids.indexOf('') : taskClientIndex(ids, names, clientFilter);
+    const select = (i: number) => {
+        const url = new URL(window.location.href);
+        setUnlinked(ids[i] === '');
+        if (ids[i]) url.searchParams.set('client', ids[i]);
+        else url.searchParams.delete('client');
+        window.history.replaceState(null, '', url);
+    };
     const people = [
         '',
         ...Array.from(new Set([...Object.keys(members), ...tasks.flatMap((t) => t.assigneeIds ?? [])]))
@@ -145,13 +145,26 @@ export function TaskHub({
             busy.current = false;
         }
     }
+    if (client === null) {
+        return (
+            <section>
+                <h1>Task management</h1>
+                <article>
+                    <p role="status">This client filter is unavailable or matches more than one client.</p>
+                    <button className="action" onClick={() => select(-1)}>
+                        Clear client filter
+                    </button>
+                </article>
+            </section>
+        );
+    }
     return (
         <section>
             <div className="title">
                 <h1>Task management</h1>
                 <div className="push" />
                 {!relatedId && (
-                    <Button icon={Plus} onClick={create}>
+                    <Button icon={Plus} onClick={() => create(ids[client] || null)}>
                         New task
                     </Button>
                 )}

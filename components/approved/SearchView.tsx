@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { clientSectionHref } from '@/lib/dashboard/work';
 import type { WorkDraft } from '@/lib/dashboard/workflow';
 import { Priorities } from './Priorities';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -163,17 +164,7 @@ export function SearchView({
     function visit(i: number, record?: string) {
         if (i === 10) return router.push('/tasks?client=' + encodeURIComponent(id!));
         if (i === 11) return router.push(base + '?tab=deliverables');
-        router.push(
-            base +
-                (i
-                    ? '?tab=overview&studio=' +
-                      sections[i] +
-                      (days === 7 ? '&days=7' : '') +
-                      (record ? '&record=' + encodeURIComponent(record) : '')
-                    : days === 7
-                      ? '?tab=overview&days=7'
-                      : ''),
-        );
+        router.push(clientSectionHref(id!, i ? sections[i] : undefined, days, record));
     }
     const tabs = [
         ['Overview', 0],
@@ -248,9 +239,11 @@ export function SearchView({
                                     value={id}
                                     onChange={(e) =>
                                         router.push(
-                                            '/workspace/' +
-                                                encodeURIComponent(e.target.value) +
-                                                (view ? '?tab=overview&studio=' + sections[view] : ''),
+                                            clientSectionHref(
+                                                e.target.value,
+                                                view ? sections[view] : undefined,
+                                                days,
+                                            ),
                                         )
                                     }
                                 >
@@ -326,7 +319,12 @@ export function SearchView({
                 {id && <ClientNav view={view} change={visit} open={open.length} />}
                 {client && view !== 0 ? (
                     <WorkspaceSections
-                        key={JSON.stringify([client.id, view, query.get('presentation'), query.get('record')])}
+                        key={JSON.stringify([
+                            client.id,
+                            view,
+                            query.get('presentation'),
+                            query.get('record'),
+                        ])}
                         view={view}
                         visit={visit}
                         client={client}

@@ -55,6 +55,10 @@ export default function TasksPage() {
     const [templatePrefill, setTemplatePrefill] = useState<TaskTemplate | undefined>(undefined);
     const [selectedTask, setSelectedTask] = useState<Task | null>(null);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
+    const [draftClient, setDraftClient] = useState<string | null | undefined>();
+    const defaultClient = draftClient === undefined
+        ? clients.find(c => c.id === clientFilter) ?? selectedClient
+        : clients.find(c => c.id === draftClient);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     useEffect(()=>{
         if(pilot && searchParams.get('create')==='1'){
@@ -177,11 +181,11 @@ export default function TasksPage() {
         <>
         {pilot && !classic && !taskError && !isLoading ? <div className="approved">
           {createdTask && <p role="status">{createdTaskMessage} <button onClick={()=>handleTaskClick(createdTask)}>View task</button></p>}
-          <TaskHub key={[organization?.id,userId,relatedId,clientFilter,searchParams.get('filter')].join(':')}
+          <TaskHub key={[organization?.id,userId,relatedId,searchParams.get('filter')].join(':')}
             tasks={tasks} clients={clients} members={memberMap} initial={searchParams.get('filter')}
             organizationId={organization?.id ?? ''} userId={userId ?? ''}
             open={(task, complete=false)=>{ setFinish(complete); handleTaskClick(task); }}
-            updated={handleTaskUpdated} create={()=>setIsCreateOpen(true)}
+            updated={handleTaskUpdated} create={id=>{setDraftClient(id);setIsCreateOpen(true)}}
             classic={()=>{setView('calendar');setClassic(true)}} relatedId={relatedId} clientFilter={clientFilter}/>
         </div> : <div data-work={pilot ? "tasks" : undefined} className="mx-auto flex h-full min-w-0 w-full max-w-7xl flex-col space-y-6 overflow-x-hidden overflow-y-auto px-0 py-0 custom-scrollbar sm:p-6">
             <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -398,15 +402,15 @@ export default function TasksPage() {
 
             <CreateTaskModal
                 isOpen={isCreateOpen}
-                onClose={() => { setIsCreateOpen(false); setCalendarCreateDate(undefined); setTemplatePrefill(undefined); }}
+                onClose={() => { setIsCreateOpen(false); setDraftClient(undefined); setCalendarCreateDate(undefined); setTemplatePrefill(undefined); }}
                 onCreated={handleTaskCreated}
                 organizationId={organization?.id ?? ''}
                 currentUserId={userId}
                 defaultDueDate={calendarCreateDate}
                 templatePrefill={templatePrefill}
                 clients={clients}
-                defaultClientId={clients.find(c=>c.id===clientFilter)?.id??selectedClient?.id}
-                defaultClientName={clients.find(c=>c.id===clientFilter)?.clientName??selectedClient?.clientName}
+                defaultClientId={defaultClient?.id}
+                defaultClientName={defaultClient?.clientName}
             />
 
             <TaskTemplateLibrary
