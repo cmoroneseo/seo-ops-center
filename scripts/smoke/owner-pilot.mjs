@@ -74,14 +74,44 @@ export async function checkPilot(context, { enabled, origin, outDir }) {
                 .waitFor();
             assert.equal(await page.evaluate(() => window.falseDenial), false, 'Transient access denial');
         };
-        await page.goto(url + '?client=' + clientA.id);
+        async function checkClient(client, counts) {
+            const heading = page.getByRole('heading', { level: 1, name: client.name, exact: true });
+            await heading.waitFor();
+            assert.equal(await heading.locator('select').count(), 0);
+            assert.equal(await page.getByRole('combobox', { name: 'Switch client' }).inputValue(), client.id);
+            assert.deepEqual(await page.locator('.reviewEvidence .sourceSummary strong').allTextContents(), counts);
+            assert.equal(await page.getByRole('link', { name: 'View client tasks in Classic' }).getAttribute('href'),
+                '/tasks?client=' + client.id);
+            assert.equal(await page.getByRole('link', { name: 'View client deliverables in Classic' }).getAttribute('href'),
+                '/workspace/' + client.id + '?tab=deliverables');
+        }
+        async function analyticsWeek(client, counts) {
+            await checkClient(client, counts);
+            assert.equal(await button('Analytics').getAttribute('aria-pressed'), 'true');
+            assert.equal(await page.getByLabel('Date range').inputValue(), '7');
+            await page.getByText(/Choose a GA4 property/).waitFor();
+        }
+        await page.goto(url + '?client=' + clientA.id + '&range=bogus&panel=unknown');
         await chart(28);
+        await checkClient(clientA, ['2', '1', '2']);
         await page.getByLabel('Date range').selectOption('7');
         await chart(7);
         await button('Analytics').click();
-        await page.getByText(/Choose a GA4 property/).waitFor();
-        await page.getByLabel('Switch client').selectOption(clientB.id);
-        await chart(56);
+        await analyticsWeek(clientA, ['2', '1', '2']);
+        await page.getByLabel('Switch client').focus();
+        await page.keyboard.press('ArrowDown');
+        await analyticsWeek(clientB, ['1', '0', '1']);
+        await page.reload();
+        await analyticsWeek(clientB, ['1', '0', '1']);
+        await page.goBack();
+        await analyticsWeek(clientA, ['2', '1', '2']);
+        await page.goBack();
+        await chart(7);
+        await page.goForward();
+        await page.goForward();
+        await analyticsWeek(clientB, ['1', '0', '1']);
+        await button('Search Console').click();
+        await chart(14);
         assert.equal(
             await page.getByRole('link', { name: 'Open client in Classic' }).getAttribute('href'),
             '/workspace/' + clientB.id,
@@ -90,9 +120,10 @@ export async function checkPilot(context, { enabled, origin, outDir }) {
         await button('Refresh status').waitFor();
         await page.getByText('Project linked', { exact: true }).waitFor();
         await page.getByText('Sync off', { exact: true }).waitFor();
-        assert.equal(await page.getByRole('link').count(), 2, 'Only the two Classic links should appear');
+        assert.equal(await page.getByRole('link').count(), 4, 'Only the four Classic links should appear');
         for (const width of [1440, 390]) {
             await page.setViewportSize({ width, height: 900 });
+            await checkClient(clientB, ['1', '0', '1']);
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
             await page.screenshot({ path: join(outDir, 'pilot-' + width + '.png'), fullPage: true });
         }

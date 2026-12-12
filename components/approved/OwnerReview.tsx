@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { panels, pilotHref, pilotView } from '@/lib/dashboard/pilot-view';
 import { ArrowLeft, LockKeyhole, ChevronDown } from 'lucide-react';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
@@ -46,9 +48,12 @@ export function OwnerReview(props: Props) {
 }
 
 function Review({ organizationId, chartsEnabled, client, clients, tasks, linked, deliverables, events }: Props) {
-    const [days, range] = useState(28);
+    const view = pilotView(useSearchParams());
+    const { days, panel } = view;
     const [metric, select] = useState(0);
-    const [panel, show] = useState('Search Console');
+    function updateView(change: Partial<typeof view>) {
+        window.history.pushState(null, '', pilotHref(client.id, { ...view, ...change }));
+    }
     const { current, prior, failed, retry } = useSearch(organizationId, days, chartsEnabled);
     const card = current?.cards.find((c) => c.clientId === client.id);
     const previous = prior?.cards.find((c) => c.clientId === client.id);
@@ -66,27 +71,21 @@ function Review({ organizationId, chartsEnabled, client, clients, tasks, linked,
                     </span>
                 </div>
                 <div className="title">
-                    <h1>
-                        <span className="switchClient">
-                            {client.name}
-                            <ChevronDown />
-                            <select
-                                aria-label="Switch client"
-                                value={client.id}
-                                onChange={(e) =>
-                                    window.location.assign(
-                                        '/experience?client=' + encodeURIComponent(e.target.value),
-                                    )
-                                }
-                            >
-                                {clients.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </span>
-                    </h1>
+                    <div className="switchClient">
+                        <h1>{client.name}</h1>
+                        <ChevronDown aria-hidden="true" />
+                        <select
+                            aria-label="Switch client"
+                            value={client.id}
+                            onChange={(e) => window.location.assign(pilotHref(e.target.value, view))}
+                        >
+                            {clients.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                    {c.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
                     <div className="push" />
                     <a className="action" href={'/workspace/' + encodeURIComponent(client.id)}>
                         Open client in Classic
@@ -94,8 +93,8 @@ function Review({ organizationId, chartsEnabled, client, clients, tasks, linked,
                 </div>
                 <div className="sourceTabs">
                     <div className="uiChoice" role="group" aria-label="Client data">
-                        {['Search Console', 'Analytics', 'Integrations'].map((name) => (
-                            <button key={name} aria-pressed={panel === name} onClick={() => show(name)}>
+                        {(Object.keys(panels) as (keyof typeof panels)[]).map((name) => (
+                            <button key={name} aria-pressed={panel === name} onClick={() => updateView({ panel: name })}>
                                 {name}
                             </button>
                         ))}
@@ -105,7 +104,7 @@ function Review({ organizationId, chartsEnabled, client, clients, tasks, linked,
                             className="action"
                             aria-label="Date range"
                             value={days}
-                            onChange={(e) => range(Number(e.target.value))}
+                            onChange={(e) => updateView({ days: e.target.value === '7' ? 7 : 28 })}
                         >
                             <option value={7}>Last 7 days</option>
                             <option value={28}>Last 28 days</option>
@@ -156,11 +155,15 @@ function Review({ organizationId, chartsEnabled, client, clients, tasks, linked,
                 <div className="sourceView reviewEvidence">
                     <article>
                         <h2>Client work · All time</h2>
+                        <p>
+                            Counts include all dates and statuses for this client. Task counts exclude subtasks.
+                            Classic shows deliverables one month at a time.
+                        </p>
                         <div className="sourceSummary">
                             {(
                                 [
                                     ['Top-level tasks', tasks],
-                                    ['Linked to Basecamp', linked],
+                                    ['Top-level tasks linked to Basecamp', linked],
                                     ['Deliverables', deliverables],
                                 ] as const
                             ).map(([label, value]) => (
@@ -170,6 +173,15 @@ function Review({ organizationId, chartsEnabled, client, clients, tasks, linked,
                                 </div>
                             ))}
                         </div>
+                        <p>
+                            <a className="underline" href={'/tasks?client=' + encodeURIComponent(client.id)}>
+                                View client tasks in Classic
+                            </a>
+                            {' · '}
+                            <a className="underline" href={'/workspace/' + encodeURIComponent(client.id) + '?tab=deliverables'}>
+                                View client deliverables in Classic
+                            </a>
+                        </p>
                         {[tasks, linked, deliverables].includes(null) && <p>Some counts are unavailable.</p>}
                     </article>
                     <article>
