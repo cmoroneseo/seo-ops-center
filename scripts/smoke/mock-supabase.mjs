@@ -29,6 +29,21 @@ const tables = new Map(Object.entries({
     })),
 }));
 
+// The pilot reads only HEAD counts. Keep these fixtures separate from Classic list responses.
+const pilotWork = {
+    tasks: [
+        [clientA, null, '100'], [clientA, null, null],
+        [clientA, 'parent', '101'], [clientA, 'parent', null],
+        [clientB, null, null],
+    ].map(([client, parent_task_id, basecamp_todo_id]) => ({
+        organization_id: organization.id, client_id: client.id, parent_task_id, basecamp_todo_id,
+    })),
+    deliverables: [
+        [clientA, '2020-01-01'], [clientA, new Date().toISOString().slice(0, 10)],
+        [clientB, '2020-02-01'],
+    ].map(([client, due_date]) => ({ organization_id: organization.id, client_id: client.id, due_date })),
+};
+
 export function startMock({ port, appOrigin }) {
     return createServer((req, res) => {
         const url = new URL(req.url, 'http://127.0.0.1');
@@ -52,8 +67,18 @@ export function startMock({ port, appOrigin }) {
             filters.every(([column, value]) => String(row[column]) === value.slice(3)),
         );
         if (req.method === 'HEAD') {
-            const range = rows.length ? `0-${rows.length - 1}` : '*';
-            return res.writeHead(200, { 'content-range': `${range}/${rows.length}` }).end();
+            let count = rows.length;
+            if (Object.hasOwn(pilotWork, table)) {
+                count = pilotWork[table].filter(row => Array.from(url.searchParams).every(([key, value]) => {
+                    if (key === 'select') return true;
+                    if (value.startsWith('eq.')) return row[key] === value.slice(3);
+                    if (value === 'is.null') return row[key] === null;
+                    if (value === 'not.is.null') return row[key] != null;
+                    throw new Error('Unexpected pilot work filter: ' + key);
+                })).length;
+            }
+            const range = count ? `0-${count - 1}` : '*';
+            return res.writeHead(200, { 'content-range': `${range}/${count}` }).end();
         }
         if (req.headers.accept?.includes('application/vnd.pgrst.object+json')) {
             if (rows.length === 1) return send(200, rows[0]);

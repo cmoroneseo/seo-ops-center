@@ -32,13 +32,16 @@
     height: 16px;
   }
   .title { flex-wrap: wrap; }
+  .switchClient { max-width: 100%; min-width: 0; }
   .title h1 { min-width: 0; overflow-wrap: anywhere; }
   .reviewEvidence { margin-top: 18px; }
+  .workLinks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .reviewEvidence .sourceSummary > div { display: flex; flex-direction: column; justify-content: space-between; }
   .sourceRow { grid-template-columns: 22px minmax(0,1fr) auto; }
   @media(max-width: 650px) {
     .sourceRow { grid-template-columns: minmax(0,1fr) auto; }
     .sourceRow > svg { display: none; }
-    .title h1 { width: 100%; }
+    .title .switchClient { width: fit-content; }
     .title .push { display: none; }
   }
 }
