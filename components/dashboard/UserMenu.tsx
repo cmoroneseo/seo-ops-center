@@ -25,7 +25,7 @@ const ROLE_LABELS: Record<string, string> = {
   viewer: 'Viewer',
 };
 
-export function UserMenu() {
+export function UserMenu({rail=false}:{rail?:boolean}={}) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -93,13 +93,14 @@ export function UserMenu() {
         {overdueCount > 0 && (
           <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-red-500" />
         )}
+        {rail && <span className="truncate text-sm">{displayName}</span>}
         <ChevronDown className="h-4 w-4 text-muted-foreground" />
       </button>
 
       {isOpen && (
         <div
           ref={menuRef}
-          className="absolute right-0 top-full mt-2 z-[200] w-64 rounded-xl border border-border bg-card p-2 shadow-xl shadow-black/10"
+          className={cn("absolute z-[200] w-64 rounded-xl border border-border bg-card p-2 shadow-xl shadow-black/10",rail?"left-0 bottom-full mb-2":"right-0 top-full mt-2")}
         >
           {/* Identity header */}
           <div className="flex items-center gap-3 px-3 py-3">

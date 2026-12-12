@@ -1,6 +1,7 @@
 'use client';
 
 import { useContext } from 'react';
+import {SearchView} from '@/components/approved/SearchView';
 import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { ClientDirectory } from '@/components/workspace/ClientDirectory';
 import { ClientTable } from '@/components/workspace/ClientTable';
@@ -25,6 +26,7 @@ import { useOrganization } from '@/components/providers/organization-provider';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
 
 export default function WorkspacePage() {
+    const [manage,setManage]=useState(false);
     const pilot = useContext(ExperienceContext);
     const { organization, isLoading: organizationLoading } = useOrganization();
     const { userId, displayName, email, isOwner } = useCurrentMember();
@@ -123,7 +125,10 @@ export default function WorkspacePage() {
 
     const table = <ClientTable clients={filteredClients} overviewByClient={overviewByClient} />;
     return (
+        <>
+        {pilot&&!manage ? <SearchView directory clients={filteredClients} manage={()=>setManage(true)}/> :
         <div className={pilot ? "ops-clients" : "space-y-8"}>
+            {pilot&&<button className="text-primary" onClick={()=>setManage(false)}>← Client performance</button>}
             {archivedNotice && <ArchivedClientNotice name={archivedNotice} onDismiss={() => setArchivedNotice(null)} />}
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div>
@@ -253,6 +258,7 @@ export default function WorkspacePage() {
                 </div>
             </div>
 
+        </div>}
             <AddClientModal
                 isOpen={isAddModalOpen}
                 onClose={() => setIsAddModalOpen(false)}
@@ -276,6 +282,6 @@ export default function WorkspacePage() {
                 onClose={() => setIsImportModalOpen(false)}
                 onSuccess={fetchClients}
             />
-        </div>
+        </>
     );
 }

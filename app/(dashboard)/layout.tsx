@@ -3,6 +3,7 @@ import { dashboardExperience } from '@/lib/dashboard/experience';
 import './experience.css';
 import './client-experience.css';
 import './work-experience.css';
+import './approved.css';
 import { BrandThemeStyle } from '@/components/providers/brand-theme-style';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { OrganizationProvider } from '@/components/providers/organization-provider';

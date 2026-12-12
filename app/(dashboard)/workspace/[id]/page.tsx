@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useContext } from 'react';
+import {SearchView} from '@/components/approved/SearchView';
 import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
 import { downloadCsv } from '@/lib/reports/download-csv';
@@ -97,6 +98,7 @@ import { canEditContent } from '@/lib/content/access';
 type Tab = 'overview' | 'projects' | 'campaign' | 'tasks' | 'deliverables' | 'integrations' | 'insights' | 'changes' | 'keyword-rankings' | 'rankings' | 'inventory' | 'topical-map' | 'content' | 'approvals' | 'portal' | 'vault' | 'campaign-workspace';
 
 export default function ClientDetailPage() {
+    const [manageClient,setManageClient]=useState(false);
     const pilot = useContext(ExperienceContext);
     const params = useParams();
     const router = useRouter();
@@ -440,7 +442,12 @@ export default function ClientDetailPage() {
     const atRisk = isClientAtRisk(client);
 
     return (
+        <>
+        {pilot && activeTab==='overview' && !manageClient && organization?.id===client.organizationId ?
+            <><SearchView key={client.id+activityRefreshKey} client={client} clients={clients} create={()=>setIsCreateTaskOpen(true)}/>
+            <button className="ml-6 text-sm text-primary" onClick={()=>setManageClient(true)}>Client details & setup</button></> :
         <div className={pilot ? "ops-client space-y-6" : "space-y-6"}>
+            {pilot&&manageClient&&<button className="text-sm text-primary" onClick={()=>{setManageClient(false);setActiveTab('overview')}}>← Client overview</button>}
             {/* Header Section */}
             <div className="flex flex-col space-y-4">
                 {atRisk && (
@@ -936,6 +943,7 @@ export default function ClientDetailPage() {
 
             </> /* end overview tab */}
 
+        </div>}
             <TaskDetailModal
                 task={selectedTask}
                 isOpen={isTaskDetailOpen}
@@ -973,6 +981,6 @@ export default function ClientDetailPage() {
                     }}
                 />
             )}
-        </div>
+        </>
     );
 }

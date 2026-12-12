@@ -55,6 +55,7 @@ async function readAll<T>(query: (from: number, to: number) => PromiseLike<Page<
 export async function loadAgencyDashboard(
     organizationId: string,
     range: DashboardRange,
+    previous = false,
 ): Promise<{ ok: true; dashboard: DashboardModel } | { ok: false; status: number; error: string }> {
     const admin = createAdminClient();
 
@@ -106,7 +107,8 @@ export async function loadAgencyDashboard(
         return { ok: true, dashboard: await finish(admin, organizationId, null, dashboard) };
     }
 
-    const window = dashboardWindow(range, asOf);
+    const current = dashboardWindow(range, asOf);
+    const window = previous ? dashboardWindow(range, current.previous.end) : current;
     // Bing and GA4 do not need the Search Console aggregate. Start them now so
     // they share this wave instead of waiting until GSC returns.
     const bingPromise = loadBingInput(admin, organizationId, window);
@@ -134,7 +136,7 @@ export async function loadAgencyDashboard(
     const dashboard = assembleDashboard({
         range,
         window,
-        asOf,
+        asOf: window.current.end,
         clients: inputClients,
         aggregates: parsed.clients,
         freshness: parsed.freshness,

@@ -21,7 +21,9 @@ export async function GET(request: Request) {
     }
     const range = url.searchParams.get('range') ?? '28d';
     if (!isDashboardRange(range)) return NextResponse.json({ error: 'Choose a date range.' }, { status: 400, headers: NO_STORE });
-    const result = await loadAgencyDashboard(session.organizationId, range);
+    const result = url.searchParams.get('period') === 'previous' && (range === '28d' || range === '7d')
+        ? await loadAgencyDashboard(session.organizationId, range, true)
+        : await loadAgencyDashboard(session.organizationId, range);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status, headers: NO_STORE });
     return NextResponse.json(result.dashboard, { headers: NO_STORE });
 }

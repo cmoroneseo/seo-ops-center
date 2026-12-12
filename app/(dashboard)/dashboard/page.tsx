@@ -1,5 +1,8 @@
 'use client';
 
+import {useSearchParams} from 'next/navigation';
+import { SearchView } from '@/components/approved/SearchView';
+import { useClients } from '@/lib/hooks/use-clients';
 import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { AgencyOverview } from '@/components/dashboard/AgencyOverview';
 import { useContext, useState, useEffect } from 'react';
@@ -13,6 +16,8 @@ import { getTasks } from '@/lib/supabase/tasks';
 import { Deliverable, Task } from '@/lib/types';
 
 export default function DashboardPage() {
+    const priorities=useSearchParams().get("view")==="priorities";
+    const {clients}=useClients();
     const pilot = useContext(ExperienceContext);
     const [attempt, retry] = useState(0);
     const [failed, setFailed] = useState<string>();
@@ -58,8 +63,10 @@ export default function DashboardPage() {
     }
 
     if (pilot) {
-        return <AgencyOverview tasks={tasks} deliverables={deliverables} firstName={firstName}
-            members={teamMemberCount} upcoming={<GlobalUpcomingTasks tasks={tasks} />} time={<MyTimeWidget />} />;
+        return <><SearchView clients={clients} tasks={tasks} />
+        {!priorities&&<details className="mx-auto max-w-7xl"><summary className="cursor-pointer text-sm font-medium">Workload, deliverables and time</summary>
+        <AgencyOverview tasks={tasks} deliverables={deliverables} firstName={firstName}
+            members={teamMemberCount} upcoming={<GlobalUpcomingTasks tasks={tasks} />} time={<MyTimeWidget />} /></details>}</>;
     }
 
     return (

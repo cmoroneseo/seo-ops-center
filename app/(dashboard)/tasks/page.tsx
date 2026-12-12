@@ -1,5 +1,6 @@
 'use client';
 
+import { TaskHub } from '@/components/approved/TaskHub';
 import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { matchingWork } from '@/lib/dashboard/work';
 import { PackageCheck, Search } from 'lucide-react';
@@ -34,6 +35,8 @@ const columns = [
 
 export default function TasksPage() {
     const searchParams = useSearchParams();
+    const [classic, setClassic] = useState(false);
+    const [finish, setFinish] = useState(false);
     const pilot = useContext(ExperienceContext);
     const [search, setSearch] = useState('');
     const relatedId = pilot ? searchParams.get('deliverable') : null;
@@ -53,6 +56,14 @@ export default function TasksPage() {
     const [selectedTask, setSelectedTask] = useState<Task | null>(null);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
+    useEffect(()=>{
+        if(pilot && searchParams.get('create')==='1'){
+            setIsCreateOpen(true);
+            const url=new URL(window.location.href);
+            url.searchParams.delete('create');
+            window.history.replaceState(null,'',url);
+        }
+    },[pilot,searchParams]);
     const [createdTaskId, setCreatedTaskId] = useState<string | null>(null);
     const [tasks, setTasks] = useState<Task[]>([]);
     const [taskError, setTaskError] = useState(false);
@@ -163,7 +174,16 @@ export default function TasksPage() {
     };
 
     return (
-        <div data-work={pilot ? "tasks" : undefined} className="mx-auto flex h-full min-w-0 w-full max-w-7xl flex-col space-y-6 overflow-x-hidden overflow-y-auto px-0 py-0 custom-scrollbar sm:p-6">
+        <>
+        {pilot && !classic && !taskError && !isLoading ? <div className="approved">
+          {createdTask && <p role="status">{createdTaskMessage} <button onClick={()=>handleTaskClick(createdTask)}>View task</button></p>}
+          <TaskHub key={[organization?.id,userId,relatedId,clientFilter,searchParams.get('filter')].join(':')}
+            tasks={tasks} clients={clients} members={memberMap} initial={searchParams.get('filter')}
+            organizationId={organization?.id ?? ''} userId={userId ?? ''}
+            open={(task, complete=false)=>{ setFinish(complete); handleTaskClick(task); }}
+            updated={handleTaskUpdated} create={()=>setIsCreateOpen(true)}
+            classic={()=>{setView('calendar');setClassic(true)}} relatedId={relatedId} clientFilter={clientFilter}/>
+        </div> : <div data-work={pilot ? "tasks" : undefined} className="mx-auto flex h-full min-w-0 w-full max-w-7xl flex-col space-y-6 overflow-x-hidden overflow-y-auto px-0 py-0 custom-scrollbar sm:p-6">
             <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                     <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{filterMode === 'mine' ? 'My Tasks' : 'Task List'}</h2>
@@ -171,6 +191,7 @@ export default function TasksPage() {
                     <span role="status" className="sr-only">{createdTaskMessage}</span>
                 </div>
                 <div className="flex max-w-full flex-wrap items-center gap-2">
+                    {pilot && <button className="text-primary text-sm" onClick={()=>setClassic(false)}>Task management</button>}
                     {/* View toggle */}
                     <div className="flex shrink-0 items-center gap-1 rounded-lg bg-muted p-1">
                         <button
@@ -365,10 +386,11 @@ export default function TasksPage() {
                 )}
             </div>
 
-            <TaskDetailModal
+        </div>}
+            <TaskDetailModal initialCompletion={finish}
                 task={selectedTask}
                 isOpen={isDetailOpen && selectedTask?.organizationId === organization?.id}
-                onClose={() => { clearTaskQuery(); setIsDetailOpen(false); }}
+                onClose={() => { setFinish(false); clearTaskQuery(); setIsDetailOpen(false); }}
                 onUpdate={handleTaskUpdated}
                 onDelete={(id) => setTasks(prev => prev.filter(t => t.id !== id))}
                 currentUserId={userId}
@@ -383,8 +405,8 @@ export default function TasksPage() {
                 defaultDueDate={calendarCreateDate}
                 templatePrefill={templatePrefill}
                 clients={clients}
-                defaultClientId={selectedClient?.id}
-                defaultClientName={selectedClient?.clientName}
+                defaultClientId={clients.find(c=>c.id===clientFilter)?.id??selectedClient?.id}
+                defaultClientName={clients.find(c=>c.id===clientFilter)?.clientName??selectedClient?.clientName}
             />
 
             <TaskTemplateLibrary
@@ -397,6 +419,6 @@ export default function TasksPage() {
                     setIsCreateOpen(true);
                 }}
             />
-        </div>
+        </>
     );
 }

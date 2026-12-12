@@ -1,19 +1,22 @@
 'use client';
 
+import { Mark } from '@/components/approved/Mark';
+import type {ClientProject} from '@/lib/types';
 import { ModeToggle } from '@/components/ui/mode-toggle';
 import { useContext } from 'react';
 import { ExperienceContext } from './ExperienceContext';
 
 import { useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname,useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { ChevronLeft, Search } from 'lucide-react';
+import { Menu, ChevronLeft, Search } from 'lucide-react';
 import { GlobalSearch } from '@/components/dashboard/GlobalSearch';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { UserMenu } from '@/components/dashboard/UserMenu';
 
-export function TopNav({ approvalReview = false }: { approvalReview?: boolean }) {
+export function TopNav({ approvalReview = false,approved,folded,toggle,client }: { approvalReview?: boolean;client?:ClientProject;approved?:boolean;folded?:boolean;toggle?:()=>void }) {
   const path = usePathname();
+  const query=useSearchParams();
   const pilot = useContext(ExperienceContext);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
@@ -34,6 +37,22 @@ export function TopNav({ approvalReview = false }: { approvalReview?: boolean })
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  if(approved) return <>
+    <div className={'approved mast'+(folded?' fold':'')}>
+      <header>
+        <button aria-label="Toggle navigation" onClick={toggle}><Menu/></button>
+        <img src="/seo-ops/symbol.svg" alt="" className="productSymbol"/>
+        <i>/</i>
+        {client?<Link href={'/workspace/'+client.id} className="crumb flex"><Mark client={client} name={client.clientName}/>{client.clientName}<span> / {query.get('tab')||'Performance'}</span></Link>:path==='/tasks'?'Tasks':path==='/deliverables'?'Deliverables':path==='/dashboard'?(query.get('view')==='priorities'?'Priorities':'Search overview'):path==='/agency'?'Portfolio':'Clients'}
+        <button className="push search" aria-label="Search" aria-keyshortcuts="Meta+k Control+k" onClick={()=>setIsSearchOpen(true)}>
+          <Search/><span>Search or run a command</span><kbd className="push">⌘ K</kbd>
+        </button>
+        <div className="native"><ModeToggle/></div>
+        <div className="native"><NotificationBell/></div>
+      </header>
+    </div>
+    <GlobalSearch isOpen={isSearchOpen} onClose={()=>setIsSearchOpen(false)}/>
+  </>;
   return (
     <header className={approvalReview ? 'ar-shell-header' : 'hidden lg:flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background px-4'}>
       {pilot && <span className="ops-crumb">{path === '/tasks' ? 'Tasks' : path === '/deliverables' ? 'Deliverables' : path === '/agency' ? 'Search performance' : path === '/workspace' ? 'Clients' : path.startsWith('/workspace/') ? <Link href="/workspace">All clients</Link> : 'Agency overview'}</span>}

@@ -1,6 +1,7 @@
 'use client';
 
 import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
+import {Delivery} from '@/components/approved/Delivery';
 import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { deliveryProgress } from '@/lib/dashboard/work';
 import Link from 'next/link';
@@ -33,6 +34,7 @@ type Lens = 'queue' | 'clients' | 'agency';
 const DELIVERED = ['Approved', 'Published'];
 
 export default function DeliverablesPage() {
+    const [matrix,setMatrix]=useState(false);
     const pilot = useContext(ExperienceContext);
     const { organization } = useOrganization();
     const { userId, displayName, email, isOwner } = useCurrentMember();
@@ -148,7 +150,11 @@ export default function DeliverablesPage() {
     };
 
     return (
+        <>
+        {pilot && !matrix && !failed && !recordError ?
+          <Delivery key={organization?.id} clients={clients} items={data?.deliverables} month={monthDisplay(month)} manage={()=>setMatrix(true)} open={setSelected}/> :
         <div data-work={pilot ? "delivery" : undefined} className="space-y-6">
+            {pilot&&<button className="text-primary text-sm" onClick={()=>{setRecordError('');closeRecord();setMatrix(false)}}>← Monthly deliverables</button>}
             {recordError && <p role="alert" className="text-sm text-destructive">{recordError}</p>}
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -341,6 +347,7 @@ export default function DeliverablesPage() {
                 </div>
             )}
 
+        </div>}
             <DeliverableDetailPanel
                 deliverable={selected}
                 isOpen={selected !== null}
@@ -354,6 +361,6 @@ export default function DeliverablesPage() {
                 clientName={selected ? clientNameById.get(selected.clientId) : undefined}
                 clientDomain={selected ? clientDomainById.get(selected.clientId) : undefined}
             />
-        </div>
+        </>
     );
 }

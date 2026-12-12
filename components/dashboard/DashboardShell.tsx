@@ -12,7 +12,8 @@ import { TimerNotifications } from '@/components/timer/TimerNotifications';
 import { FloatingTimer } from '@/components/timer/FloatingTimer';
 import { useClients } from '@/lib/hooks/use-clients';
 import { useRouter, usePathname } from 'next/navigation';
-import { useEffect } from 'react';
+import {Rail} from '@/components/approved/Rail';
+import {useState,useEffect} from 'react';
 import { cn } from '@/lib/utils';
 import { isClientWorkspacePath } from '@/lib/nav/staff-shell';
 import { FeedbackWidget } from '@/components/feedback/FeedbackWidget';
@@ -32,6 +33,9 @@ export function DashboardShell({
     const { clients } = useClients({ statuses: ['Active'] });
     const router = useRouter();
     const pathname = usePathname();
+    const [fold,setFold]=useState(false);
+    const [classic,setClassic]=useState(false);
+    useEffect(()=>{setFold(false);setClassic(false)},[pathname]);
 
     useEffect(() => {
         if (!isLoading && !organization && !pathname.startsWith('/setup-organization')) {
@@ -48,6 +52,7 @@ export function DashboardShell({
     }
 
     const pilot = activeExperience(experience, organization?.id, pathname);
+    const approved=!!pilot && !classic;
     const themeClass = pilot ? cn('ops-preview', fontClass, pilot.cobalt && 'ops-cobalt') : 'staff-canvas';
     const isSetupPage = pathname.startsWith('/setup-organization');
     const isWorkspace = pathname.startsWith('/workspace');
@@ -61,12 +66,16 @@ export function DashboardShell({
             <ToastGateProvider>
             <ExperienceContext.Provider value={!!pilot}>
             <div className={cn(themeClass, "flex h-screen overflow-hidden bg-background text-foreground")}>
-                {!isSetupPage && !isApprovalReview && <Sidebar />}
-                {!isSetupPage && !isApprovalReview && <MobileNav />}
+                {approved && <div className={'approved navigation'+(fold?' fold':'')}>
+                    <div className="shade" onClick={()=>setFold(false)}/>
+                    <Rail clients={clients} close={()=>{if(window.innerWidth<=1040)setFold(false)}} classic={()=>setClassic(true)}/>
+                </div>}
+                {!approved && !isSetupPage && !isApprovalReview && <Sidebar />}
+                {!approved && !isSetupPage && !isApprovalReview && <MobileNav />}
                 <div className={cn("flex flex-1 min-w-0 flex-col", isApprovalReview && "ar-shell")}>
-                    {!isSetupPage && <TopNav approvalReview={isApprovalReview} />}
+                    {!isSetupPage && <TopNav client={clients.find(c=>pathname==='/workspace/'+c.id)} approvalReview={isApprovalReview} approved={approved} folded={fold} toggle={()=>setFold(!fold)} />}
                     <div className="flex flex-1 min-h-0">
-                        <main data-approval-scroll={isApprovalReview ? "" : undefined} className={cn(
+                        <main data-approved={approved ? pathname : undefined} data-approval-scroll={isApprovalReview ? "" : undefined} className={cn(
                             "flex-1 min-w-0 overflow-y-auto",
                             // Classic scrollbars are ~15px. Without a stable gutter, opening
                             // Roadmap or Summary shows the bar and shifts the right-aligned

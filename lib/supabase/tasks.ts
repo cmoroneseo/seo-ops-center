@@ -66,6 +66,7 @@ export async function getClientBasecampConfig(clientId: string | undefined): Pro
 export function rowToTask(row: any): Task {
     return {
         id: row.id,
+        updatedAt: row.updated_at ?? undefined,
         position: typeof row.position === 'number' && Number.isFinite(row.position) ? row.position : undefined,
         organizationId: row.organization_id,
         projectId: row.project_id ?? undefined,
@@ -577,6 +578,7 @@ export async function updateTask(
         /** Order within the project or parent. Only a finite number is written. */
         position?: number;
     },
+    expected?: Pick<Task, "organizationId" | "updatedAt">,
 ): Promise<{ success: boolean; data?: Task; error?: string }> {
     const supabase = createClient();
     if (!supabase) return { success: false, error: 'Supabase not initialized' };
@@ -760,6 +762,16 @@ export async function updateTask(
             if (stamp) candidate.completed_at = stamp;
         }
 
+        let write = supabase.from('tasks').update(candidate).eq('id', taskId);
+        if (expected) {
+            write = write.eq('organization_id', expected.organizationId);
+            if (expected.updatedAt) write = write.eq('updated_at', expected.updatedAt);
+        }
+        const { data, error } = await write
+            .select('*, clients(name), basecamp_todo_id, basecamp_project_id, client_id')
+            .single();
+        if (error) throw error;
+
         // Notify newly added assignees
         if (patch.assigneeIds !== undefined && current) {
             const prevIds: string[] = current.assignee_ids ?? [];
@@ -785,13 +797,6 @@ export async function updateTask(
             }
         }
 
-        const { data, error } = await supabase
-            .from('tasks')
-            .update(candidate)
-            .eq('id', taskId)
-            .select('*, clients(name), basecamp_todo_id, basecamp_project_id, client_id')
-            .single();
-        if (error) throw error;
         const updatedTask = rowToTask(data);
 
         // Basecamp complete/reopen — fire-and-forget via API route
