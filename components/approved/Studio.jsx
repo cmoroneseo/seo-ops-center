@@ -504,8 +504,11 @@ function KeywordTable({ ctx }) {
 }
 function Editor({ item: t, ctx }) {
     const link = boardLink(asContentBoardRecord(t), ctx.clientId);
+    const linkedTask =
+        t.taskId ||
+        ctx.tasks?.find((task) => task.clientId === ctx.clientId && task.tags?.includes('brief-' + t.id))?.id;
     const delivery = ctx.tasks?.find(
-        (task) => task.id === t.taskId && task.clientId === ctx.clientId,
+        (task) => task.id === linkedTask && task.clientId === ctx.clientId,
     )?.deliverableId;
     const router = useRouter();
     return (
@@ -584,12 +587,12 @@ function Editor({ item: t, ctx }) {
                         <button
                             className="record"
                             onClick={() =>
-                                t.taskId
-                                    ? router.push('/tasks?task=' + encodeURIComponent(t.taskId))
+                                linkedTask
+                                    ? router.push('/tasks?task=' + encodeURIComponent(linkedTask))
                                     : ctx.visit(10)
                             }
                         >
-                            {t.taskId ? 'Linked task' : 'Client tasks'} <ArrowUpRight className="push" />
+                            {linkedTask ? 'Linked task' : 'Client tasks'} <ArrowUpRight className="push" />
                         </button>
                     </article>
                 </div>

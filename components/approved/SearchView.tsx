@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import type { AuditDraft } from '@/lib/dashboard/workflow';
+import type { WorkDraft } from '@/lib/dashboard/workflow';
 import { Priorities } from './Priorities';
 import { useSearchParams, useRouter } from 'next/navigation';
 import {
@@ -107,7 +107,7 @@ export function SearchView({
     tasks?: Task[];
     directory?: boolean;
     manage?: () => void;
-    create?: (draft?: AuditDraft) => void;
+    create?: (draft?: WorkDraft) => void;
 }) {
     const { organization } = useOrganization();
     const { userId } = useCurrentMember();

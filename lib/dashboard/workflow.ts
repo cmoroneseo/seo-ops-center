@@ -1,10 +1,11 @@
 import type { Task } from '../types';
 
-export type AuditDraft = {
+export type WorkDraft = {
     clientId: string;
     title: string;
     description: string;
     tags: string[];
+    category?: 'technical' | 'content' | 'strategy';
 };
 
 export function auditDraft(
@@ -14,7 +15,7 @@ export function auditDraft(
         label: string;
         deductions: readonly { url: string; reasons: readonly string[] }[];
     },
-): AuditDraft {
+): WorkDraft {
     const count = issue.deductions.length;
     const sample = issue.deductions.slice(0, 5).map((d) => d.url + ' — ' + d.reasons.join(', '));
     return {

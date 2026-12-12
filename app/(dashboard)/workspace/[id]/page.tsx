@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useContext } from 'react';
-import type { AuditDraft } from '@/lib/dashboard/workflow';
+import type { WorkDraft } from '@/lib/dashboard/workflow';
 import {SearchView} from '@/components/approved/SearchView';
 import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
@@ -288,7 +288,7 @@ export default function ClientDetailPage() {
     const [tasksLoading, setTasksLoading] = useState(false);
     const [selectedTask, setSelectedTask] = useState<Task | null>(null);
     const [isTaskDetailOpen, setIsTaskDetailOpen] = useState(false);
-    const [auditTask, setAuditTask] = useState<AuditDraft>();
+    const [workDraft, setWorkDraft] = useState<WorkDraft>();
     const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
     const [timerTaskRequired, setTimerTaskRequired] = useState(false);
     const { runningTimer, pause } = useTimer();
@@ -447,7 +447,7 @@ export default function ClientDetailPage() {
         <>
         {pilot && activeTab==='overview' && !manageClient && organization?.id===client.organizationId ?
             <><SearchView key={client.id+activityRefreshKey} client={client} clients={clients} create={(draft) => {
-                setAuditTask(draft);
+                setWorkDraft(draft);
                 setIsCreateTaskOpen(true);
             }}/>
             <button className="ml-6 text-sm text-primary" onClick={()=>setManageClient(true)}>Client details & setup</button></> :
@@ -961,12 +961,12 @@ export default function ClientDetailPage() {
             />
             <CreateTaskModal
                 isOpen={isCreateTaskOpen}
-                onClose={() => { setIsCreateTaskOpen(false); setCalendarDueDate(undefined); setAuditTask(undefined); }}
-                {...(auditTask?.clientId === client.id && auditTask ? {
-                    defaultCategory: 'technical',
-                    defaultTitle: auditTask.title,
-                    defaultDescription: auditTask.description,
-                    defaultTags: auditTask.tags,
+                onClose={() => { setIsCreateTaskOpen(false); setCalendarDueDate(undefined); setWorkDraft(undefined); }}
+                {...(workDraft?.clientId === client.id && workDraft ? {
+                    defaultCategory: workDraft.category ?? 'technical',
+                    defaultTitle: workDraft.title,
+                    defaultDescription: workDraft.description,
+                    defaultTags: workDraft.tags,
                 } : {})}
                 onCreated={(created) => {
                     if (created.clientId === client.id) setClientTasks(prev => [created, ...prev]);

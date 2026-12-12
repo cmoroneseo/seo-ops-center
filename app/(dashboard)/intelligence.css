@@ -1,0 +1,238 @@
+@scope (.approved .intel) {
+  article,
+  .grow,
+  .duo > * {
+    min-width: 0;
+  }
+  article {
+    overflow-wrap: anywhere;
+  }
+  article > h2 {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .intelBody,
+  .intelPlot {
+    padding: 0 22px 20px;
+  }
+  .intelBody form,
+  .intelImport form {
+    display: grid;
+    gap: 14px;
+  }
+  .intelBody label,
+  .intelImport label {
+    display: grid;
+    font-size: 13px;
+    gap: 8px;
+    font-weight: 600;
+  }
+  .intelBody input,
+  .intelImport textarea,
+  .intelAxis select {
+    font: inherit;
+    font-weight: 450;
+    min-width: 0;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 10px 12px;
+    border-radius: 8px;
+  }
+  .intelBody input,
+  .intelImport textarea {
+    width: 100%;
+    font-size: 14px;
+  }
+  .intelImport textarea {
+    min-height: 108px;
+    resize: vertical;
+    line-height: 1.6;
+  }
+  .intelBody small,
+  .intelImport p,
+  .intelAxis small,
+  .intelLegend,
+  .record .grow small {
+    color: var(--prototype-muted);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .intelBody [role='alert'],
+  .intelImport [role='alert'] {
+    color: var(--danger);
+    font-size: 14px;
+  }
+  .intelControls,
+  .intelTabs,
+  .intelAxis,
+  .intelLegend,
+  .intelLegend span,
+  .intelImport summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .intelImport {
+    padding: 18px 22px;
+  }
+  .intelImport summary {
+    cursor: pointer;
+    list-style: none;
+    font-weight: 620;
+    font-size: 15px;
+  }
+  .intelImport summary::-webkit-details-marker {
+    display: none;
+  }
+  .intelImport summary span {
+    margin-left: auto;
+    color: var(--brand);
+    font-size: 13px;
+  }
+  .intelImport summary::after {
+    content: '+';
+    color: var(--brand);
+    font-size: 17px;
+  }
+  .intelImport[open] summary::after {
+    content: '−';
+  }
+  .intelImport p {
+    margin: 12px 0;
+  }
+  .intelImport form button {
+    justify-self: start;
+  }
+  .intelPlot {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    justify-content: center;
+    gap: 12px;
+  }
+  .intelPlot > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    cursor: crosshair;
+  }
+  .intelAxis {
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .intelAxis select {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .intelLegend span {
+    gap: 6px;
+  }
+  .intelLegend i {
+    display: block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .intelLegend b {
+    color: var(--ink);
+  }
+  .intelBar {
+    height: 9px;
+    background: var(--track);
+    border-radius: 4px;
+    overflow: hidden;
+    margin: 9px 0;
+  }
+  .intelBar i {
+    display: block;
+    background: var(--series);
+    height: 100%;
+    border-radius: inherit;
+  }
+  .intelTabs {
+    padding: 16px 20px;
+    gap: 4px;
+  }
+  .intelTabs button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    color: var(--prototype-muted);
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .intelTabs button[aria-pressed='true'],
+  .intelTabs button:hover {
+    background: var(--tint);
+    color: var(--brand);
+  }
+  .intelTabs span {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+  }
+  .record {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .record .grow {
+    flex: 1 1 180px;
+  }
+  .record .grow small {
+    display: block;
+    margin-top: 5px;
+  }
+  .intelRec > svg {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    padding: 6px;
+    color: var(--brand);
+    background: var(--tint);
+    flex: none;
+  }
+  .intelRec .evidence {
+    margin-top: 6px;
+    font-size: 13px;
+  }
+  .record .action {
+    margin-left: auto;
+  }
+  button:disabled {
+    cursor: default;
+    opacity: 0.65;
+  }
+  @media (max-width: 760px) {
+    .intelBody,
+    .intelPlot {
+      padding: 0 14px 16px;
+    }
+    .intelImport,
+    .intelTabs {
+      padding: 14px;
+    }
+    .intelTabs button {
+      padding: 8px;
+      font-size: 13px;
+    }
+    .intelRec > svg {
+      align-self: flex-start;
+    }
+    .intelBody input,
+    .intelImport textarea {
+      font-size: 16px;
+    }
+    .intelAxis small {
+      font-size: 11px;
+    }
+    .intelAxis select {
+      max-width: 125px;
+    }
+    .record .action {
+      min-height: 40px;
+    }
+  }
+}
