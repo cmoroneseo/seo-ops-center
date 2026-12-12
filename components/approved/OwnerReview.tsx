@@ -173,11 +173,10 @@ function Review({ organizationId, chartsEnabled, client, clients, tasks, linked,
                                 </div>
                             ))}
                         </div>
-                        <p>
+                        <p className="workLinks">
                             <a className="underline" href={'/tasks?client=' + encodeURIComponent(client.id)}>
                                 View client tasks in Classic
                             </a>
-                            {' · '}
                             <a className="underline" href={'/workspace/' + encodeURIComponent(client.id) + '?tab=deliverables'}>
                                 View client deliverables in Classic
                             </a>
