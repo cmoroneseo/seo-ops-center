@@ -137,7 +137,7 @@ export function clientInitials(name: string): string {
 
 export function clientSections(
     clientId: string,
-    options: { keywordTracking: boolean; vault: boolean; campaignWorkspace: boolean; pipelineNav?: boolean; deliverables?: boolean },
+    options: { keywordTracking: boolean; vault: boolean; campaignWorkspace: boolean; pipelineNav?: boolean },
 ): StaffSection[] {
     if (options.pipelineNav === true) return pipelineClientSections(clientId, options);
 
@@ -169,7 +169,7 @@ export function clientSections(
         workspace.push(link('plan', 'SEO Plan', 'plan'));
     }
     workspace.push(link('tasks', 'All tasks', 'tasks'));
-    if (options.deliverables !== false) workspace.push(link('deliverables', 'Deliverables', 'deliverables'));
+    workspace.push(link('deliverables', 'Deliverables', 'deliverables'));
 
     return [
         {
@@ -194,7 +194,7 @@ export function clientSections(
  */
 function pipelineClientSections(
     clientId: string,
-    options: { keywordTracking: boolean; vault: boolean; campaignWorkspace: boolean; deliverables?: boolean },
+    options: { keywordTracking: boolean; vault: boolean; campaignWorkspace: boolean },
 ): StaffSection[] {
     const link = (id: string, label: string, section: WorkspaceModule): StaffLink => ({
         id,
@@ -223,7 +223,7 @@ function pipelineClientSections(
         link('integrations', 'Integrations', 'integrations'),
         link('portal', 'Portal', 'portal'),
     ];
-    if (options.deliverables !== false) overflow.push(link('deliverables', 'Deliverables', 'deliverables'));
+    overflow.push(link('deliverables', 'Deliverables', 'deliverables'));
     if (options.vault) overflow.push(link('vault', 'Vault', 'vault'));
 
     return [

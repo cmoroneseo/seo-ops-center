@@ -37,7 +37,6 @@ import {
 } from '@/lib/nav/staff-shell';
 import { ClientSwitcherPanel, ClientSwitcherSkeleton } from '@/components/dashboard/ClientSwitcher';
 import { clientSwitcherIdentity } from '@/lib/dashboard/client-switcher-label';
-import { useDeliverablesTimeline } from '@/components/deliverables-timeline/TimelineProvider';
 import { useSelectedClient } from '@/components/dashboard/use-selected-client';
 import { ClientMobileTabStrip } from '@/components/dashboard/ClientMobileTabStrip';
 import { SidebarProjects } from '@/components/dashboard/SidebarProjects';
@@ -55,7 +54,6 @@ export function MobileNav() {
     const { organization, memberships, setOrganization, isLoading: organizationLoading } = useOrganization();
     const { clients, isLoading: clientsLoading } = useClients({ statuses: ['Active', 'Onboarding', 'Paused', 'Cancelled'] });
     const selected = useSelectedClient();
-    const deliverables = useDeliverablesTimeline(selected.clientId).state.status === 'ready';
     const agencyDashboard = useAgencyDashboardEnabled();
     const vaultEnabled = useVaultEnabled(organization?.id) === true;
     const keywordTracking = keywordTrackingEnabled();
@@ -71,7 +69,7 @@ export function MobileNav() {
         .map((membership) => membership.organization)
         .filter((org): org is NonNullable<typeof org> => org !== null && org !== undefined);
     const showOrgSwitcher = switchableOrgs.length > 1;
-    const flags = { keywordTracking, vault: vaultEnabled, campaignWorkspace, pipelineNav, deliverables };
+    const flags = { keywordTracking, vault: vaultEnabled, campaignWorkspace, pipelineNav };
     const isClientLoading = organizationLoading || clientsLoading;
     const selectedClient = clients.find(client => client.id === selected.clientId) ?? null;
     const clientIdentity = clientSwitcherIdentity(

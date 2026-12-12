@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
 import { downloadCsv } from '@/lib/reports/download-csv';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react';
@@ -102,6 +103,7 @@ export default function ClientDetailPage() {
     const id = params.id as string;
     const { state: deliverables, refresh: refreshDeliverables } = useDeliverablesTimeline(id);
     const deliverablesStatus = deliverables.status;
+    const historyRequested = searchParams.get('deliverablesView') === 'history';
     const sharedKeywords = useSharedClientKeywords(id);
     const showRankings = keywordTrackingEnabled() || sharedKeywords;
     const { organization, memberships } = useOrganization();
@@ -207,7 +209,6 @@ export default function ClientDetailPage() {
             setOpportunityView(opportunity.view);
             setOpportunityRange(parseOpportunityRange(query.get('range')));
         } else if (tab && knownTabs.includes(tab)) setActiveTabState(tab as Tab);
-        if (tab === 'deliverables' && deliverablesStatus === 'hidden') setActiveTabState('overview');
         if (tab === CAMPAIGN_WORKSPACE_TAB && campaignWorkspaceEnabled()) {
             setCampaignViewState(parseCampaignView(query.get('campaignView')));
         }
@@ -230,7 +231,7 @@ export default function ClientDetailPage() {
             setOpportunityRange(parseOpportunityRange(query.get('range')));
         }
         if (query.has('integrationSuccess') || query.has('integrationError')) setActiveTabState('integrations');
-    }, [id, searchKey, showRankings, deliverablesStatus]);
+    }, [id, searchKey, showRankings]);
 
     // The vault tab exists only after the allowlist resolves true. A shared
     // ?tab=vault link stays on Summary while the flag is off.
@@ -674,12 +675,37 @@ export default function ClientDetailPage() {
             )}
 
             {activeTab === 'deliverables' && client.organizationId === organization?.id && (
-                deliverables.status === 'ready' ? <DeliverablesTimeline key={client.id} timeline={deliverables.timeline} clientId={client.id} />
-                    : deliverables.status === 'loading' ? <p role="status" className="text-sm text-muted-foreground">Loading deliverables…</p>
-                        : deliverables.status === 'error' ? <div role="alert" className="rounded-xl border border-border bg-card p-5 text-sm">
-                            <p>Could not load the deliverables timeline.</p>
-                            <button type="button" className="mt-2 min-h-11 underline underline-offset-2" onClick={refreshDeliverables}>Try again</button>
-                        </div> : null
+                historyRequested && deliverables.status === 'ready' ? (
+                    <div className="space-y-3">
+                        <Link href={`/workspace/${client.id}?tab=deliverables`} className="inline-flex min-h-11 items-center text-sm underline underline-offset-2">
+                            Back to Classic Deliverables
+                        </Link>
+                        <DeliverablesTimeline key={client.id} timeline={deliverables.timeline} clientId={client.id} />
+                    </div>
+                ) : (
+                    <div className="space-y-3">
+                        {deliverables.status === 'ready' && (
+                            <Link href={`/workspace/${client.id}?tab=deliverables&deliverablesView=history`} className="inline-flex min-h-11 items-center text-sm underline underline-offset-2">
+                                View recorded delivery history
+                            </Link>
+                        )}
+                        {historyRequested && deliverables.status === 'loading' && (
+                            <p role="status" className="text-sm text-muted-foreground">Loading recorded delivery history…</p>
+                        )}
+                        {historyRequested && deliverables.status === 'error' && (
+                            <div role="alert" className="rounded-xl border border-border bg-card p-5 text-sm">
+                                <p>Could not load the deliverables timeline. Classic Deliverables is still available below.</p>
+                                <button type="button" className="mt-2 min-h-11 underline underline-offset-2" onClick={refreshDeliverables}>Try again</button>
+                            </div>
+                        )}
+                        <ClientDeliverablesTab
+                            organizationId={organization.id}
+                            clientId={client.id}
+                            clientName={client.clientName}
+                            clientDomain={client.domain ?? null}
+                        />
+                    </div>
+                )
             )}
 
             {activeTab === 'keyword-rankings' && client.organizationId === organization?.id && (

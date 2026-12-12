@@ -15,6 +15,7 @@ export const clientA = { id: '33333333-3333-4333-8333-333333333333', name: 'Smok
 export const clientB = { id: '44444444-4444-4444-8444-444444444444', name: 'Smoke Client B', domain: 'b.example.test' };
 export const multiPieceClient = { id: '66666666-6666-4666-8666-666666666666', name: 'Smoke Multi-piece Client', domain: 'multi.example.test' };
 export const unmatchedClientId = '77777777-7777-4777-8777-777777777777';
+export const outsideTimelineClient = { id: '88888888-8888-4888-8888-888888888888', name: 'Smoke Classic Outside Pilot', domain: 'outside.example.test' };
 
 const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const [year, month, day] = now.split('-').map(Number);
@@ -58,12 +59,12 @@ const tables = new Map(Object.entries({
         user_id: user.id, role: 'owner', created_at: createdAt, organization, user: userRow,
     }],
     users: [userRow],
-    clients: [clientA, clientB, multiPieceClient].map(client => ({
+    clients: [clientA, clientB, multiPieceClient, outsideTimelineClient].map(client => ({
         ...client, organization_id: organization.id, status: 'active', created_at: createdAt,
         custom_fields: {}, seo_hours: 10, launch_date_override: null,
         launch_date: monthStart(client.id === clientA.id ? -6 : -2),
     })),
-    client_content_terms: [term(clientA, monthStart(0), 1), term(clientB, monthStart(-2), 0), term(multiPieceClient, monthStart(-2), 3)],
+    client_content_terms: [term(clientA, monthStart(0), 1), term(clientB, monthStart(-2), 0), term(multiPieceClient, monthStart(-2), 3), term(outsideTimelineClient, monthStart(-2), 2)],
     client_deliverable_settings: [{
         organization_id: organization.id, client_id: clientA.id, publisher: 'team',
         publisher_assignee_id: user.id, pace_from: null,

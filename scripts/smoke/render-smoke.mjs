@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { checkPilot } from './owner-pilot.mjs';
-import { clientA, clientB, multiPieceClient, startMock, unmatchedClientId, user, organization } from './mock-supabase.mjs';
+import { clientA, clientB, multiPieceClient, outsideTimelineClient, startMock, unmatchedClientId, user, organization } from './mock-supabase.mjs';
 
 const host = '127.0.0.1';
 const port = 3100;
@@ -167,12 +167,26 @@ async function checkPage(context, enabled, { name, path, heading, noBanner, time
 async function checkTimeline(page, name, scenario) {
     const timeline = page.getByRole('region', { name: 'Deliverables timeline' });
     const link = page.locator(`a[href$="?tab=deliverables"]`);
-    if (scenario === 'hidden') {
-        assert.equal(await timeline.count(), 0, 'Timeline must be absent');
-        assert.equal(await link.count(), 0, 'Client Deliverables navigation must be absent');
+    if (scenario === 'unmatched') {
+        assert.equal(await timeline.count(), 0, 'Unknown clients must not show a timeline');
+        return;
+    }
+    if (scenario === 'classic' || scenario === 'classic-with-history') {
+        await page.getByRole('heading', { name: 'Deliverables', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Previous month', exact: true }).waitFor();
+        assert.ok(await link.count(), 'Classic Deliverables navigation must remain present');
+        assert.equal(await timeline.count(), 0, 'Classic must not be replaced by the timeline');
+        const history = page.getByRole('link', { name: 'View recorded delivery history', exact: true });
+        if (scenario === 'classic-with-history') {
+            await history.waitFor();
+            assert.match(await history.getAttribute('href'), /[?&]deliverablesView=history/);
+        } else {
+            assert.equal(await history.count(), 0, 'Unavailable history must not be offered');
+        }
         return;
     }
     await timeline.waitFor();
+    await page.getByRole('link', { name: 'Back to Classic Deliverables', exact: true }).waitFor();
     assert.ok(await link.count(), 'Client Deliverables navigation must be present');
     const strip = timeline.getByRole('group', { name: 'Contract month strip' });
     await strip.waitFor();
@@ -261,14 +275,17 @@ async function run() {
                 { name: 'setup-a', path: `${workspaceA}/setup`, heading: 'Guided setup' },
                 { name: 'workspace-b', path: workspaceB, heading: clientB.name, noBanner: true },
                 { path: `${workspaceB}/setup`, status: 404 },
-                { name: 'deliverables-hrig', path: `${workspaceA}?tab=deliverables`, heading: clientA.name, timeline: 'hrig' },
-                { name: 'deliverables-multi-piece', path: `/workspace/${multiPieceClient.id}?tab=deliverables`, heading: multiPieceClient.name, timeline: 'multi', noBanner: true },
-                { name: 'deliverables-no-content', path: `${workspaceB}?tab=deliverables`, heading: clientB.name, timeline: 'hidden', noBanner: true },
-                { name: 'deliverables-unmatched', path: `/workspace/${unmatchedClientId}?tab=deliverables`, heading: 'Client not found', timeline: 'hidden', noBanner: true },
+                { name: 'deliverables-hrig', path: `${workspaceA}?tab=deliverables&deliverablesView=history`, heading: clientA.name, timeline: 'hrig' },
+                { name: 'deliverables-multi-piece', path: `/workspace/${multiPieceClient.id}?tab=deliverables&deliverablesView=history`, heading: multiPieceClient.name, timeline: 'multi', noBanner: true },
+                { name: 'deliverables-hrig-classic', path: `${workspaceA}?tab=deliverables`, heading: clientA.name, timeline: 'classic-with-history' },
+                { name: 'deliverables-no-content', path: `${workspaceB}?tab=deliverables`, heading: clientB.name, timeline: 'classic', noBanner: true },
+                { name: 'deliverables-no-content-history', path: `${workspaceB}?tab=deliverables&deliverablesView=history`, heading: clientB.name, timeline: 'classic', noBanner: true },
+                { name: 'deliverables-outside-pilot', path: `/workspace/${outsideTimelineClient.id}?tab=deliverables`, heading: outsideTimelineClient.name, timeline: 'classic', noBanner: true },
+                { name: 'deliverables-unmatched', path: `/workspace/${unmatchedClientId}?tab=deliverables`, heading: 'Client not found', timeline: 'unmatched', noBanner: true },
             ]],
             [false, [
                 { name: 'workspace-a-flag-off', path: workspaceA, heading: clientA.name },
-                { name: 'deliverables-flag-off', path: `${workspaceA}?tab=deliverables`, heading: clientA.name, timeline: 'hidden' },
+                { name: 'deliverables-flag-off', path: `${workspaceA}?tab=deliverables`, heading: clientA.name, timeline: 'classic' },
             ]],
         ]) {
             await withNext(enabled, async () => {

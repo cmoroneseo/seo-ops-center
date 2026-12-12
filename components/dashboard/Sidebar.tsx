@@ -54,7 +54,6 @@ import {
     type StaffLink,
 } from '@/lib/nav/staff-shell';
 import { ClientSwitcher, type SwitcherClient } from '@/components/dashboard/ClientSwitcher';
-import { useDeliverablesTimeline } from '@/components/deliverables-timeline/TimelineProvider';
 import { useSelectedClient } from '@/components/dashboard/use-selected-client';
 import { activeSidebarProjectId, isProjectsGridActive } from '@/lib/nav/sidebar-projects';
 import { projectsHref } from '@/lib/projects/project-links';
@@ -131,7 +130,6 @@ export function Sidebar() {
         : 'My Tasks';
     const { clients, isLoading: clientsLoading } = useClients({ statuses: ['Active', 'Onboarding', 'Paused', 'Cancelled'] });
     const selected = useSelectedClient();
-    const deliverables = useDeliverablesTimeline(selected.clientId).state.status === 'ready';
     const agencyDashboard = useAgencyDashboardEnabled();
     const vaultEnabled = useVaultEnabled(organization?.id) === true;
     const keywordTracking = keywordTrackingEnabled();
@@ -148,7 +146,7 @@ export function Sidebar() {
         logoUrl: client.logoUrl,
     }));
     const sections = selected.clientId
-        ? clientSections(selected.clientId, { keywordTracking, vault: vaultEnabled, campaignWorkspace, pipelineNav, deliverables })
+        ? clientSections(selected.clientId, { keywordTracking, vault: vaultEnabled, campaignWorkspace, pipelineNav })
         : [];
     const agency = agencyLinks({ agencyDashboard });
     const flags = { keywordTracking, vault: vaultEnabled, campaignWorkspace };

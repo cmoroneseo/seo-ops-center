@@ -69,13 +69,12 @@ test('the exact true flag and client allow-list are both required', () => {
     assert.equal(isDeliverablesTimelineEnabledFor('c', enabled), false);
 });
 
-test('both workspace navigation layouts hide the client Deliverables destination when gated out', async () => {
+test('both workspace navigation layouts keep the Classic Deliverables destination', async () => {
     const { clientSections } = await import('@/lib/nav/staff-shell');
     for (const pipelineNav of [true, false]) {
-        for (const deliverables of [true, false]) {
-            const sections = clientSections('client', { pipelineNav, deliverables, keywordTracking: false, vault: false, campaignWorkspace: false });
-            const links = sections.flatMap(section => [...section.links, ...(section.overflow ?? [])]);
-            assert.equal(links.some(link => link.tab === 'deliverables'), deliverables);
-        }
+        const sections = clientSections('client', { pipelineNav, keywordTracking: false, vault: false, campaignWorkspace: false });
+        const links = sections.flatMap(section => [...section.links, ...(section.overflow ?? [])]);
+        const deliverables = links.find(link => link.tab === 'deliverables');
+        assert.equal(deliverables?.href, '/workspace/client?tab=deliverables');
     }
 });
