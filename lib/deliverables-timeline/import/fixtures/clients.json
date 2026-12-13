@@ -1,0 +1,57 @@
+[
+  {
+    "id": "d3504213-7bec-466a-8275-a0e40842ce7d",
+    "organization_id": "51f63cc5-4c52-45ed-bb20-2d5ce6320bf2",
+    "name": "Marathon Finishing",
+    "client_slug": "marathonfinishing",
+    "status": "inactive",
+    "launch_date": "2025-04-25",
+    "launch_date_override": "2025-04-25",
+    "blogs_due_per_month": 0,
+    "legacy_deliverables": 3
+  },
+  {
+    "id": "53f98cc8-c670-42ff-9de0-c18e0ef73d2d",
+    "organization_id": "51f63cc5-4c52-45ed-bb20-2d5ce6320bf2",
+    "name": "Superior Patios",
+    "client_slug": "superiorpatios",
+    "status": "active",
+    "launch_date": "2026-04-01",
+    "launch_date_override": null,
+    "blogs_due_per_month": 0,
+    "legacy_deliverables": 17
+  },
+  {
+    "id": "e6a2c36e-edeb-4cef-adef-0f6c3bcba62f",
+    "organization_id": "51f63cc5-4c52-45ed-bb20-2d5ce6320bf2",
+    "name": "Swing Inn Cafe",
+    "client_slug": null,
+    "status": "active",
+    "launch_date": "2026-10-01",
+    "launch_date_override": null,
+    "blogs_due_per_month": 0,
+    "legacy_deliverables": 0
+  },
+  {
+    "id": "e052bbcf-9200-4a85-8e97-b49e624a963a",
+    "organization_id": "51f63cc5-4c52-45ed-bb20-2d5ce6320bf2",
+    "name": "Swing Inn Cafe (2025, old)",
+    "client_slug": "swinginncafe",
+    "status": "inactive",
+    "launch_date": "2023-07-15",
+    "launch_date_override": null,
+    "blogs_due_per_month": 1,
+    "legacy_deliverables": 2
+  },
+  {
+    "id": "433e960a-ef3d-4d8c-9023-998baaf17197",
+    "organization_id": "51f63cc5-4c52-45ed-bb20-2d5ce6320bf2",
+    "name": "The HR Innovator Group",
+    "client_slug": null,
+    "status": "active",
+    "launch_date": "2026-06-04",
+    "launch_date_override": null,
+    "blogs_due_per_month": 1,
+    "legacy_deliverables": 0
+  }
+]

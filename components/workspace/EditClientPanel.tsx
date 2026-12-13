@@ -12,6 +12,8 @@ import { useOrganization } from '@/components/providers/organization-provider';
 import { cn } from '@/lib/utils';
 
 interface Props {
+    launchDateLocked?: boolean;
+    launchDateChecking?: boolean;
     client: ClientProject;
     onClose: () => void;
     onSaved: (updated: ClientProject) => void;
@@ -39,7 +41,7 @@ function ClientAvatar({ name, logoUrl, size = 'lg' }: { name: string; logoUrl?: 
 
 export { ClientAvatar };
 
-export function EditClientPanel({ client, onClose, onSaved }: Props) {
+export function EditClientPanel({ client, launchDateLocked, launchDateChecking, onClose, onSaved }: Props) {
     const { organization } = useOrganization();
     const [name, setName] = useState(client.clientName);
     const [domain, setDomain] = useState(client.domain ?? '');
@@ -119,6 +121,11 @@ export function EditClientPanel({ client, onClose, onSaved }: Props) {
 
     const handleSave = async () => {
         if (!name.trim()) { setError('Client name is required.'); return; }
+        const { launchDate: savedLaunchDate, ...clientFields } = client;
+        if ((launchDateLocked || launchDateChecking) && launchDate !== (savedLaunchDate ?? '')) {
+            setError(launchDateLocked ? 'The launch date is locked because this client has deliverable pieces.' : 'The launch date cannot be verified yet.');
+            return;
+        }
         if (status !== 'Onboarding' && !launchDate) { setError('Launch date is required for active clients.'); return; }
         setSaving(true);
         setError('');
@@ -130,14 +137,14 @@ export function EditClientPanel({ client, onClose, onSaved }: Props) {
         const activating = client.status === 'Onboarding' && status === 'Active';
 
         const result = await updateClientProject(client.id, {
-            ...client,
+            ...clientFields,
             clientName: name.trim(),
             logoUrl: logoUrl || undefined,
             seoHours: newSeoHours,
             blogsDuePerMonth: client.setupScope ? 0 : newBlogs,
             setupScope: client.setupScope ? { ...client.setupScope, contentPieces: newBlogs } : undefined,
             status,
-            launchDate: launchDate || undefined,
+            ...(!launchDateLocked && !launchDateChecking ? { launchDate: launchDate || undefined } : {}),
             domain: domain.trim() || undefined,
         });
         setSaving(false);
@@ -389,11 +396,14 @@ export function EditClientPanel({ client, onClose, onSaved }: Props) {
                                 <input
                                     type="date"
                                     value={launchDate}
+                                    disabled={launchDateLocked || launchDateChecking}
                                     onChange={e => setLaunchDate(e.target.value)}
                                     className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
                                 />
                             </div>
                         </div>
+                        {launchDateLocked && <p className="text-xs text-muted-foreground">The launch date is locked because this client has deliverable pieces.</p>}
+                        {launchDateChecking && <p className="text-xs text-muted-foreground">Launch date editing is available after the timeline can be loaded.</p>}
                         {status === 'Active' && client.status === 'Onboarding' && (
                             <p className="text-xs text-primary bg-primary/10 rounded-md px-3 py-2">
                                 Activating this client will auto-create their services and start deliverable tracking from the launch date.

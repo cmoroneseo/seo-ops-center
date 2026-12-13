@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
 import { downloadCsv } from '@/lib/reports/download-csv';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react';
@@ -16,6 +17,8 @@ import { isClientAtRisk } from '@/lib/utils';
 import { AlertTriangle } from 'lucide-react';
 import { EngagementOverview } from '@/components/workspace/EngagementOverview';
 import { ClientDeliverablesTab } from '@/components/deliverables/ClientDeliverablesTab';
+import { DeliverablesTimeline } from '@/components/deliverables-timeline/DeliverablesTimeline';
+import { useDeliverablesTimeline } from '@/components/deliverables-timeline/TimelineProvider';
 import { MonthlyPlannerCard } from '@/components/workspace/MonthlyPlannerCard';
 import { OpportunitiesTab } from '@/components/opportunities/OpportunitiesTab';
 import { TopicalMapTab } from '@/components/workspace/TopicalMapTab';
@@ -98,6 +101,9 @@ export default function ClientDetailPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const id = params.id as string;
+    const { state: deliverables, refresh: refreshDeliverables } = useDeliverablesTimeline(id);
+    const deliverablesStatus = deliverables.status;
+    const historyRequested = searchParams.get('deliverablesView') === 'history';
     const sharedKeywords = useSharedClientKeywords(id);
     const showRankings = keywordTrackingEnabled() || sharedKeywords;
     const { organization, memberships } = useOrganization();
@@ -549,8 +555,11 @@ export default function ClientDetailPage() {
             {showEditPanel && (
                 <EditClientPanel
                     client={client}
+                    launchDateLocked={!!deliverables.timeline?.hasPieces}
+                    launchDateChecking={deliverablesStatus === 'loading' || deliverablesStatus === 'error'}
                     onClose={() => setShowEditPanel(false)}
                     onSaved={(updated) => {
+                        if (updated.launchDate !== client.launchDate) refreshDeliverables?.();
                         setClient(updated);
                         setShowEditPanel(false);
                     }}
@@ -666,12 +675,37 @@ export default function ClientDetailPage() {
             )}
 
             {activeTab === 'deliverables' && client.organizationId === organization?.id && (
-                <ClientDeliverablesTab
-                    organizationId={organization.id}
-                    clientId={client.id}
-                    clientName={client.clientName}
-                    clientDomain={client.domain ?? null}
-                />
+                historyRequested && deliverables.status === 'ready' ? (
+                    <div className="space-y-3">
+                        <Link href={`/workspace/${client.id}?tab=deliverables`} className="inline-flex min-h-11 items-center text-sm underline underline-offset-2">
+                            Back to Classic Deliverables
+                        </Link>
+                        <DeliverablesTimeline key={client.id} timeline={deliverables.timeline} clientId={client.id} />
+                    </div>
+                ) : (
+                    <div className="space-y-3">
+                        {deliverables.status === 'ready' && (
+                            <Link href={`/workspace/${client.id}?tab=deliverables&deliverablesView=history`} className="inline-flex min-h-11 items-center text-sm underline underline-offset-2">
+                                View recorded delivery history
+                            </Link>
+                        )}
+                        {historyRequested && deliverables.status === 'loading' && (
+                            <p role="status" className="text-sm text-muted-foreground">Loading recorded delivery history…</p>
+                        )}
+                        {historyRequested && deliverables.status === 'error' && (
+                            <div role="alert" className="rounded-xl border border-border bg-card p-5 text-sm">
+                                <p>Could not load the deliverables timeline. Classic Deliverables is still available below.</p>
+                                <button type="button" className="mt-2 min-h-11 underline underline-offset-2" onClick={refreshDeliverables}>Try again</button>
+                            </div>
+                        )}
+                        <ClientDeliverablesTab
+                            organizationId={organization.id}
+                            clientId={client.id}
+                            clientName={client.clientName}
+                            clientDomain={client.domain ?? null}
+                        />
+                    </div>
+                )
             )}
 
             {activeTab === 'keyword-rankings' && client.organizationId === organization?.id && (

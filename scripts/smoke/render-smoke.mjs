@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { checkPilot } from './owner-pilot.mjs';
-import { clientA, clientB, startMock, user, organization } from './mock-supabase.mjs';
+import { clientA, clientB, multiPieceClient, outsideTimelineClient, startMock, unmatchedClientId, user, organization } from './mock-supabase.mjs';
 
 const host = '127.0.0.1';
 const port = 3100;
@@ -81,6 +81,8 @@ async function withNext(enabled, run, chartsEnabled = true) {
                 AGENCY_DASHBOARD_ORG_IDS: organization.id,
                 GUIDED_SETUP_ENABLED: String(enabled),
                 GUIDED_SETUP_CLIENT_IDS: enabled ? clientA.id : '',
+                DELIVERABLES_TIMELINE_ENABLED: String(enabled),
+                DELIVERABLES_TIMELINE_CLIENT_IDS: [clientA.id, clientB.id, multiPieceClient.id, unmatchedClientId].join(','),
             },
             stdio: ['ignore', log, log],
         });
@@ -113,7 +115,7 @@ function reportFailure(label, error) {
     process.exitCode = 1;
 }
 
-async function checkPage(context, enabled, { name, path, heading, noBanner, status = 200 }) {
+async function checkPage(context, enabled, { name, path, heading, noBanner, timeline, status = 200 }) {
     const label = `flag ${enabled ? 'on' : 'off'} ${path}`;
     const url = origin + path;
     let page;
@@ -132,7 +134,8 @@ async function checkPage(context, enabled, { name, path, heading, noBanner, stat
                 if (message.args().length === 0) {
                     if (realtimeError.test(text)) return;
                     // Chrome reports the banner's intentional 404 as a resource diagnostic.
-                    if ((!enabled || noBanner) && message.location().url === `${origin}/api/clients/${path.split('/').at(-1)}/guided-setup`
+                    const clientId = new URL(url).pathname.split('/').at(-1);
+                    if ((!enabled || noBanner) && message.location().url === `${origin}/api/clients/${clientId}/guided-setup`
                         && /^Failed to load resource: the server responded with a status of 404(?:\s|$)/.test(text)) return;
                 }
                 errors.push(`console error: ${text}`);
@@ -146,6 +149,7 @@ async function checkPage(context, enabled, { name, path, heading, noBanner, stat
             const body = await page.locator('body').innerText({ timeout: 5_000 });
             assert.doesNotMatch(body, renderError, 'The page rendered an application error');
             if (noBanner) assert.doesNotMatch(body, /Finish setup/i, 'The guided setup banner should be absent');
+            if (timeline) await checkTimeline(page, name, timeline);
         }
     } catch (error) {
         failure = error;
@@ -158,6 +162,84 @@ async function checkPage(context, enabled, { name, path, heading, noBanner, stat
     if (errors.length > 0) reportFailure(label, errors.join(' | '));
     else if (failure) reportFailure(label, failure);
     else console.log(`PASS ${label}`);
+}
+
+async function checkTimeline(page, name, scenario) {
+    const timeline = page.getByRole('region', { name: 'Deliverables timeline' });
+    const link = page.locator(`a[href$="?tab=deliverables"]`);
+    if (scenario === 'unmatched') {
+        assert.equal(await timeline.count(), 0, 'Unknown clients must not show a timeline');
+        return;
+    }
+    if (scenario === 'classic' || scenario === 'classic-with-history') {
+        await page.getByRole('heading', { name: 'Deliverables', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Previous month', exact: true }).waitFor();
+        assert.ok(await link.count(), 'Classic Deliverables navigation must remain present');
+        assert.equal(await timeline.count(), 0, 'Classic must not be replaced by the timeline');
+        const history = page.getByRole('link', { name: 'View recorded delivery history', exact: true });
+        if (scenario === 'classic-with-history') {
+            await history.waitFor();
+            assert.match(await history.getAttribute('href'), /[?&]deliverablesView=history/);
+        } else {
+            assert.equal(await history.count(), 0, 'Unavailable history must not be offered');
+        }
+        return;
+    }
+    await timeline.waitFor();
+    await page.getByRole('link', { name: 'Back to Classic Deliverables', exact: true }).waitFor();
+    assert.ok(await link.count(), 'Client Deliverables navigation must be present');
+    const strip = timeline.getByRole('group', { name: 'Contract month strip' });
+    await strip.waitFor();
+    assert.equal(await timeline.getByRole('button', { name: /Create .*publish|change stage/i }).count(), 0);
+    if (scenario === 'hrig') {
+        await timeline.getByText('7 marked delivered', { exact: true }).waitFor();
+        await timeline.getByText('4 marked published · 3 delivered, not marked published', { exact: true }).waitFor();
+        await timeline.getByText('1 piece per contract month', { exact: true }).waitFor();
+        assert.doesNotMatch(await timeline.innerText(), /7 of 7|live yet/);
+        assert.equal(await strip.getByRole('button').count(), 7);
+        await timeline.getByText('Owed unknown before', { exact: false }).first().waitFor();
+        await timeline.getByRole('button', { name: 'About this timeline' }).click();
+        await page.getByText('Only verified in-app dates count toward pace. Imported dates do not count toward pace.').waitFor();
+        await page.screenshot({ path: join(outDir, name + '-info.png') });
+        await page.keyboard.press('Escape');
+        const earlier = timeline.getByRole('button', { name: /Earlier · M1/ });
+        await earlier.waitFor();
+        await earlier.click();
+        await timeline.getByRole('button', { name: /Month 1,.*Fractional HR Vs HRIG/ }).waitFor();
+        await timeline.getByRole('button', { name: 'Show last 6' }).click();
+    } else {
+        await timeline.getByText('5 marked delivered', { exact: true }).waitFor();
+        await timeline.getByText('4 marked published · 1 delivered, not marked published', { exact: true }).waitFor();
+        await timeline.getByText('3 pieces per contract month', { exact: true }).waitFor();
+        assert.equal(await strip.getByRole('button').count(), 3);
+    }
+    const month = timeline.getByRole('button', { name: scenario === 'hrig' ? /Month 2,.*PEO vs HR Consulting/ : /Month 2,.*Duct cleaning/ });
+    await month.click();
+    const drawer = page.getByRole('dialog', { name: 'Month 2' });
+    await drawer.waitFor();
+    if (scenario === 'hrig') {
+        await drawer.getByText(/No recorded term/).waitFor();
+        await drawer.getByText('Imported from the old sheet, Dec 10', { exact: true }).waitFor();
+        await drawer.getByText('Date from the old sheet (unverified): 10/19/2026', { exact: true }).waitFor();
+    } else {
+        assert.equal(await drawer.getByRole('listitem').count(), 3);
+        await drawer.getByText(/3 owed/).waitFor();
+    }
+    await page.screenshot({ path: join(outDir, name + '-drawer.png') });
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'hidden' });
+    assert.equal(await month.evaluate(element => element === document.activeElement), true, 'Closing restores focus to the month card');
+    if (scenario === 'hrig') {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await strip.waitFor();
+        const segments = await strip.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+            const { width, height } = button.getBoundingClientRect();
+            return { width, height };
+        }));
+        assert.ok(segments.every(({ width, height }) => width >= 52 && height >= 44), 'Mobile month strip touch targets are too small');
+        await page.screenshot({ path: join(outDir, name + '-mobile.png') });
+        await page.setViewportSize({ width: 1440, height: 980 });
+    }
 }
 
 async function addSmokeSession(context) {
@@ -193,11 +275,21 @@ async function run() {
                 { name: 'setup-a', path: `${workspaceA}/setup`, heading: 'Guided setup' },
                 { name: 'workspace-b', path: workspaceB, heading: clientB.name, noBanner: true },
                 { path: `${workspaceB}/setup`, status: 404 },
+                { name: 'deliverables-hrig', path: `${workspaceA}?tab=deliverables&deliverablesView=history`, heading: clientA.name, timeline: 'hrig' },
+                { name: 'deliverables-multi-piece', path: `/workspace/${multiPieceClient.id}?tab=deliverables&deliverablesView=history`, heading: multiPieceClient.name, timeline: 'multi', noBanner: true },
+                { name: 'deliverables-hrig-classic', path: `${workspaceA}?tab=deliverables`, heading: clientA.name, timeline: 'classic-with-history' },
+                { name: 'deliverables-no-content', path: `${workspaceB}?tab=deliverables`, heading: clientB.name, timeline: 'classic', noBanner: true },
+                { name: 'deliverables-no-content-history', path: `${workspaceB}?tab=deliverables&deliverablesView=history`, heading: clientB.name, timeline: 'classic', noBanner: true },
+                { name: 'deliverables-outside-pilot', path: `/workspace/${outsideTimelineClient.id}?tab=deliverables`, heading: outsideTimelineClient.name, timeline: 'classic', noBanner: true },
+                { name: 'deliverables-unmatched', path: `/workspace/${unmatchedClientId}?tab=deliverables`, heading: 'Client not found', timeline: 'unmatched', noBanner: true },
             ]],
-            [false, [{ name: 'workspace-a-flag-off', path: workspaceA, heading: clientA.name }]],
+            [false, [
+                { name: 'workspace-a-flag-off', path: workspaceA, heading: clientA.name },
+                { name: 'deliverables-flag-off', path: `${workspaceA}?tab=deliverables`, heading: clientA.name, timeline: 'classic' },
+            ]],
         ]) {
             await withNext(enabled, async () => {
-                const context = await browser.newContext();
+                const context = await browser.newContext({ viewport: { width: 1440, height: 980 } });
                 try {
                     await addSmokeSession(context);
                     await checkPilot(context, { enabled, origin, outDir });

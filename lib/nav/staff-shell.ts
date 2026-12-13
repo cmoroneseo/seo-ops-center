@@ -168,10 +168,8 @@ export function clientSections(
     } else {
         workspace.push(link('plan', 'SEO Plan', 'plan'));
     }
-    workspace.push(
-        link('tasks', 'All tasks', 'tasks'),
-        link('deliverables', 'Deliverables', 'deliverables'),
-    );
+    workspace.push(link('tasks', 'All tasks', 'tasks'));
+    workspace.push(link('deliverables', 'Deliverables', 'deliverables'));
 
     return [
         {
@@ -224,8 +222,8 @@ function pipelineClientSections(
     const overflow: StaffLink[] = [
         link('integrations', 'Integrations', 'integrations'),
         link('portal', 'Portal', 'portal'),
-        link('deliverables', 'Deliverables', 'deliverables'),
     ];
+    overflow.push(link('deliverables', 'Deliverables', 'deliverables'));
     if (options.vault) overflow.push(link('vault', 'Vault', 'vault'));
 
     return [

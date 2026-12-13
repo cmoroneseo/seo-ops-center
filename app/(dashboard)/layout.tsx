@@ -2,6 +2,7 @@ import { ownerPilot } from '@/lib/dashboard/owner-pilot';
 import { BrandThemeStyle } from '@/components/providers/brand-theme-style';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { OrganizationProvider } from '@/components/providers/organization-provider';
+import { deliverablesTimelineEnabled } from '@/lib/deliverables-timeline/flags';
 import { loadDashboardBootstrap } from '@/lib/organization/load-dashboard-session';
 
 /**
@@ -22,7 +23,12 @@ export default async function DashboardLayout({
         <>
             <BrandThemeStyle theme={session?.theme} />
             <OrganizationProvider initial={session ? { organization: session.organization, memberships: session.memberships } : null}>
-                <DashboardShell ownerAccess={ownerPilot(process.env, session)}>{children}</DashboardShell>
+                <DashboardShell
+                    deliverablesEnabled={deliverablesTimelineEnabled()}
+                    ownerAccess={ownerPilot(process.env, session)}
+                >
+                    {children}
+                </DashboardShell>
             </OrganizationProvider>
         </>
     );
