@@ -2,7 +2,7 @@ import { bearerToken, isBotKeyToken } from '@/lib/bots/scope';
 import { requireOrganizationAdmin } from '@/lib/security/tenant-authz';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { z } from 'zod';
-import { deliverablesTimelineEnabled } from '../flags';
+import { deliverablesTimelineImportEnabled } from '../flags';
 import { parseOverview, parseTracker } from './csv';
 import { applyRequested, runImport, type ImportMode } from './run';
 import { readOrganizationImportData, rpcImportWriter } from './store';
@@ -23,7 +23,7 @@ interface Dependencies {
 }
 
 const defaults: Dependencies = {
-    enabled: deliverablesTimelineEnabled,
+    enabled: deliverablesTimelineImportEnabled,
     authorize: requireOrganizationAdmin,
     async run(body, actorId, mode) {
         const admin = createAdminClient();
