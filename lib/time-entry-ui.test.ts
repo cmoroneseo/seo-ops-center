@@ -11,6 +11,7 @@ import { formatWeekRange } from './timesheets/format.ts';
 import { weekStartFor } from './timesheets/ledger.ts';
 import { manualLogDate } from './timesheets/manual-log.ts';
 import { formatLocalDate, parseLocalDate } from './planner/local-date.ts';
+import { timerAttemptFromRow } from './timer/contracts.ts';
 import type { ClientProject, Organization, Task } from './types.ts';
 
 // CI provides public Supabase credentials. These screens look up the session
@@ -46,6 +47,41 @@ const require = createRequire(import.meta.url);
 const { ClientTable } = require('../components/workspace/ClientTable.tsx') as typeof import('../components/workspace/ClientTable.tsx');
 const { TimeLogModal } = require('../components/workspace/TimeLogModal.tsx') as typeof import('../components/workspace/TimeLogModal.tsx');
 const { TimesheetsShell } = require('../components/timesheets/TimesheetsShell.tsx') as typeof import('../components/timesheets/TimesheetsShell.tsx');
+const { EditTimeLogSheet } = require('../components/timer/EditTimeLogSheet.tsx') as typeof import('../components/timer/EditTimeLogSheet.tsx');
+
+test('the time-log edit sheet displays a private note as read-only text only when present', async t => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    t.after(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+    const log = timerAttemptFromRow({
+        id: 'time-1', organization_id: 'org-1', task_id: 'task-1', date: '2026-11-03',
+        hours: 1, description: 'Audit',
+    });
+    const note = '- Reviewed redirects\n- Checked the sitemap';
+    const render = (privateNote?: string) => act(async () => {
+        root.render(createElement(EditTimeLogSheet, {
+            log: { ...log, note: privateNote }, onClose: () => undefined, onSaved: () => undefined,
+        }));
+    });
+
+    await render(note);
+    const form = document.body.querySelector('form');
+    assert.ok(form);
+    assert.match(form.textContent ?? '', /Private note/);
+    assert.match(form.textContent ?? '', /Stays in SEO Ops and is never sent to Basecamp/);
+    const content = [...form.querySelectorAll('span')].find(element => element.textContent === note);
+    assert.ok(content?.classList.contains('whitespace-pre-wrap'));
+    assert.equal(form.querySelector<HTMLTextAreaElement>('#edit-log-description')?.value, 'Audit');
+    assert.equal([...form.querySelectorAll('input, textarea')].some(input =>
+        (input as HTMLInputElement).value.includes(note)), false);
+
+    await render();
+    assert.doesNotMatch(form.textContent ?? '', /Private note/);
+});
 
 function setValue(element: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, value: string) {
     const prototype = element instanceof dom.window.HTMLTextAreaElement

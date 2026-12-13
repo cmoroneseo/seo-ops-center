@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { parseBotRequest } from './request.ts';
-import { BOT_TASKS_COMPLETE_PATH, BOT_TASKS_PATH, BOT_TIMER_PAUSE_PATH, BOT_TIMER_RESUME_PATH, BOT_TIMER_START_PATH, BOT_TIMER_STOP_PATH } from './scope.ts';
+import { BOT_TASKS_COMPLETE_PATH, BOT_TASKS_PATH, BOT_TIME_LOGS_PATH, BOT_TIMER_PAUSE_PATH, BOT_TIMER_RESUME_PATH, BOT_TIMER_START_PATH, BOT_TIMER_STOP_PATH } from './scope.ts';
 
 const NOW = new Date('2026-11-03T18:00:00.000Z');
 const CLIENT = '33333333-3333-4333-8333-333333333333';
@@ -11,6 +11,53 @@ const PARENT = '66666666-6666-4666-8666-666666666666';
 function parse(pathname: string, body: Record<string, unknown>) {
     return parseBotRequest(pathname, body, NOW);
 }
+
+const finishedLog = {
+    idempotencyKey: 'finished-note-request',
+    clientId: CLIENT,
+    date: '2026-11-03',
+    minutes: 15,
+    description: 'Audit',
+};
+
+function parseFinishedLog(fields: Record<string, unknown> = {}) {
+    const result = parse(BOT_TIME_LOGS_PATH, { ...finishedLog, ...fields });
+    assert.ok(result.ok && result.command.kind === 'log', JSON.stringify(result));
+    return result.command;
+}
+
+test('finished time accepts a trimmed private note and hashes its normalized value', () => {
+    const note = '- Checked the sitemap\n- Reviewed redirects';
+    const parsed = parseFinishedLog({ note: `  ${note}\n  ` });
+    assert.equal(parsed.note, note);
+    assert.equal(parsed.description, 'Audit');
+    assert.equal(parsed.requestHash, parseFinishedLog({ note }).requestHash);
+    assert.notEqual(parsed.requestHash, parseFinishedLog().requestHash);
+    assert.notEqual(parsed.requestHash, parseFinishedLog({ note: 'Different' }).requestHash);
+    assert.equal(parseFinishedLog({ note: ` ${'✓'.repeat(400)} ` }).note, '✓'.repeat(400));
+});
+
+test('null and blank private notes are absent and preserve the no-note request hash', () => {
+    const omitted = parseFinishedLog();
+    for (const note of [null, '', ' \r\n\t ']) {
+        const parsed = parseFinishedLog({ note });
+        assert.equal('note' in parsed, false);
+        assert.equal(parsed.requestHash, omitted.requestHash);
+    }
+});
+
+test('finished time rejects an oversized or non-string private note', () => {
+    for (const [note, error] of [
+        ['x'.repeat(401), 'note must be 400 characters or fewer.'],
+        [42, 'note must be text or null.'],
+        [false, 'note must be text or null.'],
+        [{}, 'note must be text or null.'],
+    ]) {
+        assert.deepEqual(parse(BOT_TIME_LOGS_PATH, { ...finishedLog, note }), {
+            ok: false, status: 400, code: 'invalid_request', error,
+        });
+    }
+});
 
 test('task create accepts a parent with subtasks and rejects minute logging', () => {
     const parsed = parse(BOT_TASKS_PATH, {

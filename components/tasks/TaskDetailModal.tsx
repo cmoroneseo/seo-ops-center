@@ -45,6 +45,7 @@ import { queuePlanBasecampPush } from '@/lib/seo-plan/basecamp-push-queue';
 import { LiveUrlControl } from './LiveUrlControl';
 import { StopConfirmSheet } from '@/components/timer/StopConfirmSheet';
 import { EditTimeLogSheet } from '@/components/timer/EditTimeLogSheet';
+import { PrivateTimeLogNote } from '@/components/timer/PrivateTimeLogNote';
 import { localTimeZone, workedWindowForEdit } from '@/lib/timer/manual-segment';
 import { localDateKey } from '@/lib/tasks/my-tasks';
 import { formatLoggedTotal } from '@/lib/tasks/logged-total';
@@ -173,6 +174,7 @@ function TaskTimeLogRow({
                     </span>
                 )}
             </p>
+            <PrivateTimeLogNote note={log.note} />
             {stretches ? (
                 <ul className="space-y-1.5" data-bot-stretches>
                     {stretches.map(stretch => (

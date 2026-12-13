@@ -8,6 +8,7 @@ import { ClientProject, TimeLog, ClientNote, ClientAssignment, ClientActivityEve
 import { BASECAMP_CONFLICT_MESSAGE, isBasecampConflict } from '@/lib/basecamp/timesheet-conflict';
 import { getTimeLogs } from '@/lib/supabase/time-logs';
 import { EditTimeLogSheet } from '@/components/timer/EditTimeLogSheet';
+import { PrivateTimeLogNote } from '@/components/timer/PrivateTimeLogNote';
 import { getClientNotes } from '@/lib/supabase/client-notes';
 import { getClientAssignments } from '@/lib/supabase/client-assignments';
 import { getClientActivity } from '@/lib/supabase/client-activity';
@@ -243,6 +244,7 @@ function TimeLogRow({ log, onEdit, loggerName }: { log: TimeLog; onEdit: (log: T
                         )}
                     </p>
                 )}
+                <PrivateTimeLogNote note={log.note} />
                 {hasNotes && (
                     <div className="mt-1.5">
                         <button
@@ -781,6 +783,7 @@ function TimeAndCompletionRow({
                 {log.description && (
                     <p className="text-xs text-muted-foreground mt-0.5">{log.description}</p>
                 )}
+                <PrivateTimeLogNote note={log.note} />
                 {log.basecampSyncError ? (
                     <p className="text-xs text-yellow-600 dark:text-yellow-500 mt-0.5">
                         {isBasecampConflict(log.basecampSyncError) ? BASECAMP_CONFLICT_MESSAGE : 'Basecamp sync failed'}
@@ -1032,7 +1035,7 @@ export function ActivityFeed({ client, refreshKey }: ActivityFeedProps) {
         if (!organization) return;
         setLoading(true);
         Promise.all([
-            getTimeLogs(organization.id, { clientId: client.id, includeNeedsReview: true }),
+            getTimeLogs(organization.id, { clientId: client.id, includeNeedsReview: true, includePrivateNotes: true }),
             getClientNotes(client.id),
             getClientAssignments(client.id),
             getClientActivity(client.id),

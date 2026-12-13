@@ -13,6 +13,7 @@ import { getSeoHoursForMonth } from '@/lib/supabase/change-log';
 import { formatHourAmount, formatHoursAgainstQuota } from '@/lib/hour-format';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { createClient } from '@/lib/supabase/client';
+import { PrivateTimeLogNote } from '@/components/timer/PrivateTimeLogNote';
 
 interface MonthlyPlannerCardProps {
     client: ClientProject;
@@ -120,6 +121,7 @@ function WorkEntryRow({ log, isImported, onSave, onDelete }: WorkEntryRowProps) 
                         className="flex-1 px-2 py-1 text-xs rounded border border-primary bg-background outline-none"
                     />
                 </div>
+                <PrivateTimeLogNote note={log.note} />
                 <div className="flex gap-1.5">
                     <button onClick={handleSave} disabled={saving}
                         className="flex items-center gap-1 px-2 py-0.5 text-xs rounded bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
@@ -136,13 +138,16 @@ function WorkEntryRow({ log, isImported, onSave, onDelete }: WorkEntryRowProps) 
 
     return (
         <div className="ml-4 pl-3 border-l border-border/50 py-1 flex items-start justify-between group/entry">
-            <div className="flex items-baseline gap-2 min-w-0">
-                <span className="text-xs text-muted-foreground whitespace-nowrap">{fmtDate(log.date)}</span>
-                <span className="text-xs font-semibold whitespace-nowrap">{formatHourAmount(log.hours)} h</span>
-                <span className="text-xs text-foreground/70 truncate">{log.description || 'SEO Work'}</span>
-                {isImported && (
-                    <span className="text-[10px] text-muted-foreground/60 border border-border/40 rounded px-1 whitespace-nowrap">imported</span>
-                )}
+            <div className="min-w-0">
+                <div className="flex items-baseline gap-2 min-w-0">
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">{fmtDate(log.date)}</span>
+                    <span className="text-xs font-semibold whitespace-nowrap">{formatHourAmount(log.hours)} h</span>
+                    <span className="text-xs text-foreground/70 truncate">{log.description || 'SEO Work'}</span>
+                    {isImported && (
+                        <span className="text-[10px] text-muted-foreground/60 border border-border/40 rounded px-1 whitespace-nowrap">imported</span>
+                    )}
+                </div>
+                <PrivateTimeLogNote note={log.note} />
             </div>
             <div className="flex items-center gap-1 opacity-0 group-hover/entry:opacity-100 transition-opacity flex-shrink-0 ml-2">
                 <button onClick={() => setEditing(true)}
@@ -197,7 +202,7 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
         try {
         const [plans, logs, historicalHours] = await Promise.all([
             getMonthlyPlans(organization.id, { clientId: client.id, month }),
-            getTimeLogs(organization.id, { clientId: client.id, month,throwOnError:true }),
+            getTimeLogs(organization.id, { clientId: client.id, month, throwOnError: true, includePrivateNotes: true }),
             getSeoHoursForMonth(organization.id, client.id, month, client.seoHours),
         ]);
         const p = plans[0] ?? null;

@@ -333,6 +333,16 @@ function json(body: unknown, status: number, headers?: Record<string, string>): 
     return Response.json(body, { status, headers });
 }
 
+function replayResponse(body: unknown, status: number, kind: BotCommand['kind']): Response {
+    if (kind === 'log' && body && typeof body === 'object' && 'timeLog' in body) {
+        const { timeLog } = body;
+        if (timeLog && typeof timeLog === 'object' && !('note' in timeLog)) {
+            body = { ...body, timeLog: { ...timeLog, note: null } };
+        }
+    }
+    return json(body, status, { 'Idempotent-Replayed': 'true' });
+}
+
 function errorBody(code: string, error: string, extra?: Record<string, unknown>) {
     return { error, code, ...extra };
 }
@@ -1478,6 +1488,7 @@ async function executeLog(
             added: { minutes: command.minutes, ...(startedAt ? { startedAt, endedAt } : {}) },
             timeLog: {
                 ...log,
+                note: log.note ?? null,
                 basecampEntryId: basecamp.status === 'pushed' ? basecamp.providerId ?? log.basecampEntryId : log.basecampEntryId,
                 basecamp: { status: basecamp.status, ...(basecamp.reason ? { reason: basecamp.reason } : {}) },
                 ...(log.taskId ? { taskUrl: taskLinks({ id: log.taskId }).url } : {}),
@@ -1619,13 +1630,13 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
             return json(errorBody('idempotency_conflict', 'This idempotency key was already used with a different request.'), 409);
         }
         if (operation?.status === 'completed') {
-            return json(operation.response, operation.httpStatus ?? 200, { 'Idempotent-Replayed': 'true' });
+            return replayResponse(operation.response, operation.httpStatus ?? 200, command.kind);
         }
         if (!operation && !timeLogDateAllowed(command, deps.now())) {
             return json(errorBody('invalid_request', 'date must be today or within the past 60 calendar days in timeZone.'), 400);
         }
         try {
-            if (!await deps.timeLogs.available()) {
+            if (!await deps.timeLogs.available(Boolean(command.note))) {
                 return json(errorBody('time_log_unavailable', BOT_TIME_LOG_UNAVAILABLE), 503);
             }
         } catch {
@@ -1657,7 +1668,7 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
         if (operation.requestHash !== command.requestHash) {
             return json(errorBody('idempotency_conflict', 'This idempotency key was already used with a different request.'), 409);
         }
-        return json(operation.response, operation.httpStatus ?? 200, { 'Idempotent-Replayed': 'true' });
+        return replayResponse(operation.response, operation.httpStatus ?? 200, command.kind);
     }
 
     const nowIso = deps.now().toISOString();
@@ -1675,7 +1686,7 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
                 if (!await deps.timeLogs.relock(operation, nowIso)) {
                     const latest = await deps.findOperation(key.id, command.idempotencyKey);
                     if (latest?.status === 'completed') {
-                        return json(latest.response, latest.httpStatus ?? 200, { 'Idempotent-Replayed': 'true' });
+                        return replayResponse(latest.response, latest.httpStatus ?? 200, command.kind);
                     }
                     return json(errorBody('idempotency_in_progress', 'This operation is still running. Retry the same request in a moment.'), 409);
                 }
@@ -1699,7 +1710,7 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
                 return json(errorBody('idempotency_conflict', 'This idempotency key was already used with a different request.'), 409);
             }
             if (operation?.status === 'completed' && operation.requestHash === command.requestHash) {
-                return json(operation.response, operation.httpStatus ?? 200, { 'Idempotent-Replayed': 'true' });
+                return replayResponse(operation.response, operation.httpStatus ?? 200, command.kind);
             }
             return json(errorBody('idempotency_in_progress', 'This operation is still running. Retry the same request in a moment.'), 409);
         }
@@ -1723,7 +1734,7 @@ export async function handleBotRequest(request: Request, deps: BotDeps): Promise
                                     ? await executeLog(key, actor, command, operation, deps)
                                     : await executeStop(key, actor, command, operation, deps);
         if ('replayed' in result && result.replayed) {
-            return json(result.body, result.status, { 'Idempotent-Replayed': 'true' });
+            return replayResponse(result.body, result.status, command.kind);
         }
         if (result.status >= 200 && result.status < 500) {
             await deps.saveOperation(operation.id, {

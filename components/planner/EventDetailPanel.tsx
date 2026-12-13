@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ClientProject, PlannerEvent, Task, TimeLog, TimerAttempt } from '@/lib/types';
+import { PrivateTimeLogNote } from '@/components/timer/PrivateTimeLogNote';
 import {
     PlannerItem, plannerSourceLabel, plannerTimeLabel,
 } from '@/lib/planner/items';
@@ -629,14 +630,17 @@ export function EventDetailPanel({
                 )}
 
                 {attempt && (
-                    <dl className="grid grid-cols-[5rem_1fr] gap-x-3 gap-y-2 rounded-lg border border-border p-3 text-xs">
-                        <dt className="text-muted-foreground">Source</dt>
-                        <dd>{plannerSourceLabel(item)}</dd>
-                        <dt className="text-muted-foreground">Timer</dt>
-                        <dd className="capitalize">{item.timerState ?? 'logged'}</dd>
-                        <dt className="text-muted-foreground">Active</dt>
-                        <dd>{plannerTimeLabel(item).split(' · ')[1] ?? 'Tracked work'}</dd>
-                    </dl>
+                    <>
+                        <dl className="grid grid-cols-[5rem_1fr] gap-x-3 gap-y-2 rounded-lg border border-border p-3 text-xs">
+                            <dt className="text-muted-foreground">Source</dt>
+                            <dd>{plannerSourceLabel(item)}</dd>
+                            <dt className="text-muted-foreground">Timer</dt>
+                            <dd className="capitalize">{item.timerState ?? 'logged'}</dd>
+                            <dt className="text-muted-foreground">Active</dt>
+                            <dd>{plannerTimeLabel(item).split(' · ')[1] ?? 'Tracked work'}</dd>
+                        </dl>
+                        <PrivateTimeLogNote note={attempt.note} />
+                    </>
                 )}
 
                 {timerActions.includes('start') ? (

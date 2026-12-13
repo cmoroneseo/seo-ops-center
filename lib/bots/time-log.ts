@@ -15,6 +15,8 @@ interface FinishedLog {
     hours: number;
     minutes: number;
     description: string;
+    /** Checkpoints created before migration 180 omit the note. */
+    note?: string | null;
     countsTowardBudget: boolean;
     billable: boolean;
     status: 'logged';
@@ -30,7 +32,7 @@ type WriteResult =
     | { status: 'unavailable' };
 
 export interface BotTimeLogStore {
-    available(): Promise<boolean>;
+    available(requireNote?: boolean): Promise<boolean>;
     relock(operation: BotOperationRecord, now: string): Promise<boolean>;
     write(input: {
         command: BotTimeLogCommand;
@@ -43,19 +45,20 @@ export interface BotTimeLogStore {
 
 type RpcResult = WriteResult | { status: 'retry' };
 
-function missingDayKey(error: { code?: string; message?: string }): boolean {
+function missingTimeLogColumn(error: { code?: string; message?: string }): boolean {
     return error.code === '42703' || error.code === 'PGRST204'
-        || /column.*bot_day_key.*does not exist/i.test(error.message ?? '');
+        || /column.*\b(?:bot_day_key|note)\b.*does not exist/i.test(error.message ?? '');
 }
 
 const RETRY_DELAYS_MS = [25, 50, 100, 200, 400, 800, 1000, 1000, 1000];
 
 export function createBotTimeLogStore(admin: typeof createAdminClient): BotTimeLogStore {
     return {
-        async available() {
-            const { error } = await admin().from('time_logs').select('bot_day_key').limit(1);
+        async available(requireNote = false) {
+            const columns = requireNote ? 'bot_day_key, note' : 'bot_day_key';
+            const { error } = await admin().from('time_logs').select(columns).limit(1);
             if (!error) return true;
-            if (missingDayKey(error)) return false;
+            if (missingTimeLogColumn(error)) return false;
             throw error;
         },
         async relock(operation, now) {
@@ -81,7 +84,7 @@ export function createBotTimeLogStore(admin: typeof createAdminClient): BotTimeL
                     .eq('bot_day_key', dayKey)
                     .maybeSingle();
                 if (readError) {
-                    if (missingDayKey(readError)) return { status: 'unavailable' };
+                    if (missingTimeLogColumn(readError)) return { status: 'unavailable' };
                     throw readError;
                 }
                 const { data, error } = await db.rpc('write_bot_time_log', {
@@ -97,6 +100,7 @@ export function createBotTimeLogStore(admin: typeof createAdminClient): BotTimeL
                         date: command.date,
                         elapsed_seconds: command.minutes * 60,
                         description: command.description,
+                        ...(command.note ? { note: command.note } : {}),
                         category: task?.category ?? null,
                         billable: command.billable,
                         counts_toward_budget: command.countsTowardBudget,
@@ -106,7 +110,7 @@ export function createBotTimeLogStore(admin: typeof createAdminClient): BotTimeL
                     p_ended_at: command.stretch?.endedAt ?? null,
                 });
                 if (error) {
-                    if (missingDayKey(error) || error.code === 'PGRST202') return { status: 'unavailable' };
+                    if (missingTimeLogColumn(error) || error.code === 'PGRST202') return { status: 'unavailable' };
                     throw error;
                 }
                 const result = data as RpcResult;
