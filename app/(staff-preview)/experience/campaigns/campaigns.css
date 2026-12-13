@@ -1,0 +1,13 @@
+@scope (.approved.ownerReview.directory.campaignPilot) {
+  .rosterFilters { grid-template-columns: minmax(0, 1fr) auto; }
+  .rosterFilters select:first-of-type { grid-column: auto; }
+  .rosterFilters button { background: var(--brand); color: var(--surface); font-weight: 600; }
+  h2 { margin: 22px 0 10px; font-size: 20px; font-weight: 650; }
+  p { margin: 6px 0 12px; color: var(--prototype-muted); }
+  article { border-radius: 12px; border: 1px solid var(--border); background: var(--surface); padding: 18px; }
+  section { overflow-wrap: anywhere; }
+  li { grid-template-columns: 1.4fr 1fr 1fr; }
+  @media (max-width: 850px) {
+    li { grid-template-columns: minmax(0, 1fr); gap: 8px; padding-bottom: 14px; }
+  }
+}

@@ -38,3 +38,9 @@ Compare the top-level tasks with Classic, excluding subtasks. Filter by client, 
 Enable the server-only switch `SEO_OPS_DELIVERABLE_PILOT=true` alongside the owner pilot and client directory for `/experience/deliverables`. Disable the switch to hide the directory link and return 404 on direct navigation. The page defaults to the first client by name and the current Pacific month. Select a client and month, then choose View. Repeated or unknown client IDs and malformed months return 404.
 
 Compare the same client, month and type with the Classic fulfillment matrix. Monthly quantities are prorated. One-time quantities use the end month when present, otherwise the start month. Issued records set a minimum promise for each commitment. An em dash means no commitment was configured. Approved and Published count as delivered. Overdue uses the Pacific calendar date. Historical monthly records come from the selected month. The separate Classic History ledger retains its existing allowlist. Keep all edits in Classic outside this read-only review.
+
+## Campaign review
+
+With the owner pilot and client directory enabled, set the server-only flag `SEO_OPS_CAMPAIGN_PILOT=true` to expose `/experience/campaigns`. It defaults to the first client by name. Use View to apply a selection. Disable the flag to hide the directory link and return 404 on direct access.
+
+Compare the newest non-archived plan, start and review dates with the Classic SEO plan. The independent roadmap uses Classic initiative dates, priority, owner, verification rules and next milestone calculation with today's Pacific date. Missing plan and roadmap records differ from read failures. The Classic roadmap link requires the existing Campaign workspace flag. The pilot omits edits, evidence links, research, checklist detail and task generation. Keep Classic for full workflows.

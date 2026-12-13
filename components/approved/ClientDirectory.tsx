@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowUpRight, LockKeyhole, Search } from 'lucide-react';
 import { filterDirectory, type DirectoryClient } from '@/lib/dashboard/client-directory';
 import { DEFAULT_CLIENT_STATUS_FILTER, type ClientStatusFilter } from '@/lib/workspace/client-status-filter';
 
-export function ClientDirectory({ clients, deliveryEnabled, tasksEnabled }: { clients: DirectoryClient[] | null; deliveryEnabled: boolean; tasksEnabled: boolean }) {
+export function ClientDirectory({ clients, campaignsEnabled, deliveryEnabled, tasksEnabled }: { clients: DirectoryClient[] | null; campaignsEnabled: boolean; deliveryEnabled: boolean; tasksEnabled: boolean }) {
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState<ClientStatusFilter>(DEFAULT_CLIENT_STATUS_FILTER);
     const [manager, setManager] = useState('');
@@ -25,6 +25,7 @@ export function ClientDirectory({ clients, deliveryEnabled, tasksEnabled }: { cl
             <section>
                 <div className="reviewHeader" style={{ flexWrap: 'wrap' }}>
                     <a href="/experience"><ArrowLeft />Performance</a>
+                    {campaignsEnabled && <Link href="/experience/campaigns" prefetch={false}>Campaigns</Link>}
                     {deliveryEnabled && <Link href="/experience/deliverables" prefetch={false}>Deliverables</Link>}
                     {tasksEnabled && <Link href="/experience/tasks" prefetch={false}>Tasks</Link>}
                     <span><LockKeyhole />Read-only pilot</span>

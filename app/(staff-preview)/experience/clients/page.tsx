@@ -44,7 +44,8 @@ export default async function Clients() {
         <OrganizationProvider initial={{ organization: boot.session.organization, memberships: boot.session.memberships }}>
             <OwnerAccess {...access}>
                 <main className={'ops-preview ops-cobalt ' + geist.variable}>
-                    <ClientDirectory clients={clients} deliveryEnabled={process.env.SEO_OPS_DELIVERABLE_PILOT === 'true'} tasksEnabled={process.env.SEO_OPS_TASK_PILOT === 'true'} />
+                    <ClientDirectory clients={clients}
+                        campaignsEnabled={process.env.SEO_OPS_CAMPAIGN_PILOT === 'true'} deliveryEnabled={process.env.SEO_OPS_DELIVERABLE_PILOT === 'true'} tasksEnabled={process.env.SEO_OPS_TASK_PILOT === 'true'} />
                 </main>
             </OwnerAccess>
         </OrganizationProvider>
