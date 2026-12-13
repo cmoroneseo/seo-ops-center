@@ -35,3 +35,6 @@
     li { row-gap: 12px; padding-bottom: 6px; }
   }
 }
+@media (min-width: 851px) {
+  .directory[data-tasks="true"] li { grid-template-columns: 1.5fr 1fr 1fr 260px; }
+}

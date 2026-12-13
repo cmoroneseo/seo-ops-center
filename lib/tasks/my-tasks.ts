@@ -31,7 +31,9 @@ export function compareTaskDueDates(a: Pick<Task, 'dueDate'>, b: Pick<Task, 'due
     return b.dueDate ? a.dueDate.localeCompare(b.dueDate) : -1;
 }
 
-export function filterTasks(tasks: Task[], filter: TaskFilter, today: string, userId = ''): Task[] {
+type FilterableTask = Pick<Task, 'status' | 'dueDate' | 'assigneeIds' | 'assignees'>;
+
+export function filterTasks<T extends FilterableTask>(tasks: T[], filter: TaskFilter, today: string, userId = ''): T[] {
     return tasks.filter(task => {
         switch (filter) {
             case 'all': return true;

@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowUpRight, LockKeyhole, Search } from 'lucide-react';
 import { filterDirectory, type DirectoryClient } from '@/lib/dashboard/client-directory';
 import { DEFAULT_CLIENT_STATUS_FILTER, type ClientStatusFilter } from '@/lib/workspace/client-status-filter';
 
-export function ClientDirectory({ clients }: { clients: DirectoryClient[] | null }) {
+export function ClientDirectory({ clients, tasksEnabled }: { clients: DirectoryClient[] | null; tasksEnabled: boolean }) {
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState<ClientStatusFilter>(DEFAULT_CLIENT_STATUS_FILTER);
     const [manager, setManager] = useState('');
@@ -21,10 +21,11 @@ export function ClientDirectory({ clients }: { clients: DirectoryClient[] | null
         setMine(false);
     }
     return (
-        <div className="approved ownerReview directory">
+        <div className="approved ownerReview directory" data-tasks={tasksEnabled}>
             <section>
                 <div className="reviewHeader">
                     <a href="/experience"><ArrowLeft />Performance</a>
+                    {tasksEnabled && <Link href="/experience/tasks" prefetch={false}>Tasks</Link>}
                     <span><LockKeyhole />Read-only pilot</span>
                 </div>
                 <div className="rosterTitle">
@@ -59,6 +60,8 @@ export function ClientDirectory({ clients }: { clients: DirectoryClient[] | null
                                 <div className="rosterLinks">
                                     {c.status === 'Active' && <a href={'/experience?client=' + encodeURIComponent(c.id)}
                                         aria-label={'Performance for ' + c.name}>Performance</a>}
+                                    {tasksEnabled && <Link href={'/experience/tasks?client=' + encodeURIComponent(c.id)}
+                                        prefetch={false} aria-label={'Tasks for ' + c.name}>Tasks</Link>}
                                     <a href={'/workspace/' + encodeURIComponent(c.id)} aria-label={'Open ' + c.name + ' in Classic'}>
                                         Classic <ArrowUpRight size={15} />
                                     </a>

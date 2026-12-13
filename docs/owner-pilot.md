@@ -26,3 +26,9 @@ The owner pilot can also expose a read-only directory at `/experience/clients`. 
 The directory reads client and manager display fields in the selected organization. As in Classic, Current includes active and onboarding clients, including legacy pending rows. All statuses also shows paused, archived and unknown statuses. My clients resolves the account manager ID first and uses legacy names only when unambiguous. Search covers name, domain and manager. Performance links appear only on active rows. The original performance switcher stays active-only.
 
 Check direct access while signed out, with the directory disabled, and with a different organization selected. Compare filtered counts with Classic. Test duplicate display names, missing ownership and a stale manager name with a valid ID. Open a client in Classic and confirm its ID. Classic retains its normal permissions. Do not exercise mutation actions during read-only QA.
+
+## Optional task review
+
+With the client directory enabled, the additional server-only switch `SEO_OPS_TASK_PILOT=true` makes Tasks available to the same verified owner at `/experience/tasks`. The directory links to each client with `?client=<id>`. The global view starts on Assigned to me and client links start on All Tasks. Explicit invalid, repeated or out-of-scope client IDs return 404. Disable the task switch to hide both entry points without affecting the directory.
+
+Compare the top-level tasks with Classic, excluding subtasks. Filter by client, assignee, status or local due date. Search task, client, assignee or linked deliverable names. Expand Details for blockers, saved status changes and the linked deliverable. Missing or mismatched links must not expose another client's data. Task and deliverable management stays in Classic. Do not edit, import or send to Basecamp during review.
