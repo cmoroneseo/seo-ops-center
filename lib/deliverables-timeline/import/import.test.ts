@@ -330,3 +330,29 @@ test('the API returns an actionable rejection for a blocked apply', async () => 
         /one-blog monthly term starting December 4, 2026/);
     assert.equal(writes, 0);
 });
+
+test('enabling History for HRIG does not reopen the import route', async () => {
+    const { createDeliverablesImportPost } = await import('./route');
+    const keys = ['DELIVERABLES_TIMELINE_ENABLED', 'DELIVERABLES_TIMELINE_CLIENT_IDS', 'DELIVERABLES_TIMELINE_IMPORT_ENABLED'] as const;
+    const saved = keys.map(key => process.env[key]);
+    process.env.DELIVERABLES_TIMELINE_ENABLED = 'true';
+    process.env.DELIVERABLES_TIMELINE_CLIENT_IDS = HRIG_ID;
+    try {
+        for (const disabled of [undefined, 'false', 'TRUE']) {
+            if (disabled === undefined) delete process.env.DELIVERABLES_TIMELINE_IMPORT_ENABLED;
+            else process.env.DELIVERABLES_TIMELINE_IMPORT_ENABLED = disabled;
+            const response = await createDeliverablesImportPost()(new Request('http://localhost/api/deliverables-timeline/import', {
+                method: 'POST',
+                body: JSON.stringify({ organizationId: input.clients[0].organization_id,
+                    trackerCsv: input.trackerCsv, overviewCsv: input.overviewCsv, dryRun: false, apply: true }),
+            }));
+            assert.equal(response.status, 404);
+            assert.equal(response.headers.get('cache-control'), 'no-store');
+        }
+    } finally {
+        keys.forEach((key, index) => {
+            if (saved[index] === undefined) delete process.env[key];
+            else process.env[key] = saved[index];
+        });
+    }
+});
