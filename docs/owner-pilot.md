@@ -18,3 +18,11 @@ The server checks the active organization, membership role and user on every pag
 2. Compare the 7- and 28-day charts for three active clients, including Ecoworkz if active. The existing agency dashboard and GA4 feature flags still apply. Compare the same dates and properties. Check a client with missing data.
 3. Check top-level task counts, Basecamp links and deliverables against Classic. Event coverage uses the newest matching snapshot among the latest 12 reports. Semrush and Basecamp use saved settings only. Refresh must not start imports, request paid rankings, send messages or push tasks.
 4. Disable `SEO_OPS_OWNER_PILOT` and redeploy to stop new pilot requests. Reload open tabs and verify the link disappears. Keep the organization preview switch off outside the sandbox.
+
+## Optional client directory
+
+The owner pilot can also expose a read-only directory at `/experience/clients`. The server requires the same verified owner and organization plus the separate exact opt-in `SEO_OPS_CLIENT_DIRECTORY=true`. Leave this unset to hide the link and return 404 on direct requests. No migration is needed.
+
+The directory reads client and manager display fields in the selected organization. As in Classic, Current includes active and onboarding clients, including legacy pending rows. All statuses also shows paused, archived and unknown statuses. My clients resolves the account manager ID first and uses legacy names only when unambiguous. Search covers name, domain and manager. Performance links appear only on active rows. The original performance switcher stays active-only.
+
+Check direct access while signed out, with the directory disabled, and with a different organization selected. Compare filtered counts with Classic. Test duplicate display names, missing ownership and a stale manager name with a valid ID. Open a client in Classic and confirm its ID. Classic retains its normal permissions. Do not exercise mutation actions during read-only QA.

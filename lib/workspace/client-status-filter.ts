@@ -9,3 +9,11 @@ export function matchesClientStatus(status: ProjectStatus, filter: ClientStatusF
     if (filter === 'Current') return status === 'Active' || status === 'Onboarding';
     return status === filter;
 }
+
+export const DB_TO_APP_STATUS: Record<string, ProjectStatus> = {
+    active: 'Active',
+    inactive: 'Cancelled',
+    pending: 'Onboarding',
+    paused: 'Paused',
+    onboarding: 'Onboarding',
+};

@@ -1,0 +1,37 @@
+@scope (.approved.ownerReview.directory) {
+  a, .rosterCount button { display: inline-flex; align-items: center; gap: 4px; color: var(--brand); font-weight: 550; min-height: 44px; }
+  a:hover, .rosterCount button:hover { text-decoration: underline; }
+  .rosterTitle, .rosterCount, .rosterLinks { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font-size: clamp(28px, 4vw, 36px); font-weight: 650; letter-spacing: -.035em; }
+  .rosterFilters { display: grid; grid-template-columns: minmax(220px, 1fr) auto minmax(160px, 220px) auto; gap: 10px; margin-top: 22px; }
+  .rosterFilters :is(label, select, button), ul { border: 1px solid var(--border); background: var(--surface); border-radius: 10px; }
+  .rosterFilters :is(label, select, button) { padding: 0 12px; min-height: 44px; min-width: 0; font-size: 14px; }
+  label { display: flex; gap: 9px; align-items: center; color: var(--prototype-muted); }
+  label:focus-within { outline: 2px solid var(--brand); }
+  label input { border: none; padding: 0; box-shadow: none; flex: 1; min-width: 0; color: var(--ink); outline: none; }
+  button, select { cursor: pointer; }
+  .rosterFilters button[aria-pressed=true] { color: var(--brand); background: var(--tint); border-color: currentColor; }
+  .rosterCount, small { font-size: 13px; color: var(--prototype-muted); }
+  .rosterCount { margin: 6px 0; }
+  ul { overflow: hidden; }
+  li { display: grid; grid-template-columns: 1.5fr 1fr 1fr 210px; align-items: center; padding: 14px 20px; gap: 16px; font-size: 15px; overflow-wrap: anywhere; }
+  li + li { border-top: 1px solid var(--border); }
+  small { display: block; margin-top: 5px; }
+  .rosterStatus { font-size: 13px; color: var(--prototype-muted); background: var(--wash); padding: 5px 10px; justify-self: start; border-radius: 20px; }
+  [data-status="Active"] { color: var(--success); background: color-mix(in srgb, var(--success) 10%, var(--surface)); }
+  [data-status="Onboarding"] { color: var(--brand); background: var(--tint); }
+  .rosterLinks { justify-content: flex-end; font-size: 14px; gap: 18px; }
+  @media (max-width: 850px) {
+    .rosterFilters { grid-template-columns: 1fr 1fr; }
+    li { grid-template-columns: 1fr auto; padding: 16px; }
+    .rosterStatus { justify-self: end; }
+    .rosterLinks { grid-column: 1 / -1; justify-content: flex-start; }
+    li > div:nth-child(3) { grid-column: 1 / -1; }
+    .rosterTitle a { font-size: 14px; white-space: nowrap; }
+  }
+  @media (max-width: 520px) {
+    .rosterFilters label, .rosterFilters select:first-of-type { grid-column: 1 / -1; }
+    .rosterFilters { grid-template-columns: minmax(0, 1fr) auto; }
+    li { row-gap: 12px; padding-bottom: 6px; }
+  }
+}
