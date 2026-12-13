@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { campaignRoadmap } from './campaign-pilot';
+import { campaignRoadmap, campaignPilotEnabled, strategyPath } from './campaign-pilot';
 
 const row = { id: 'a', organization_id: 'org', client_id: 'client', title: 'Audit', priority: 1, state: 'blocked' };
 const report = (...rows: Record<string, unknown>[]) => campaignRoadmap(rows, 'org', 'client', '2026-12-01');
@@ -30,4 +30,17 @@ test('reject mismatched organizations, clients and invalid states', () => {
     for (const patch of [{ organization_id: 'other' }, { client_id: 'other' }, { state: 'unknown' }]) {
         assert.throws(() => report({ ...row, ...patch }));
     }
+});
+
+test('strategy navigation identifies the client and exact record separately from the checklist', () => {
+    assert.equal(strategyPath('client', 'plan'), '/workspace/client/strategy/plan');
+    assert.equal(strategyPath('a/b', 'p?tab=campaign'), '/workspace/a%2Fb/strategy/p%3Ftab%3Dcampaign');
+});
+
+test('campaign pages require both feature switches before checking owner identity', () => {
+    const directory = { SEO_OPS_CLIENT_DIRECTORY: 'true' };
+    const campaign = { SEO_OPS_CAMPAIGN_PILOT: 'true' };
+    assert.equal(campaignPilotEnabled(directory), false);
+    assert.equal(campaignPilotEnabled(campaign), false);
+    assert.equal(campaignPilotEnabled({ ...directory, ...campaign }), true);
 });

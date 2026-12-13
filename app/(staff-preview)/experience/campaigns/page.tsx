@@ -14,7 +14,8 @@ import '../clients/directory.css';
 import Link from 'next/link';
 import { pacificToday } from '@/lib/deliverables-timeline/months';
 
-import { campaignRoadmap } from '@/lib/dashboard/campaign-pilot';
+import { currentStrategy } from '@/lib/dashboard/campaign-strategy';
+import { campaignRoadmap, campaignPilotEnabled, strategyPath } from '@/lib/dashboard/campaign-pilot';
 import { CATEGORY_LABEL, PHASE_LABEL } from '@/lib/campaign-workspace/initiatives';
 import { campaignWorkspaceEnabled } from '@/lib/campaign-workspace/flag';
 import { CAMPAIGN_WORKSPACE_TAB } from '@/lib/campaign-workspace/view';
@@ -27,16 +28,14 @@ const geist = Geist({ subsets: ['latin'], variable: '--font-ops', preload: false
 async function loadCampaign(org: string, id: string) {
     const db = await createUserSupabaseClient();
     const [plan, roadmap] = await Promise.allSettled([
-        db.from('campaign_plans').select('title,status,summary,start_date,target_review_date')
-            .eq('organization_id', org).eq('client_id', id).neq('status', 'archived')
-            .order('created_at', { ascending: false }).order('id').limit(1).maybeSingle().throwOnError(),
+        currentStrategy(org, id),
         readPages<Record<string, unknown>>((from, to) => db.from('campaign_initiatives')
             .select('id,organization_id,client_id,title,purpose,owner_name,priority,state,starts_on,ends_on,phase,category,target_month,evidence_url,verified_on')
             .eq('organization_id', org).eq('client_id', id).order('id').range(from, to))
             .then(rows => campaignRoadmap(rows, org, id, pacificToday())),
     ]);
     return {
-        plan: plan.status === 'fulfilled' ? plan.value.data : undefined,
+        plan: plan.status === 'fulfilled' ? plan.value : undefined,
         roadmap: roadmap.status === 'fulfilled' ? roadmap.value : undefined,
     };
 }
@@ -44,7 +43,7 @@ async function loadCampaign(org: string, id: string) {
 type Query = { client?: string | string[] };
 
 export default async function Campaigns({ searchParams }: { searchParams: Promise<Query> }) {
-    if (process.env.SEO_OPS_CLIENT_DIRECTORY !== 'true' || process.env.SEO_OPS_CAMPAIGN_PILOT !== 'true') notFound();
+    if (!campaignPilotEnabled(process.env)) notFound();
     const boot = await loadDashboardBootstrap();
     if (boot.status !== 'ready') notFound();
     const access = ownerPilot(process.env, boot.session);
@@ -78,7 +77,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
                                 <button type="submit">View</button>
                             </form>
                             <div className="rosterCount">
-                                <Link href={classic + 'campaign'} prefetch={false}>Classic SEO plan <ArrowUpRight size={16} /></Link>
+                                <Link href={classic + 'campaign'} prefetch={false}>Classic checklist <ArrowUpRight size={16} /></Link>
                                 {campaignWorkspaceEnabled() && <Link href={classic + CAMPAIGN_WORKSPACE_TAB + '&campaignView=roadmap'} prefetch={false}>
                                     Classic roadmap <ArrowUpRight size={16} />
                                 </Link>}
@@ -89,6 +88,9 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
                                     <strong>{plan.title}</strong> · {plan.status.replaceAll('_', ' ')}
                                     {plan.summary && <p>{plan.summary}</p>}
                                     <small>Start · {plan.start_date || 'Not set'} &nbsp; Review · {plan.target_review_date || 'Not set'}</small>
+                                    <Link href={strategyPath(client.id, plan.id)} prefetch={false}>
+                                        View strategy in Classic <ArrowUpRight size={16} aria-hidden />
+                                    </Link>
                                 </article>}
                             <h2>Roadmap</h2>
                             {!roadmap ? <p role="status">Roadmap unavailable.</p> : !roadmap.rows.length ? <p>No initiatives.</p> : <>

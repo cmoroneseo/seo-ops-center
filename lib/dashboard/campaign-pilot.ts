@@ -14,3 +14,11 @@ export function campaignRoadmap(rows: Record<string, unknown>[], org: string, cl
         rows: timeline.rows.map(row => ({ ...row, owner: owners.get(row.id) || 'Unassigned' })),
     };
 }
+
+export function strategyPath(clientId: string, planId: string) {
+    return '/workspace/' + encodeURIComponent(clientId) + '/strategy/' + encodeURIComponent(planId);
+}
+
+export function campaignPilotEnabled(env: Record<string, string | undefined>) {
+    return env.SEO_OPS_CLIENT_DIRECTORY === 'true' && env.SEO_OPS_CAMPAIGN_PILOT === 'true';
+}
