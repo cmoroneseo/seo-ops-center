@@ -32,3 +32,9 @@ Check direct access while signed out, with the directory disabled, and with a di
 With the client directory enabled, the additional server-only switch `SEO_OPS_TASK_PILOT=true` makes Tasks available to the same verified owner at `/experience/tasks`. The directory links to each client with `?client=<id>`. The global view starts on Assigned to me and client links start on All Tasks. Explicit invalid, repeated or out-of-scope client IDs return 404. Disable the task switch to hide both entry points without affecting the directory.
 
 Compare the top-level tasks with Classic, excluding subtasks. Filter by client, assignee, status or local due date. Search task, client, assignee or linked deliverable names. Expand Details for blockers, saved status changes and the linked deliverable. Missing or mismatched links must not expose another client's data. Task and deliverable management stays in Classic. Do not edit, import or send to Basecamp during review.
+
+## Monthly deliverables
+
+Enable the server-only switch `SEO_OPS_DELIVERABLE_PILOT=true` alongside the owner pilot and client directory for `/experience/deliverables`. Disable the switch to hide the directory link and return 404 on direct navigation. The page defaults to the first client by name and the current Pacific month. Select a client and month, then choose View. Repeated or unknown client IDs and malformed months return 404.
+
+Compare the same client, month and type with the Classic fulfillment matrix. Monthly quantities are prorated. One-time quantities use the end month when present, otherwise the start month. Issued records set a minimum promise for each commitment. An em dash means no commitment was configured. Approved and Published count as delivered. Overdue uses the Pacific calendar date. Historical monthly records come from the selected month. The separate Classic History ledger retains its existing allowlist. Keep all edits in Classic outside this read-only review.
