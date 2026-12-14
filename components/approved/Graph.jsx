@@ -36,21 +36,29 @@ export function inspection(label, index, count, description, select) {
         },
     };
 }
-// reason: why there is no comparison (partial, preliminary, no previous period).
+// reason: why there is no comparison (partial window, no previous period).
 // Shown on hover and read with the dash, so a blank never looks like a zero.
-/** @param {{ value?: number | null, position?: boolean, reason?: string | null }} props */
-export function Delta({ value: v, position = false, reason = null }) {
+// preliminary: the change is real but covers Google's still-settling days, so
+// a visible label (also read aloud) sits beside the value.
+/** @param {{ value?: number | null, position?: boolean, reason?: string | null, preliminary?: boolean }} props */
+export function Delta({ value: v, position = false, reason = null, preliminary = false }) {
     if (v == null || !Number.isFinite(v)) {
         return reason
             ? <span title={reason} data-change-gap={reason}>—<span className="sr-only"> {reason}</span></span>
             : <span>—</span>;
     }
-    if (v === 0) return <span>Unchanged</span>;
-    return (
+    const value = v === 0 ? <span>Unchanged</span> : (
         <span className={'delta ' + (v < 0 !== position ? 'down' : '')}>
             {v < 0 ? '↘' : '↗'} {v > 0 ? '+' : ''}
             {v.toFixed(1)}
             {position ? '' : '%'}
+        </span>
+    );
+    if (!preliminary) return value;
+    return (
+        <span className="changePreliminary" data-change-preliminary="" title="Includes Google's still-settling days. The figure may change slightly.">
+            {value}
+            <small>· preliminary</small>
         </span>
     );
 }

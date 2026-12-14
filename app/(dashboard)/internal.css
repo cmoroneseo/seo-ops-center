@@ -466,6 +466,9 @@
     font-weight: 600;
 }
 .ops-preview .workspaceNotice :is(a,button):hover {text-decoration: underline}
+/* Change column: a value over Google's still-settling days carries a visible label. */
+.ops-preview .approved .changePreliminary {display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 0 5px}
+.ops-preview .approved .changePreliminary small {font-size: 12px; font-weight: 500; color: var(--prototype-muted); white-space: nowrap}
 .ops-preview .approved .auditIssue {flex-wrap: wrap}
 .ops-preview .approved .auditIssue details {min-width: min(230px,100%);overflow-wrap:anywhere}
 .ops-preview .approved .auditIssue summary {cursor:pointer}

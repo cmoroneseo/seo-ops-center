@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { clientA } from './mock-supabase.mjs';
+import { clientA, clientB } from './mock-supabase.mjs';
 
 const HISTORY = '/api/integrations/google/gsc/history';
 const STATUS = '/api/integrations/status';
@@ -167,6 +167,91 @@ async function checkDarkCampaignContrast(page, { origin, outDir, client }) {
     console.log('PASS dark campaign Work/Roadmap/Overview/Results at 1440 and 390: dark panel, no light surface, text >= 4.5:1, checkbox outline >= 3:1, heading and breadcrumb match the tab');
 }
 
+// Saved-data dashboard response with two cards: client A is only preliminary
+// (Google's still-settling days, -12%), client B has a partial current window
+// (20 of 28 days). Shape follows assembleDashboard's cards.
+function changeFixture(url) {
+    const days = url.searchParams.get('range') === '7d' ? 7 : 28;
+    const previous = url.searchParams.get('period') === 'previous';
+    const buckets = Array.from({ length: days }, (_, i) => new Date(Date.UTC(2026, 10, i + 1 - (previous ? days : 0))).toISOString().slice(0, 10));
+    const metric = (value, prior) => ({ value, previous: prior, change: prior ? (value - prior) / prior : null, absolute: value - prior });
+    const metrics = (clicks, prior) => ({ clicks: metric(clicks, prior), impressions: metric(clicks * 20, prior * 20), ctr: metric(0.05, 0.05), position: metric(8, 8) });
+    const series = (n) => ({ clicks: buckets.map(() => n), impressions: buckets.map(() => n * 20), ctr: buckets.map(() => 0.05), position: buckets.map(() => 8) });
+    const card = (client, clicks, prior, covered, preliminary) => ({
+        clientId: client.id, name: client.name, domain: 'smoke.test', property: 'sc-domain:smoke.test',
+        currentTotals: { clicks, impressions: clicks * 20, positionWeight: clicks * 160, days: covered },
+        previousTotals: { clicks: prior, impressions: prior * 20, positionWeight: prior * 160, days },
+        points: [], reason: null, reasonLabel: null, coverageLabel: covered < days ? `${covered} of ${days} days` : null,
+        preliminary: preliminary && !previous, syncWarning: null, metrics: metrics(clicks, prior), series: series(3),
+        queries: [], queriesKnown: true, queriesReason: null, changeNote: null,
+        links: { insights: '', plan: '', gsc: '' },
+    });
+    const cards = [card(clientA, 880, 1000, days, true), card(clientB, 400, 1000, days - 8, false)];
+    return {
+        range: days + 'd', currentLabel: 'Current', previousLabel: 'Previous', summary: '', rangeLine: '', buckets,
+        clientsWithData: 2, clientsConnected: 2, pairedClients: 2, settling: !previous,
+        kpis: metrics(1280, 2000), kpiSeries: series(6), cards, bingEnabled: false,
+    };
+}
+
+// Overview "Client performance" and the Clients list, light and dark at 1440 and
+// 390: a preliminary client shows its change with a visible "preliminary" label
+// at 4.5:1 or better against what is behind it; a partial window stays a dash
+// with its reason. Saved data only: the dashboard read is served from a fixture.
+async function checkChangeColumn(page, { origin, outDir }) {
+    const serve = route => route.fulfill({ json: changeFixture(new URL(route.request().url())) });
+    const dashboardRead = url => url.pathname === '/api/agency-dashboard';
+    for (const theme of ['light', 'dark']) {
+        await page.evaluate(value => localStorage.setItem('theme', value), theme);
+        for (const width of [1440, 390]) {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 980 });
+            for (const [name, path] of [['overview', '/dashboard'], ['clients', '/workspace']]) {
+                await page.route(dashboardRead, serve);
+                await page.goto(origin + path);
+                const label = page.locator('[data-change-preliminary]').first();
+                await label.waitFor();
+                const where = `${theme} ${width} ${name}`;
+                const result = await page.evaluate(() => {
+                    const el = document.querySelector('[data-change-preliminary]');
+                    const small = el.querySelector('small');
+                    const canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = 1;
+                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                    const rgba = value => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = value; ctx.fillRect(0, 0, 1, 1); const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255]; };
+                    const over = (top, bottom) => [0, 1, 2].map(i => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1);
+                    const layers = [];
+                    for (let node = small; node; node = node.parentElement) {
+                        const color = rgba(getComputedStyle(node).backgroundColor);
+                        if (color[3] > 0) layers.push(color);
+                        if (color[3] >= 1) break;
+                    }
+                    const behind = layers.reduceRight((below, layer) => over(layer, below), [255, 255, 255, 1]);
+                    const lum = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+                    const [hi, lo] = [lum(rgba(getComputedStyle(small).color)), lum(behind)].sort((x, y) => y - x);
+                    const box = small.getBoundingClientRect();
+                    const gap = document.querySelector('[data-change-gap^="Partial coverage"]');
+                    return {
+                        text: el.innerText.replace(/\s+/g, ' ').trim(),
+                        visible: box.width > 0 && box.height > 0 && getComputedStyle(small).visibility !== 'hidden',
+                        ratio: (hi + 0.05) / (lo + 0.05),
+                        // The dash itself; the reason follows in a screen-reader-only span.
+                        gap: gap && { reason: gap.getAttribute('title'), text: gap.firstChild.textContent.trim() },
+                        overflow: document.documentElement.scrollWidth - innerWidth,
+                    };
+                });
+                await page.unroute(dashboardRead, serve);
+                await page.screenshot({ path: join(outDir, `design-change-${theme}-${width}-${name}.png`) });
+                assert.match(result.text, /-12\.0%\s*· preliminary/, `${where} preliminary value and label`);
+                assert.ok(result.visible, `${where} preliminary label is visible without hover`);
+                assert.ok(result.ratio >= 4.5, `${where} preliminary label ${result.ratio.toFixed(2)}:1`);
+                assert.deepEqual(result.gap, { reason: 'Partial coverage · 20/28 days', text: '—' }, `${where} partial window stays a dash`);
+                if (width === 390) assert.ok(result.overflow <= 1, `${where} overflows ${result.overflow}px`);
+            }
+        }
+    }
+    console.log('PASS Change column: preliminary change with a visible label (>= 4.5:1, light and dark, 1440 and 390), partial window stays a dash with its reason');
+}
+
 // Owner redesign walk-through against the disposable server: opt in, visit the
 // main staff and client routes in light and dark at desktop and 390px, check the
 // neutral canvases and mobile overflow, confirm Monthly Work makes no Search
@@ -244,6 +329,7 @@ export async function checkOwnerDesign(context, { origin, outDir }) {
         }
     }
     await checkDarkCampaignContrast(page, { origin, outDir, client });
+    await checkChangeColumn(page, { origin, outDir });
     await page.setViewportSize({ width: 1440, height: 980 });
     await page.goto(origin + '/dashboard');
     await page.getByRole('button', { name: 'Operations' }).click();

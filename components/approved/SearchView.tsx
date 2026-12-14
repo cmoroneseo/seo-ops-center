@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
 import { useOrganization } from '@/components/providers/organization-provider';
-import { stats as clientStats } from './useSearch';
+import { stats as clientStats, compareChange } from './useSearch';
 import { stats, useSearch } from './usePortfolio';
 import type { ClientProject, Task } from '@/lib/types';
 import { getTasksByClient } from '@/lib/supabase/tasks';
@@ -91,7 +91,9 @@ export function SearchView({
         : stats(current?.kpis, current?.kpiSeries, prior?.kpiSeries);
     const rows = clients.map((c, i) => {
         const data = cards.get(c.id);
-        const row = data ? clientStats(data, days, previous.get(c.id))[metric] : { ...stats()[metric], status: 'No Search Console data for this client' };
+        const missing = 'No Search Console data for this client';
+        const row = data ? clientStats(data, days, previous.get(c.id))[metric]
+            : { ...stats()[metric], status: missing, change: null, changeReason: missing, preliminary: false };
         return { i, name: c.clientName, ...row };
     });
     function go(page: number, i: number) {
@@ -428,16 +430,10 @@ export function SearchView({
                                                     .sort((a, b) => {
                                                         if (!sort[0])
                                                             return sort[1] * a.name.localeCompare(b.name);
-                                                        const key = sort[0] === 1 ? 'value' : 'delta';
-                                                        const x = a[key],
-                                                            y = b[key];
-                                                        return x == null
-                                                            ? Number(y != null)
-                                                            : y == null
-                                                              ? -1
-                                                              : sort[1] * (x - y);
+                                                        const key = sort[0] === 1 ? 'value' : 'change';
+                                                        return compareChange(a[key], b[key], sort[1] < 0 ? -1 : 1);
                                                     })
-                                                    .map(({ name, i, a, value, delta, status }) => (
+                                                    .map(({ name, i, a, value, change, changeReason, preliminary }) => (
                                                         <button
                                                             key={i}
                                                             className="row client"
@@ -454,7 +450,7 @@ export function SearchView({
                                                                       ? (100 * value).toFixed(1) + '%'
                                                                       : fmt(value)}
                                                             </span>
-                                                            <Delta value={delta} position={metric === 2} reason={status} />
+                                                            <Delta value={change} position={metric === 2} reason={changeReason} preliminary={preliminary} />
                                                             <Spark a={a} reverse={metric === 2} />
                                                         </button>
                                                     ))}
