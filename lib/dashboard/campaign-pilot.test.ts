@@ -21,9 +21,11 @@ test('only open scheduled work is eligible for next milestone', () => {
 });
 
 test('stale proof remains flagged and its URL stays out of the display model', () => {
-    const result = report({ ...row, state: 'completed_verified', evidence_url: 'https://example.org/a', verified_on: '2025-01-01' });
+    const verified = { ...row, state: 'completed_verified', verified_on: '2025-01-01' };
+    const result = report({ ...verified, evidence_url: 'https://example.org/a' });
     assert.match(result.rows[0].stateLabel, /stale/);
-    assert.ok(!JSON.stringify(result).includes('example.org'));
+    assert.deepEqual(result, report({ ...verified, evidence_url: 'https://example.com/b' }));
+    assert.doesNotMatch(JSON.stringify(result), /https?:\/\//i);
 });
 
 test('reject mismatched organizations, clients and invalid states', () => {
