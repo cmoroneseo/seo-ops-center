@@ -251,6 +251,9 @@
   .ops-preview [data-ops-drawer] {border-radius: 0}
   .ops-preview [data-ops-drawer] [data-task-panel] > div {padding-inline: 14px}
   .ops-preview [data-ops-tabs] > button {padding-inline: 8px}
+  /* Work list rows: the fixed date/assignee/time columns (104+72+86px) left the
+     task title no width at 390px. Size those columns to their content instead. */
+  .ops-preview [data-seo-plan-stage-list] [data-plan-row] {grid-template-columns: 18px 22px minmax(0,1fr) auto auto auto}
 }
 @media print {
   .ops-preview:has([data-ops-builder]) :is(.approved.navigation,.approved.mast) {display:none!important}
