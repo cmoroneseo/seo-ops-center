@@ -36,8 +36,15 @@ export function inspection(label, index, count, description, select) {
         },
     };
 }
-export function Delta({ value: v, position = false }) {
-    if (v == null || !Number.isFinite(v)) return <span>—</span>;
+// reason: why there is no comparison (partial, preliminary, no previous period).
+// Shown on hover and read with the dash, so a blank never looks like a zero.
+/** @param {{ value?: number | null, position?: boolean, reason?: string | null }} props */
+export function Delta({ value: v, position = false, reason = null }) {
+    if (v == null || !Number.isFinite(v)) {
+        return reason
+            ? <span title={reason} data-change-gap={reason}>—<span className="sr-only"> {reason}</span></span>
+            : <span>—</span>;
+    }
     if (v === 0) return <span>Unchanged</span>;
     return (
         <span className={'delta ' + (v < 0 !== position ? 'down' : '')}>

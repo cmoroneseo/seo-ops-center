@@ -91,7 +91,8 @@ export function SearchView({
         : stats(current?.kpis, current?.kpiSeries, prior?.kpiSeries);
     const rows = clients.map((c, i) => {
         const data = cards.get(c.id);
-        return { i, name: c.clientName, ...(data ? clientStats(data, days, previous.get(c.id)) : stats())[metric] };
+        const row = data ? clientStats(data, days, previous.get(c.id))[metric] : { ...stats()[metric], status: 'No Search Console data for this client' };
+        return { i, name: c.clientName, ...row };
     });
     function go(page: number, i: number) {
         router.push(page === 1 ? '/workspace/' + encodeURIComponent(clients[i].id) : '/tasks');
@@ -436,7 +437,7 @@ export function SearchView({
                                                               ? -1
                                                               : sort[1] * (x - y);
                                                     })
-                                                    .map(({ name, i, a, value, delta }) => (
+                                                    .map(({ name, i, a, value, delta, status }) => (
                                                         <button
                                                             key={i}
                                                             className="row client"
@@ -453,7 +454,7 @@ export function SearchView({
                                                                       ? (100 * value).toFixed(1) + '%'
                                                                       : fmt(value)}
                                                             </span>
-                                                            <Delta value={delta} position={metric === 2} />
+                                                            <Delta value={delta} position={metric === 2} reason={status} />
                                                             <Spark a={a} reverse={metric === 2} />
                                                         </button>
                                                     ))}

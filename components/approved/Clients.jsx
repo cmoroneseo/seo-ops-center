@@ -32,16 +32,17 @@ export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, 
     const visible = (i) => !view.hidden.includes(i);
     const filtered = stats
         .filter((x) => x.name.toLowerCase().includes(view.query.trim().toLowerCase()))
-        .sort(
-            (a, b) =>
-                (view.asc ? 1 : -1) *
+        .sort((a, b) => {
+            // A missing change is not zero: those rows stay after every measured change in either direction.
+            if (view.sort === 2 && (a.delta == null || b.delta == null)) return (a.delta == null) - (b.delta == null);
+            return (view.asc ? 1 : -1) *
                 [
                     a.name.localeCompare(b.name),
                     (a.value ?? -1) - (b.value ?? -1),
                     a.delta - b.delta,
                     a.a.at(-1) - a.a[0] - (b.a.at(-1) - b.a[0]),
-                ][view.sort],
-        );
+                ][view.sort];
+        });
     return (
         <>
             <div className="listControls">
@@ -84,14 +85,14 @@ export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, 
                                 ),
                         )}
                     </div>
-                    {filtered.map(({ name, i, value, delta, a }) => (
+                    {filtered.map(({ name, i, value, delta, status, a }) => (
                         <button className="row client" key={i} onClick={() => go(1, i)}>
                             <span className="flex">
                                 <Logo c={i} />
                                 {name}
                             </span>
                             {visible(1) && <span>{fmt(value)}</span>}
-                            {visible(2) && <Delta value={delta} />}
+                            {visible(2) && <Delta value={delta} reason={status} />}
                             {visible(3) && <Spark a={a} />}
                         </button>
                     ))}
