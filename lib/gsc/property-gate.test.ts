@@ -26,7 +26,8 @@ test('integration status distinguishes no property, a selected property, and an 
 
 test('history and insights routes answer a missing property without a 400', () => {
     for (const path of [
-        '../../app/api/integrations/google/gsc/history/route.ts',
+        // The history GET handler lives in lib/gsc/history-read.ts; route.ts delegates to it.
+        './history-read.ts',
         '../../app/api/integrations/google/gsc/insights/route.ts',
     ]) {
         const source = readFileSync(new URL(path, import.meta.url), 'utf8');
