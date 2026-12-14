@@ -68,7 +68,8 @@ export async function readGscHistory(req: Request, deps: GscHistoryReadDeps): Pr
     return Response.json({
         ...body,
         savedOnly: true,
-        lastSyncedAt: connection?.last_synced_at ?? null,
+        // The connection's sync time belongs to the selected property only.
+        lastSyncedAt: property === connection?.site_url ? connection?.last_synced_at ?? null : null,
         latestDataDate: saved.length ? saved[saved.length - 1] : null,
         empty: saved.length === 0,
     });
