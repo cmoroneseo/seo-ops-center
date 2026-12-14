@@ -1,15 +1,9 @@
+import { DB_TO_APP_STATUS } from '../workspace/client-status-filter';
 import { createClient } from './client';
 import { ClientProject, ProjectStatus, EngagementModel, Tier } from '../types';
 import { actualBlogsDueToDate, targetBlogCount } from '../seo-ops-logic';
 import { logActivity } from './client-activity';
 // --- status mapping between the app's ProjectStatus and the DB's clients.status ---
-const DB_TO_APP_STATUS: Record<string, ProjectStatus> = {
-    active: 'Active',
-    inactive: 'Cancelled',
-    pending: 'Onboarding',
-    paused: 'Paused',
-    onboarding: 'Onboarding',
-};
 const APP_TO_DB_STATUS: Record<ProjectStatus, string> = {
     Active: 'active',
     Paused: 'paused',

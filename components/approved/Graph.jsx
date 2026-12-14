@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MousePointer2, Eye, ChartNoAxesColumnIncreasing as Chart, Target, Pin, PinOff } from 'lucide-react';
 const searchLabels = ['Organic clicks', 'Impressions', 'Avg. position', 'CTR'];
 export const fmt = (v) => (v == null ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: 1 }));
@@ -78,7 +78,9 @@ export function Graph({ analytics = false, stats, dates, metric: m, onMetric, pr
         max = Math.max(...values);
     const raw = (max - min || 1) / 6,
         unit = 10 ** Math.floor(Math.log10(raw)),
-        step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((v) => v * unit >= raw) * unit;
+        niceStep = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((v) => v * unit >= raw) * unit;
+    // Count labels and gridlines must refer to the same whole values.
+    const step = m < 2 ? Math.ceil(niceStep) : niceStep;
     const low = Math.floor(min / step) * step,
         rows = Math.max(1, Math.ceil((max - low) / step)),
         top = low + rows * step;

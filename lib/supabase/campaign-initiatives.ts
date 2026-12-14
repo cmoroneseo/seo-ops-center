@@ -78,7 +78,7 @@ function mapItem(row: Record<string, unknown>): InitiativeItem {
     };
 }
 
-function mapInitiative(row: Record<string, unknown>, items: InitiativeItem[]): CampaignInitiative {
+export function mapInitiative(row: Record<string, unknown>, items: InitiativeItem[]): CampaignInitiative {
     const id = text(row.id);
     const organizationId = text(row.organization_id);
     const clientId = text(row.client_id);

@@ -100,7 +100,7 @@ test('station migration seeds the pilot, enforces RPC rules atomically, and isol
     assert.ok(cleared.entered_at);
     await patch({ owner: 'Other team' }, otherOrg, otherClient);
     await move('measure', { ownerOrg: otherOrg, client: otherClient });
-    assert.equal((await readLog()).rows[2].note, 'Contract cycle already completed');
+    assert.equal((await readLog()).rows.find(row => row.client_id === pilot && row.to_station === 'review_renew')?.note, 'Contract cycle already completed');
 
     await db.exec(`reset role; set role authenticated; set test.org = '${org}'`);
     assert.deepEqual((await readState()).rows.map(row => row.client_id), [pilot]);

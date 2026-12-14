@@ -26,6 +26,7 @@ export default async function Experience({
     const access = ownerPilot(process.env, boot.session);
     if (!access) notFound();
 
+    const directoryEnabled = process.env.SEO_OPS_CLIENT_DIRECTORY === 'true';
     const org = access.organizationId;
     const db = await createUserSupabaseClient();
     const { data, error } = await db
@@ -39,6 +40,7 @@ export default async function Experience({
         return (
             <main className="p-8">
                 <p>{error ? 'Could not load clients.' : 'No active clients in this organization.'}</p>
+                {directoryEnabled && <a className="mr-4 underline" href="/experience/clients">Browse clients</a>}
                 <a href="/dashboard" className="underline">
                     Back to Classic
                 </a>
@@ -75,6 +77,7 @@ export default async function Experience({
                 <OwnerReview
                     key={client.id}
                     {...access}
+                    directoryEnabled={directoryEnabled}
                     chartsEnabled={agencyDashboardEnabled(process.env, org)}
                     clients={clients}
                     client={client}

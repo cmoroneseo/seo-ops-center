@@ -4,8 +4,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { panels, pilotHref, pilotView } from '@/lib/dashboard/pilot-view';
 import { ArrowLeft, LockKeyhole, ChevronDown } from 'lucide-react';
-import { useOrganization } from '@/components/providers/organization-provider';
-import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
+import { OwnerAccess } from './OwnerAccess';
 import { Analytics, Connections } from './Sources';
 import { Graph } from './Graph';
 import { stats, useSearch } from './useSearch';
@@ -15,6 +14,7 @@ type Props = {
     organizationId: string;
     userId: string;
     chartsEnabled: boolean;
+    directoryEnabled: boolean;
     client: Client;
     clients: Client[];
     tasks: number | null;
@@ -24,30 +24,14 @@ type Props = {
 };
 
 export function OwnerReview(props: Props) {
-    const { organization, memberships } = useOrganization();
-    const { userId, isLoading } = useCurrentMember();
-    if (isLoading)
-        return (
-            <p role="status" className="p-8">
-                Checking access…
-            </p>
-        );
-    if (
-        organization?.id !== props.organizationId ||
-        userId !== props.userId ||
-        !memberships.some(
-            (m) => m.userId === userId && m.organizationId === organization.id && m.role === 'owner',
-        )
-    )
-        return (
-            <p className="p-8">
-                Account changed. <a href="/dashboard">Return to Classic</a>
-            </p>
-        );
-    return <Review {...props} />;
+    return (
+        <OwnerAccess organizationId={props.organizationId} userId={props.userId}>
+            <Review {...props} />
+        </OwnerAccess>
+    );
 }
 
-function Review({ organizationId, chartsEnabled, client, clients, tasks, linked, deliverables, events }: Props) {
+function Review({ organizationId, chartsEnabled, directoryEnabled, client, clients, tasks, linked, deliverables, events }: Props) {
     const view = pilotView(useSearchParams());
     const { days, panel } = view;
     const [metric, select] = useState(0);
@@ -65,6 +49,7 @@ function Review({ organizationId, chartsEnabled, client, clients, tasks, linked,
                         <ArrowLeft />
                         Back to Classic
                     </a>
+                    {directoryEnabled && <a href="/experience/clients">Clients</a>}
                     <span>
                         <LockKeyhole />
                         Read-only pilot

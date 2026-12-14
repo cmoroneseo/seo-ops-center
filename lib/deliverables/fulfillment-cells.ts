@@ -1,4 +1,5 @@
-import type { DeliverableType, FulfillmentCell } from '../types';
+import { proratedQuantity } from '../seo-ops-logic';
+import type { DeliverableCommitment, DeliverableType, FulfillmentCell } from '../types';
 
 const DELIVERED_STATUSES = ['Approved', 'Published'];
 const IN_PRODUCTION_STATUSES = ['In Progress', 'Review'];
@@ -19,7 +20,7 @@ export interface FulfillmentDeliverableInput {
     dueDate?: string | null;
 }
 
-function isOverdue(deliverable: FulfillmentDeliverableInput, today: Date): boolean {
+export function isOverdue(deliverable: FulfillmentDeliverableInput, today: Date): boolean {
     if (!deliverable.dueDate || DELIVERED_STATUSES.includes(deliverable.status)) return false;
     return new Date(deliverable.dueDate) < new Date(today.toISOString().slice(0, 10));
 }
@@ -86,4 +87,20 @@ export function formatPromisedTotal(cells: Array<Pick<FulfillmentCell, 'promised
 /** Cell ratio. Unconfigured promises stay an em dash instead of borrowing the generated count. */
 export function fulfillmentCellLabel(cell: Pick<FulfillmentCell, 'delivered' | 'promised' | 'promisedConfigured'>): string {
     return `${cell.delivered}/${cell.promisedConfigured ? cell.promised : '—'}`;
+}
+
+/** Promised count for one commitment in a month, from its own dates and cadence. */
+export function commitmentExpected(commitment: Pick<DeliverableCommitment,
+    'isActive' | 'endsOn' | 'startsOn' | 'cadence' | 'totalQuantity' | 'quantityPerMonth'>, month: string): number {
+    if (!commitment.isActive && !commitment.endsOn) return 0;
+    if (commitment.cadence === 'one_time') {
+        const anchor = commitment.endsOn ?? commitment.startsOn;
+        return anchor.slice(0, 7) === month ? commitment.totalQuantity ?? 0 : 0;
+    }
+    if (commitment.cadence !== 'monthly') return 0;
+    return proratedQuantity({
+        startsOn: commitment.startsOn,
+        endsOn: commitment.endsOn,
+        quantityPerMonth: commitment.quantityPerMonth,
+    }, month);
 }

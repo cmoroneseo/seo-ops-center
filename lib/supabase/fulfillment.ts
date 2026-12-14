@@ -2,29 +2,13 @@ import { createClient } from './client';
 import { Deliverable, DeliverableCommitment, FulfillmentCell } from '../types';
 import { getCommitments } from './commitments';
 import { getDeliverables } from './deliverables';
-import { proratedQuantity } from '../seo-ops-logic';
-import { buildFulfillmentCells } from '../deliverables/fulfillment-cells';
+import { buildFulfillmentCells, commitmentExpected } from '../deliverables/fulfillment-cells';
 
 export interface FulfillmentMatrixData {
     month: string; // 'YYYY-MM'
     cells: FulfillmentCell[];
     commitments: DeliverableCommitment[];
     deliverables: Deliverable[];
-}
-
-/** Promised count for one commitment in a month, from its own dates and cadence. */
-function commitmentExpected(commitment: DeliverableCommitment, month: string): number {
-    if (!commitment.isActive && !commitment.endsOn) return 0;
-    if (commitment.cadence === 'one_time') {
-        const anchor = commitment.endsOn ?? commitment.startsOn;
-        return anchor.slice(0, 7) === month ? commitment.totalQuantity ?? 0 : 0;
-    }
-    if (commitment.cadence !== 'monthly') return 0;
-    return proratedQuantity({
-        startsOn: commitment.startsOn,
-        endsOn: commitment.endsOn,
-        quantityPerMonth: commitment.quantityPerMonth,
-    }, month);
 }
 
 /** Days remaining in a 'YYYY-MM' month from today (0 if the month is past). */

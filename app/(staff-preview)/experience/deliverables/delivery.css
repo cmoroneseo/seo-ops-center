@@ -1,0 +1,13 @@
+@scope (.approved.ownerReview.directory.deliveryPilot) {
+  .rosterFilters { grid-template-columns: minmax(0, 1fr) 240px auto; }
+  .rosterFilters button { text-align: center; background: var(--brand); color: var(--surface); font-weight: 600; }
+  h2 { margin: 24px 0 10px; font-size: 20px; font-weight: 650; overflow-wrap: anywhere; }
+  p { margin-bottom: 14px; color: var(--prototype-muted); }
+  li { grid-template-columns: 1.3fr 1fr 1fr; }
+  li a { display: flex; font-size: 14px; }
+  small strong { color: var(--ink); }
+  @media (max-width: 850px) {
+    .rosterFilters, li { grid-template-columns: minmax(0, 1fr); }
+    li { gap: 8px; padding-bottom: 14px; }
+  }
+}

@@ -18,3 +18,31 @@ The server checks the active organization, membership role and user on every pag
 2. Compare the 7- and 28-day charts for three active clients, including Ecoworkz if active. The existing agency dashboard and GA4 feature flags still apply. Compare the same dates and properties. Check a client with missing data.
 3. Check top-level task counts, Basecamp links and deliverables against Classic. Event coverage uses the newest matching snapshot among the latest 12 reports. Semrush and Basecamp use saved settings only. Refresh must not start imports, request paid rankings, send messages or push tasks.
 4. Disable `SEO_OPS_OWNER_PILOT` and redeploy to stop new pilot requests. Reload open tabs and verify the link disappears. Keep the organization preview switch off outside the sandbox.
+
+## Optional client directory
+
+The owner pilot can also expose a read-only directory at `/experience/clients`. The server requires the same verified owner and organization plus the separate exact opt-in `SEO_OPS_CLIENT_DIRECTORY=true`. Leave this unset to hide the link and return 404 on direct requests. No migration is needed.
+
+The directory reads client and manager display fields in the selected organization. As in Classic, Current includes active and onboarding clients, including legacy pending rows. All statuses also shows paused, archived and unknown statuses. My clients resolves the account manager ID first and uses legacy names only when unambiguous. Search covers name, domain and manager. Performance links appear only on active rows. The original performance switcher stays active-only.
+
+Check direct access while signed out, with the directory disabled, and with a different organization selected. Compare filtered counts with Classic. Test duplicate display names, missing ownership and a stale manager name with a valid ID. Open a client in Classic and confirm its ID. Classic retains its normal permissions. Do not exercise mutation actions during read-only QA.
+
+## Optional task review
+
+With the client directory enabled, the additional server-only switch `SEO_OPS_TASK_PILOT=true` makes Tasks available to the same verified owner at `/experience/tasks`. The directory links to each client with `?client=<id>`. The global view starts on Assigned to me and client links start on All Tasks. Explicit invalid, repeated or out-of-scope client IDs return 404. Disable the task switch to hide both entry points without affecting the directory.
+
+Compare the top-level tasks with Classic, excluding subtasks. Filter by client, assignee, status or local due date. Search task, client, assignee or linked deliverable names. Expand Details for blockers, saved status changes and the linked deliverable. Missing or mismatched links must not expose another client's data. Task and deliverable management stays in Classic. Do not edit, import or send to Basecamp during review.
+
+## Monthly deliverables
+
+Enable the server-only switch `SEO_OPS_DELIVERABLE_PILOT=true` alongside the owner pilot and client directory for `/experience/deliverables`. Disable the switch to hide the directory link and return 404 on direct navigation. The page defaults to the first client by name and the current Pacific month. Select a client and month, then choose View. Repeated or unknown client IDs and malformed months return 404.
+
+Compare the same client, month and type with the Classic fulfillment matrix. Monthly quantities are prorated. One-time quantities use the end month when present, otherwise the start month. Issued records set a minimum promise for each commitment. An em dash means no commitment was configured. Approved and Published count as delivered. Overdue uses the Pacific calendar date. Historical monthly records come from the selected month. The separate Classic History ledger retains its existing allowlist. Keep all edits in Classic outside this read-only review.
+
+## Campaign review
+
+With the owner pilot and client directory enabled, set the server-only flag `SEO_OPS_CAMPAIGN_PILOT=true` to expose `/experience/campaigns`. It defaults to the first client by name. Use View to apply a selection. Disable the flag to hide the directory link and return 404 on direct access.
+
+Compare the newest non-archived plan, start and review dates with the read-only Classic strategy page. The independent roadmap uses Classic initiative dates, priority, owner, verification rules and next milestone calculation with today's Pacific date. Missing plan and roadmap records differ from read failures. The Classic roadmap link requires the existing Campaign workspace flag. The pilot omits edits, evidence links, research, checklist detail and task generation. Keep Classic for full workflows.
+
+Use **View strategy in Classic** on a current strategy to open its read-only workspace page. Both pages select the newest non-archived plan using the same organization and client. A changed, archived or mismatched record returns 404. **Classic checklist** remains the separate monthly SEO board. Compare the strategy title, summary, dates and status, then verify the checklist and roadmap independently.

@@ -5,7 +5,7 @@ export interface ManagerIdentity { id: string; name: string; email?: string }
 export interface ManagerFilterOption { value: string; label: string; accountManagerId?: string; aliases: string[] }
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
 
-function identities(clients: ManagedClient[], members: ManagerIdentity[]): ManagerIdentity[] {
+export function identities(clients: ManagedClient[], members: ManagerIdentity[]): ManagerIdentity[] {
     const byId = new Map(members.map(member => [member.id, member]));
     for (const client of clients) {
         if (client.accountManagerId && !byId.has(client.accountManagerId)) {
