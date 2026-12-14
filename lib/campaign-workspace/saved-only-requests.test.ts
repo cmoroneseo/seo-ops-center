@@ -126,10 +126,10 @@ test('owner Overview and Results make only saved-data requests; Classic requests
     await act(async () => root.render(createElement(CampaignWorkspace, props('overview', true, 'client-a'))));
     assert.ok(history().length >= 4, 'Overview read saved Search Console history');
     assert.deepEqual(requests.filter(r => !isSavedDataRequest(r, origin)), [], 'Overview made only saved-data requests');
-    assert.match(document.body.textContent!, new RegExp(NO_SAVED_DATA.replace(/\./g, '\\.')));
+    assert.ok(document.body.textContent!.includes(NO_SAVED_DATA), 'Overview shows the no-saved-data notice');
     assert.equal(sitewideClicks(), null, 'empty saved data is not shown as zero');
     await act(async () => root.render(createElement(CampaignWorkspace, props('results', true, 'client-a'))));
-    assert.match(document.body.textContent!, new RegExp(NO_SAVED_DATA.replace(/\./g, '\\.')));
+    assert.ok(document.body.textContent!.includes(NO_SAVED_DATA), 'Results shows the no-saved-data notice');
     assert.equal(sitewideClicks(), null);
     // A second client in the redesign opens straight on Results.
     await act(async () => root.render(createElement(CampaignWorkspace, props('results', true, 'client-c'))));
