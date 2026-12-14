@@ -94,6 +94,7 @@ const pilotWork = {
 
 export function startMock({ port, appOrigin, taskWorkspace = false }) {
     // Per-run, loopback-only state for the task workspace browser test.
+    const clients = [...tables.get('clients')];
     const tasks = [];
     const deliveries = [];
     const initiative = { id: crypto.randomUUID(), title: 'Improve search coverage', priority: 2,
@@ -111,6 +112,16 @@ export function startMock({ port, appOrigin, taskWorkspace = false }) {
         }
 
         if (url.pathname === '/auth/v1/user') return send(200, user);
+        if (taskWorkspace && url.pathname === '/rest/v1/rpc/create_client_with_setup' && req.method === 'POST') {
+            let raw = '';
+            for await (const chunk of req) raw += chunk;
+            const input = JSON.parse(raw);
+            if (input.p_organization_id !== organization.id || !input.p_name || !input.p_request_id ||
+                !input.p_scope || !Array.isArray(input.p_items) || input.p_items.length !== 0) return send(400, {});
+            const id = crypto.randomUUID();
+            clients.push({ id, organization_id: organization.id, name: input.p_name, status: 'onboarding' });
+            return send(200, id);
+        }
         if (url.pathname.startsWith('/rest/v1/rpc/')) return send(200, []);
         if (!url.pathname.startsWith('/rest/v1/')) return send(404, {});
 
@@ -118,7 +129,7 @@ export function startMock({ port, appOrigin, taskWorkspace = false }) {
         const filters = Array.from(url.searchParams).filter(([, value]) => value.startsWith('eq.'));
         const workspaceTasks = taskWorkspace && table === 'tasks';
         const workspaceDeliveries = taskWorkspace && table === 'deliverables';
-        const source = workspaceTasks ? tasks : workspaceDeliveries ? deliveries
+        const source = table === 'clients' ? clients : workspaceTasks ? tasks : workspaceDeliveries ? deliveries
             : taskWorkspace && table === 'campaign_initiatives' ? [initiative] : tables.get(table) ?? [];
         const rows = source.filter(row =>
             filters.every(([column, value]) => String(row[column]) === value.slice(3)),

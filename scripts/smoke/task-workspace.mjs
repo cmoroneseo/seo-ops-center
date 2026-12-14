@@ -68,7 +68,12 @@ export async function checkTaskWorkspace(context, { origin, enabled }) {
         await page.getByText('Monthly', { exact: true }).click();
         await button('Continue').click();
         await page.getByText('Client details', { exact: true }).waitFor();
+        await page.getByLabel('Client name *').fill('Synthetic onboarding');
+        await page.getByLabel('Hours of search work per month').fill('8');
+        await button('Create client and save services').click();
+        await page.getByText('Client setup complete').waitFor();
         await page.keyboard.press('Escape');
+        await page.locator('li').getByText('Synthetic onboarding').waitFor();
         await page.locator('li').filter({ hasText: clientA.name }).getByRole('button', { name: 'Edit client' }).click();
         await page.getByRole('dialog', { name: 'Edit client' }).waitFor();
         await page.keyboard.press('Escape');
@@ -81,6 +86,10 @@ export async function checkTaskWorkspace(context, { origin, enabled }) {
         await button('Production task created').waitFor();
         await page.keyboard.press('Escape');
         await page.getByRole('link', { name: /Synthetic article/ }).waitFor();
+        await button('Edit deliverable').click();
+        await button('Task already linked').waitFor();
+        assert.ok(await button('Task already linked').isDisabled());
+        await page.keyboard.press('Escape');
         await page.getByRole('link', { name: 'Client tasks' }).click();
         await page.locator('summary').getByText('Synthetic article').waitFor();
         await page.goto(origin + '/experience/campaigns?client=' + clientA.id);

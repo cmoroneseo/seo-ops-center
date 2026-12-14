@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { openOwnerOperation } from '@/app/(staff-preview)/experience/operations';
+import { createClient } from '@/lib/supabase/client';
 import { createTask } from '@/lib/supabase/tasks';
 import { getClient } from '@/lib/supabase/clients';
 import { getDeliverable } from '@/lib/supabase/deliverables';
@@ -30,7 +31,7 @@ type Panel =
     | { kind: 'add' }
     | { kind: 'task'; client: Client; initiative: CampaignInitiative }
     | { kind: 'client'; record: ClientProject; locked: boolean }
-    | { kind: 'delivery'; client: Client; month: string; item: Deliverable | null }
+    | { kind: 'delivery'; client: Client; month: string; item: Deliverable | null; hasTask: boolean }
     | { kind: 'roadmap'; client: Client; today: string; rows: CampaignInitiative[]; selected: string | null; version: number };
 
 export function OwnerOperation(props: Props) {
@@ -66,7 +67,16 @@ export function OwnerOperation(props: Props) {
             } else if (props.area === 'deliverables') {
                 const item = props.itemId ? await getDeliverable(organizationId, props.itemId) : null;
                 if (props.itemId && (!item || item.clientId !== client.id || item.month !== props.month)) throw new Error();
-                setPanel({ kind: 'delivery', client, month: props.month, item });
+                let hasTask = false;
+                if (item) {
+                    const db = createClient();
+                    if (!db) throw new Error();
+                    const linked = await db.from('tasks').select('id').eq('organization_id', organizationId)
+                        .eq('client_id', client.id).eq('deliverable_id', item.id).limit(1);
+                    if (linked.error || !linked.data) throw new Error();
+                    hasTask = linked.data.length > 0;
+                }
+                setPanel({ kind: 'delivery', client, month: props.month, item, hasTask });
             } else {
                 const { unavailable, initiatives } = await listCampaignInitiatives(client.id);
                 if (unavailable || initiatives.some(i => i.organizationId !== organizationId || i.clientId !== client.id)) throw new Error();
@@ -104,7 +114,7 @@ export function OwnerOperation(props: Props) {
             {panel.kind === 'client' && <EditClient client={panel.record} launchDateLocked={panel.locked}
                 onClose={close} onSaved={() => router.refresh()} />}
             {panel.kind === 'delivery' && (panel.item
-                ? <EditDelivery isOpen organizationId={organizationId} deliverable={panel.item} clientName={panel.client.name}
+                ? <EditDelivery isOpen organizationId={organizationId} deliverable={panel.item} alreadyLinked={panel.hasTask} clientName={panel.client.name}
                     clientDomain={panel.client.domain} onClose={close}
                     onUpdated={item => setPanel(current => current?.kind === 'delivery' ? { ...current, item } : current)} />
                 : <CreateDelivery isOpen organizationId={organizationId} clientId={panel.client.id}

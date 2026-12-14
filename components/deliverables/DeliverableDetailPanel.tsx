@@ -27,12 +27,13 @@ interface DeliverableDetailPanelProps {
     onUpdated: (d: Deliverable) => void;
     onDeleted?: (id: string) => void;
     organizationId: string;
+    alreadyLinked?: boolean;
     clientName?: string;
     clientDomain?: string | null;
 }
 
 export function DeliverableDetailPanel({
-    deliverable, isOpen, onClose, onUpdated, onDeleted, organizationId, clientName, clientDomain,
+    deliverable, alreadyLinked = false, isOpen, onClose, onUpdated, onDeleted, organizationId, clientName, clientDomain,
 }: DeliverableDetailPanelProps) {
     const { userId } = useCurrentMember();
     const [members, setMembers] = useState<(OrganizationMember & { user: User })[]>([]);
@@ -83,6 +84,7 @@ export function DeliverableDetailPanel({
     };
 
     const handleCreateTask = async () => {
+        if (alreadyLinked || taskCreated || isCreatingTask) return;
         setIsCreatingTask(true);
         const res = await createTask({
             organizationId,
@@ -293,7 +295,7 @@ export function DeliverableDetailPanel({
                     {/* Production task shortcut */}
                     <button
                         onClick={handleCreateTask}
-                        disabled={isCreatingTask || taskCreated}
+                        disabled={alreadyLinked || isCreatingTask || taskCreated}
                         className={cn(
                             'w-full flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-all',
                             taskCreated
@@ -301,7 +303,7 @@ export function DeliverableDetailPanel({
                                 : 'border-border text-muted-foreground hover:text-foreground hover:border-primary/40',
                         )}
                     >
-                        {taskCreated
+                        {alreadyLinked ? 'Task already linked' : taskCreated
                             ? <><Check className="h-4 w-4" /> Production task created</>
                             : <><ListTodo className="h-4 w-4" /> {isCreatingTask ? 'Creating…' : 'Create production task'}</>}
                     </button>
