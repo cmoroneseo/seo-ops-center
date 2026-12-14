@@ -142,7 +142,9 @@ export function startMock({ port, appOrigin, taskWorkspace = false }) {
             if (req.method === 'POST') {
                 if (body.organization_id !== organization.id || body.client_id !== clientA.id ||
                     (workspaceTasks && body.created_by !== user.id)) return send(403, {});
-                const saved = { ...body, id: crypto.randomUUID(), parent_task_id: null, clients: { name: clientA.name } };
+                if (workspaceTasks && body.id && tasks.some(t => t.id === body.id))
+                    return send(409, { code: '23505', message: 'Duplicate task' });
+                const saved = { ...body, id: body.id ?? crypto.randomUUID(), parent_task_id: null, clients: { name: clientA.name } };
                 (workspaceTasks ? tasks : deliveries).push(saved);
                 return send(201, saved);
             }

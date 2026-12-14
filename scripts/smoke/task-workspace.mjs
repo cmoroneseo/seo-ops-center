@@ -82,8 +82,29 @@ export async function checkTaskWorkspace(context, { origin, enabled }) {
         await page.getByPlaceholder('e.g. 5 Signs Your AC Needs Repair').fill('Synthetic article');
         await button('Create Deliverable').click();
         await button('Edit deliverable').click();
-        await button('Create production task').click();
-        await button('Production task created').waitFor();
+        const other = await context.newPage();
+        other.setDefaultTimeout(8000);
+        await other.goto(page.url());
+        await other.getByRole('button', { name: 'Edit deliverable' }).click();
+        const shortcut = other.getByRole('button', { name: 'Create production task' });
+        await shortcut.waitFor();
+        // Hold the first insert until both tabs have passed the existing-link lookup.
+        const inserts = [];
+        const taskRoute = 'http://127.0.0.1:54321/rest/v1/tasks?**';
+        const race = async route => {
+            if (route.request().method() !== 'POST') return route.fallback();
+            inserts.push(route);
+            if (inserts.length === 2) await Promise.all(inserts.map(r => r.fallback()));
+        };
+        await context.route(taskRoute, race);
+        await Promise.all([button('Create production task').click(), shortcut.click()]);
+        const outcome = p => p.getByRole('button', { name: /Production task created|Task already linked/ });
+        await Promise.all([outcome(page).waitFor(), outcome(other).waitFor()]);
+        assert.deepEqual((await Promise.all([outcome(page).innerText(), outcome(other).innerText()])).sort(),
+            ['Production task created', 'Task already linked']);
+        assert.equal(inserts.length, 2);
+        await context.unroute(taskRoute, race);
+        await other.close();
         await page.keyboard.press('Escape');
         await page.getByRole('link', { name: /Synthetic article/ }).waitFor();
         await button('Edit deliverable').click();
@@ -91,7 +112,10 @@ export async function checkTaskWorkspace(context, { origin, enabled }) {
         assert.ok(await button('Task already linked').isDisabled());
         await page.keyboard.press('Escape');
         await page.getByRole('link', { name: 'Client tasks' }).click();
+        await page.waitForURL(origin + '/experience/tasks?client=' + clientA.id);
+        await page.reload();
         await page.locator('summary').getByText('Synthetic article').waitFor();
+        assert.equal(await page.locator('summary').getByText('Synthetic article').count(), 1);
         await page.goto(origin + '/experience/campaigns?client=' + clientA.id);
         await button('Add task').click();
         await title.waitFor();
