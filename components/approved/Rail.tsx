@@ -20,6 +20,9 @@ import { OrganizationSwitcher } from '@/components/organization-switcher';
 import type { ClientProject } from '@/lib/types';
 import { setDesignMode } from '@/app/(dashboard)/design-mode';
 import { Mark } from './Mark';
+import { useMyOverdueCount } from '@/lib/hooks/use-my-overdue-count';
+import { MyTasksBadge } from '@/components/dashboard/MyTasksBadge';
+import { ApprovalBadge } from '@/components/approvals-v2/Badge';
 
 export function Rail({
     clients,
@@ -38,6 +41,7 @@ export function Rail({
     const enabled = useAgencyDashboardEnabled();
     const { organization } = useOrganization();
     const { userId } = useCurrentMember();
+    const overdue = useMyOverdueCount(organization?.id, userId);
     const [more, setMore] = useState(false);
     const [stars, setStars] = useState<string[]>([]);
     const [error, setError] = useState(false);
@@ -87,7 +91,10 @@ export function Rail({
     return (
         <aside aria-label="Primary">
             <button className="brand" aria-label="SEO Ops home" onClick={() => go('/dashboard')}>
+                {/* Static SVG wordmarks; CSS shows one per theme, so next/image adds nothing. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className="wordmark" alt="SEO Ops" src="/seo-ops/logo.svg" />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className="wordmark" alt="SEO Ops" src="/seo-ops/reverse.svg" />
             </button>
             <nav>
@@ -97,10 +104,12 @@ export function Rail({
                             key={url}
                             className={selected(url) ? 'selected' : ''}
                             aria-current={selected(url) ? 'page' : undefined}
+                            aria-label={url === '/tasks' && userId && overdue ? `Tasks (${overdue} of your tasks overdue)` : undefined}
                             onClick={() => go(url)}
                         >
                             <Icon />
                             {title}
+                            {url === '/tasks' && <MyTasksBadge count={userId ? overdue : 0} />}
                         </button>
                     ),
                 )}
@@ -119,6 +128,7 @@ export function Rail({
                         ].map((l) => (
                             <button key={l.href} onClick={() => go(l.href)}>
                                 {l.label}
+                                {l.href === '/approvals' && <ApprovalBadge />}
                             </button>
                         ))}
                         <button onClick={classic}>All navigation</button>
