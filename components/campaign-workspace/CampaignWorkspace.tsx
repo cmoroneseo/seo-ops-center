@@ -73,6 +73,7 @@ export function CampaignWorkspace({
     scope,
     today: todayProp,
     monthlyBoard,
+    measureOnDemand,
 }: {
     clientName: string;
     view: CampaignView;
@@ -98,8 +99,16 @@ export function CampaignWorkspace({
      * Roadmap stays initiatives; this board is execution.
      */
     monthlyBoard?: ReactNode;
+    /**
+     * Owner redesign: read Search Console only on the views that show it.
+     * Work and Roadmap then make no history request, so opening Monthly Work
+     * cannot queue a GSC sync. Classic leaves this unset.
+     */
+    measureOnDemand?: boolean;
 }) {
     const [loaded, setLoaded] = useState<CampaignMeasurement | null>(null);
+    const measuredKey = useRef<string | null>(null);
+    const wantsMeasurement = !measureOnDemand || view === 'overview' || view === 'results';
     const [remoteInitiatives, setRemoteInitiatives] = useState<CampaignInitiative[] | null>(null);
     const [initiativeNote, setInitiativeNote] = useState<string | null>(null);
     const [selectedInitiativeId, setSelectedInitiativeId] = useState<string | null>(null);
@@ -110,7 +119,9 @@ export function CampaignWorkspace({
     const engagementRef = useRef(engagement);
     engagementRef.current = engagement;
     useEffect(() => {
-        if (snapshot || !organizationId || !clientId) return;
+        if (snapshot || !organizationId || !clientId || !wantsMeasurement) return;
+        const key = organizationId + ':' + clientId;
+        if (measuredKey.current === key) return;
         const controller = new AbortController();
         let active = true;
         setLoaded(null);
@@ -119,7 +130,9 @@ export function CampaignWorkspace({
             clientId,
             signal: controller.signal,
         }).then(result => {
-            if (active) setLoaded(result);
+            if (!active) return;
+            measuredKey.current = key;
+            setLoaded(result);
         }).catch(error => {
             if (!active || controller.signal.aborted) return;
             if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -129,7 +142,7 @@ export function CampaignWorkspace({
             active = false;
             controller.abort();
         };
-    }, [snapshot, organizationId, clientId]);
+    }, [snapshot, organizationId, clientId, wantsMeasurement]);
 
     useEffect(() => {
         if (initiatives !== undefined || !clientId) return;

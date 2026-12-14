@@ -439,6 +439,7 @@ export default function ClientDetailPage() {
                 engagement={engagementFromClient(client)}
                 view={campaignView}
                 onView={openCampaignView}
+                measureOnDemand={pilot}
                 monthlyBoard={stageListOn ? monthlyBoard : (
                     // The stage list paints its own light surface. The older checklist
                     // still uses theme tokens, so it keeps a token surface on this canvas.
