@@ -29,6 +29,7 @@ function render(
         monthlyBoard?: React.ReactNode;
         engagement?: ReturnType<typeof engagementFromClient>;
         scope?: ScopeEvidence;
+        headingFromView?: boolean;
     } = {},
 ) {
     const previous = process.env.NEXT_PUBLIC_CAMPAIGN_WORKSPACE;
@@ -45,6 +46,7 @@ function render(
             scope: extras.scope,
             today: extras.today,
             monthlyBoard: extras.monthlyBoard,
+            headingFromView: extras.headingFromView,
         }));
     } finally {
         if (previous === undefined) delete process.env.NEXT_PUBLIC_CAMPAIGN_WORKSPACE;
@@ -635,6 +637,32 @@ test('Work mounts the monthly board and leaves the other Campaign views alone', 
     assert.equal(overview.includes('data-campaign-monthly-board'), false);
     assert.match(overview, /SEO Roadmap/);
     assert.equal(overview.includes('Monthly execution'), false);
+});
+
+test('redesign: heading and breadcrumb leaf equal the selected tab label on every view', () => {
+    const board = React.createElement('div', { 'data-campaign-monthly-board': 'live' }, 'Monthly execution');
+    for (const view of ['overview', 'roadmap', 'work', 'results'] as const) {
+        const html = render(view, true, { monthlyBoard: board, headingFromView: true });
+        const selected = selectedTab(html);
+        const heading = /<h1[^>]*>([^<]*)<\/h1>/.exec(html)?.[1];
+        const crumb = /<nav aria-label="Breadcrumb"[\s\S]*?<\/ol>/.exec(html)?.[0].match(/<li[^>]*>([^<]*)<\/li>\s*<\/ol>/)?.[1];
+        assert.equal(heading, selected, `${view} heading`);
+        assert.equal(crumb, selected, `${view} breadcrumb leaf`);
+        assert.match(html, /role="tablist" aria-label="Campaign views"/, `${view} tab list name`);
+        assert.match(html, /<li[^>]*aria-current="page"[^>]*>/, `${view} breadcrumb marks the current page`);
+    }
+    assert.equal(/<h1[^>]*>([^<]*)<\/h1>/.exec(render('work', true, { monthlyBoard: board, headingFromView: true }))?.[1], 'Work');
+    const page = readFileSync(new URL('../../app/(dashboard)/workspace/[id]/page.tsx', import.meta.url), 'utf8');
+    assert.match(page, /headingFromView=\{pilot\}/, 'only the owner redesign turns it on');
+});
+
+test('classic keeps the Roadmap heading, breadcrumb and tab list name', () => {
+    for (const view of ['overview', 'roadmap', 'work', 'results'] as const) {
+        const html = render(view, true);
+        assert.match(html, /<h1[^>]*>Roadmap<\/h1>/, view);
+        assert.match(html, /role="tablist" aria-label="Roadmap"/, view);
+        assert.equal(html.includes('aria-current="page"'), false, view);
+    }
 });
 
 test('the client page mounts Campaign only behind the flag helper', () => {

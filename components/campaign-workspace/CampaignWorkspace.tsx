@@ -45,6 +45,11 @@ const VIEWS: { id: CampaignView; label: string }[] = [
     { id: 'results', label: 'Results' },
 ];
 
+/** The selected tab's label. The page heading and breadcrumb leaf follow it. */
+export function campaignViewLabel(view: CampaignView): string {
+    return VIEWS.find(item => item.id === view)?.label ?? 'Overview';
+}
+
 type InitiativePanelState =
     | { kind: 'ready'; initiatives: readonly CampaignInitiative[] }
     | { kind: 'loading' }
@@ -75,6 +80,7 @@ export function CampaignWorkspace({
     today: todayProp,
     monthlyBoard,
     measureOnDemand,
+    headingFromView,
 }: {
     clientName: string;
     view: CampaignView;
@@ -106,6 +112,11 @@ export function CampaignWorkspace({
      * cannot queue a GSC sync. Classic leaves this unset.
      */
     measureOnDemand?: boolean;
+    /**
+     * Owner redesign: the heading, breadcrumb leaf and tab list name follow the
+     * selected tab (Work says Work). Classic leaves this unset and keeps "Roadmap".
+     */
+    headingFromView?: boolean;
 }) {
     const [loaded, setLoaded] = useState<CampaignMeasurement | null>(null);
     const measuredKey = useRef<string | null>(null);
@@ -192,6 +203,7 @@ export function CampaignWorkspace({
 
     if (!campaignWorkspaceEnabled()) return null;
     const name = clientName.trim() || 'This client';
+    const viewLabel = headingFromView ? campaignViewLabel(view) : 'Roadmap';
     const measurement = snapshot ?? loaded ?? EMPTY_CAMPAIGN_MEASUREMENT;
     const profile = identity ?? campaignIdentity({});
     const work: InitiativePanelState = initiatives !== undefined
@@ -249,12 +261,12 @@ export function CampaignWorkspace({
                     <li aria-hidden="true">/</li>
                     <li className="max-w-[24rem] truncate text-[#52525b]">{name}</li>
                     <li aria-hidden="true">/</li>
-                    <li className="text-[#18181b]">Roadmap</li>
+                    <li className="text-[#18181b]" {...(headingFromView ? { 'aria-current': 'page' as const } : {})}>{viewLabel}</li>
                 </ol>
             </nav>
 
             <header className="mt-4">
-                <h1 className="text-[22px] font-bold leading-tight tracking-tight">Roadmap</h1>
+                <h1 className="text-[22px] font-bold leading-tight tracking-tight">{viewLabel}</h1>
                 <p className="mt-1 max-w-2xl text-[13px] leading-5 text-[#52525b]">{SUBTITLE[view]}</p>
                 <p className="mt-1 text-[12px] text-[#71717a]">
                     {profile.startLabel ? `Start date ${profile.startLabel}` : 'Start date not set'}
@@ -266,7 +278,7 @@ export function CampaignWorkspace({
 
             <div
                 role="tablist"
-                aria-label="Roadmap" data-ops-tabs=""
+                aria-label={headingFromView ? 'Campaign views' : 'Roadmap'} data-ops-tabs=""
                 className="mt-4 flex gap-6 border-b border-[#e4e4e7]"
                 onKeyDown={(event) => {
                     const current = VIEWS.findIndex(item => item.id === view);
