@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { ownerDesign } from '@/lib/dashboard/owner-design';
+import { OWNER_DESIGN_COOKIE, ownerDesignExperience } from '@/lib/dashboard/owner-design';
 import { Geist } from 'next/font/google';
 import './experience.css';
 import './client-experience.css';
@@ -30,15 +30,14 @@ export default async function DashboardLayout({
 }) {
     const boot = await loadDashboardBootstrap();
     const session = boot.status === 'unknown' ? null : boot.session;
-    const design = ownerDesign(process.env, session);
-    const enabled = design && (await cookies()).get('seo-owner-design')?.value === 'on';
+    const design = ownerDesignExperience(process.env, session, (await cookies()).get(OWNER_DESIGN_COOKIE)?.value);
     return (
         <>
             <BrandThemeStyle theme={session?.theme} />
             <OrganizationProvider initial={session ? { organization: session.organization, memberships: session.memberships } : null}>
                 <DashboardShell
-                    designAvailable={!!design}
-                    experience={enabled ? { organizationId: design.organizationId, cobalt: true } : null}
+                    designAvailable={design.available}
+                    experience={design.experience}
                     fontClass={geist.variable}
                     deliverablesEnabled={deliverablesTimelineEnabled()}
                     ownerAccess={ownerPilot(process.env, session)}

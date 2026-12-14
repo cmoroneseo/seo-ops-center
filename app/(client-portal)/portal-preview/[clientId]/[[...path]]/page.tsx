@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { ownerDesign } from '@/lib/dashboard/owner-design';
+import { OWNER_DESIGN_COOKIE, ownerDesignExperience } from '@/lib/dashboard/owner-design';
 import { loadDashboardBootstrap } from '@/lib/organization/load-dashboard-session';
 import { notFound, redirect } from 'next/navigation';
 import { PortalShell } from '@/components/portal/PortalShell';
@@ -28,9 +28,11 @@ export default async function ClientPreviewPage({ params }: {
     }
     const contact = access.scope;
     let pilot = false;
-    if (process.env.SEO_OPS_OWNER_DESIGN === 'true' && (await cookies()).get('seo-owner-design')?.value === 'on') {
+    const cookie = (await cookies()).get(OWNER_DESIGN_COOKIE)?.value;
+    if (process.env.SEO_OPS_OWNER_DESIGN === 'true' && cookie === 'on') {
         const boot = await loadDashboardBootstrap();
-        pilot = boot.status === 'ready' && ownerDesign(process.env, boot.session)?.organizationId === contact.organizationId;
+        const { experience } = ownerDesignExperience(process.env, boot.status === 'ready' ? boot.session : null, cookie);
+        pilot = experience?.organizationId === contact.organizationId;
     }
     const pendingCount = await countPending(contact).catch(() => null);
     const content = destination.page === 'home' ? <PortalHomeContent contact={contact} />
