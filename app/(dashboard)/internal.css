@@ -154,6 +154,16 @@
   .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="border-[#e4e4e7]"],.border-zinc-200) {border-color: var(--border)}
   .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="text-[#ec4899]"],[class~="text-[#2563eb]"],a:hover) {color: var(--ops-link)}
   .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="bg-[#18181b]"],[class~="bg-[#ec4899]"]) {background: var(--primary); color: var(--primary-foreground)}
+  .ops-preview [class~="bg-[#DB0A8B]"] {background: var(--primary); color: var(--primary-foreground)}
+  /* Classic pink accents, focus rings and chart strokes become the cobalt link colour. */
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="bg-[#fdf2f8]"]) {background-color: color-mix(in srgb, var(--ops-link) 7%, var(--card))}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="bg-[#ec4899]/15"]) {background-color: color-mix(in srgb, var(--ops-link) 15%, transparent)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="hover:bg-[#ec4899]/90"]:hover) {background: color-mix(in srgb, var(--primary) 90%, transparent)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="border-[#ec4899]"]) {border-color: var(--ops-link)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) [class~="focus-visible:ring-[#ec4899]"]:focus-visible {--tw-ring-color: var(--ops-link)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([stroke="#ec4899"]) {stroke: var(--ops-link)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([fill="#ec4899"]) {fill: var(--ops-link)}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([fill="#fbcfe8"]) {fill: color-mix(in srgb, var(--ops-link) 22%, var(--card))}
   .ops-preview [data-ops-shade], .ops-preview [data-ops-create]:is(.backdrop-blur-sm) {
     background: rgb(8 10 16 / .42);
     backdrop-filter: blur(3px);

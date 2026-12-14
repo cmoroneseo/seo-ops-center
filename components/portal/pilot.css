@@ -495,7 +495,7 @@
     .pFloat {
         position: absolute;
         top: 6px;
-        background: #151c2c;
+        background: var(--ink);
         box-shadow: 0 3px 10px #0001;
         color: var(--accentText);
         white-space: nowrap;
