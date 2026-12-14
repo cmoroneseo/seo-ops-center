@@ -46,7 +46,6 @@ function measureCampaignContrast(selectors) {
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const rgba = value => {
         ctx.clearRect(0, 0, 1, 1);
-        ctx.fillStyle = '#000';
         ctx.fillStyle = value;
         ctx.fillRect(0, 0, 1, 1);
         // ImageData is straight (unpremultiplied) sRGB, whatever syntax the computed value used.
@@ -217,7 +216,7 @@ async function checkChangeColumn(page, { origin, outDir }) {
                     const canvas = document.createElement('canvas');
                     canvas.width = canvas.height = 1;
                     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                    const rgba = value => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = value; ctx.fillRect(0, 0, 1, 1); const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255]; };
+                    const rgba = value => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = value; ctx.fillRect(0, 0, 1, 1); const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255]; };
                     const over = (top, bottom) => [0, 1, 2].map(i => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1);
                     const layers = [];
                     for (let node = small; node; node = node.parentElement) {

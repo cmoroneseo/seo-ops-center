@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { JSDOM } from 'jsdom';
 import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { compareChange, stats } from '../../components/approved/useSearch';
@@ -45,8 +46,12 @@ const clicks = (m: Model, id: string, prior?: Model) =>
 const near = (actual: number | null, expected: number) => actual != null && Math.abs(actual - expected) < 1e-9;
 const cell = (row: ReturnType<typeof clicks>) =>
     renderToStaticMarkup(createElement(Delta, { value: row.change, reason: row.changeReason, preliminary: row.preliminary }));
-/** Text a sighted reader sees: drops screen-reader-only spans and tags. */
-const visibleText = (html: string) => html.replace(/<span class="sr-only">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, '');
+/** Text a sighted reader sees: parses the markup, drops screen-reader-only elements, keeps the text. */
+const visibleText = (html: string) => {
+    const fragment = JSDOM.fragment(html);
+    for (const hidden of fragment.querySelectorAll('.sr-only')) hidden.remove();
+    return fragment.textContent ?? '';
+};
 
 test('a comparable client shows its percent change with the correct sign and no label', () => {
     const m = model([{ id: 'up', current: 120, previous: 100 }, { id: 'down', current: 75, previous: 100 }]);
