@@ -17,6 +17,7 @@ import {
     type ClientBasecampSyncResult,
 } from '../basecamp/client-sync';
 import { seoPlanPushTodolistId } from '../basecamp/plan-lists';
+import { productionTaskId } from '../tasks/production-task';
 import { taskCreateRow } from '../tasks/create-row';
 import { completedAtForLiveUrl, parseLiveUrlInput, splitLiveUrl } from '../tasks/live-url';
 import { PART_OF_OTHER_CLIENT_ERROR, partOfWrite } from '../tasks/part-of';
@@ -123,6 +124,7 @@ function rowToComment(row: any): TaskComment {
 }
 
 export type TaskInsert = {
+    productionShortcut?: boolean;
     initiativeId?: string;
     sourceMarketingPlanItemId?: string;
     organizationId: string;
@@ -401,6 +403,7 @@ export async function createTask(
     data?: Task;
     error?: string;
     basecampSync?: ClientBasecampSyncResult;
+    alreadyLinked?: boolean;
 }> {
     const supabase = createClient();
     if (!supabase) return { success: false, error: 'Supabase not initialized' };
@@ -424,8 +427,24 @@ export async function createTask(
             data = Array.isArray(result.data) ? result.data[0] : result.data;
             error = result.error;
         } else {
+            const shortcut = t.productionShortcut && t.clientId && t.deliverableId
+                ? { org: t.organizationId, client: t.clientId, delivery: t.deliverableId } : null;
+            const linked = async () => {
+                if (!shortcut) return null;
+                const existing = await supabase.from('tasks').select('*')
+                    .eq('organization_id', shortcut.org).eq('client_id', shortcut.client)
+                    .eq('deliverable_id', shortcut.delivery).limit(1);
+                if (existing.error) throw existing.error;
+                return existing.data?.[0] ? rowToTask(existing.data[0]) : null;
+            };
+            if (t.productionShortcut && !shortcut) return { success: false, error: 'Choose a client deliverable.' };
+            if (shortcut) {
+                const prior = await linked();
+                if (prior) return { success: true, data: prior, alreadyLinked: true };
+            }
             const line = t.parentTaskId ? splitLiveUrl(t.title) : null;
             const row = {
+                ...(shortcut ? { id: await productionTaskId(shortcut.org, shortcut.client, shortcut.delivery) } : {}),
                 ...taskToRow({
                     ...t,
                     ...(line ? {
@@ -436,6 +455,11 @@ export async function createTask(
                 status_history: [{ status: t.status ?? 'todo', at: new Date().toISOString(), by: t.createdBy }],
             };
             const result = await supabase.from('tasks').insert([row]).select('*, clients(name)').single();
+            if (shortcut && result.error?.code === '23505') {
+                // Re-read the scoped winner. Never replay activity or notifications.
+                const winner = await linked();
+                if (winner) return { success: true, data: winner, alreadyLinked: true };
+            }
             data = result.data;
             error = result.error;
         }

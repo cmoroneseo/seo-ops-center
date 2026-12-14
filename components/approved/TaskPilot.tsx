@@ -2,18 +2,26 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowLeft, ArrowUpRight, LockKeyhole, Search } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, LockKeyhole, Plus, Pencil, Search } from 'lucide-react';
 import { visibleTasks, type PilotTask } from '@/lib/dashboard/task-pilot';
 import { isOverdueTask, localDateKey, resolveTaskFilter, taskFilterLabels } from '@/lib/tasks/my-tasks';
 import { taskStatusLabel } from '@/lib/tasks/status-labels';
 
+type Editor = {
+    open: (client: string, id?: string) => void;
+    pending: boolean;
+    error: string;
+    created: { id: string; title: string; clientId?: string } | null;
+};
+
 type Props = {
+    editor?: Editor;
     initialClient: string;
     userId: string;
     data: { tasks: PilotTask[]; clients: { id: string; name: string }[] } | null;
 };
 
-function TaskRow({ task, today }: { task: PilotTask; today: string }) {
+function TaskRow({ task, today, editor }: { editor?: Editor; task: PilotTask; today: string }) {
     const classic = new URLSearchParams({ task: task.id, filter: 'all' });
     if (task.clientId) classic.set('client', task.clientId);
     return (
@@ -40,6 +48,10 @@ function TaskRow({ task, today }: { task: PilotTask; today: string }) {
                         <p key={i}>{taskStatusLabel(status)} · <time dateTime={at}>{new Date(at).toLocaleString()}</time></p>
                     )) : <p>No recorded changes</p>}
                     <div>
+                        {editor && <button type="button" className="editTask" aria-disabled={editor.pending}
+                            onClick={() => editor.open(task.clientId ?? '', task.id)}>
+                            <Pencil size={15} aria-hidden /> Edit task
+                        </button>}
                         <Link prefetch={false} href={'/tasks?' + classic}>Open task in Classic <ArrowUpRight /></Link>
                         {task.deliverable && task.clientId &&
                             <Link prefetch={false} href={'/workspace/' + encodeURIComponent(task.clientId) + '?tab=deliverables'}>
@@ -52,11 +64,12 @@ function TaskRow({ task, today }: { task: PilotTask; today: string }) {
     );
 }
 
-export function TaskPilot({ initialClient, userId, data }: Props) {
+export function TaskPilot({ initialClient, userId, data, editor }: Props) {
     const [client, setClient] = useState(initialClient);
     const [filter, setFilter] = useState(resolveTaskFilter(null, !!initialClient));
     const [assignee, setAssignee] = useState('');
     const [search, setSearch] = useState('');
+    const created = editor?.created;
     const tasks = data?.tasks ?? [];
     const people = new Map<string, string>();
     for (const task of tasks) task.assigneeIds.forEach((id, i) => people.set(id, task.assignees[i]));
@@ -73,15 +86,23 @@ export function TaskPilot({ initialClient, userId, data }: Props) {
             <section>
                 <div className="reviewHeader">
                     <Link href="/experience/clients" prefetch={false}><ArrowLeft /> Clients</Link>
-                    <span><LockKeyhole />Read-only pilot</span>
+                    <span><LockKeyhole />{editor ? 'Owner workspace' : 'Read-only pilot'}</span>
                 </div>
                 <div className="rosterTitle">
                     <h1>Tasks</h1>
+                    {editor && <button className="addTask" type="button" aria-disabled={editor.pending}
+                        onClick={() => editor.open(client)}><Plus size={17} aria-hidden />New task</button>}
                     <Link prefetch={false} href={client ? '/tasks?client=' + encodeURIComponent(client) : '/tasks'}>
                         Classic tasks <ArrowUpRight />
                     </Link>
                 </div>
                 {!data ? <p role="alert">Could not load tasks. Reload this page or open Classic.</p> : <>
+                    {editor?.error && <p role="alert">{editor.error}</p>}
+                    {editor?.pending && <p role="status">Opening editor…</p>}
+                    {editor && created && <p role="status" className="taskSaved">Created “{created.title}” ·{' '}
+                        <button className="editTask" aria-disabled={editor.pending}
+                            onClick={() => editor.open(created.clientId ?? '', created.id)}>Open task</button>
+                    </p>}
                     <div className="rosterFilters">
                         <label><Search /><input aria-label="Search tasks" type="search" placeholder="Task, client or deliverable"
                             value={search} onChange={e => setSearch(e.target.value)} /></label>
@@ -102,7 +123,7 @@ export function TaskPilot({ initialClient, userId, data }: Props) {
                         <span role="status">{shown.length} of {tasks.length} top-level tasks</span>
                         <button onClick={reset}>Reset filters</button>
                     </div>
-                    {shown.length ? <ul>{shown.map(task => <TaskRow key={task.id} task={task} today={today} />)}</ul>
+                    {shown.length ? <ul>{shown.map(task => <TaskRow key={task.id} task={task} today={today} editor={editor} />)}</ul>
                         : <p>{tasks.length ? 'No tasks match these filters.' : 'No tasks in this organization.'}</p>}
                 </>}
             </section>

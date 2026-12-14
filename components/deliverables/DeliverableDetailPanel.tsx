@@ -27,12 +27,13 @@ interface DeliverableDetailPanelProps {
     onUpdated: (d: Deliverable) => void;
     onDeleted?: (id: string) => void;
     organizationId: string;
+    alreadyLinked?: boolean;
     clientName?: string;
     clientDomain?: string | null;
 }
 
 export function DeliverableDetailPanel({
-    deliverable, isOpen, onClose, onUpdated, onDeleted, organizationId, clientName, clientDomain,
+    deliverable, alreadyLinked, isOpen, onClose, onUpdated, onDeleted, organizationId, clientName, clientDomain,
 }: DeliverableDetailPanelProps) {
     const { userId } = useCurrentMember();
     const [members, setMembers] = useState<(OrganizationMember & { user: User })[]>([]);
@@ -40,7 +41,7 @@ export function DeliverableDetailPanel({
     const [shipDate, setShipDate] = useState('');
     const [proofError, setProofError] = useState<string | null>(null);
     const [docUrl, setDocUrl] = useState('');
-    const [taskCreated, setTaskCreated] = useState(false);
+    const [taskCreated, setTaskCreated] = useState<'created' | 'existing' | null>(null);
     const [isCreatingTask, setIsCreatingTask] = useState(false);
     const [editingTitle, setEditingTitle] = useState(false);
     const [titleDraft, setTitleDraft] = useState('');
@@ -53,7 +54,7 @@ export function DeliverableDetailPanel({
         setDocUrl(deliverable.docUrl ?? '');
         setTitleDraft(deliverable.title);
         setEditingTitle(false);
-        setTaskCreated(false);
+        setTaskCreated(null);
         getOrganizationMembers(organizationId).then(setMembers);
     }, [isOpen, deliverable?.id, organizationId]);
 
@@ -83,6 +84,7 @@ export function DeliverableDetailPanel({
     };
 
     const handleCreateTask = async () => {
+        if (alreadyLinked || taskCreated || isCreatingTask) return;
         setIsCreatingTask(true);
         const res = await createTask({
             organizationId,
@@ -96,10 +98,12 @@ export function DeliverableDetailPanel({
             dueDate: deliverable.dueDate ?? undefined,
             assigneeIds: deliverable.assigneeId ? [deliverable.assigneeId] : [],
             deliverableId: deliverable.id,
+            productionShortcut: alreadyLinked !== undefined,
             createdBy: userId,
         });
         setIsCreatingTask(false);
-        if (res.success) setTaskCreated(true);
+        if (res.success) setTaskCreated(res.alreadyLinked ? 'existing' : 'created');
+        else setProofError(res.error ?? 'Could not create the production task.');
     };
 
     const handleDelete = async () => {
@@ -292,7 +296,7 @@ export function DeliverableDetailPanel({
                     {/* Production task shortcut */}
                     <button
                         onClick={handleCreateTask}
-                        disabled={isCreatingTask || taskCreated}
+                        disabled={alreadyLinked || isCreatingTask || !!taskCreated}
                         className={cn(
                             'w-full flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-all',
                             taskCreated
@@ -300,7 +304,7 @@ export function DeliverableDetailPanel({
                                 : 'border-border text-muted-foreground hover:text-foreground hover:border-primary/40',
                         )}
                     >
-                        {taskCreated
+                        {alreadyLinked || taskCreated === 'existing' ? 'Task already linked' : taskCreated
                             ? <><Check className="h-4 w-4" /> Production task created</>
                             : <><ListTodo className="h-4 w-4" /> {isCreatingTask ? 'Creating…' : 'Create production task'}</>}
                     </button>

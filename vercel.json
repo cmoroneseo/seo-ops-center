@@ -1,5 +1,5 @@
 {
-    "git": { "deploymentEnabled": { "codex/phase-6-chart-labels": false } },
+    "git": { "deploymentEnabled": { "codex/phase-6-chart-labels": false, "codex/phase7-owner": false } },
     "cleanUrls": true,
     "framework": "nextjs",
     "crons": [

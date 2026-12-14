@@ -1,12 +1,13 @@
 'use client';
 
+import { OwnerOperation } from './OwnerOperation';
 import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowLeft, ArrowUpRight, LockKeyhole, Search } from 'lucide-react';
 import { filterDirectory, type DirectoryClient } from '@/lib/dashboard/client-directory';
 import { DEFAULT_CLIENT_STATUS_FILTER, type ClientStatusFilter } from '@/lib/workspace/client-status-filter';
 
-export function ClientDirectory({ clients, campaignsEnabled, deliveryEnabled, tasksEnabled }: { clients: DirectoryClient[] | null; campaignsEnabled: boolean; deliveryEnabled: boolean; tasksEnabled: boolean }) {
+export function ClientDirectory({ operations, clients, campaignsEnabled, deliveryEnabled, tasksEnabled }: { operations?: { organizationId: string; userId: string } | null; clients: DirectoryClient[] | null; campaignsEnabled: boolean; deliveryEnabled: boolean; tasksEnabled: boolean }) {
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState<ClientStatusFilter>(DEFAULT_CLIENT_STATUS_FILTER);
     const [manager, setManager] = useState('');
@@ -28,10 +29,11 @@ export function ClientDirectory({ clients, campaignsEnabled, deliveryEnabled, ta
                     {campaignsEnabled && <Link href="/experience/campaigns" prefetch={false}>Campaigns</Link>}
                     {deliveryEnabled && <Link href="/experience/deliverables" prefetch={false}>Deliverables</Link>}
                     {tasksEnabled && <Link href="/experience/tasks" prefetch={false}>Tasks</Link>}
-                    <span><LockKeyhole />Read-only pilot</span>
+                    <span><LockKeyhole />{operations ? 'Owner workspace' : 'Read-only pilot'}</span>
                 </div>
                 <div className="rosterTitle">
                     <h1>Clients</h1>
+                    {operations && clients && <OwnerOperation area="clients" access={operations} />}
                     <Link href="/workspace" prefetch={false}>Classic list <ArrowUpRight size={16} /></Link>
                 </div>
                 {clients === null ? <p role="alert">Could not load clients. Reload this page or open Classic.</p> : <>
@@ -60,6 +62,7 @@ export function ClientDirectory({ clients, campaignsEnabled, deliveryEnabled, ta
                                 <span className="rosterStatus" data-status={c.status}>{c.status ?? 'Unknown'}</span>
                                 <div>{c.manager}<small>{[c.engagement, c.tier && 'Tier ' + c.tier].filter(Boolean).join(' · ')}</small></div>
                                 <div className="rosterLinks">
+                                    {operations && <OwnerOperation area="clients" clientId={c.id} access={operations} />}
                                     {c.status === 'Active' && <a href={'/experience?client=' + encodeURIComponent(c.id)}
                                         aria-label={'Performance for ' + c.name}>Performance</a>}
                                     {tasksEnabled && <Link href={'/experience/tasks?client=' + encodeURIComponent(c.id)}

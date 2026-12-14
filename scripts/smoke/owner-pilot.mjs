@@ -151,7 +151,9 @@ export async function checkPilot(context, { enabled, origin, outDir }) {
         await button('Analytics').click();
         await analyticsWeek(clientA, ['2', '1', '2']);
         await page.getByLabel('Switch client').focus();
-        await page.keyboard.press('ArrowDown');
+        // Headless macOS Chrome does not commit a native select with ArrowDown alone.
+        if (process.platform === 'darwin') await page.keyboard.type(clientB.name);
+        else await page.keyboard.press('ArrowDown');
         await analyticsWeek(clientB, ['1', '0', '1']);
         await page.reload();
         await analyticsWeek(clientB, ['1', '0', '1']);

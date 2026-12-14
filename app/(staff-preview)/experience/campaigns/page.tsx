@@ -1,3 +1,6 @@
+import { OwnerOperation } from '@/components/approved/OwnerOperation';
+import { ownerOperations } from '@/lib/dashboard/task-workspace';
+import { taskWorkspace } from '@/lib/dashboard/task-workspace';
 import { ArrowLeft, ArrowUpRight } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { Geist } from 'next/font/google';
@@ -48,6 +51,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
     if (boot.status !== 'ready') notFound();
     const access = ownerPilot(process.env, boot.session);
     if (!access) notFound();
+    const operations = ownerOperations(process.env, boot.session, 'campaigns');
     const query = await searchParams;
     const db = await createUserSupabaseClient();
     const clients = await readPages<{ id: string; name: string }>((from, to) => db.from('clients')
@@ -66,7 +70,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
                     <div className="approved ownerReview directory campaignPilot"><section>
                         <div className="reviewHeader">
                             <Link href="/experience/clients" prefetch={false}><ArrowLeft size={16} aria-hidden /> Clients</Link>
-                            <span>Read-only pilot</span>
+                            <span>{operations ? 'Owner workspace' : 'Read-only pilot'}</span>
                         </div>
                         <h1>Campaigns</h1>
                         {clients && client && <>
@@ -76,7 +80,9 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
                                 </select>
                                 <button type="submit">View</button>
                             </form>
-                            <div className="rosterCount">
+                            <div className="rosterCount flex-wrap">
+                                {taskWorkspace(process.env, boot.session) &&
+                                    <Link prefetch={false} href={'/experience/tasks?client=' + client.id}>Client tasks</Link>}
                                 <Link href={classic + 'campaign'} prefetch={false}>Classic checklist <ArrowUpRight size={16} /></Link>
                                 {campaignWorkspaceEnabled() && <Link href={classic + CAMPAIGN_WORKSPACE_TAB + '&campaignView=roadmap'} prefetch={false}>
                                     Classic roadmap <ArrowUpRight size={16} />
@@ -93,6 +99,8 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
                                     </Link>
                                 </article>}
                             <h2>Roadmap</h2>
+                            {operations && <OwnerOperation key={client.id} access={operations}
+                                area="campaigns" clientId={client.id} today={pacificToday()} />}
                             {!roadmap ? <p role="status">Roadmap unavailable.</p> : !roadmap.rows.length ? <p>No initiatives.</p> : <>
                                 <p>{roadmap.rows.length} initiatives · {roadmap.blocked} blocked</p>
                                 <p>{roadmap.next ? 'Next milestone · ' + roadmap.next.title + ' · ' + roadmap.next.dateLabel : 'No upcoming milestone.'}</p>
@@ -103,7 +111,10 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
                                             {row.purpose && <p>{row.purpose}</p>}
                                         </div>
                                         <div>{row.priorityLabel} · {row.owner}<small>{row.datesLabel}</small></div>
-                                        <strong>{row.stateLabel}</strong>
+                                        <div><strong>{row.stateLabel}</strong>
+                                            {operations && <OwnerOperation access={operations} area="campaigns"
+                                                clientId={client.id} today={pacificToday()} initiativeId={row.id} />}
+                                        </div>
                                     </li>)}
                                 </ul>
                             </>}
