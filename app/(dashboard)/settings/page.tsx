@@ -169,16 +169,16 @@ export default function SettingsPage() {
     const openCount = feedback.filter(f => f.status === 'open').length;
 
     return (
-        <div className="space-y-8 w-full min-w-0 max-w-4xl pb-12">
+        <div data-ops-page="settings" className="space-y-8 w-full min-w-0 max-w-4xl pb-12">
             <div>
                 <h2 className="text-3xl font-bold tracking-tight neon-gradient-text">Settings</h2>
                 <p className="text-muted-foreground">Manage your account, team, and preferences.</p>
             </div>
 
             {/* Tabs — feedback only visible to owners */}
-            <div className="flex max-w-full flex-wrap gap-1 bg-muted/30 p-1 rounded-lg border border-border/50 w-fit">
+            <div data-ops-tabs="" className="flex max-w-full flex-wrap gap-1 bg-muted/30 p-1 rounded-lg border border-border/50 w-fit">
                 <button
-                    onClick={() => setActiveTab('general')}
+                    aria-pressed={activeTab === 'general'} onClick={() => setActiveTab('general')}
                     className={cn(
                         'px-4 py-1.5 text-sm font-medium rounded-md transition-all',
                         activeTab === 'general' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
@@ -187,7 +187,7 @@ export default function SettingsPage() {
                     General
                 </button>
                 <button
-                    onClick={() => setActiveTab('appearance')}
+                    aria-pressed={activeTab === 'appearance'} onClick={() => setActiveTab('appearance')}
                     className={cn(
                         'flex items-center gap-2 px-4 py-1.5 text-sm font-medium rounded-md transition-all',
                         activeTab === 'appearance' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
@@ -198,7 +198,7 @@ export default function SettingsPage() {
                 </button>
                 {canMapForecast && (
                     <button
-                        onClick={() => setActiveTab('forecast')}
+                        aria-pressed={activeTab === 'forecast'} onClick={() => setActiveTab('forecast')}
                         className={cn(
                             'px-4 py-1.5 text-sm font-medium rounded-md transition-all',
                             activeTab === 'forecast' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
@@ -208,7 +208,7 @@ export default function SettingsPage() {
                     </button>
                 )}
                 <button
-                    onClick={() => setActiveTab('feedback')}
+                    aria-pressed={activeTab === 'feedback'} onClick={() => setActiveTab('feedback')}
                     className={cn(
                         'flex items-center gap-2 px-4 py-1.5 text-sm font-medium rounded-md transition-all',
                         activeTab === 'feedback' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'

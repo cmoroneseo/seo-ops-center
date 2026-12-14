@@ -70,6 +70,7 @@ export interface ClientReportModel {
     month: string;
     monthName: string;
     year: string;
+    trend?: { date: string; clicks: number | null; impressions: number | null }[];
     summary: ClientBlock[];
     detail: ClientBlock[];
     switcher: MonthChip[];
@@ -372,7 +373,7 @@ function aiSearchBlock(value: unknown): Extract<ClientBlock, { kind: 'ai_search'
     return { kind: 'ai_search', sentence };
 }
 
-export function clientReportFromSnapshot(snapshot: unknown, context?: { reports?: ReportMonthLink[] }): ClientReportModel | null {
+export function clientReportFromSnapshot(snapshot: unknown, context?: { reports?: ReportMonthLink[]; includeTrend?: boolean }): ClientReportModel | null {
     const row = record(snapshot);
     const month = text(row?.reportMonth);
     const parts = month ? monthParts(month) : null;
@@ -393,6 +394,17 @@ export function clientReportFromSnapshot(snapshot: unknown, context?: { reports?
     const domainRating = extension.domainRating ?? countFrom(ahrefs, 'domain_rating');
     const comparable = extension.comparablePrior ?? (countFrom(previous, 'impressions') != null);
     const series = Array.isArray(row.gscSeries) ? row.gscSeries : [];
+    // Keep gaps explicit. Only expose the report month's two published counts.
+    const trend = context?.includeTrend && gscConnected && series.length
+        ? Array.from({ length: new Date(Date.UTC(parts.year, parts.month, 0)).getUTCDate() }, (_, index) => {
+            const date = month + '-' + String(index + 1).padStart(2, '0');
+            const day = record(series.find(item => record(item)?.date === date));
+            return {
+                date,
+                clicks: day?.present === true && clicks != null ? finite(day.clicks) : null,
+                impressions: day?.present === true && shown != null ? finite(day.impressions) : null,
+            };
+        }) : undefined;
     const seriesFinal = series.length === 0 ? null : series.every(day => record(day)?.isIncomplete !== true);
     const final = extension.final ?? seriesFinal ?? true;
     const frozenAt = text(row.capturedAt) ?? '';
@@ -527,6 +539,7 @@ export function clientReportFromSnapshot(snapshot: unknown, context?: { reports?
         month,
         monthName: parts.name,
         year: String(parts.year),
+        ...(trend ? { trend } : {}),
         summary,
         detail,
         switcher: buildSwitcher(month, extension.partialMonths, context?.reports ?? []),

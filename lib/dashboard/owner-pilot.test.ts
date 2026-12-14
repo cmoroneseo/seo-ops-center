@@ -48,3 +48,15 @@ test('explicit invalid or out-of-scope clients cannot fall through to a differen
         assert.equal(selectedPilotClient(clients, id), null);
     assert.equal(selectedPilotClient([]), null);
 });
+
+import { ownerDesign } from './owner-design';
+test('redesigned staff routes require the exact owner and all operational dependencies', () => {
+    const flags = { ...env, SEO_OPS_OWNER_DESIGN: 'true', SEO_OPS_OPERATIONS_WORKSPACE: 'true',
+        SEO_OPS_TASK_WORKSPACE: 'true', SEO_OPS_CLIENT_DIRECTORY: 'true', SEO_OPS_TASK_PILOT: 'true',
+        SEO_OPS_DELIVERABLE_PILOT: 'true', SEO_OPS_CAMPAIGN_PILOT: 'true', NEXT_PUBLIC_CAMPAIGN_WORKSPACE: 'true' };
+    assert.deepEqual(ownerDesign(flags, session()), { userId: owner, organizationId: org });
+    for (const key of Object.keys(flags)) assert.equal(ownerDesign({ ...flags, [key]: undefined }, session()), null);
+    for (const invalid of [null, session('admin'), session('owner', other), session('owner', owner, other)]) {
+        assert.equal(ownerDesign(flags, invalid), null);
+    }
+});

@@ -1,5 +1,7 @@
 'use client';
 
+import { WorkLinks } from '@/components/dashboard/WorkLinks';
+
 import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { commentAuthor } from '@/lib/tasks/comment-author';
 import { memberChipLabel } from '@/lib/tasks/member-chip-label';
@@ -103,6 +105,7 @@ const CATEGORY_OPTIONS: { value: TaskCategory; label: string }[] = [
     { value: 'technical', label: 'Technical SEO' },
     { value: 'local', label: 'Local SEO' },
     { value: 'links', label: 'Link Building' },
+    { value: 'strategy', label: 'Strategy' },
     { value: 'reporting', label: 'Reporting' },
     { value: 'admin', label: 'Admin' },
 ];
@@ -978,10 +981,11 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
     const hoursOk = parseFloat(hoursValue) > 0;
 
     const panel = (
-                <div className="flex flex-col h-full">
+                <div data-task-panel="" className="flex flex-col h-full">
                     {/* Header */}
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-background/50 shrink-0">
                         <div className="flex items-center gap-2">
+                            <strong className="hidden ops-drawer-label">Task details</strong>
                             {saving && (
                                 <span className="text-[10px] text-muted-foreground animate-pulse">Saving…</span>
                             )}
@@ -1053,29 +1057,33 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                         {saveError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{saveError}</p>}
                         {/* Title */}
                         <div>
-                            <input
-                                type="text"
-                                disabled={saving}
-                                value={title}
-                                onChange={e => {
-                                    titleRef.current = e.target.value;
-                                    setTitle(e.target.value);
-                                }}
-                                onBlur={() => { void commitTitle(); }}
-                                onKeyDown={event => {
-                                    if (event.key !== 'Enter') return;
-                                    event.preventDefault();
-                                    void commitTitle();
-                                }}
-                                className="w-full bg-transparent border-none text-xl font-bold p-0 focus:ring-0 placeholder:text-muted-foreground"
-                                placeholder="Task title…"
-                            />
+                            <label className="ops-task-title">
+                                <span aria-hidden="true" className="hidden">{title || 'Task title…'}</span>
+                                <input
+                                    aria-label="Task title" type="text"
+                                    disabled={saving}
+                                    value={title}
+                                    onChange={e => {
+                                        titleRef.current = e.target.value;
+                                        setTitle(e.target.value);
+                                    }}
+                                    onBlur={() => { void commitTitle(); }}
+                                    onKeyDown={event => {
+                                        if (event.key !== 'Enter') return;
+                                        event.preventDefault();
+                                        void commitTitle();
+                                    }}
+                                    className="w-full bg-transparent border-none text-xl font-bold p-0 focus:ring-0 placeholder:text-muted-foreground"
+                                    placeholder="Task title…"
+                                />
+                            </label>
                             {task.clientName && (
                                 <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
                                     <Building2 className="h-3.5 w-3.5" />
                                     <span>{task.clientName}</span>
                                 </div>
                             )}
+                            <WorkLinks source="task" tags={task.tags} clientId={task.clientId} deliverableId={task.deliverableId} />
                             <LiveUrlControl
                                 url={liveUrl}
                                 category={category || task.category}
@@ -1120,7 +1128,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                         </div>
 
                         {/* Status & Priority */}
-                        <div className="grid grid-cols-2 gap-4">
+                        <div data-task-fields="" className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground" htmlFor={`${fieldId}-status`}>Status</label>
                                 <div className="relative">
@@ -1222,6 +1230,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                 {CATEGORY_OPTIONS.map(opt => (
                                     <button
                                         key={opt.value}
+                                        aria-pressed={category === opt.value}
                                         onClick={() => handleCategoryChange(category === opt.value ? '' : opt.value)}
                                         className={cn(
                                             "px-3 py-1 rounded-full text-xs font-medium transition-all border",
@@ -1770,11 +1779,11 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
 
     return (
         <>
-            {!embedded && <div className={cn("fixed inset-0 z-[110] bg-background/80 backdrop-blur-sm transition-opacity duration-300", isOpen ? "opacity-100" : "opacity-0 pointer-events-none")} onClick={closePanel} />}
+            {!embedded && <div data-ops-shade="" className={cn("fixed inset-0 z-[110] bg-background/80 backdrop-blur-sm transition-opacity duration-300", isOpen ? "opacity-100" : "opacity-0 pointer-events-none")} onClick={closePanel} />}
 
             {/* Keep the slide-over shell mounted for its transition. */}
             <div
-                inert={!embedded && !isOpen}
+                data-ops-drawer={embedded ? undefined : "task"} inert={!embedded && !isOpen}
                 className={cn(
                     embedded ? "h-full min-h-0 w-full bg-card" : "fixed inset-y-0 right-0 z-[120] w-full max-w-xl bg-card border-l border-border shadow-2xl transition-transform duration-300 ease-in-out",
                     !embedded && (isOpen ? "translate-x-0" : "translate-x-full")

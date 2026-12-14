@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientWorkLinks } from './ClientWorkLinks';
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { panels, pilotHref, pilotView } from '@/lib/dashboard/pilot-view';
@@ -13,6 +14,7 @@ type Client = { id: string; name: string };
 type Props = {
     organizationId: string;
     userId: string;
+    workLinks?: boolean;
     chartsEnabled: boolean;
     directoryEnabled: boolean;
     client: Client;
@@ -31,7 +33,7 @@ export function OwnerReview(props: Props) {
     );
 }
 
-function Review({ organizationId, chartsEnabled, directoryEnabled, client, clients, tasks, linked, deliverables, events }: Props) {
+function Review({ workLinks, organizationId, chartsEnabled, directoryEnabled, client, clients, tasks, linked, deliverables, events }: Props) {
     const view = pilotView(useSearchParams());
     const { days, panel } = view;
     const [metric, select] = useState(0);
@@ -76,6 +78,7 @@ function Review({ organizationId, chartsEnabled, directoryEnabled, client, clien
                         Open client in Classic
                     </a>
                 </div>
+                {workLinks && <ClientWorkLinks id={client.id} />}
                 <div className="sourceTabs">
                     <div className="uiChoice" role="group" aria-label="Client data">
                         {(Object.keys(panels) as (keyof typeof panels)[]).map((name) => (

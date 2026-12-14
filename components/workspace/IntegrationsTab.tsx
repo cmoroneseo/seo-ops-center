@@ -246,7 +246,7 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
     useEffect(() => {
         const setup = searchParams.get('setup');
         if (setup === 'search-console') setSelectedService('gsc');
-        else if (setup === 'ga4' || setup === 'gtm' || setup === 'ahrefs') setSelectedService(setup);
+        else if (setup === 'ga4' || setup === 'gtm' || setup === 'ahrefs' || setup === 'gbp' || setup === 'basecamp') setSelectedService(setup);
     }, [searchParams]);
 
     useEffect(() => {
@@ -981,7 +981,7 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
 
             </div>
 
-            {orgId && <SemrushProjectSettings key={orgId + ":" + clientId} organizationId={orgId} clientId={clientId} />}
+            {orgId && <div id="semrush-settings" className="scroll-mt-20"><SemrushProjectSettings key={orgId + ":" + clientId} organizationId={orgId} clientId={clientId} /></div>}
 
             <div className="rounded-xl border border-border/30 bg-muted/20 p-4 text-xs text-muted-foreground space-y-1">
                 <p className="font-medium text-foreground/60">How it works</p>

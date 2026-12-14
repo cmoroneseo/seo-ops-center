@@ -14,7 +14,10 @@ type Editor = {
     created: { id: string; title: string; clientId?: string } | null;
 };
 
+import { ClientWorkLinks } from './ClientWorkLinks';
+
 type Props = {
+    workLinks?: boolean;
     editor?: Editor;
     initialClient: string;
     userId: string;
@@ -64,7 +67,7 @@ function TaskRow({ task, today, editor }: { editor?: Editor; task: PilotTask; to
     );
 }
 
-export function TaskPilot({ initialClient, userId, data, editor }: Props) {
+export function TaskPilot({ workLinks, initialClient, userId, data, editor }: Props) {
     const [client, setClient] = useState(initialClient);
     const [filter, setFilter] = useState(resolveTaskFilter(null, !!initialClient));
     const [assignee, setAssignee] = useState('');
@@ -96,6 +99,7 @@ export function TaskPilot({ initialClient, userId, data, editor }: Props) {
                         Classic tasks <ArrowUpRight />
                     </Link>
                 </div>
+                {workLinks && client && <ClientWorkLinks id={client} current="tasks" />}
                 {!data ? <p role="alert">Could not load tasks. Reload this page or open Classic.</p> : <>
                     {editor?.error && <p role="alert">{editor.error}</p>}
                     {editor?.pending && <p role="status">Opening editor…</p>}

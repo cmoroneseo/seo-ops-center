@@ -64,6 +64,13 @@ export async function checkTaskWorkspace(context, { origin, enabled }) {
         await button('Create Task').click();
         await page.locator('summary').getByText('Mobile review').waitFor();
         await page.goto(origin + '/experience/clients');
+        await page.getByLabel('Search clients').fill(clientB.name);
+        const deliveries = page.locator('.reviewHeader').getByRole('link', {name: 'Deliverables'});
+        await deliveries.click();
+        await page.waitForURL(origin + '/experience/deliverables?client=' + clientB.id);
+        await page.getByRole('link', { name: 'Clients', exact: true }).click();
+        await page.waitForFunction(name => document.querySelector('input[type=search]')?.value === name, clientB.name);
+        await button('Reset filters').click();
         await button('New client').click();
         await page.getByText('Monthly', { exact: true }).click();
         await button('Continue').click();
@@ -130,6 +137,19 @@ export async function checkTaskWorkspace(context, { origin, enabled }) {
         await button('Add initiative').click();
         await page.getByRole('dialog').getByText('Title', { exact: true }).first().waitFor();
         await page.keyboard.press('Escape');
+        await page.goto(origin + '/dashboard');
+        await button('Open redesigned workspace').click();
+        const rail = page.locator('aside[aria-label=Primary]');
+        await rail.waitFor({state:'attached'});
+        await page.setViewportSize({ width: 1440, height: 960 });
+        await rail.getByText('Clients', {exact:true}).click();
+        await page.waitForURL(origin + '/workspace');
+        await page.goto(origin + '/workspace/' + clientB.id);
+        await button('Content').first().waitFor();
+        await page.reload();
+        await rail.getByText('Operations', {exact:true}).click();
+        await button('Back to Classic').click();
+        await button('Open redesigned workspace').waitFor();
         assert.deepEqual(errors, []);
         console.log('PASS create, edit, reload, mobile save, client forms, deliverable to task and roadmap form with mock data');
     } catch (error) {

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useApprovalBack } from './useApprovalBack';
 import { ArrowUpRight, Check, ChevronLeft, ClipboardList, LockKeyhole, PanelsTopLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { mockupPayloadSchema } from '@/lib/approvals-v2/mockup';
@@ -18,6 +19,7 @@ export function MockupReview({ data, refresh, saveReview }: {
   const [noteOpen, setNoteOpen] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewError, setReviewError] = useState('');
+  const back = useApprovalBack(data.request.client_id);
   const { request } = data;
   const item = data.items[0];
   const latest = item?.version;
@@ -48,7 +50,7 @@ export function MockupReview({ data, refresh, saveReview }: {
 
   return <div className="ar-view">
     <div className="ar-container pt-4">
-      <Link href="/approvals" className="ar-crumb"><ChevronLeft size={15} aria-hidden />Approvals</Link>
+      <Link href={back.href} className="ar-crumb"><ChevronLeft size={15} aria-hidden />{back.label}</Link>
       <header className="ar-page-header flex-wrap">
         <div>
           <h1>{request.title}</h1>

@@ -1,6 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import {useSearchParams} from 'next/navigation';
+import { SearchView } from '@/components/approved/SearchView';
+import { useClients } from '@/lib/hooks/use-clients';
+import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
+import { AgencyOverview } from '@/components/dashboard/AgencyOverview';
+import { useContext, useState, useEffect } from 'react';
 import { GlobalTaskProgress, GlobalNeedsAttention, AgencyQuickStats, GlobalUpcomingTasks, GlobalDeliverablesStats, MyTimeWidget } from '@/components/dashboard/AgencyWidgets';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { getGreetingName } from '@/lib/dashboard/greeting-name';
@@ -11,6 +16,11 @@ import { getTasks } from '@/lib/supabase/tasks';
 import { Deliverable, Task } from '@/lib/types';
 
 export default function DashboardPage() {
+    const priorities=useSearchParams().get("view")==="priorities";
+    const {clients}=useClients();
+    const pilot = useContext(ExperienceContext);
+    const [attempt, retry] = useState(0);
+    const [failed, setFailed] = useState<string>();
     const { organization } = useOrganization();
     const firstName = getGreetingName(useCurrentMember());
     const organizationId = organization?.id;
@@ -22,11 +32,12 @@ export default function DashboardPage() {
     useEffect(() => {
         if (!organizationId) return;
         let cancelled = false;
+        setFailed(undefined);
         setTasks(null);
         setDeliverables(null);
         Promise.all([
-            getDeliverables(organizationId),
-            getTasks(organizationId),
+            getDeliverables(organizationId, {throwOnError: pilot}),
+            getTasks(organizationId, {throwOnError: pilot}),
             getOrganizationMembers(organizationId).catch(() => []),
         ]).then(([nextDeliverables, nextTasks, members]) => {
             if (cancelled) return;
@@ -34,12 +45,28 @@ export default function DashboardPage() {
             setTasks(nextTasks);
             setTeamMemberCount(members.length);
             setLoadedOrganizationId(organizationId);
+        }).catch(() => {
+            if (!cancelled) setFailed(organizationId);
         });
         return () => { cancelled = true; };
-    }, [organizationId]);
+    }, [organizationId, attempt, pilot]);
+
+    if (failed && failed === organizationId) {
+        return <div role="alert" className="rounded-xl border border-border bg-card p-6">
+            <p>We couldn’t load your dashboard.</p>
+            <button className="mt-3 underline" onClick={() => retry(n => n + 1)}>Try again</button>
+        </div>;
+    }
 
     if (!organization || loadedOrganizationId !== organization.id || tasks == null || deliverables == null) {
         return <DashboardHomeSkeleton />;
+    }
+
+    if (pilot) {
+        return <><SearchView clients={clients} tasks={tasks} />
+        {!priorities&&<details className="mx-auto max-w-7xl"><summary className="cursor-pointer text-sm font-medium">Workload, deliverables and time</summary>
+        <AgencyOverview tasks={tasks} deliverables={deliverables} firstName={firstName}
+            members={teamMemberCount} upcoming={<GlobalUpcomingTasks tasks={tasks} />} time={<MyTimeWidget />} /></details>}</>;
     }
 
     return (

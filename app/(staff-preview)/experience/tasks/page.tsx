@@ -1,3 +1,4 @@
+import { ownerDesign } from '@/lib/dashboard/owner-design';
 import { notFound } from 'next/navigation';
 import { Geist } from 'next/font/google';
 import { loadDashboardBootstrap } from '@/lib/organization/load-dashboard-session';
@@ -57,7 +58,7 @@ export default async function Tasks({ searchParams }: { searchParams: Promise<{ 
             <OwnerAccess {...access}>
                 <main className={'ops-preview ops-cobalt ' + geist.variable}>
                     {workspace && data
-                        ? <OwnerTaskWorkspace key={selected} data={data} initialClient={selected} {...workspace} />
+                        ? <OwnerTaskWorkspace workLinks={!!ownerDesign(process.env, boot.session)} key={selected} data={data} initialClient={selected} {...workspace} />
                         : <TaskPilot key={selected} data={data} initialClient={selected} userId={access.userId} />}
                 </main>
             </OwnerAccess>
