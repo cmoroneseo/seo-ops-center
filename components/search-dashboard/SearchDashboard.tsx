@@ -16,6 +16,7 @@ import {
     type GscToggles,
     type SearchSource,
 } from '@/lib/search-dashboard/model';
+import type { SearchEvent } from '@/lib/search-events/model';
 import { SearchDashboardView } from './SearchDashboardView';
 
 const EMPTY_TOGGLES: GscToggles = { clicks: true, impressions: true, position: false };
@@ -47,6 +48,7 @@ export function SearchDashboard({
     const [gaToggles, setGaToggles] = useState<GaToggles>(EMPTY_GA);
     const [bingToggles, setBingToggles] = useState<BingToggles>(EMPTY_BING);
     const [section, setSection] = useState<'queries' | 'pages'>('queries');
+    const [searchEvents, setSearchEvents] = useState<SearchEvent[]>([]);
 
     useEffect(() => {
         picked.current = false;
@@ -77,6 +79,20 @@ export function SearchDashboard({
             });
         return () => controller.abort();
     }, [organizationId, clientId, windowDays]);
+
+    // Google updates and team notes for chart shading. The route answers
+    // { enabled: false } while SEARCH_EVENTS_ENABLED is off, so nothing draws.
+    useEffect(() => {
+        const controller = new AbortController();
+        setSearchEvents([]);
+        fetch(`/api/search-events?organizationId=${encodeURIComponent(organizationId)}`, { signal: controller.signal })
+            .then(response => (response.ok ? response.json() as Promise<{ enabled?: boolean; events?: SearchEvent[] }> : null))
+            .then(payload => {
+                if (!controller.signal.aborted && payload?.enabled && Array.isArray(payload.events)) setSearchEvents(payload.events);
+            })
+            .catch(() => undefined);
+        return () => controller.abort();
+    }, [organizationId]);
 
     const bingEnabled = data?.bing.enabled === true;
     const sources = visibleSources(bingEnabled);
@@ -127,6 +143,7 @@ export function SearchDashboard({
             bingSeries={bingSeries}
             onConnections={onConnections}
             embedded={embedded}
+            searchEvents={searchEvents}
         />
     );
 }

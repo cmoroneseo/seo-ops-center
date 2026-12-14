@@ -2,7 +2,7 @@
 
 import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { ReferenceLine, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
 import {
     drawsBothAxes,
     pointValue,
@@ -10,15 +10,27 @@ import {
     type ChartPoint,
     type ChartSeries,
 } from '@/lib/search-dashboard/model';
+import type { ChartEventMarker } from '@/lib/search-events/window';
+import {
+    MarkerFlag,
+    MarkerHoverCard,
+    MarkerNotes,
+    markerColor,
+    RollingPattern,
+    ROLLING_PATTERN_ID,
+} from '@/components/search-events/ChartEvents';
 
 export function DashboardChart({
     points,
     series,
     label,
+    events = [],
 }: {
     points: ChartPoint[];
     series: ChartSeries[];
     label: string;
+    /** Search events overlapping these days (internal views only). */
+    events?: ChartEventMarker[];
 }) {
     const pilot = useContext(ExperienceContext);
     const [selectedDate, selectDate] = useState<string>();
@@ -26,6 +38,7 @@ export function DashboardChart({
     const selected = points[index < 0 ? points.length - 1 : index];
     const frame = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
+    const [hover, setHover] = useState<{ id: string; x: number } | null>(null);
     useEffect(() => {
         const node = frame.current;
         if (!node) return;
@@ -39,6 +52,7 @@ export function DashboardChart({
     const left = series.find((item) => item.axis === 'left');
     const right = series.find((item) => item.axis === 'right');
     const alt = series.find((item) => item.axis === 'alt');
+    const eventAxis = left ? 'left' : right ? 'right' : 'alt';
     return (
         <div data-dual-axis={dual ? 'true' : 'false'} data-chart-label={label}>
             <ul aria-label="Chart series" className="mb-2 flex flex-wrap gap-4 text-xs">
@@ -54,14 +68,15 @@ export function DashboardChart({
                     </li>
                 ))}
             </ul>
-            <div ref={frame} className="h-56 w-full min-w-0" role="img" aria-label={label}>
+            <div ref={frame} className="relative h-56 w-full min-w-0" role="img" aria-label={label}>
                 {width > 0 ? (
                     <LineChart
                         width={width}
                         height={224}
                         data={points}
-                        margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                        margin={{ top: events.length > 0 ? 24 : 8, right: 8, left: 0, bottom: 0 }}
                     >
+                        {events.some((event) => event.ongoing) ? <RollingPattern /> : null}
                         <CartesianGrid
                             stroke="var(--border)"
                             strokeDasharray={pilot ? '3 4' : undefined}
@@ -119,6 +134,29 @@ export function DashboardChart({
                                 strokeDasharray="3 4"
                             />
                         )}
+                        {events.flatMap((event) => [
+                            event.from !== event.to ? (
+                                <ReferenceArea
+                                    key={`${event.id}-span`}
+                                    yAxisId={eventAxis}
+                                    x1={event.from}
+                                    x2={event.to}
+                                    fill={event.ongoing ? `url(#${ROLLING_PATTERN_ID})` : markerColor(event)}
+                                    fillOpacity={event.ongoing ? 1 : 0.07}
+                                    stroke="none"
+                                    ifOverflow="extendDomain"
+                                />
+                            ) : null,
+                            <ReferenceLine
+                                key={`${event.id}-line`}
+                                yAxisId={eventAxis}
+                                x={event.from}
+                                stroke={markerColor(event)}
+                                strokeDasharray={event.google ? undefined : '3 3'}
+                                ifOverflow="extendDomain"
+                                label={<MarkerFlag marker={event} onHover={setHover} />}
+                            />,
+                        ])}
                         {series.map((item) => (
                             <Line
                                 key={item.id}
@@ -134,6 +172,13 @@ export function DashboardChart({
                             />
                         ))}
                     </LineChart>
+                ) : null}
+                {hover && events.find((event) => event.id === hover.id) ? (
+                    <MarkerHoverCard
+                        marker={events.find((event) => event.id === hover.id)!}
+                        x={hover.x}
+                        width={width}
+                    />
                 ) : null}
             </div>
             {pilot && selected && (
@@ -174,6 +219,7 @@ export function DashboardChart({
                     </div>
                 </div>
             )}
+            <MarkerNotes markers={events} />
             <table className="sr-only">
                 <caption>{label}</caption>
                 <thead>

@@ -19,6 +19,8 @@ import {
     type SearchSource,
 } from '@/lib/search-dashboard/model';
 import { DashboardChart } from './DashboardChart';
+import { chartEventMarkers } from '@/lib/search-events/window';
+import type { SearchEvent } from '@/lib/search-events/model';
 import { SourceMark, SourceSwitcher } from './marks';
 
 function KpiStrip({ cells }: { cells: KpiCell[] }) {
@@ -144,6 +146,8 @@ export function SearchDashboardView(props: {
     bingSeries: ChartSeries[];
     onConnections: () => void;
     embedded?: boolean;
+    /** Google updates and team notes; empty while search events are off. */
+    searchEvents?: SearchEvent[];
 }) {
     const source = props.source;
     return (
@@ -204,6 +208,7 @@ function GscBody(props: {
     hiddenPages: number;
     showTrack: boolean;
     onConnections: () => void;
+    searchEvents?: SearchEvent[];
 }) {
     if (!props.gscConnected) {
         return <Gap label="Search Console isn’t connected." action={<ConnectButton label="Connect Search Console" onClick={props.onConnections} />} />;
@@ -221,7 +226,7 @@ function GscBody(props: {
                     <Toggle pressed={props.gscToggles.position} color="var(--chart-3)" label="Avg position" onClick={() => props.onGscToggle('position')} />
                 </div>
                 <div className="mt-4">
-                    {plotted ? <DashboardChart points={props.gscPoints} series={props.gscSeries} label="Search Console daily series" /> : <p className="text-sm text-muted-foreground">No final days in this window.</p>}
+                    {plotted ? <DashboardChart points={props.gscPoints} series={props.gscSeries} label="Search Console daily series" events={chartEventMarkers(props.searchEvents ?? [], props.gscPoints.map(point => point.date))} /> : <p className="text-sm text-muted-foreground">No final days in this window.</p>}
                 </div>
             </div>
             <div className="rounded-xl border border-border bg-card p-4">
@@ -275,6 +280,7 @@ function GaBody(props: {
     gaToggles: GaToggles;
     onGaToggle: (key: keyof GaToggles) => void;
     onConnections: () => void;
+    searchEvents?: SearchEvent[];
 }) {
     if (!props.gaConnected) {
         return <Gap label={`Google Analytics isn’t connected for ${props.clientName}.`} action={<ConnectButton label="Connect Google Analytics" onClick={props.onConnections} />} />;
@@ -295,7 +301,7 @@ function GaBody(props: {
                     <Toggle pressed={props.gaToggles.keyEvents} color={events?.color ?? '#34d399'} label="Key events" onClick={() => props.onGaToggle('keyEvents')} />
                 </div>
                 <div className="mt-4">
-                    {plotted ? <DashboardChart points={props.gaPoints} series={props.gaSeries} label="Google Analytics daily series" /> : <p className="text-sm text-muted-foreground">No final days in this window.</p>}
+                    {plotted ? <DashboardChart points={props.gaPoints} series={props.gaSeries} label="Google Analytics daily series" events={chartEventMarkers(props.searchEvents ?? [], props.gaPoints.map(point => point.date))} /> : <p className="text-sm text-muted-foreground">No final days in this window.</p>}
                 </div>
             </div>
         </>
