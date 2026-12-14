@@ -284,6 +284,10 @@ async function run() {
                     try {
                         await addSmokeSession(context);
                         await checkTaskWorkspace(context, { origin, enabled });
+                        if (enabled) {
+                            const { checkOwnerDesign } = await import('./owner-design.mjs');
+                            await checkOwnerDesign(context, { origin, outDir });
+                        }
                     } finally {
                         await context.close();
                     }
