@@ -17,7 +17,7 @@ import {
 } from '@/lib/dashboard/workflow';
 import { Progress } from './ClientNav';
 import type { ReportSectionsField } from '@/lib/reports/blocks';
-import { analyticsFor, measurementIssue } from '@/lib/dashboard/sources';
+import { analyticsFor, measurementIssue, searchComparisonGap } from '@/lib/dashboard/sources';
 import { eventSummary } from '@/lib/dashboard/events';
 import { Deck } from '../portal/CampaignDeck';
 import { Competitors, Visibility, Recommendations } from './Intelligence';
@@ -195,7 +195,8 @@ export function WorkspaceSections({
         tasks,
         create: editable ? create : undefined,
     };
-    const delta = card?.changeNote ? null : card?.metrics.clicks.change;
+    const gap = searchComparisonGap(card);
+    const delta = gap ? null : card?.metrics.clicks.change;
     const open = tasks?.filter((t) => t.status !== 'done') ?? [];
     if (error)
         return (
@@ -252,7 +253,7 @@ export function WorkspaceSections({
                     <h2>Performance summary</h2>
                     <p>
                         {delta == null
-                            ? 'No comparable click data for this period.'
+                            ? (gap ? gap + '. ' : '') + 'No comparable click data for this period.'
                             : delta === 0
                               ? 'Organic clicks were unchanged.'
                               : 'Organic clicks ' +

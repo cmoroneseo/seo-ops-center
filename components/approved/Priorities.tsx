@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { linkedWork, priorityTags } from '@/lib/dashboard/workflow';
+import { searchComparisonGap } from '@/lib/dashboard/sources';
 import { useRouter } from 'next/navigation';
 import {
     ArrowRight,
@@ -74,7 +75,7 @@ export function Priorities({
                     metric.previous == null ||
                     metric.change == null ||
                     metric.change === 0 ||
-                    card.changeNote
+                    searchComparisonGap(card)
                 )
                     return [];
                 const score = (key === 'position' ? 1 : -1) * metric.change;

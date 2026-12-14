@@ -1,6 +1,6 @@
 'use client';
 import { useState, type ReactNode } from 'react';
-import { sourceHref } from '@/lib/dashboard/sources';
+import { searchComparisonGap, sourceHref } from '@/lib/dashboard/sources';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Plus, ListChecks, FileText, Activity, TrendingDown } from 'lucide-react';
 import type { Task, ClientProject, SiteInventoryPayload, TopicalMapRecord } from '@/lib/types';
@@ -676,7 +676,7 @@ export function Recommendations({
         ['position', 'Average position'],
     ] as const) {
         const metric = card?.metrics[key];
-        if (card?.changeNote || metric?.change == null || metric.previous == null || metric.value == null)
+        if (searchComparisonGap(card) || metric?.change == null || metric.previous == null || metric.value == null)
             continue;
         const loss = metric.change * (key === 'position' ? 1 : -1);
         if (loss <= 0) continue;

@@ -4,9 +4,33 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { ClientIntegration } from '../types';
 import type { Ga4CardView } from '../agency-dashboard/ga4';
-import { analyticsStats, connection, measurementIssue, projectState } from './sources';
+import { analyticsStats, connection, measurementIssue, projectState, searchComparisonGap } from './sources';
+import { assembleDashboard } from '../agency-dashboard/portfolio';
 import { eventSummary } from './events';
 import { kentinaOctoberFixture } from '../reports/gtm-events-fixture';
+test('a partial, preliminary or short Search Console window is never reported as a click drop', () => {
+    const asOf = '2026-03-28';
+    function card(current: number | null, previous: number | null, incomplete = false) {
+        const totals = (days: number) => ({ clicks: 50, impressions: 900, positionWeight: null, days });
+        return assembleDashboard({
+            asOf, range: '28d', window: dashboardWindow('28d', asOf),
+            freshness: { latestDataDate: asOf, latestImportedAt: null, settling: false },
+            clients: [{ id: 'c', name: 'Sample', property: 'sc-domain:example.test', domain: 'example.test',
+                syncStatus: 'active', lastSyncedAt: null }],
+            aggregates: current == null ? [] : [{ clientId: 'c', current: totals(current),
+                previous: previous == null ? null : { ...totals(previous), clicks: 100 },
+                series: [], queries: [], incomplete }],
+        }).cards[0];
+    }
+    assert.equal(searchComparisonGap(card(28, 28)), null);
+    assert.equal(card(20, 28).metrics.clicks.change! < 0, true, 'the raw totals alone look like a drop');
+    assert.equal(searchComparisonGap(card(20, 28)), 'Partial coverage · 20 of 28 days');
+    assert.equal(searchComparisonGap(card(28, 28, true)), 'Preliminary data');
+    assert.equal(searchComparisonGap(card(28, 10)), 'Not enough history');
+    assert.equal(searchComparisonGap(card(28, null)), 'Previous period unavailable');
+    assert.equal(searchComparisonGap(card(null, null)), 'No Search Console measurements');
+    assert.equal(searchComparisonGap(undefined), 'No Search Console measurements');
+});
 test('integration state handles missing properties, expired grants and unsynced connections', () => {
     const row = { service: 'ga4', syncStatus: 'active' } as ClientIntegration;
     assert.equal(connection(row).synced, undefined);
