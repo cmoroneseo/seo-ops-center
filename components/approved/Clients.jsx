@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { ViewTools, SortLabel } from './controls';
+import { compareChange } from './useSearch';
 export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, changeDays }) {
     const labels = ['Client', 'Organic clicks', 'Change', 'Trend'];
     const defaults = {
@@ -32,16 +33,17 @@ export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, 
     const visible = (i) => !view.hidden.includes(i);
     const filtered = stats
         .filter((x) => x.name.toLowerCase().includes(view.query.trim().toLowerCase()))
-        .sort(
-            (a, b) =>
-                (view.asc ? 1 : -1) *
+        .sort((a, b) => {
+            // Preliminary changes sort by value with measured ones; dashes stay last.
+            if (view.sort === 2) return compareChange(a.change, b.change, view.asc ? 1 : -1);
+            return (view.asc ? 1 : -1) *
                 [
                     a.name.localeCompare(b.name),
                     (a.value ?? -1) - (b.value ?? -1),
-                    a.delta - b.delta,
+                    0,
                     a.a.at(-1) - a.a[0] - (b.a.at(-1) - b.a[0]),
-                ][view.sort],
-        );
+                ][view.sort];
+        });
     return (
         <>
             <div className="listControls">
@@ -84,14 +86,14 @@ export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, 
                                 ),
                         )}
                     </div>
-                    {filtered.map(({ name, i, value, delta, a }) => (
+                    {filtered.map(({ name, i, value, change, changeReason, preliminary, a }) => (
                         <button className="row client" key={i} onClick={() => go(1, i)}>
                             <span className="flex">
                                 <Logo c={i} />
                                 {name}
                             </span>
                             {visible(1) && <span>{fmt(value)}</span>}
-                            {visible(2) && <Delta value={delta} />}
+                            {visible(2) && <Delta value={change} reason={changeReason} preliminary={preliminary} />}
                             {visible(3) && <Spark a={a} />}
                         </button>
                     ))}

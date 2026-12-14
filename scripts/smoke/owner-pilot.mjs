@@ -15,6 +15,8 @@ function dashboard(url, settled) {
         cards: [clientA, clientB].map(({ id }, i) => ({
             clientId: id,
             currentTotals: { days },
+            // Real cards always carry the previous window from the same response.
+            previousTotals: { days },
             preliminary: !settled && !previous && i === 0,
             metrics: { clicks: { value: days * (i + 1), change: 0 } },
             series: { clicks: buckets.map(() => i + 1) },
