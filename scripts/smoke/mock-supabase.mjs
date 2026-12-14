@@ -95,6 +95,9 @@ const pilotWork = {
 export function startMock({ port, appOrigin, taskWorkspace = false }) {
     // Per-run, loopback-only state for the task workspace browser test.
     const tasks = [];
+    const deliveries = [];
+    const initiative = { id: crypto.randomUUID(), title: 'Improve search coverage', priority: 2,
+        client_id: clientA.id, organization_id: organization.id, state: 'in_progress' };
     return createServer(async (req, res) => {
         const url = new URL(req.url, 'http://127.0.0.1');
         res.setHeader('access-control-allow-origin', appOrigin);
@@ -114,18 +117,22 @@ export function startMock({ port, appOrigin, taskWorkspace = false }) {
         const table = url.pathname.slice('/rest/v1/'.length);
         const filters = Array.from(url.searchParams).filter(([, value]) => value.startsWith('eq.'));
         const workspaceTasks = taskWorkspace && table === 'tasks';
-        const rows = (workspaceTasks ? tasks : tables.get(table) ?? []).filter(row =>
+        const workspaceDeliveries = taskWorkspace && table === 'deliverables';
+        const source = workspaceTasks ? tasks : workspaceDeliveries ? deliveries
+            : taskWorkspace && table === 'campaign_initiatives' ? [initiative] : tables.get(table) ?? [];
+        const rows = source.filter(row =>
             filters.every(([column, value]) => String(row[column]) === value.slice(3)),
         );
-        if (workspaceTasks && ['POST', 'PATCH'].includes(req.method)) {
+        if ((workspaceTasks || workspaceDeliveries) && ['POST', 'PATCH'].includes(req.method)) {
             let raw = '';
             for await (const chunk of req) raw += chunk;
-            const [body] = [JSON.parse(raw)].flat();
+            const parsed = JSON.parse(raw);
+            const body = Array.isArray(parsed) ? parsed[0] : parsed;
             if (req.method === 'POST') {
                 if (body.organization_id !== organization.id || body.client_id !== clientA.id ||
-                    body.created_by !== user.id) return send(403, {});
+                    (workspaceTasks && body.created_by !== user.id)) return send(403, {});
                 const saved = { ...body, id: crypto.randomUUID(), parent_task_id: null, clients: { name: clientA.name } };
-                tasks.push(saved);
+                (workspaceTasks ? tasks : deliveries).push(saved);
                 return send(201, saved);
             }
             if (rows.length !== 1 || url.searchParams.get('id') !== 'eq.' + rows[0].id) return send(404, {});

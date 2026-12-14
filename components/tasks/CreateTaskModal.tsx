@@ -44,6 +44,7 @@ interface CreateTaskModalProps {
     /** Pre-fill these when opened from a client context */
     defaultClientId?: string;
     defaultClientName?: string;
+    linkedInitiative?: string;
     defaultProjectId?: string;
     /** Pre-fill due date (e.g., when clicking a calendar cell) */
     defaultDueDate?: string;
@@ -101,6 +102,7 @@ export function CreateTaskModal({
     currentUserId,
     defaultClientId,
     defaultClientName,
+    linkedInitiative,
     defaultProjectId,
     defaultDueDate,
     defaultTitle,
@@ -575,6 +577,7 @@ export function CreateTaskModal({
                                 <label htmlFor="create-task-client" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client</label>
                                 <select
                                     id="create-task-client"
+                                    disabled={!!linkedInitiative}
                                     value={selectedClientId}
                                     onChange={e => changeClient(e.target.value)}
                                     className="w-full mt-1 p-2 rounded-lg border border-border bg-muted/30 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
@@ -585,6 +588,7 @@ export function CreateTaskModal({
                                     )}
                                     {clients.map(client => <option key={client.id} value={client.id}>{client.clientName}</option>)}
                                 </select>
+                                {linkedInitiative && <p className="mt-1 text-xs text-muted-foreground">Part of · {linkedInitiative}</p>}
                             </div>
                         )}
 

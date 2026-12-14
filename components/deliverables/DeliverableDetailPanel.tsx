@@ -100,6 +100,7 @@ export function DeliverableDetailPanel({
         });
         setIsCreatingTask(false);
         if (res.success) setTaskCreated(true);
+        else setProofError(res.error ?? 'Could not create the production task.');
     };
 
     const handleDelete = async () => {

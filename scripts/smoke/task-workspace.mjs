@@ -13,7 +13,7 @@ export async function checkTaskWorkspace(context, { origin, enabled }) {
             errors.push('Unexpected provider request ' + url.pathname);
             return route.abort();
         }
-        return route.continue();
+        return route.fallback();
     });
     const button = name => page.getByRole('button', { name, exact: true });
     try {
@@ -25,6 +25,14 @@ export async function checkTaskWorkspace(context, { origin, enabled }) {
             console.log('PASS task workspace rollback retains read-only list');
             return;
         }
+        async function cancelByKeyboard() {
+            await button('New task').focus();
+            await page.keyboard.press('Enter');
+            await button('Cancel').focus();
+            await page.keyboard.press('Enter');
+            await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'New task');
+        }
+        await cancelByKeyboard();
         await button('New task').click();
         const title = page.getByPlaceholder('Task title…');
         await title.waitFor();
@@ -49,8 +57,48 @@ export async function checkTaskWorkspace(context, { origin, enabled }) {
         await title.waitFor();
         assert.equal(await page.locator('#create-task-client').inputValue(), clientB.id);
         await button('Cancel').click();
+        await cancelByKeyboard();
+        await page.getByLabel('Client', { exact: true }).selectOption(clientA.id);
+        await button('New task').click();
+        await title.fill('Mobile review');
+        await button('Create Task').click();
+        await page.locator('summary').getByText('Mobile review').waitFor();
+        await page.goto(origin + '/experience/clients');
+        await button('New client').click();
+        await page.getByText('Monthly', { exact: true }).click();
+        await button('Continue').click();
+        await page.getByText('Client details', { exact: true }).waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('li').filter({ hasText: clientA.name }).getByRole('button', { name: 'Edit client' }).click();
+        await page.getByRole('dialog', { name: 'Edit client' }).waitFor();
+        await page.keyboard.press('Escape');
+        await page.goto(origin + '/experience/deliverables?client=' + clientA.id);
+        await button('New deliverable').click();
+        await page.getByPlaceholder('e.g. 5 Signs Your AC Needs Repair').fill('Synthetic article');
+        await button('Create Deliverable').click();
+        await button('Edit deliverable').click();
+        await button('Create production task').click();
+        await button('Production task created').waitFor();
+        await page.keyboard.press('Escape');
+        await page.getByRole('link', { name: /Synthetic article/ }).waitFor();
+        await page.getByRole('link', { name: 'Client tasks' }).click();
+        await page.locator('summary').getByText('Synthetic article').waitFor();
+        await page.goto(origin + '/experience/campaigns?client=' + clientA.id);
+        await button('Add task').click();
+        await title.waitFor();
+        assert.equal(await page.locator('#create-task-client').isDisabled(), true);
+        const submitted = page.waitForRequest(req => new URL(req.url()).pathname === '/rest/v1/tasks' && req.method() === 'POST');
+        await button('Create Task').click();
+        const [task] = (await submitted).postDataJSON();
+        assert.ok(task.initiative_id);
+        assert.equal(task.client_id, clientA.id);
+        await page.getByText('Task linked to initiative').waitFor();
+        await button('Manage roadmap').click();
+        await button('Add initiative').click();
+        await page.getByRole('dialog').getByText('Title', { exact: true }).first().waitFor();
+        await page.keyboard.press('Escape');
         assert.deepEqual(errors, []);
-        console.log('PASS create, edit, reload, mobile switching and cancel with mock data');
+        console.log('PASS create, edit, reload, mobile save, client forms, deliverable to task and roadmap form with mock data');
     } catch (error) {
         console.error(errors, (await page.locator('body').innerText()).slice(-850));
         throw error;

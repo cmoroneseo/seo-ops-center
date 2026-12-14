@@ -11,7 +11,6 @@ import { ToastGateProvider } from '@/components/providers/toast-gate';
 import { FloatingTimer } from '@/components/timer/FloatingTimer';
 import { useClients } from '@/lib/hooks/use-clients';
 import { TASK_DATA_CHANGED_EVENT } from '@/lib/tasks/my-tasks';
-import { createClient } from '@/lib/supabase/client';
 import type { Task } from '@/lib/types';
 
 type Props = Omit<ComponentProps<typeof TaskPilot>, 'editor'> & { organizationId: string };
@@ -19,18 +18,6 @@ type Editor = { kind: 'create'; clientId: string } | { kind: 'edit'; task: Task 
 
 export function OwnerTaskWorkspace({ organizationId, userId, data, initialClient }: Props) {
     const router = useRouter();
-    const [expired, setExpired] = useState(false);
-    useEffect(() => {
-        const db = createClient();
-        if (!db) {
-            setExpired(true);
-            return;
-        }
-        const { data: { subscription } } = db.auth.onAuthStateChange((_event: string, session: { user: { id: string } } | null) => {
-            if (session?.user.id !== userId) setExpired(true);
-        });
-        return () => subscription.unsubscribe();
-    }, [userId]);
     const [editor, setEditor] = useState<Editor | null>(null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
@@ -42,8 +29,6 @@ export function OwnerTaskWorkspace({ organizationId, userId, data, initialClient
         window.addEventListener(TASK_DATA_CHANGED_EVENT, refresh);
         return () => window.removeEventListener(TASK_DATA_CHANGED_EVENT, refresh);
     }, [refresh]);
-
-    if (expired) return <p role="alert" className="p-8">Account changed. <a href="/dashboard">Return to Classic</a></p>;
 
     async function open(client: string, id?: string) {
         if (pending || editor) return;
@@ -69,7 +54,11 @@ export function OwnerTaskWorkspace({ organizationId, userId, data, initialClient
     function close() {
         if (editor?.kind === 'edit') refresh();
         setEditor(null);
-        trigger.current?.focus();
+        const opener = trigger.current;
+        requestAnimationFrame(() => {
+            if (opener?.isConnected) opener.focus({ preventScroll: true });
+            else document.querySelector<HTMLButtonElement>('.taskPilot .addTask')?.focus();
+        });
     }
 
     const options = data?.clients.map(c => ({ id: c.id, clientName: c.name })) ?? [];

@@ -64,7 +64,23 @@ test('read-only fallback, client switching, edit target and reopening a filtered
     assert.deepEqual(calls, [['a'], ['b'], ['b', 'task'], ['a', 'new']]);
     await act(async () => root.render(createElement(TaskPilot, { ...props,
         editor: { ...editor, pending: true, error: 'Access changed' } })));
-    assert.equal(button('New task')!.disabled, true);
-    assert.equal(button('Edit task')!.disabled, true);
+    assert.equal(button('New task')!.getAttribute('aria-disabled'), 'true');
+    assert.equal(button('Edit task')!.getAttribute('aria-disabled'), 'true');
     assert.equal(document.querySelector('[role=alert]')?.textContent, 'Access changed');
+});
+
+test('operations require the owner workspace and each area’s switches', async () => {
+    const { ownerOperations } = await import('./task-workspace');
+    const all = { ...env, SEO_OPS_OPERATIONS_WORKSPACE: 'true', SEO_OPS_DELIVERABLE_PILOT: 'true',
+        SEO_OPS_CAMPAIGN_PILOT: 'true', NEXT_PUBLIC_CAMPAIGN_WORKSPACE: 'true' };
+    for (const area of ['clients', 'deliverables', 'campaigns'] as const) {
+        assert.deepEqual(ownerOperations(all, session(), area), { organizationId: org, userId: owner });
+        assert.equal(ownerOperations(env, session(), area), null);
+        assert.equal(ownerOperations(all, session(org), area), null);
+        assert.equal(ownerOperations(all, session(owner, 'admin'), area), null);
+        assert.equal(ownerOperations({ ...all, SEO_OPS_TASK_WORKSPACE: 'false' }, session(), area), null);
+    }
+    assert.equal(ownerOperations({ ...all, SEO_OPS_DELIVERABLE_PILOT: 'false' }, session(), 'deliverables'), null);
+    for (const key of ['NEXT_PUBLIC_CAMPAIGN_WORKSPACE', 'SEO_OPS_CAMPAIGN_PILOT'])
+        assert.equal(ownerOperations({ ...all, [key]: 'false' }, session(), 'campaigns'), null);
 });

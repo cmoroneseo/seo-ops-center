@@ -48,7 +48,7 @@ function TaskRow({ task, today, editor }: { editor?: Editor; task: PilotTask; to
                         <p key={i}>{taskStatusLabel(status)} · <time dateTime={at}>{new Date(at).toLocaleString()}</time></p>
                     )) : <p>No recorded changes</p>}
                     <div>
-                        {editor && <button type="button" className="editTask" disabled={editor.pending}
+                        {editor && <button type="button" className="editTask" aria-disabled={editor.pending}
                             onClick={() => editor.open(task.clientId ?? '', task.id)}>
                             <Pencil size={15} aria-hidden /> Edit task
                         </button>}
@@ -90,7 +90,7 @@ export function TaskPilot({ initialClient, userId, data, editor }: Props) {
                 </div>
                 <div className="rosterTitle">
                     <h1>Tasks</h1>
-                    {editor && <button className="addTask" type="button" disabled={editor.pending}
+                    {editor && <button className="addTask" type="button" aria-disabled={editor.pending}
                         onClick={() => editor.open(client)}><Plus size={17} aria-hidden />New task</button>}
                     <Link prefetch={false} href={client ? '/tasks?client=' + encodeURIComponent(client) : '/tasks'}>
                         Classic tasks <ArrowUpRight />
@@ -100,7 +100,7 @@ export function TaskPilot({ initialClient, userId, data, editor }: Props) {
                     {editor?.error && <p role="alert">{editor.error}</p>}
                     {editor?.pending && <p role="status">Opening editor…</p>}
                     {editor && created && <p role="status" className="taskSaved">Created “{created.title}” ·{' '}
-                        <button className="editTask" disabled={editor.pending}
+                        <button className="editTask" aria-disabled={editor.pending}
                             onClick={() => editor.open(created.clientId ?? '', created.id)}>Open task</button>
                     </p>}
                     <div className="rosterFilters">

@@ -1,3 +1,5 @@
+import { OwnerOperation } from '@/components/approved/OwnerOperation';
+import { ownerOperations } from '@/lib/dashboard/task-workspace';
 import { taskWorkspace } from '@/lib/dashboard/task-workspace';
 import { ArrowLeft, ArrowUpRight } from 'lucide-react';
 import { notFound } from 'next/navigation';
@@ -48,6 +50,7 @@ export default async function Deliverables({ searchParams }: { searchParams: Pro
     if (boot.status !== 'ready') notFound();
     const access = ownerPilot(process.env, boot.session);
     if (!access) notFound();
+    const operations = ownerOperations(process.env, boot.session, 'deliverables');
     const query = await searchParams;
     const today = pacificToday();
     const month = deliveryMonth(query.month, today);
@@ -67,7 +70,7 @@ export default async function Deliverables({ searchParams }: { searchParams: Pro
                     <div className="approved ownerReview directory deliveryPilot"><section>
                         <div className="reviewHeader">
                             <Link href="/experience/clients" prefetch={false}><ArrowLeft size={16} aria-hidden /> Clients</Link>
-                            <span>Read-only pilot</span>
+                            <span>{operations ? 'Owner workspace' : 'Read-only pilot'}</span>
                         </div>
                         <h1>Deliverables</h1>
                         {clients && client && <>
@@ -88,6 +91,8 @@ export default async function Deliverables({ searchParams }: { searchParams: Pro
                         </>}
                         {!report ? <p role="status">{clients?.length === 0 ? 'No clients.' : 'Deliverables unavailable.'}</p> : <>
                             <h2>{client?.name} · {month}</h2>
+                            {operations && client && <OwnerOperation key={client.id + month} access={operations}
+                                area="deliverables" clientId={client.id} month={month} />}
                             <p>{formatPromisedTotal(report.cells)} promised · {report.items.length} generated · {report.items.filter(i => i.overdue).length} overdue</p>
                             {report.cells.length > 0 && <ul aria-label="Fulfillment">
                                 {report.cells.map(cell => <li key={cell.type}>
@@ -104,7 +109,9 @@ export default async function Deliverables({ searchParams }: { searchParams: Pro
                             <h2>Delivery records</h2>
                             {!report.items.length ? <p>No records for this month.</p> : <ul aria-label="Delivery records">
                                 {report.items.map(item => <li key={item.id}>
-                                    <div><strong>{item.title}</strong><small>{item.type} · {report.commitments.find(c => c.id === item.commitmentId)?.title ?? 'No matching commitment'}</small></div>
+                                    <div>{operations && client && <OwnerOperation access={operations} area="deliverables"
+                                        clientId={client.id} month={month} itemId={item.id} />}
+                                        <strong>{item.title}</strong><small>{item.type} · {report.commitments.find(c => c.id === item.commitmentId)?.title ?? 'No matching commitment'}</small></div>
                                     <div>{item.status}<small>{item.dueDate ? 'Due ' + item.dueDate : 'No due date'} {item.overdue && <strong>· Overdue</strong>}</small></div>
                                     <div>{item.tasks.length ? item.tasks.map(task =>
                                         <Link key={task.id} prefetch={false} href={'/tasks?task=' + task.id + '&filter=all&client=' + client?.id}>

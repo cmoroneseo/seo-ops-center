@@ -1,3 +1,4 @@
+import { ownerOperations } from '@/lib/dashboard/task-workspace';
 import { notFound } from 'next/navigation';
 import { Geist } from 'next/font/google';
 import { loadDashboardBootstrap } from '@/lib/organization/load-dashboard-session';
@@ -39,12 +40,13 @@ export default async function Clients() {
     if (boot.status !== 'ready') notFound();
     const access = ownerPilot(process.env, boot.session);
     if (!access) notFound();
+    const operations = ownerOperations(process.env, boot.session, 'clients');
     const clients = await loadClients(access.organizationId, access.userId).catch(() => null);
     return (
         <OrganizationProvider initial={{ organization: boot.session.organization, memberships: boot.session.memberships }}>
             <OwnerAccess {...access}>
                 <main className={'ops-preview ops-cobalt ' + geist.variable}>
-                    <ClientDirectory clients={clients}
+                    <ClientDirectory clients={clients} operations={operations}
                         campaignsEnabled={process.env.SEO_OPS_CAMPAIGN_PILOT === 'true'} deliveryEnabled={process.env.SEO_OPS_DELIVERABLE_PILOT === 'true'} tasksEnabled={process.env.SEO_OPS_TASK_PILOT === 'true'} />
                 </main>
             </OwnerAccess>

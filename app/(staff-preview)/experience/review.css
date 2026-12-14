@@ -45,3 +45,15 @@
     .title .push { display: none; }
   }
 }
+
+@scope (.approved.ownerReview) {
+  .ownerOperation {
+    min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px;
+    border-radius: 10px; background: var(--tint); color: var(--brand);
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .ownerOperation:hover { box-shadow: inset 0 0 0 1px currentColor; }
+  .ownerOperation[aria-disabled=true] { opacity: .65; cursor: wait; }
+  .rosterLinks:has(.ownerOperation), .rosterTitle:has(.ownerOperation) { flex-wrap: wrap; }
+  .rosterTitle:has(.ownerOperation) h1 { margin-right: auto; }
+}
