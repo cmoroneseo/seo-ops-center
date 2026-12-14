@@ -153,10 +153,13 @@ test('savedOnly=1 never queues a sync or calls Google, and returns saved rows wi
 });
 
 test('savedOnly=1 for another property does not borrow the selected property\'s sync time', async () => {
-    const h = harness({ lastSyncedAt: '2026-11-05T10:00:00Z' });
-    const body = await (await readGscHistory(new Request(url({ savedOnly: '1', property: 'sc-domain:other.com' })), h.deps)).json();
-    assert.equal(body.lastSyncedAt, null);
-    assert.deepEqual(h.scheduled, []);
+    await withFetchRecorder(async fetched => {
+        const h = harness({ lastSyncedAt: '2026-11-05T10:00:00Z' });
+        const body = await (await readGscHistory(new Request(url({ savedOnly: '1', property: 'sc-domain:other.com' })), h.deps)).json();
+        assert.equal(body.lastSyncedAt, null);
+        assert.deepEqual(h.scheduled, []);
+        assert.deepEqual(fetched, []);
+    });
 });
 
 test('savedOnly=1 with nothing saved says empty and does not invent rows', async () => {
