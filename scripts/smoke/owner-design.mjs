@@ -30,6 +30,143 @@ function savedOnlyIntegrations(recorded) {
     };
 }
 
+// Two stage-list rows (one open with a due date, one done) so the Work tab
+// renders its real panel, filter chips, checkboxes and dates.
+const STAGE_TASKS = [
+    { id: 'smoke-plan-open', title: 'Refresh service page copy', status: 'todo', position: 1, parentTaskId: null, createdAt: '2026-12-01T00:00:00Z', category: 'content', basecamp: false, recurring: false, dueDate: '2026-12-20', assigneeIds: [], priority: 'high', blockedReason: '', description: '', estimatedHours: 2 },
+    { id: 'smoke-plan-done', title: 'Fix broken internal links', status: 'done', position: 2, parentTaskId: null, createdAt: '2026-12-01T00:00:00Z', category: 'technical', basecamp: false, recurring: false, dueDate: '2026-12-05', completedAt: '2026-12-04T17:00:00Z', assigneeIds: [], priority: 'medium', blockedReason: '', description: '', estimatedHours: 1 },
+];
+
+// Runs in the page. For every visible text element and every painted surface
+// inside the campaign frame, resolve the colour actually behind it (alpha
+// blended up the tree) and report WCAG contrast and surface luminance.
+function measureCampaignContrast(selectors) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const rgba = value => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = '#000';
+        ctx.fillStyle = value;
+        ctx.fillRect(0, 0, 1, 1);
+        // ImageData is straight (unpremultiplied) sRGB, whatever syntax the computed value used.
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+        return [r, g, b, a / 255];
+    };
+    const over = (top, bottom) => [0, 1, 2].map(i => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1);
+    const lum = ([r, g, b]) => {
+        const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+    const backdrop = element => {
+        const layers = [];
+        for (let node = element; node; node = node.parentElement) {
+            const color = rgba(getComputedStyle(node).backgroundColor);
+            if (color[3] > 0) layers.push(color);
+            if (color[3] >= 1) break;
+        }
+        return layers.reduceRight((below, layer) => over(layer, below), [255, 255, 255, 1]);
+    };
+    const visible = el => {
+        const box = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none' && !el.closest('.sr-only,[aria-hidden="true"]');
+    };
+    const describe = el => (el.tagName.toLowerCase() + (el.getAttribute('data-plan-open') ? '[' + el.getAttribute('data-plan-open') + ']' : '') + ' "' + (el.textContent ?? '').trim().slice(0, 40) + '"');
+    const frame = document.querySelector('[data-ops-page="roadmap"]');
+    if (!frame) return { error: 'campaign frame missing' };
+    const text = [];
+    for (const el of frame.querySelectorAll('*')) {
+        if (!visible(el)) continue;
+        const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+        if (!own || el.closest('button:disabled')) continue;
+        text.push({ what: describe(el), ratio: ratio(rgba(getComputedStyle(el).color), backdrop(el)) });
+    }
+    const surfaces = [];
+    for (const el of [frame, ...frame.querySelectorAll('*')]) {
+        if (!visible(el)) continue;
+        const color = rgba(getComputedStyle(el).backgroundColor);
+        if (color[3] >= 0.9) surfaces.push({ what: describe(el), luminance: lum(color) });
+    }
+    const sample = {};
+    for (const [key, selector] of Object.entries(selectors)) {
+        const el = [...frame.querySelectorAll(selector)].find(visible);
+        if (!el) { sample[key] = null; continue; }
+        const style = getComputedStyle(el);
+        const bg = backdrop(el);
+        sample[key] = {
+            ratio: ratio(rgba(style.color), bg),
+            border: style.borderTopWidth !== '0px' ? ratio(rgba(style.borderTopColor), backdrop(el.parentElement)) : null,
+            backdrop: lum(bg),
+        };
+    }
+    return {
+        heading: frame.querySelector('h1')?.textContent?.trim(),
+        crumb: frame.querySelector('nav[aria-label="Breadcrumb"] li:last-child')?.textContent?.trim(),
+        frame: lum(backdrop(frame)),
+        text,
+        surfaces,
+        sample,
+    };
+}
+
+// Dark mode campaign tabs at 1440 and 390: the panel is a dark surface, no
+// element paints a light surface, and every visible text element (body copy,
+// filter chips, checkbox labels, due dates) clears WCAG AA 4.5:1 against the
+// colour actually behind it. Checkbox outlines clear 3:1 (non-text contrast).
+async function checkDarkCampaignContrast(page, { origin, outDir, client }) {
+    const stageList = route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path.endsWith('/availability')) return route.fulfill({ json: { enabled: true } });
+        if (route.request().method() === 'GET') return route.fulfill({ json: { tasks: STAGE_TASKS, basecampAccountId: null } });
+        return route.fulfill({ status: 405, json: { error: 'Read-only smoke' } });
+    };
+    await page.evaluate(() => localStorage.setItem('theme', 'dark'));
+    const labels = { overview: 'Overview', roadmap: 'Roadmap', work: 'Work', results: 'Results' };
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 980 });
+        for (const view of ['work', 'roadmap', 'overview', 'results']) {
+            const integrations = [];
+            const saved = savedOnlyIntegrations(integrations);
+            await page.route('**/api/integrations/**', saved);
+            await page.route('**/api/seo-plan/stage-list/**', stageList);
+            await page.goto(`${origin}${client}?tab=campaign-workspace&campaignView=${view}`);
+            await page.locator('[data-ops-page="roadmap"] h1').waitFor();
+            if (view === 'work') await page.locator('[data-plan-row="smoke-plan-open"]').waitFor();
+            await page.waitForLoadState('networkidle').catch(() => {});
+            const result = await page.evaluate(measureCampaignContrast, {
+                panel: '[data-plan-section]',
+                title: '[data-plan-open="title"]',
+                chip: '[data-plan-filter]',
+                checkbox: '[data-plan-check="open"]',
+                date: '[data-plan-due]',
+            });
+            await page.unroute('**/api/integrations/**', saved);
+            await page.unroute('**/api/seo-plan/stage-list/**', stageList);
+            await page.screenshot({ path: join(outDir, `design-dark-contrast-${width}-${view}.png`), fullPage: true });
+            const where = `dark ${width} ${view}`;
+            assert.equal(result.error, undefined, where);
+            assert.equal(result.heading, labels[view], `${where} heading matches the selected tab`);
+            assert.equal(result.crumb, labels[view], `${where} breadcrumb matches the selected tab`);
+            assert.ok(result.frame < 0.05, `${where} campaign canvas is dark (luminance ${result.frame.toFixed(3)})`);
+            const light = result.surfaces.filter(s => s.luminance > 0.4);
+            assert.deepEqual(light, [], `${where} painted a light surface`);
+            const low = result.text.filter(t => t.ratio < 4.5).map(t => `${t.what} ${t.ratio.toFixed(2)}:1`);
+            assert.deepEqual(low, [], `${where} text below 4.5:1`);
+            assert.ok(result.text.length > 5, `${where} sampled text`);
+            if (view === 'work') {
+                const { panel, title, chip, checkbox, date } = result.sample;
+                for (const [key, value] of Object.entries({ panel, title, chip, date })) assert.ok(value, `${where} has ${key}`);
+                assert.ok(panel.backdrop < 0.05, `${where} panel is dark (luminance ${panel.backdrop.toFixed(3)})`);
+                for (const [key, value] of Object.entries({ title, chip, date })) assert.ok(value.ratio >= 4.5, `${where} ${key} ${value.ratio.toFixed(2)}:1`);
+                assert.ok(checkbox && checkbox.border >= 3, `${where} checkbox outline ${checkbox?.border?.toFixed(2)}:1`);
+            }
+        }
+    }
+    console.log('PASS dark campaign Work/Roadmap/Overview/Results at 1440 and 390: dark panel, no light surface, text >= 4.5:1, checkbox outline >= 3:1, heading and breadcrumb match the tab');
+}
+
 // Owner redesign walk-through against the disposable server: opt in, visit the
 // main staff and client routes in light and dark at desktop and 390px, check the
 // neutral canvases and mobile overflow, confirm Monthly Work makes no Search
@@ -106,6 +243,7 @@ export async function checkOwnerDesign(context, { origin, outDir }) {
             }
         }
     }
+    await checkDarkCampaignContrast(page, { origin, outDir, client });
     await page.setViewportSize({ width: 1440, height: 980 });
     await page.goto(origin + '/dashboard');
     await page.getByRole('button', { name: 'Operations' }).click();

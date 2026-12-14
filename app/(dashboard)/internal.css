@@ -164,6 +164,28 @@
   .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([stroke="#ec4899"]) {stroke: var(--ops-link)}
   .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([fill="#ec4899"]) {fill: var(--ops-link)}
   .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([fill="#fbcfe8"]) {fill: color-mix(in srgb, var(--ops-link) 22%, var(--card))}
+  .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="shadow-[inset_2px_0_0_0_#ec4899]"]) {box-shadow: inset 2px 0 0 0 var(--ops-link)}
+  /* Dark campaign workspace. The stage list, drawers and initiative chips paint
+     literal light hex classes (bg-[#ffffff] is not .bg-white). In dark mode each
+     one maps to the neutral charcoal tokens; status hues switch to their light
+     tints so text keeps AA contrast on #171719. lib/dashboard/redesign-dark-palette.test.ts
+     fails when a new light literal has no line here. Light mode is untouched. */
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="bg-[#ffffff]"]) {background-color: var(--card)}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="bg-[#ececef]"]) {background-color: var(--muted)}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="bg-[#e4e4e7]"]) {background-color: var(--border)}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="bg-[#fef2f2]"]) {background-color: color-mix(in srgb, #f87171 12%, var(--card))}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="ring-[#ffffff]"]) {--tw-ring-color: var(--card)}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="border-[#f4f4f5]"]) {border-color: var(--border)}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="border-[#d4d4d8]"]) {border-color: var(--muted-foreground)}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="border-[#fecaca]"]) {border-color: color-mix(in srgb, #f87171 45%, var(--card))}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="text-[#991b1b]"],[class~="text-[#9f1239]"],[class~="text-[#dc2626]"]) {color: #f87171}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="text-[#e11d48]"]) {color: #fb7185}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="text-[#b45309]"]) {color: #fbbf24}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="text-[#15803d]"]) {color: #4ade80}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([stroke="#b45309"]) {stroke: #fbbf24}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="focus-visible:outline-[#18181b]"]:focus-visible) {outline-color: var(--ops-link)}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="hover:bg-[#f4f4f6]"]:hover) {background-color: var(--muted)}
+  .dark .ops-preview :is([data-ops-page="roadmap"],[data-seo-plan-stage-list]) :where([class~="hover:text-[#18181b]"]:hover) {color: var(--foreground)}
   .ops-preview [data-ops-shade], .ops-preview [data-ops-create]:is(.backdrop-blur-sm) {
     background: rgb(8 10 16 / .42);
     backdrop-filter: blur(3px);
