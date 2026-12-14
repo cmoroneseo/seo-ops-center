@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { OverviewBriefing } from '@/components/campaign-workspace/OverviewBriefing';
+import { SavedDataNote } from '@/components/campaign-workspace/SavedDataNote';
 import { InitiativeRoadmap } from '@/components/campaign-workspace/InitiativeRoadmap';
 import {
     EMPTY_ENGAGEMENT,
@@ -73,6 +74,7 @@ export function CampaignWorkspace({
     scope,
     today: todayProp,
     monthlyBoard,
+    measureOnDemand,
 }: {
     clientName: string;
     view: CampaignView;
@@ -98,8 +100,16 @@ export function CampaignWorkspace({
      * Roadmap stays initiatives; this board is execution.
      */
     monthlyBoard?: ReactNode;
+    /**
+     * Owner redesign: read Search Console only on the views that show it.
+     * Work and Roadmap then make no history request, so opening Monthly Work
+     * cannot queue a GSC sync. Classic leaves this unset.
+     */
+    measureOnDemand?: boolean;
 }) {
     const [loaded, setLoaded] = useState<CampaignMeasurement | null>(null);
+    const measuredKey = useRef<string | null>(null);
+    const wantsMeasurement = !measureOnDemand || view === 'overview' || view === 'results';
     const [remoteInitiatives, setRemoteInitiatives] = useState<CampaignInitiative[] | null>(null);
     const [initiativeNote, setInitiativeNote] = useState<string | null>(null);
     const [selectedInitiativeId, setSelectedInitiativeId] = useState<string | null>(null);
@@ -110,7 +120,9 @@ export function CampaignWorkspace({
     const engagementRef = useRef(engagement);
     engagementRef.current = engagement;
     useEffect(() => {
-        if (snapshot || !organizationId || !clientId) return;
+        if (snapshot || !organizationId || !clientId || !wantsMeasurement) return;
+        const key = organizationId + ':' + clientId + (measureOnDemand === true ? ':saved' : '');
+        if (measuredKey.current === key) return;
         const controller = new AbortController();
         let active = true;
         setLoaded(null);
@@ -118,8 +130,12 @@ export function CampaignWorkspace({
             organizationId,
             clientId,
             signal: controller.signal,
+            // Owner redesign: saved rows only, so viewing never queues a sync or calls Google.
+            ...(measureOnDemand === true ? { savedOnly: true } : {}),
         }).then(result => {
-            if (active) setLoaded(result);
+            if (!active) return;
+            measuredKey.current = key;
+            setLoaded(result);
         }).catch(error => {
             if (!active || controller.signal.aborted) return;
             if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -129,7 +145,7 @@ export function CampaignWorkspace({
             active = false;
             controller.abort();
         };
-    }, [snapshot, organizationId, clientId]);
+    }, [snapshot, organizationId, clientId, wantsMeasurement, measureOnDemand]);
 
     useEffect(() => {
         if (initiatives !== undefined || !clientId) return;
@@ -217,7 +233,7 @@ export function CampaignWorkspace({
             });
 
     return (
-        <div className={campaignWorkspaceFrameClass}>
+        <div data-ops-page="roadmap" className={campaignWorkspaceFrameClass}>
             <nav aria-label="Breadcrumb" className="text-[13px] text-[#71717a]">
                 <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                     <li>
@@ -225,6 +241,11 @@ export function CampaignWorkspace({
                             Clients
                         </Link>
                     </li>
+                    {clientId && (
+                        <li className="hidden ops-strategy">
+                            <Link href={'/workspace/' + clientId + '?tab=overview&studio=strategy'}>Campaign strategy</Link>
+                        </li>
+                    )}
                     <li aria-hidden="true">/</li>
                     <li className="max-w-[24rem] truncate text-[#52525b]">{name}</li>
                     <li aria-hidden="true">/</li>
@@ -245,7 +266,7 @@ export function CampaignWorkspace({
 
             <div
                 role="tablist"
-                aria-label="Roadmap"
+                aria-label="Roadmap" data-ops-tabs=""
                 className="mt-4 flex gap-6 border-b border-[#e4e4e7]"
                 onKeyDown={(event) => {
                     const current = VIEWS.findIndex(item => item.id === view);
@@ -383,7 +404,7 @@ function plotCaption(gsc: CampaignSitewide): string {
     return 'No baseline and no current window. A missing observation is not zero.';
 }
 
-function SitewideCard({ gsc }: { gsc: CampaignSitewide }) {
+function SitewideCard({ gsc, saved }: { gsc: CampaignSitewide; saved?: ReactNode }) {
     const showSeries = gsc.status === 'measurable' && gsc.points.length > 0;
     const title = 'National Search Console · sitewide clicks';
     const caveat = 'Sitewide clicks include brand. They do not prove a priority-page goal. National Search Console and local Business Profile actions are not summed.';
@@ -398,6 +419,7 @@ function SitewideCard({ gsc }: { gsc: CampaignSitewide }) {
         <Card region="sitewide" title={title} aside={showSeries && gsc.currentLabel ? gsc.currentLabel : 'Not yet measurable'}>
             {showSeries ? <SitewideChart gsc={gsc} /> : <EmptyPlot caption={plotCaption(gsc)} />}
             {gsc.baselineCaption ? <p className="mt-3 text-[12px] leading-5 text-[#52525b]">{gsc.baselineCaption}</p> : null}
+            {saved}
             <p className="mt-3 text-[11px] leading-4 text-[#71717a]">{source}</p>
         </Card>
     );
@@ -536,7 +558,7 @@ function Results({
             <section data-region="measured" aria-labelledby="measured-results">
                 <h2 id="measured-results" className="text-[15px] font-semibold">Measured results</h2>
                 <div className="mt-3 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-                    <SitewideCard gsc={measurement.gsc} />
+                    <SitewideCard gsc={measurement.gsc} saved={<SavedDataNote saved={measurement.savedSearchConsole} today={today} />} />
                     <Card title="Local Business Profile">
                         <div data-metric="local-profile" data-state={gbp.status} {...(gbp.value == null ? {} : { 'data-clicks': String(gbp.value) })}>
                             <p className="text-[28px] font-semibold leading-none tracking-tight" {...(gbpMissing ? { 'aria-hidden': true } : {})}>{gbpMissing ? '—' : gbp.valueLabel}</p>

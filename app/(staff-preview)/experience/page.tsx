@@ -1,3 +1,4 @@
+import { ownerDesign } from '@/lib/dashboard/owner-design';
 import { notFound } from 'next/navigation';
 import { Geist } from 'next/font/google';
 import { loadDashboardBootstrap } from '@/lib/organization/load-dashboard-session';
@@ -77,7 +78,7 @@ export default async function Experience({
                 <OwnerReview
                     key={client.id}
                     {...access}
-                    directoryEnabled={directoryEnabled}
+                    workLinks={!!ownerDesign(process.env, boot.session)} directoryEnabled={directoryEnabled}
                     chartsEnabled={agencyDashboardEnabled(process.env, org)}
                     clients={clients}
                     client={client}

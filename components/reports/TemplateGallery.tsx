@@ -44,13 +44,16 @@ export function TemplateGallery({ creating, onPick, customTemplates, onDeleteCus
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">Start from template</p>
                 <div className="flex gap-3 overflow-x-auto pb-1">
                     {STOCK_TEMPLATES.map(t => (
-                        <div key={t.key} onClick={() => pick(t.key, t.build())} className={cardCls}>
+                        <div key={t.key} className={cardCls} data-report-template="">
+                            <button type="button" aria-label={`Create report from ${t.name}`} disabled={creating}
+                                className="absolute inset-0 rounded-xl focus-visible:outline-offset-[-3px]"
+                                onClick={() => pick(t.key, t.build())} />
                             <div className="flex items-center gap-2 mb-1.5">
                                 <FileText className="h-4 w-4 text-primary shrink-0" />
                                 <p className="text-sm font-semibold truncate">{t.name}</p>
                                 {creating && pickedKey === t.key && <Loader2 className="h-3.5 w-3.5 animate-spin ml-auto shrink-0" />}
                             </div>
-                            <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                            <div className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 transition-opacity duration-150">
                                 <p className="text-xs text-muted-foreground mb-2 line-clamp-2">{t.description}</p>
                                 <ol className="text-[11px] text-muted-foreground/80 space-y-0.5 list-decimal list-inside">
                                     {t.outline.slice(0, 4).map(s => <li key={s} className="truncate">{s}</li>)}
@@ -69,13 +72,16 @@ export function TemplateGallery({ creating, onPick, customTemplates, onDeleteCus
                     </p>
                     <div className="flex gap-3 overflow-x-auto pb-1">
                         {customTemplates.map(t => (
-                            <div key={t.id} onClick={() => pick(t.id, t.blocks)} className={cardCls}>
+                            <div key={t.id} className={cardCls} data-report-template="">
+                                <button type="button" aria-label={`Create report from ${t.name}`} disabled={creating}
+                                    className="absolute inset-0 rounded-xl focus-visible:outline-offset-[-3px]"
+                                    onClick={() => pick(t.id, t.blocks)} />
                                 <div className="flex items-center gap-2 mb-1.5">
                                     <Star className="h-4 w-4 text-amber-400 shrink-0" />
                                     <p className="text-sm font-semibold truncate">{t.name}</p>
                                     {creating && pickedKey === t.id && <Loader2 className="h-3.5 w-3.5 animate-spin ml-auto shrink-0" />}
                                 </div>
-                                <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                                <div className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 transition-opacity duration-150">
                                     <ol className="text-[11px] text-muted-foreground/80 space-y-0.5 list-decimal list-inside">
                                         {t.blocks.slice(0, 4).map((b, i) => (
                                             <li key={i} className="truncate">{blockLabel({ id: String(i), type: b.type as Block['type'], props: b.props ?? {} })}</li>
@@ -84,8 +90,9 @@ export function TemplateGallery({ creating, onPick, customTemplates, onDeleteCus
                                     </ol>
                                 </div>
                                 <button
+                                    type="button" aria-label={`Delete template ${t.name}`}
                                     onClick={e => { e.stopPropagation(); onDeleteCustom(t.id); }}
-                                    className="absolute top-3 right-3 p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-card opacity-0 group-hover:opacity-100 transition-opacity">
+                                    className="absolute top-3 right-3 p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-card opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 transition-opacity">
                                     <Trash2 className="h-3.5 w-3.5" />
                                 </button>
                             </div>

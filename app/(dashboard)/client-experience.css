@@ -1,0 +1,364 @@
+.ops-preview {
+    --ops-good: #087444;
+    --ops-watch: #985100;
+    --ops-risk: #c5293a;
+    --chart-3: #986000;
+    --chart-4: #7042bf;
+}
+.ops-preview.ops-cobalt {
+    --chart-1: #104cfa;
+}
+.dark .ops-preview {
+    --ops-good: #62dbaa;
+    --ops-watch: #ffbd68;
+    --ops-risk: #ff8d98;
+    --chart-3: #ffbd68;
+    --chart-4: #b997ff;
+}
+.dark .ops-preview.ops-cobalt {
+    --chart-1: #659bff;
+}
+.ops-clients,
+.ops-client,
+.ops-preview [data-dashboard='agency'] {
+    width: min(100%, 1440px);
+    margin-inline: auto;
+}
+.ops-clients {
+    display: grid;
+    gap: 18px;
+    grid-template-columns: minmax(0, 1fr);
+}
+.ops-clients h1,
+.ops-client h1.neon-gradient-text,
+.ops-preview [data-dashboard='agency'] h1 {
+    font-size: 28px;
+    letter-spacing: -0.9px;
+    font-weight: 660;
+    line-height: 36px;
+    color: var(--foreground);
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    overflow-wrap: anywhere;
+}
+.ops-client > div:first-child {
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card);
+    margin-bottom: 12px;
+}
+.ops-client > div:first-child :is(div, a) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.ops-client-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border);
+    padding: 0 0 10px;
+}
+.ops-client-links a {
+    padding: 9px 14px;
+    white-space: nowrap;
+    font-weight: 530;
+    font-size: 14px;
+    color: var(--muted-foreground);
+    border-radius: 10px;
+}
+.ops-client-links a:hover,
+.ops-client-links a[aria-current='page'] {
+    background: var(--selection);
+    color: var(--ops-link);
+}
+.ops-clients p {
+    font-size: 14px;
+}
+.ops-directory {
+    font-size: 14px;
+    --line: 1px solid var(--border);
+}
+.ops-directory button,
+.ops-inspect button {
+    cursor: pointer;
+}
+.ops-directory button:disabled {
+    cursor: default;
+}
+.ops-health {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--card);
+    border: var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+}
+.ops-health button {
+    display: grid;
+    gap: 6px;
+    text-align: left;
+    padding: 18px 22px;
+}
+.ops-health button + button {
+    border-left: var(--line);
+}
+.ops-health button[aria-pressed='true'] {
+    background: var(--selection);
+    box-shadow: inset 0 -2px var(--ops-link);
+}
+.ops-health button:hover,
+.ops-directory tbody tr:hover {
+    background: var(--muted);
+}
+.ops-health span,
+.ops-directory-head,
+.ops-directory-head button,
+.ops-directory th button,
+.ops-directory a,
+.ops-inspect div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.ops-health span {
+    color: var(--muted-foreground);
+    font-weight: 530;
+}
+.ops-health strong {
+    font-size: 26px;
+    font-weight: 650;
+    letter-spacing: -0.75px;
+}
+.ops-health svg {
+    color: var(--ops-link);
+}
+.ops-directory [data-health='Healthy'] {
+    --tone: var(--ops-good);
+}
+.ops-directory [data-health='Watch'] {
+    --tone: var(--ops-watch);
+}
+.ops-directory [data-health='Critical'] {
+    --tone: var(--ops-risk);
+}
+.ops-health [data-health] svg,
+.ops-directory td [data-health] {
+    color: var(--tone);
+}
+.ops-directory td[data-late='true'] {
+    color: var(--ops-risk);
+    font-weight: 620;
+}
+.ops-directory td [data-health] {
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 540;
+    border-radius: 6px;
+    background: color-mix(in srgb, currentColor 7%, var(--card));
+}
+.ops-directory-head {
+    justify-content: space-between;
+    margin: 22px 0 12px;
+    flex-wrap: wrap;
+}
+.ops-directory-head h2 {
+    font-size: 18px;
+    font-weight: 620;
+    letter-spacing: -0.4px;
+}
+.ops-directory-head small {
+    font-weight: 450;
+    color: var(--muted-foreground);
+    margin-left: 6px;
+}
+.ops-directory-head button,
+.ops-empty button,
+.ops-directory p button {
+    font-size: 13px;
+    font-weight: 530;
+    border: var(--line);
+    background: var(--card);
+    border-radius: 10px;
+    padding: 9px 12px;
+}
+.ops-empty {
+    border: var(--line);
+    border-radius: 14px;
+    text-align: center;
+    padding: 40px;
+}
+.ops-empty button,
+.ops-directory > p {
+    margin-top: 14px;
+}
+.ops-directory-scroll {
+    overflow: auto;
+    border-radius: 14px;
+    border: var(--line);
+    background: var(--card);
+}
+.ops-directory table {
+    width: 100%;
+    text-align: left;
+    border-collapse: collapse;
+    white-space: nowrap;
+}
+.ops-directory :is(th, td) {
+    padding: 14px 16px;
+}
+.ops-directory thead th {
+    font-size: 12px;
+    font-weight: 540;
+    color: var(--muted-foreground);
+    background: var(--muted);
+    padding-block: 0;
+}
+.ops-directory th button {
+    min-height: 44px;
+}
+.ops-directory tbody th {
+    font-weight: 570;
+}
+.ops-directory tr + tr,
+.ops-directory tbody {
+    border-top: var(--line);
+}
+.ops-directory th a > span:last-child,
+.ops-directory td:nth-child(6) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 110px;
+    max-width: 240px;
+}
+.ops-directory th small {
+    display: block;
+    font-size: 12px;
+    font-weight: 440;
+    color: var(--muted-foreground);
+}
+.ops-directory td:last-child a,
+.ops-directory a:hover,
+.ops-directory th[aria-sort] button,
+.ops-directory button:hover,
+.ops-inspect button {
+    color: var(--ops-link);
+}
+.ops-directory :focus-visible,
+.ops-client-links :focus-visible {
+    outline-offset: -3px;
+}
+.ops-inspect {
+    margin-top: 12px;
+    padding: 12px 16px;
+    background: var(--muted);
+    border-radius: 10px;
+    color: var(--muted-foreground);
+    font-size: 13px;
+}
+.ops-inspect input {
+    width: 100%;
+    display: block;
+    accent-color: var(--ops-link);
+    cursor: pointer;
+    margin-bottom: 12px;
+}
+.ops-inspect div {
+    gap: 8px 20px;
+    flex-wrap: wrap;
+}
+.ops-inspect strong,
+.ops-inspect time {
+    color: var(--foreground);
+    font-weight: 570;
+}
+.ops-inspect button {
+    margin-left: auto;
+}
+.ops-preview [data-dashboard='agency'] button[aria-pressed='true'] {
+    box-shadow: 0 1px 3px #0001;
+    background: var(--card);
+    color: var(--ops-link);
+}
+.ops-preview [data-chart-label] [data-series-id] span:last-child {
+    color: var(--foreground) !important;
+}
+@media (max-width: 820px) {
+    .ops-health {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .ops-health button {
+        padding: 14px;
+    }
+    .ops-health button:nth-child(odd) {
+        border-left: 0;
+    }
+    .ops-health button:nth-child(n + 3) {
+        border-top: var(--line);
+    }
+    .ops-client > div:first-child {
+        padding: 14px;
+    }
+    .ops-client h1.neon-gradient-text {
+        font-size: 22px;
+        line-height: 28px;
+    }
+    .ops-directory table,
+    .ops-directory tbody {
+        display: block;
+        border: none;
+    }
+    .ops-directory thead {
+        display: block;
+        overflow: auto;
+        background: var(--muted);
+    }
+    .ops-directory thead tr {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+    }
+    .ops-directory thead th {
+        padding-inline: 6px;
+    }
+    .ops-directory thead button {
+        width: 100%;
+        justify-content: center;
+    }
+    .ops-directory thead th:last-child {
+        display: none;
+    }
+    .ops-directory tbody tr {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        padding: 16px;
+        white-space: normal;
+        align-items: center;
+    }
+    .ops-directory tbody :is(td, th) {
+        padding: 0;
+        min-width: 0;
+    }
+    .ops-directory tbody th {
+        grid-column: 1/-1;
+    }
+    .ops-directory tbody td:nth-child(2) {
+        grid-column: 1;
+        grid-row: 2;
+    }
+    .ops-directory tbody td:last-child {
+        grid-column: 2;
+        grid-row: 2;
+    }
+    .ops-directory td:nth-child(n + 3):nth-child(-n + 6):before {
+        content: attr(data-label);
+        display: block;
+        font-size: 12px;
+        font-weight: 450;
+        color: var(--muted-foreground);
+    }
+    .ops-directory td:nth-child(6) {
+        min-width: 0;
+    }
+}

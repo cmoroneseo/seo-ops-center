@@ -1,5 +1,7 @@
 'use client';
 
+import { WorkLinks } from '@/components/dashboard/WorkLinks';
+
 import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useEffect, useState } from 'react';
 import { X, Calendar, ExternalLink, ListTodo, Check, Trash2 } from 'lucide-react';
@@ -118,14 +120,15 @@ export function DeliverableDetailPanel({
     const history = deliverable.statusHistory ?? [];
 
     return (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm" onClick={onClose}>
+        <div data-ops-shade="" className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm" onClick={onClose}>
             <ModalFocusScope label="Deliverable details" onEscape={onClose}>
             <div
-                className="w-full max-w-md h-full bg-card border-l border-border shadow-xl overflow-y-auto animate-in slide-in-from-right duration-200"
+                data-ops-drawer="delivery" className="w-full max-w-md h-full bg-card border-l border-border shadow-xl overflow-y-auto animate-in slide-in-from-right duration-200"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="sticky top-0 z-10 flex items-start justify-between p-4 border-b border-border/50 bg-card">
                     <div className="min-w-0 flex-1">
+                        <strong className="hidden ops-drawer-label">Deliverable details</strong>
                         {editingTitle ? (
                             <input
                                 autoFocus
@@ -158,16 +161,17 @@ export function DeliverableDetailPanel({
                             {deliverable.generatedBy === 'cron' ? ' · Auto-generated' : ''}
                         </p>
                     </div>
-                    <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors shrink-0 ml-2">
+                    <button aria-label="Close deliverable" onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors shrink-0 ml-2">
                         <X className="h-4 w-4" />
                     </button>
                 </div>
 
                 <div className="p-4 space-y-5">
+                    <WorkLinks source="deliverable" clientId={deliverable.clientId} deliverableId={deliverable.id} />
                     {/* Status stepper */}
                     <div>
                         <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Status</label>
-                        <div className="flex items-center gap-1 mt-2">
+                        <div data-delivery-steps="" className="flex items-center gap-1 mt-2">
                             {DELIVERABLE_STATUSES.map((s, i) => {
                                 const currentIdx = DELIVERABLE_STATUSES.indexOf(deliverable.status);
                                 const reached = i <= currentIdx;
@@ -179,6 +183,7 @@ export function DeliverableDetailPanel({
                                             if (s === 'Published') markPublished();
                                             else void patch({ status: s as DeliverableStatus });
                                         }}
+                                        aria-pressed={s === deliverable.status}
                                         title={s}
                                         className={cn(
                                             'flex-1 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded border transition-all',

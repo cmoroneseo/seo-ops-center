@@ -45,6 +45,8 @@ With the owner pilot and client directory enabled, set the server-only flag `SEO
 
 Compare the newest non-archived plan, start and review dates with the read-only Classic strategy page. The independent roadmap uses Classic initiative dates, priority, owner, verification rules and next milestone calculation with today's Pacific date. Missing plan and roadmap records differ from read failures. The Classic roadmap link requires the existing Campaign workspace flag. The pilot omits edits, evidence links, research, checklist detail and task generation. Keep Classic for full workflows.
 
+In the redesign, the campaign workspace Overview and Results tabs read saved Search Console data only (`savedOnly=1` on the history handler). Opening them never queues a sync or asks Google for data. They show the last sync date, or say that no data is saved yet. Classic keeps its existing read.
+
 Use **View strategy in Classic** on a current strategy to open its read-only workspace page. Both pages select the newest non-archived plan using the same organization and client. A changed, archived or mismatched record returns 404. **Classic checklist** remains the separate monthly SEO board. Compare the strategy title, summary, dates and status, then verify the checklist and roadmap independently.
 
 ## Phase 7 · Owner task workspace

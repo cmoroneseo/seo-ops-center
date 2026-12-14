@@ -181,11 +181,13 @@ export async function createSilosAndRecords(
 
 export async function getTopicalMapByClient(
     clientId: string,
+    throwOnError = false,
 ): Promise<{ map: TopicalMap | null; silos: TopicalMapSilo[]; records: TopicalMapRecord[] }> {
     const supabase = createClient();
+    if (!supabase && throwOnError) throw Error('Topical map unavailable');
     if (!supabase) return { map: null, silos: [], records: [] };
 
-    const { data: mapRow } = await supabase
+    const { data: mapRow, error } = await supabase
         .from('topical_maps')
         .select('*')
         .eq('client_id', clientId)
@@ -194,6 +196,7 @@ export async function getTopicalMapByClient(
         .limit(1)
         .maybeSingle();
 
+    if (throwOnError && error) throw error;
     if (!mapRow) return { map: null, silos: [], records: [] };
     const map = rowToTopicalMap(mapRow);
 
@@ -202,6 +205,7 @@ export async function getTopicalMapByClient(
         supabase.from('topical_map_records').select('*').eq('map_id', map.id).order('sort_order'),
     ]);
 
+    if (throwOnError && (silosResult.error || recordsResult.error)) throw Error('Topical map incomplete');
     return {
         map,
         silos: (silosResult.data ?? []).map(rowToSilo),

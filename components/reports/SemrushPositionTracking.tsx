@@ -76,9 +76,10 @@ function printReport(printTitle: string) {
     }
 }
 
-export function SemrushPositionTracking({ organizationId, clientId, clientName, site, viewer, download }: {
+export function SemrushPositionTracking({ organizationId, clientId, clientName, site, viewer, download, review }: {
     organizationId: string; clientId: string; clientName: string; site?: string; viewer: boolean;
     download: (csv: string, name: string) => void;
+    review?: (data: Extract<SemrushPositionResponse, { state: 'positions' }>) => ReactNode;
 }) {
     const [today] = useState(() => ptToday(new Date()));
     const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -145,6 +146,7 @@ export function SemrushPositionTracking({ organizationId, clientId, clientName, 
         : null;
     return (
         <section aria-label="Keyword rankings" className="min-w-0">
+            {visible && review?.({ ...visible, locations: [...visible.locations] })}
             <RankingsReport report={report} generated={generatedLabel(new Date())} controls={controls} fallback={fallback}
                 truncatedIds={visible?.locations.filter(location => location.truncated).map(location => location.campaign.id)} />
         </section>

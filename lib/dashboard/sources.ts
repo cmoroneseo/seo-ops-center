@@ -152,6 +152,20 @@ export function measurementIssue(ga: Ga4CardView | undefined, days: number, prio
         ' days'
     );
 }
+type SearchCard = DashboardModel['cards'][number];
+/**
+ * Why a Search Console change must not be reported for this card, or null when
+ * both windows are complete and final. A partial or preliminary current window
+ * would otherwise read as a full-period drop.
+ */
+export function searchComparisonGap(card: SearchCard | undefined): string | null {
+    if (!card?.currentTotals) return 'No Search Console measurements';
+    if (card.preliminary) return 'Preliminary data';
+    if (card.coverageLabel) return 'Partial coverage · ' + card.coverageLabel;
+    if (card.changeNote) return card.changeNote;
+    if (!card.previousTotals) return 'Previous period unavailable';
+    return null;
+}
 export function sourceHref(clientId: string, source: 'analytics' | 'connections', days: number) {
     return '/workspace/' + encodeURIComponent(clientId) + '?tab=overview&source=' + source + '&days=' + days;
 }

@@ -67,6 +67,7 @@ export async function getClientBasecampConfig(clientId: string | undefined): Pro
 export function rowToTask(row: any): Task {
     return {
         id: row.id,
+        updatedAt: row.updated_at ?? undefined,
         position: typeof row.position === 'number' && Number.isFinite(row.position) ? row.position : undefined,
         organizationId: row.organization_id,
         projectId: row.project_id ?? undefined,
@@ -232,6 +233,8 @@ async function childProgressRows(
 // ---------------------------------------------------------------------------
 
 export interface TaskFilters {
+    deliverableId?: string;
+    throwOnError?: boolean;
     clientId?: string;
     status?: TaskStatus | TaskStatus[];
     assigneeId?: string;
@@ -245,7 +248,10 @@ export async function getTasks(
     filters: TaskFilters = {},
 ): Promise<Task[]> {
     const supabase = createClient();
-    if (!supabase) return [];
+    if (!supabase) {
+        if (filters.throwOnError) throw new Error('Tasks unavailable');
+        return [];
+    }
     try {
         let q = supabase
             .from('tasks')
@@ -253,6 +259,7 @@ export async function getTasks(
             .eq('organization_id', organizationId)
             .is('parent_task_id', null); // top-level only; subtasks fetched separately
 
+        if (filters.deliverableId) q = q.eq('deliverable_id', filters.deliverableId);
         if (filters.clientId) q = q.eq('client_id', filters.clientId);
         if (filters.assigneeId) q = q.contains('assignee_ids', [filters.assigneeId]);
         if (filters.category) q = q.eq('category', filters.category);
@@ -279,6 +286,7 @@ export async function getTasks(
         return attachSubtaskSnapshots(parents, children);
     } catch (err) {
         console.error('Error fetching tasks:', err);
+        if (filters.throwOnError) throw err;
         return [];
     }
 }
@@ -594,6 +602,7 @@ export async function updateTask(
         /** Order within the project or parent. Only a finite number is written. */
         position?: number;
     },
+    expected?: Pick<Task, "organizationId" | "updatedAt">,
 ): Promise<{ success: boolean; data?: Task; error?: string }> {
     const supabase = createClient();
     if (!supabase) return { success: false, error: 'Supabase not initialized' };
@@ -777,6 +786,16 @@ export async function updateTask(
             if (stamp) candidate.completed_at = stamp;
         }
 
+        let write = supabase.from('tasks').update(candidate).eq('id', taskId);
+        if (expected) {
+            write = write.eq('organization_id', expected.organizationId);
+            if (expected.updatedAt) write = write.eq('updated_at', expected.updatedAt);
+        }
+        const { data, error } = await write
+            .select('*, clients(name), basecamp_todo_id, basecamp_project_id, client_id')
+            .single();
+        if (error) throw error;
+
         // Notify newly added assignees
         if (patch.assigneeIds !== undefined && current) {
             const prevIds: string[] = current.assignee_ids ?? [];
@@ -802,13 +821,6 @@ export async function updateTask(
             }
         }
 
-        const { data, error } = await supabase
-            .from('tasks')
-            .update(candidate)
-            .eq('id', taskId)
-            .select('*, clients(name), basecamp_todo_id, basecamp_project_id, client_id')
-            .single();
-        if (error) throw error;
         const updatedTask = rowToTask(data);
 
         // Basecamp complete/reopen — fire-and-forget via API route

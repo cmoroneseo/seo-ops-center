@@ -84,6 +84,7 @@ async function withNext(enabled, run, chartsEnabled = true) {
                 SEO_OPS_DELIVERABLE_PILOT: String(taskWorkspace),
                 SEO_OPS_CAMPAIGN_PILOT: String(taskWorkspace),
                 NEXT_PUBLIC_CAMPAIGN_WORKSPACE: String(taskWorkspace),
+                SEO_OPS_OWNER_DESIGN: String(taskWorkspace && enabled),
                 SEO_OPS_TASK_WORKSPACE: String(taskWorkspace && enabled),
                 AGENCY_DASHBOARD: String(chartsEnabled),
                 AGENCY_DASHBOARD_ORG_IDS: organization.id,
@@ -283,6 +284,10 @@ async function run() {
                     try {
                         await addSmokeSession(context);
                         await checkTaskWorkspace(context, { origin, enabled });
+                        if (enabled) {
+                            const { checkOwnerDesign } = await import('./owner-design.mjs');
+                            await checkOwnerDesign(context, { origin, outDir });
+                        }
                     } finally {
                         await context.close();
                     }

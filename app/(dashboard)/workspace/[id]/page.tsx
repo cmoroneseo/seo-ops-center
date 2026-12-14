@@ -1,6 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { useContext } from 'react';
+import type { WorkDraft } from '@/lib/dashboard/workflow';
+import { clientShortcuts } from '@/lib/dashboard/work';
+import {SearchView} from '@/components/approved/SearchView';
+import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
+import { RankingReview } from '@/components/approved/RankingReview';
 import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
 import { downloadCsv } from '@/lib/reports/download-csv';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react';
@@ -97,6 +103,8 @@ import { canEditContent } from '@/lib/content/access';
 type Tab = 'overview' | 'projects' | 'campaign' | 'tasks' | 'deliverables' | 'integrations' | 'insights' | 'changes' | 'keyword-rankings' | 'rankings' | 'inventory' | 'topical-map' | 'content' | 'approvals' | 'portal' | 'vault' | 'campaign-workspace';
 
 export default function ClientDetailPage() {
+    const [manageClient,setManageClient]=useState(false);
+    const pilot = useContext(ExperienceContext);
     const params = useParams();
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -287,6 +295,7 @@ export default function ClientDetailPage() {
     const [tasksLoading, setTasksLoading] = useState(false);
     const [selectedTask, setSelectedTask] = useState<Task | null>(null);
     const [isTaskDetailOpen, setIsTaskDetailOpen] = useState(false);
+    const [workDraft, setWorkDraft] = useState<WorkDraft>();
     const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
     const [timerTaskRequired, setTimerTaskRequired] = useState(false);
     const { runningTimer, pause } = useTimer();
@@ -430,6 +439,7 @@ export default function ClientDetailPage() {
                 engagement={engagementFromClient(client)}
                 view={campaignView}
                 onView={openCampaignView}
+                measureOnDemand={pilot}
                 monthlyBoard={stageListOn ? monthlyBoard : (
                     // The stage list paints its own light surface. The older checklist
                     // still uses theme tokens, so it keeps a token surface on this canvas.
@@ -442,7 +452,15 @@ export default function ClientDetailPage() {
     const atRisk = isClientAtRisk(client);
 
     return (
-        <div className="space-y-6">
+        <>
+        {pilot && activeTab==='overview' && !manageClient && organization?.id===client.organizationId ?
+            <><SearchView key={client.id+activityRefreshKey} client={client} clients={clients} create={(draft) => {
+                setWorkDraft(draft);
+                setIsCreateTaskOpen(true);
+            }}/>
+            <button className="ml-6 text-sm text-primary" onClick={()=>setManageClient(true)}>Client details & setup</button></> :
+        <div className={pilot ? "ops-client space-y-6" : "space-y-6"}>
+            {pilot&&manageClient&&<button className="text-sm text-primary" onClick={()=>{setManageClient(false);setActiveTab('overview')}}>← Client overview</button>}
             {/* Header Section */}
             <div className="flex flex-col space-y-4">
                 {atRisk && (
@@ -544,6 +562,15 @@ export default function ClientDetailPage() {
                     </div>
                 </div>
             </div>
+
+            {pilot && organization?.id === client.organizationId && (
+                <nav className="ops-client-links" aria-label="Client shortcuts">
+                    {clientShortcuts(client.id, campaignWorkspaceEnabled(), searchParams.get('days') === '7' ? 7 : 28).map(({ key, label, href }) => {
+                        const current = activeTab === 'campaign' && planView === 'tasks' ? 'tasks' : activeTab;
+                        return <Link key={key} aria-current={current === key ? 'page' : undefined} href={href}>{label}</Link>;
+                    })}
+                </nav>
+            )}
 
             {timerTaskRequired && (
                 <p className="-mt-3 text-sm text-muted-foreground">
@@ -709,13 +736,25 @@ export default function ClientDetailPage() {
             )}
 
             {activeTab === 'keyword-rankings' && client.organizationId === organization?.id && (
+                pilot && canEditContent(membership?.role) && !memberLoading ? (
+                    <RankingReview
+                        key={`${organization.id}:${client.id}`}
+                        organizationId={organization.id}
+                        clientId={client.id}
+                        clientName={client.clientName}
+                        site={client.domain ?? undefined}
+                        download={downloadCsv}
+                        revision={activityRefreshKey}
+                        create={draft => { setWorkDraft(draft); setIsCreateTaskOpen(true); }}
+                    />
+                ) : memberLoading ? <p role="status">Checking ranking access…</p> :
                 <SemrushPositionTracking
                     key={`${organization.id}:${client.id}`}
                     organizationId={organization.id}
                     clientId={client.id}
                     clientName={client.clientName}
                     site={client.domain ?? undefined}
-                    viewer={membership?.role === 'viewer'}
+                    viewer={pilot ? !canEditContent(membership?.role) : membership?.role === 'viewer'}
                     download={downloadCsv}
                 />
             )}
@@ -949,6 +988,7 @@ export default function ClientDetailPage() {
 
             </> /* end overview tab */}
 
+        </div>}
             <TaskDetailModal
                 task={selectedTask}
                 isOpen={isTaskDetailOpen}
@@ -961,7 +1001,13 @@ export default function ClientDetailPage() {
             />
             <CreateTaskModal
                 isOpen={isCreateTaskOpen}
-                onClose={() => { setIsCreateTaskOpen(false); setCalendarDueDate(undefined); }}
+                onClose={() => { setIsCreateTaskOpen(false); setCalendarDueDate(undefined); setWorkDraft(undefined); }}
+                {...(workDraft?.clientId === client.id && workDraft ? {
+                    defaultCategory: workDraft.category ?? 'technical',
+                    defaultTitle: workDraft.title,
+                    defaultDescription: workDraft.description,
+                    defaultTags: workDraft.tags,
+                } : {})}
                 onCreated={(created) => {
                     if (created.clientId === client.id) setClientTasks(prev => [created, ...prev]);
                     setActivityRefreshKey(key => key + 1);
@@ -986,6 +1032,6 @@ export default function ClientDetailPage() {
                     }}
                 />
             )}
-        </div>
+        </>
     );
 }

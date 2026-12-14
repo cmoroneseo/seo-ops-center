@@ -11,6 +11,7 @@
 
 import type { ClientProject } from '@/lib/types';
 import type { HistoryDay, HistoryRow } from '@/lib/gsc/insights';
+import type { SavedSearchConsole } from './freshness';
 import { formatDelta } from '@/lib/reporting/delta';
 import {
     formatCount,
@@ -78,6 +79,8 @@ export interface CampaignMeasurement {
     /** Null when the approval read did not succeed. Zero is a real empty count. */
     awaitingApproval: number | null;
     pages: CampaignPageSeries;
+    /** Set only on a saved-only read (owner redesign). Classic never sets it. */
+    savedSearchConsole?: SavedSearchConsole;
 }
 
 export interface CampaignIdentityInput {

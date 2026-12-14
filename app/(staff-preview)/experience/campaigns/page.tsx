@@ -1,3 +1,5 @@
+import { ClientWorkLinks } from '@/components/approved/ClientWorkLinks';
+import { ownerDesign } from '@/lib/dashboard/owner-design';
 import { OwnerOperation } from '@/components/approved/OwnerOperation';
 import { ownerOperations } from '@/lib/dashboard/task-workspace';
 import { taskWorkspace } from '@/lib/dashboard/task-workspace';
@@ -80,6 +82,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
                                 </select>
                                 <button type="submit">View</button>
                             </form>
+                            {ownerDesign(process.env, boot.session) && <ClientWorkLinks id={client.id} current="campaigns" />}
                             <div className="rosterCount flex-wrap">
                                 {taskWorkspace(process.env, boot.session) &&
                                     <Link prefetch={false} href={'/experience/tasks?client=' + client.id}>Client tasks</Link>}

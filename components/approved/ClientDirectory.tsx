@@ -2,7 +2,7 @@
 
 import { OwnerOperation } from './OwnerOperation';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, LockKeyhole, Search } from 'lucide-react';
 import { filterDirectory, type DirectoryClient } from '@/lib/dashboard/client-directory';
 import { DEFAULT_CLIENT_STATUS_FILTER, type ClientStatusFilter } from '@/lib/workspace/client-status-filter';
@@ -15,6 +15,28 @@ export function ClientDirectory({ operations, clients, campaignsEnabled, deliver
     const managers = Array.from(new Map(clients?.map(c => [c.managerKey, c.manager])))
         .sort((a, b) => a[1].localeCompare(b[1]));
     const visible = filterDirectory(clients ?? [], query, status, manager, mine);
+    const scope = visible.length === 1 ? '?client=' + encodeURIComponent(visible[0].id) : '';
+    const key = operations && 'seo:directory:' + operations.organizationId + ':' + operations.userId;
+    const [ready, setReady] = useState(false);
+    useEffect(() => {
+        if (!key) return;
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+            if (saved && typeof saved.query === 'string' && typeof saved.manager === 'string' &&
+                ['Current', 'Active', 'Onboarding', 'Paused', 'Cancelled', 'All'].includes(saved.status)) {
+                setQuery(saved.query);
+                setManager(saved.manager);
+                setStatus(saved.status);
+                setMine(saved.mine === true);
+            }
+        } catch { /* Storage is optional. */ }
+        setReady(true);
+    }, [key]);
+    useEffect(() => {
+        if (!ready || !key) return;
+        try { sessionStorage.setItem(key, JSON.stringify({ query, manager, status, mine })); }
+        catch { /* Private browsing may disable storage. */ }
+    }, [ready, key, query, manager, status, mine]);
     function reset() {
         setQuery('');
         setStatus(DEFAULT_CLIENT_STATUS_FILTER);
@@ -25,10 +47,10 @@ export function ClientDirectory({ operations, clients, campaignsEnabled, deliver
         <div className="approved ownerReview directory" data-tasks={tasksEnabled}>
             <section>
                 <div className="reviewHeader" style={{ flexWrap: 'wrap' }}>
-                    <a href="/experience"><ArrowLeft />Performance</a>
-                    {campaignsEnabled && <Link href="/experience/campaigns" prefetch={false}>Campaigns</Link>}
-                    {deliveryEnabled && <Link href="/experience/deliverables" prefetch={false}>Deliverables</Link>}
-                    {tasksEnabled && <Link href="/experience/tasks" prefetch={false}>Tasks</Link>}
+                    <a href={'/experience' + (visible[0]?.status === 'Active' ? scope : '')}><ArrowLeft />Performance</a>
+                    {campaignsEnabled && <Link href={'/experience/campaigns' + scope} prefetch={false}>Campaigns</Link>}
+                    {deliveryEnabled && <Link href={'/experience/deliverables' + scope} prefetch={false}>Deliverables</Link>}
+                    {tasksEnabled && <Link href={'/experience/tasks' + scope} prefetch={false}>Tasks</Link>}
                     <span><LockKeyhole />{operations ? 'Owner workspace' : 'Read-only pilot'}</span>
                 </div>
                 <div className="rosterTitle">
@@ -67,6 +89,8 @@ export function ClientDirectory({ operations, clients, campaignsEnabled, deliver
                                         aria-label={'Performance for ' + c.name}>Performance</a>}
                                     {tasksEnabled && <Link href={'/experience/tasks?client=' + encodeURIComponent(c.id)}
                                         prefetch={false} aria-label={'Tasks for ' + c.name}>Tasks</Link>}
+                                    {campaignsEnabled && <a href={'/experience/campaigns?client=' + encodeURIComponent(c.id)}>Campaigns</a>}
+                                    {deliveryEnabled && <a href={'/experience/deliverables?client=' + encodeURIComponent(c.id)}>Deliverables</a>}
                                     <a href={'/workspace/' + encodeURIComponent(c.id)} aria-label={'Open ' + c.name + ' in Classic'}>
                                         Classic <ArrowUpRight size={15} />
                                     </a>

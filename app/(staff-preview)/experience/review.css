@@ -57,3 +57,21 @@
   .rosterLinks:has(.ownerOperation), .rosterTitle:has(.ownerOperation) { flex-wrap: wrap; }
   .rosterTitle:has(.ownerOperation) h1 { margin-right: auto; }
 }
+
+.ownerReview .clientWorkLinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 18px;
+    margin-block: 12px;
+    border-block: 1px solid var(--border);
+}
+.ownerReview .clientWorkLinks a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--brand);
+    font-size: 14px;
+    font-weight: 550;
+}
+.ownerReview .clientWorkLinks a:hover { text-decoration: underline; }
+.ownerReview .rosterLinks { flex-wrap: wrap; row-gap: 0; }

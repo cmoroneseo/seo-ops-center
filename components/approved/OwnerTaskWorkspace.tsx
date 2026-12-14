@@ -16,7 +16,7 @@ import type { Task } from '@/lib/types';
 type Props = Omit<ComponentProps<typeof TaskPilot>, 'editor'> & { organizationId: string };
 type Editor = { kind: 'create'; clientId: string } | { kind: 'edit'; task: Task };
 
-export function OwnerTaskWorkspace({ organizationId, userId, data, initialClient }: Props) {
+export function OwnerTaskWorkspace({ workLinks, organizationId, userId, data, initialClient }: Props) {
     const router = useRouter();
     const [editor, setEditor] = useState<Editor | null>(null);
     const [pending, setPending] = useState(false);
@@ -63,7 +63,7 @@ export function OwnerTaskWorkspace({ organizationId, userId, data, initialClient
 
     const options = data?.clients.map(c => ({ id: c.id, clientName: c.name })) ?? [];
     return <>
-        <TaskPilot initialClient={initialClient} userId={userId} data={data}
+        <TaskPilot workLinks={workLinks} initialClient={initialClient} userId={userId} data={data}
             editor={{ open, pending, error, created }} />
         <TimerProvider>
             <ToastGateProvider>

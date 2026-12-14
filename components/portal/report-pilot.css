@@ -1,0 +1,198 @@
+@media screen {
+    .clientDesign.reportPilotHeader .pBody {
+        padding-bottom: 0;
+    }
+    .reportPilotHeader .pTitle {
+        margin-top: 14px;
+        align-items: center;
+    }
+    .reportTools {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .reportTools > :is(a, button) {
+        font-size: 14px;
+        min-height: 40px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 8px 12px;
+        background: var(--surface);
+    }
+    .reportTools [aria-current='page'] {
+        background: var(--tint);
+        color: var(--brand);
+    }
+    .reportTools :disabled {
+        opacity: 0.5;
+    }
+    .reportGraph {
+        height: 260px;
+        width: 100%;
+        min-width: 0;
+    }
+    .clientDesign .portal .reportGraph svg {
+        width: 100%;
+        height: 100%;
+    }
+    .portalPilot .snapshotPilot {
+        color: var(--foreground);
+        overflow-wrap: anywhere;
+    }
+    .snapshotPilot :is(.snapshotIntro, .client-report-card) {
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--foreground);
+        box-shadow: 0 2px 5px #1d345706;
+    }
+    .snapshotPilot .snapshotIntro {
+        padding: 24px 26px;
+    }
+    .snapshotPilot .snapshotIntro > h2 {
+        font-size: 20px;
+        font-weight: 660;
+        letter-spacing: -0.65px;
+        margin: 0 0 10px;
+    }
+    .snapshotPilot .snapshotIntro .client-report-hero {
+        font-size: 16px !important;
+        max-width: 78ch;
+        font-weight: 500;
+        letter-spacing: 0;
+        line-height: 1.55;
+    }
+    .snapshotPilot [data-client-block] :is(p, h1, h2, h3, li, span, a) {
+        color: var(--foreground);
+    }
+    .snapshotPilot [data-client-block] :is(a, button) {
+        color: var(--primary);
+    }
+    .snapshotPilot [data-client-block] :is(p, h1, h2, h3, li, span, div) {
+        border-color: var(--border);
+    }
+    .snapshotPilot [data-glance] > p:last-child {
+        background: var(--background);
+        color: var(--muted-foreground);
+    }
+    .snapshotStats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top: 18px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+    }
+    .snapshotStats > div {
+        display: grid;
+        justify-items: start;
+        gap: 8px;
+        padding: 16px 20px;
+        font-size: clamp(22px, 2vw, 28px);
+        font-weight: 650;
+    }
+    .snapshotStats > div + div {
+        border-left: 1px solid var(--border);
+    }
+    .snapshotStats > div > span:first-child {
+        font-size: 14px;
+        color: var(--muted-foreground);
+        font-weight: 550;
+    }
+    .snapshotDetails {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        align-items: start;
+    }
+    .snapshotDetails > [data-client-block='where_you_show_up'],
+    .snapshotDetails > [data-client-block='about_these_numbers'] {
+        grid-column: 1/-1;
+    }
+    .snapshotDetails > * {
+        min-width: 0;
+    }
+    @media (max-width: 760px) {
+        .snapshotDetails {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .snapshotPilot .snapshotIntro {
+            padding: 16px;
+        }
+        .snapshotStats > div {
+            padding: 10px;
+            font-size: 20px;
+        }
+        .clientDesign .pMetrics button {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+    }
+}
+.dailyTrend {
+    margin-top: 18px;
+}
+.dailyTrend [role='group'] {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.dailyTrend button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    border-radius: 9px;
+    padding: 10px 12px;
+    font-size: 14px;
+    font-weight: 560;
+    cursor: pointer;
+}
+.dailyTrend button[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--primary) 11%, var(--card));
+    color: var(--primary);
+}
+.dailyTrend details {
+    color: var(--muted-foreground);
+    font-size: 13px;
+}
+.dailyTrend summary {
+    cursor: pointer;
+}
+.dailyTrend table {
+    width: 100%;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.dailyTrend :is(td, th) {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+.dailyTrend :is(td, th):first-child {
+    text-align: left;
+}
+@media screen {
+    .snapshotPilot .snapshotIntro .client-report-hero [data-receipt-tag] {
+        display: none;
+    }
+    .snapshotPilot .snapshotStats > div > span:first-child {
+        min-height: 2.6em;
+    }
+    .snapshotPilot [data-client-block='at_a_glance'] {
+        overflow: visible;
+    }
+    .snapshotPilot .reporting-receipt-popover {
+        font-size: 14px;
+        line-height: 1.5;
+        letter-spacing: normal;
+        overflow-wrap: anywhere;
+    }
+    @media (max-width: 720px) {
+        .snapshotPilot .reporting-receipt-popover {
+            position: fixed;
+            inset: auto 12px 16px;
+            width: auto;
+            max-height: 55dvh;
+            overflow: auto;
+        }
+    }
+}

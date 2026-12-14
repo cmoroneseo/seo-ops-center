@@ -58,11 +58,21 @@ export async function listRequests(request: Request, taskId?: string, dependenci
     error: 'Invalid task ID.',
     code: 'invalid_request'
   }, 400);
+  const workspace = new URL(request.url).searchParams.get('workspace') === '1';
+  if (workspace) {
+    const { loadDashboardBootstrap } = await import('../organization/load-dashboard-session');
+    const { ownerDesign } = await import('../dashboard/owner-design');
+    const boot = await loadDashboardBootstrap();
+    const owner = boot.status === 'ready' && ownerDesign(process.env, boot.session);
+    if (!owner || ctx.actor !== owner.userId) return json({ error: 'Not found' }, 404);
+    ctx.members = ctx.members.filter(member => member.organization_id === owner.organizationId);
+  }
   let filters;
   try {
     const params = new URL(request.url).searchParams;
     if (taskId && !params.has('archived')) params.set('archived', 'true');
     filters = parseListQuery(params);
+    if (workspace && !filters.client) throw new Error('Missing client');
   } catch {
     return json({
       error: 'Invalid filters.',
@@ -80,7 +90,8 @@ export async function listRequests(request: Request, taskId?: string, dependenci
   // the safety ceiling rather than returning misleading counts or missing rows.
   const records = [];
   for (let offset = 0; offset <= 10000; offset += 500) {
-    let query = admin.from('approval_requests').select('id,title,stage,item_type,client_id,owner_id,created_via,created_at,updated_at,archived_at,clients!approval_requests_client_id_fkey(id,name),owner:users!approval_requests_owner_id_fkey(id,full_name),bot_api_keys!approval_requests_bot_key_id_fkey(name),approval_items(status,page_kind,released_version_id),approval_responses(decision,version_id,created_at),approval_links(expires_at,revoked_at)').in('organization_id', orgs).order('id').range(offset, offset + 499);
+    let query = admin.from('approval_requests').select('id,title,task_id,stage,item_type,client_id,owner_id,created_via,created_at,updated_at,archived_at,clients!approval_requests_client_id_fkey(id,name),owner:users!approval_requests_owner_id_fkey(id,full_name),bot_api_keys!approval_requests_bot_key_id_fkey(name),approval_items(status,page_kind,released_version_id),approval_responses(decision,version_id,created_at),approval_links(expires_at,revoked_at)').in('organization_id', orgs).order('id').range(offset, offset + 499);
+    if (workspace) query = query.eq('client_id', filters.client);
     if (taskId) query = query.eq('task_id', taskId);
     const result = await query;
     if (result.error) return json({
@@ -112,6 +123,7 @@ export async function listRequests(request: Request, taskId?: string, dependenci
     return {
       id: r.id,
       title: r.title,
+      ...(workspace ? { taskId: r.task_id ?? null } : {}),
       client: client ?? {
         id: r.client_id,
         name: 'Client'

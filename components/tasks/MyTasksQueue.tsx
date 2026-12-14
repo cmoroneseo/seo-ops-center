@@ -37,7 +37,7 @@ export function MyTasksQueue({ groups, onTaskClick }: {
                             </thead>
                             <tbody className="divide-y divide-border/50">
                                 {groups[key].map(task => (
-                                    <tr key={task.id} onClick={() => onTaskClick(task)} className="cursor-pointer hover:bg-muted/30">
+                                    <tr data-state={task.status} key={task.id} onClick={() => onTaskClick(task)} className="cursor-pointer hover:bg-muted/30">
                                         <td className="w-2/5 px-4 py-3 font-medium">
                                             <button type="button" onClick={event => { event.stopPropagation(); onTaskClick(task); }} className="text-left hover:underline">
                                                 {task.title}
@@ -45,7 +45,7 @@ export function MyTasksQueue({ groups, onTaskClick }: {
                                         </td>
                                         <td className="px-4 py-3">{task.clientName || '—'}</td>
                                         <td className="whitespace-nowrap px-4 py-3">{taskFilterLabels[task.status]}</td>
-                                        <td className="px-4 py-3 capitalize">{task.priority}</td>
+                                        <td data-priority={task.priority} className="px-4 py-3 capitalize">{task.priority}</td>
                                         <td className="whitespace-nowrap px-4 py-3">{task.dueDate ? new Date(`${task.dueDate}T00:00:00`).toLocaleDateString() : '—'}</td>
                                     </tr>
                                 ))}
