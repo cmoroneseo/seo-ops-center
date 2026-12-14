@@ -1,56 +1,62 @@
 # Phase 8 · owner acceptance
 
-Baseline 3bc70bc7. This is a source inventory. A shared control still needs acceptance testing with representative records. A route appearing here does not establish visual parity. The approved references are Overview, client Priorities → Rankings, and keyword research in the SEO Ops design handoff. Production supplies the data. No prototype records or public portal switch are included.
+Baseline 3bc70bc7. This inventory records how each staff route and client section was checked against Classic. "Verified" names the evidence. "Same component" means the redesign renders the Classic page itself inside the new shell, so its actions, filters and permissions are Classic's by construction; only navigation and styling differ. A route listed here is not proof of visual parity with representative production data. The approved references are Overview, client Priorities → Rankings, and keyword research in the SEO Ops design handoff. No prototype records or public portal switch are included.
 
 ## Entry and rollback
 
-Require the existing single-user, organization, owner role and all Phase 7 operational switches plus SEO_OPS_OWNER_DESIGN=true on the server. Open **Open redesigned workspace** on /dashboard. The session cookie selects presentation only. The server checks eligibility independently. Operations → Back to Classic clears the preference. Disable the new switch and redeploy to remove entry. Retain Phase 7 routes. Recheck a second user, wrong organization, signed-out requests, role changes and the disabled flag before broader rollout.
+The redesign needs the single configured owner user, the owner organization, the owner role, every Phase 7 operational switch and `SEO_OPS_OWNER_DESIGN=true` exactly, all checked on the server for each request (`ownerDesignExperience` in `lib/dashboard/owner-design.ts`). Open **Open redesigned workspace** on /dashboard. The opt-in cookie selects presentation only; on its own it grants nothing. Operations → **Back to Classic** always clears it, even for a session that is no longer eligible. Disable the switch and redeploy to remove entry. Phase 7 routes are retained. `SEO_OPS_OWNER_DESIGN` stays off in production defaults.
+
+Verified: `lib/dashboard/owner-design.test.ts` (signed out, second staff user, admin/member/viewer in the owner org, owner of another org, portal or client user with no membership, no selected org, every missing Phase 7 switch, `SEO_OPS_OWNER_DESIGN` values other than exactly `true`, portal/public/token routes, client-side org switch), `owner-pilot.test.ts`, `task-workspace.test.ts`, and the owner-design smoke (opt in, Back to Classic) — fixed in 68b50f09.
 
 ## Staff pages
 
-| Route | Approved experience and retained production actions | Remaining acceptance |
+| Route | Redesigned experience and retained actions | Status |
 | --- | --- | --- |
-| /dashboard | Overview, date controls, comparison, Priorities, saved suggestions, task drafts, workload and time | Compare incomplete periods and missing connections. Stars and saves are device-local. |
-| /agency | Portfolio, existing agency filters and reporting permissions | Compare GA4-only properties, partial GSC history and ranges |
-| /workspace | Client performance, roster, filters, manager, add/edit and archive controls | Check legacy managers and non-active accounts |
-| /workspace/[id] | See client table | Check browser history, keyboard and mobile |
-| /workspace/[id]/setup | Guided onboarding with existing eligibility | Exercise all setup branches on synthetic clients |
-| /workspace/[id]/strategy/[planId] | Existing read-only strategy permalink | Keep current-plan validation and return to owner campaign page |
-| /tasks | Task hub, related deliverables, evidence links, new/edit, filters, existing task views, assignees, subtasks, comments, time | Check concurrent changes, Basecamp and notification side effects in isolation |
-| /deliverables | Monthly cards, fulfillment matrix, queue, my clients, commitments, editor and linked tasks | Compare month, cadence, progress, overdue and History |
-| /reports | Client-filtered library, templates and reporting redirect | Confirm report permissions and month |
-| /reports/[id] | Existing builder, block configuration, preview and PDF | Compare printed output and shared snapshots |
-| /reports/close | Existing month close board | Confirm horizontal and vertical scrolling |
-| /reports/position-tracking | Existing Semrush tools and CSV controls | Check configured and disconnected states without paid refresh |
-| /approvals | Staff queue and filters | Compare counts for each state |
-| /approvals/[id] | Focused review, return to originating client and filters | Check drafts and feedback with synthetic records |
-| /client-portal/[id] | Staff management and invitations | No live invitations during QA |
-| /planner | Existing scheduling and rails | Verify drag and drop in fixture |
-| /timesheets | Existing time entries, filters and exports | Verify timer persistence and totals |
-| /page-templates | Existing template access and redirects | Check visibility by entitlement |
-| /training | Existing training hub and navigation | Check scrolling and keyboard |
-| /settings | Existing organization, integrations, team and preferences | Confirm stored branding stays intact |
+| /dashboard | Overview, date controls, comparison, Priorities, saved suggestions, task drafts; Classic workload, deliverables and time widgets under "Workload, deliverables and time" | Verified (code audit of `AgencyOverview` links and filters; owner-chart and sources tests; smoke light/dark 1440/390). Partial or preliminary Search Console windows no longer produce "fell X%" priorities — fixed in a53f255e. Stars and saves remain device-local. |
+| /agency | Same component | Verified (same component). GA4-only properties and partial GSC history use the existing agency rules. |
+| /workspace | Redesigned directory with sort and health filters; "Manage clients & planning" opens Classic search, status, manager, My clients, List/Planning and Add client; "All columns & time logs" opens the Classic table | Verified (code audit; directory test; task-workspace smoke restores directory search on return). Known Classic workspace bugs (manager duplicates, My clients name match) are unchanged. |
+| /workspace/[id] | Redesigned overview with client navigation; "Client details & setup" returns to the Classic page | Verified (smoke light/dark 1440/390). See client sections. |
+| /workspace/[id]/setup | Same component | Verified (same component; render smoke). |
+| /workspace/[id]/strategy/[planId] | Same component | Verified (same component). |
+| /tasks | Task hub: new/edit, status, search, client/priority/owner filters, list/board, bulk edits, Basecamp-linked and deliverable filters; the Classic task dialog for subtasks, comments, timer and Basecamp | Verified (code audit; task-workspace smoke create/edit/reload/mobile). Calendar view and templates are reachable only through View options → "Calendar & templates" — not blocking, easy to miss. |
+| /deliverables | Monthly delivery cards per client; "Fulfillment matrix" opens the full Classic block (KPI strip, matrix, at-risk rail, My Queue/My Clients/Agency lenses, month controls); same detail panel | Verified (code audit; smoke). Commitments, create and History live on the client Deliverables tab, as in Classic. |
+| /reports | Same component with an optional client scope | Verified (same component). |
+| /reports/[id] | Same component (builder, preview, PDF) | Verified (same component). |
+| /reports/close | Same component | Verified (same component). |
+| /reports/position-tracking | Same component | Verified (same component). No paid refresh from the redesign. |
+| /approvals | Same component (staff queue and filters) | Verified (same component). |
+| /approvals/[id] | Same component; focused review keeps its own shell | Verified (same component; approval-links test for return to client and filters). |
+| /client-portal/[id] | Same component | Verified (same component). No live invitations in QA. |
+| /planner | Same component | Verified (same component; reachable from Operations). |
+| /timesheets | Same component | Verified (same component; reachable from Operations). |
+| /page-templates | Same component | Verified (same component; reachable from Operations). |
+| /training | Same component | Verified (same component; reachable from Operations). |
+| /settings | Same component | Verified (same component; reachable from Operations). |
 
-Shared controls include quick search, theme, navigation, account switch, notifications, notes, reminders, feedback, timer, starred clients and All navigation. Validate focus return, overlays, long names, dark charcoal and light mode at desktop and 390px. Treat a missing action as a release blocker even if the page renders.
+Shared controls: Rail links (Overview, Priorities, Clients, Tasks, Portfolio, Deliverables, Reports), Operations (Time, Planner, Approvals, Page Playbooks, Training, Settings, All navigation, Back to Classic), org switcher, user menu (Settings, Themes, Track Time, Notepad, Reminders, My Tasks, Feedback, Log out), top bar search, theme and notifications. The overdue-task and approvals counts were missing from the rail — fixed in c31aeb25. Client switcher and per-client Classic sections remain reachable through All navigation.
 
-## Client features
+## Client sections
 
-| Production area | Implementation and limits |
-| --- | --- |
-| overview | Client switcher, date range, Search Console and Analytics cards, account details, setup and time |
-| campaign, campaign-workspace | Strategy, goals, KPIs, presentation, roadmap, Work monthly checklist, results and initiative tasks. Strategy documents are separate from operational roadmaps. |
-| projects, tasks, deliverables | Existing projects, assignments, board, task editor, commitments and gated history. Retain Phase 7 creation shortcuts. |
-| insights, inventory, rankings, keyword-rankings | Existing investigations, crawl health and ranking tools, technical audit, competitors, AI visibility, recommendations and CSV review. No automatic provider refresh or replacement scores. |
-| topical-map, content | Planner, keywords, map, briefs and task links. Existing production board remains available. Verify missing-map and empty-month states. |
-| approvals, portal | Client queue, task references, staff management and read-only preview. Public recipients keep their current pages. |
-| changes, vault, integrations | Preserve change log and vault entitlement through All navigation. Check GSC, GA4, GTM event coverage, Basecamp, Semrush, Ahrefs and GBP independently. Saved evidence does not prove fresh sync. |
+| Production area | Redesign route and limits | Status |
+| --- | --- | --- |
+| overview | Client switcher, date range, Search Console and Analytics cards, connections, setup and time | Verified (owner-chart and sources tests: measured zero vs no data, partial coverage, preliminary, GA4-only cards; smoke). Search report summary no longer turns a partial window into a click drop — fixed in a53f255e. |
+| campaign, campaign-workspace | Strategy, goals, KPIs, presentation, roadmap; Work monthly board; Results | Verified (smoke). Opening Monthly Work makes no Search Console, status or provider request — fixed in 0c74e239 (`monthly-work.test.ts`, smoke). Classic pink chart and accents mapped to cobalt — fixed in 466a86ab. Overview and Results tabs still use the Classic history read, which can queue a GSC sync exactly as Classic does — decision for Carlos, not a regression. |
+| projects, tasks, deliverables | Tasks open the scoped task hub; Deliverables is the Classic tab with client shortcuts | Verified (task-workspace smoke; work.test). Direct Content shortcut from client Delivery — fixed in 4f723e7a. Projects via All navigation. |
+| insights, inventory, rankings, keyword-rankings | Performance tab, audit → Site inventory, ranking review with CSV import | Verified (rank-review test; same Classic components for insights and inventory). No automatic provider refresh. |
+| topical-map, content | Planner, keywords, map, briefs; Classic production board via Content links | Verified (Dot: empty map and empty month; smoke content route light/dark 1440/390). |
+| approvals, portal | Client queue and read-only portal preview | Verified (approval-links test; portal preview gate shares `ownerDesignExperience` — 68b50f09). Public recipients keep their pages. |
+| changes, vault, integrations | Integrations from client shortcuts; change log and vault through All navigation | Verified (shortcut test). Saved evidence does not prove fresh sync. |
 
 ## Other surfaces
 
-The /experience pilot, clients, campaigns, tasks and deliverables remain comparison paths. Test filtering to a single client, cross-links to all work, returning to the directory, and switching clients. The owner preview at /portal-preview/[clientId]/[[...path]] uses the approved home, plan, presentation, pending queue and report views, with existing messages. No contact session changes, sends or public route activation.
-
-Leave auth, setup-organization, marketing, legal, tools, client login, portal home/messages/pending/plan/reports, public events/review/roadmap tokens, internal review links, public report tokens, developer samples and training previews on existing routes. API handlers, cron, provider authorization, storage and RLS remain separate from page approval. The staff approval list adds a scoped owner query. No migrations or new provider credentials.
+The /experience pilot pages remain comparison paths with client-scoped links to Tasks, Campaigns, Deliverables, Monthly work and Content. The owner preview at /portal-preview/[clientId]/[[...path]] is read-only. Auth, marketing, legal, tools, client login, portal pages, public event/review/roadmap/report tokens and internal review links keep their existing routes and never render the redesign (gate test). API handlers, cron, provider authorization, storage and RLS are unchanged by this work. No migrations or new credentials.
 
 ## Release evidence
 
-Run npm test, npx tsc --noEmit, NEXT_PUBLIC_CAMPAIGN_WORKSPACE=true npm run smoke:build, then npm run smoke:render -- --task-workspace and --pilot-only against the disposable server. Dot independently checks the same revision. Keep the production owner smoke read-only. Do not send approvals, publish content, sync providers, invite users, or edit production fixtures. Record failures and untested cases separately.
+`npm test`, `npx tsc --noEmit`, `NEXT_PUBLIC_CAMPAIGN_WORKSPACE=true npm run smoke:build`, `npm run smoke:render -- --task-workspace` (now including the owner-design route, theme and 390px walk) and `npm run smoke:render -- --pilot-only`, all against the disposable mock server. Keep any production owner smoke read-only: no approvals, publishing, provider syncs, invitations or fixture edits.
+
+## Remaining gaps (none block an owner-only release)
+
+- Campaign Overview/Results read Search Console history through the Classic handler, which can queue a sync as in Classic.
+- Calendar view and templates on /tasks sit behind View options.
+- Validation with representative production records (long names, legacy managers, real partial GSC history) is still owner acceptance work.
