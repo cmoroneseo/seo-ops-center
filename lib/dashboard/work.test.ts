@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { taskClientIndex, clientSectionHref } from './work';
+import { taskClientIndex, clientSectionHref, clientShortcuts } from './work';
+
+test('client Delivery shortcuts open Content and every other section for the same client', () => {
+    const links = clientShortcuts('c/1', true, 7);
+    const href = (label: string) => links.find(l => l.label === label)?.href;
+    assert.deepEqual(links.map(l => l.label), ['Overview', 'Performance', 'Keyword rankings', 'Roadmap',
+        'Tasks', 'Deliverables', 'Content', 'Integrations']);
+    assert.equal(href('Content'), '/workspace/c%2F1?tab=overview&studio=planner&days=7');
+    assert.equal(href('Deliverables'), '/workspace/c%2F1?tab=deliverables');
+    assert.equal(href('Integrations'), '/workspace/c%2F1?tab=overview&source=connections&days=7');
+    assert.ok(links.every(l => l.href.startsWith('/workspace/c%2F1?')));
+    assert.equal(clientShortcuts('c', false, 28).find(l => l.label === 'SEO plan')?.href, '/workspace/c?tab=campaign');
+    assert.equal(clientShortcuts('c', false, 28).find(l => l.label === 'Content')?.href, '/workspace/c?tab=overview&studio=planner');
+});
 
 test('client switches preserve the review period without carrying another client’s record', () => {
     assert.equal(
