@@ -15,6 +15,7 @@ import { ptToday } from '@/lib/sync/months';
 import { historyChunks, sourceConnections } from '@/lib/search-dashboard/model';
 import { createClient } from '@/lib/supabase/client';
 import { listBatchesForClient, listDocsForBatch } from '@/lib/supabase/content-approvals';
+import { mergeSavedSearchConsole, type SavedSearchConsole } from './freshness';
 import { assemblePageSeries } from './pages';
 import {
     campaignLocalProfile,
@@ -41,16 +42,29 @@ function aborted(error: unknown, signal: AbortSignal): boolean {
     return signal.aborted || (error instanceof DOMException && error.name === 'AbortError');
 }
 
+function savedPart(history: Awaited<ReturnType<typeof loadHistory>>): SavedSearchConsole | undefined {
+    if (history.savedOnly !== true) return undefined;
+    return {
+        lastSyncedAt: typeof history.lastSyncedAt === 'string' ? history.lastSyncedAt : null,
+        latestDataDate: typeof history.latestDataDate === 'string' ? history.latestDataDate : null,
+        empty: history.empty === true,
+    };
+}
+
 async function loadChunk(
     load: typeof loadHistory,
     clientId: string,
     span: { start: string; end: string },
     grain: 'property' | 'page',
     signal: AbortSignal,
-): Promise<{ days: HistoryDay[]; rows: HistoryRow[]; error: string; truncated: boolean }> {
+    savedOnly: boolean,
+): Promise<{ days: HistoryDay[]; rows: HistoryRow[]; error: string; truncated: boolean; saved?: SavedSearchConsole }> {
     try {
-        const history = await load(clientId, span, grain, signal);
-        return { days: history.days, rows: history.rows, error: '', truncated: history.truncated };
+        // Classic keeps its existing call. Saved-only adds savedOnly=1 to every history request.
+        const history = savedOnly
+            ? await load(clientId, span, grain, signal, undefined, { savedOnly: true })
+            : await load(clientId, span, grain, signal);
+        return { days: history.days, rows: history.rows, error: '', truncated: history.truncated, saved: savedPart(history) };
     } catch (reason) {
         if (aborted(reason, signal)) throw reason;
         const message = reason instanceof Error ? reason.message : 'Unable to load Search Console.';
@@ -114,7 +128,14 @@ export async function loadCampaignMeasurement(input: {
     clientId: string;
     signal: AbortSignal;
     now?: Date;
+    /**
+     * Owner redesign Overview and Results: read saved Search Console rows only.
+     * Every history request carries savedOnly=1, so none can queue a sync or
+     * call Google. Integration status is a database read and is unchanged.
+     */
+    savedOnly?: boolean;
 }, deps: CampaignLoadDeps = defaultDeps): Promise<CampaignMeasurement> {
+    const savedOnly = input.savedOnly === true;
     const now = input.now ?? new Date();
     const today = ptToday(now);
     const chunks = historyChunks(today);
@@ -123,12 +144,12 @@ export async function loadCampaignMeasurement(input: {
         return { gsc: false, failed: true };
     });
     const skipHistory = !connections.gsc && !connections.failed;
-    const disconnectedChunk = async () => ({ days: [] as HistoryDay[], rows: [] as HistoryRow[], error: GSC_PROPERTY_REQUIRED, truncated: false });
+    const disconnectedChunk = async () => ({ days: [] as HistoryDay[], rows: [] as HistoryRow[], error: GSC_PROPERTY_REQUIRED, truncated: false, saved: undefined as SavedSearchConsole | undefined });
     const [recent, older, pageRecent, pageOlder, gbpRows, awaitingApproval] = await Promise.all([
-        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[0], 'property', input.signal),
-        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[1], 'property', input.signal),
-        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[0], 'page', input.signal),
-        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[1], 'page', input.signal),
+        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[0], 'property', input.signal, savedOnly),
+        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[1], 'property', input.signal, savedOnly),
+        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[0], 'page', input.signal, savedOnly),
+        skipHistory ? disconnectedChunk() : loadChunk(deps.loadHistory, input.clientId, chunks[1], 'page', input.signal, savedOnly),
         deps.readGbp(input.organizationId, input.clientId).catch(error => {
             if (aborted(error, input.signal)) throw error;
             return null;
@@ -166,10 +187,13 @@ export async function loadCampaignMeasurement(input: {
         rows: pageRows,
     });
 
-    return {
+    const measurement: CampaignMeasurement = {
         gsc,
         gbp: gbpRows == null ? emptyLocalProfile() : campaignLocalProfile(gbpRows, now),
         awaitingApproval,
         pages,
     };
+    // Freshness comes from the sitewide reads; it is absent when they failed or no property is set.
+    const saved = savedOnly ? mergeSavedSearchConsole([recent.saved, older.saved]) : undefined;
+    return saved ? { ...measurement, savedSearchConsole: saved } : measurement;
 }

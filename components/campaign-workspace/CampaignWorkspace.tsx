@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { OverviewBriefing } from '@/components/campaign-workspace/OverviewBriefing';
+import { SavedDataNote } from '@/components/campaign-workspace/SavedDataNote';
 import { InitiativeRoadmap } from '@/components/campaign-workspace/InitiativeRoadmap';
 import {
     EMPTY_ENGAGEMENT,
@@ -120,7 +121,7 @@ export function CampaignWorkspace({
     engagementRef.current = engagement;
     useEffect(() => {
         if (snapshot || !organizationId || !clientId || !wantsMeasurement) return;
-        const key = organizationId + ':' + clientId;
+        const key = organizationId + ':' + clientId + (measureOnDemand === true ? ':saved' : '');
         if (measuredKey.current === key) return;
         const controller = new AbortController();
         let active = true;
@@ -129,6 +130,8 @@ export function CampaignWorkspace({
             organizationId,
             clientId,
             signal: controller.signal,
+            // Owner redesign: saved rows only, so viewing never queues a sync or calls Google.
+            ...(measureOnDemand === true ? { savedOnly: true } : {}),
         }).then(result => {
             if (!active) return;
             measuredKey.current = key;
@@ -142,7 +145,7 @@ export function CampaignWorkspace({
             active = false;
             controller.abort();
         };
-    }, [snapshot, organizationId, clientId, wantsMeasurement]);
+    }, [snapshot, organizationId, clientId, wantsMeasurement, measureOnDemand]);
 
     useEffect(() => {
         if (initiatives !== undefined || !clientId) return;
@@ -401,7 +404,7 @@ function plotCaption(gsc: CampaignSitewide): string {
     return 'No baseline and no current window. A missing observation is not zero.';
 }
 
-function SitewideCard({ gsc }: { gsc: CampaignSitewide }) {
+function SitewideCard({ gsc, saved }: { gsc: CampaignSitewide; saved?: ReactNode }) {
     const showSeries = gsc.status === 'measurable' && gsc.points.length > 0;
     const title = 'National Search Console · sitewide clicks';
     const caveat = 'Sitewide clicks include brand. They do not prove a priority-page goal. National Search Console and local Business Profile actions are not summed.';
@@ -416,6 +419,7 @@ function SitewideCard({ gsc }: { gsc: CampaignSitewide }) {
         <Card region="sitewide" title={title} aside={showSeries && gsc.currentLabel ? gsc.currentLabel : 'Not yet measurable'}>
             {showSeries ? <SitewideChart gsc={gsc} /> : <EmptyPlot caption={plotCaption(gsc)} />}
             {gsc.baselineCaption ? <p className="mt-3 text-[12px] leading-5 text-[#52525b]">{gsc.baselineCaption}</p> : null}
+            {saved}
             <p className="mt-3 text-[11px] leading-4 text-[#71717a]">{source}</p>
         </Card>
     );
@@ -554,7 +558,7 @@ function Results({
             <section data-region="measured" aria-labelledby="measured-results">
                 <h2 id="measured-results" className="text-[15px] font-semibold">Measured results</h2>
                 <div className="mt-3 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-                    <SitewideCard gsc={measurement.gsc} />
+                    <SitewideCard gsc={measurement.gsc} saved={<SavedDataNote saved={measurement.savedSearchConsole} today={today} />} />
                     <Card title="Local Business Profile">
                         <div data-metric="local-profile" data-state={gbp.status} {...(gbp.value == null ? {} : { 'data-clicks': String(gbp.value) })}>
                             <p className="text-[28px] font-semibold leading-none tracking-tight" {...(gbpMissing ? { 'aria-hidden': true } : {})}>{gbpMissing ? '—' : gbp.valueLabel}</p>

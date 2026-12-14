@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { InitiativeMark, initiativeToneClass } from '@/components/campaign-workspace/initiative-status';
+import { SavedDataNote } from '@/components/campaign-workspace/SavedDataNote';
 import {
     inProgressInitiatives,
     roadmapRows,
@@ -326,6 +327,7 @@ export function OverviewBriefing({
                             Includes brand. Same 28-day paired window as Search. Not added to Business Profile.
                             {gsc.status !== 'measurable' ? ` ${gapCopy(gsc.reason)}` : ''}
                         </p>
+                        <SavedDataNote saved={measurement.savedSearchConsole} today={today} />
                     </article>
                     <article
                         data-metric="local-profile"

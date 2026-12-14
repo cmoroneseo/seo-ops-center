@@ -7,6 +7,8 @@ export interface HistoryResponse {
     connectionHealth?: 'connected' | 'reconnect' | 'interrupted';
     property: string; start: string; end: string; grain: string; days: HistoryDay[];
     missingDates: string[]; rows: HistoryRow[]; nextOffset: number | null; coverageNote: string;
+    /** Present only on a savedOnly=1 read: saved rows, no sync, no Google request. */
+    savedOnly?: true; lastSyncedAt?: string | null; latestDataDate?: string | null; empty?: boolean;
 }
 export interface Candidate { query: string; page: string; clicks: number; impressions: number; position: number; ctr: number; observedDays: number }
 export interface PageCandidate { page: string; clicks: number; impressions: number; position: number; ctr: number; observedDays: number }
@@ -155,7 +157,11 @@ export function rankingCandidates(rows: HistoryRow[], brand: string): Candidate[
     }).sort((a, b) => b.impressions - a.impressions || a.query.localeCompare(b.query) || a.page.localeCompare(b.page));
 }
 
-export async function loadHistory(clientId: string, range: {start: string; end: string}, grain: 'property' | 'page' | 'query_page', signal: AbortSignal, request: typeof fetch = fetch) {
+/**
+ * `savedOnly` asks the handler for saved rows only (savedOnly=1): it then never
+ * queues a sync or calls Google. Leave it unset to keep the existing request.
+ */
+export async function loadHistory(clientId: string, range: {start: string; end: string}, grain: 'property' | 'page' | 'query_page', signal: AbortSignal, request: typeof fetch = fetch, options: { savedOnly?: boolean } = {}) {
     let result: HistoryResponse | undefined;
     let offset = 0;
     const seen = new Set<number>();
@@ -163,6 +169,7 @@ export async function loadHistory(clientId: string, range: {start: string; end: 
     for (let batch = 0; batch < 40; batch++) {
         const params = new URLSearchParams({ clientId, ...range, grain, offset: String(offset) });
         if (result) params.set('property', result.property);
+        if (options.savedOnly === true) params.set('savedOnly', '1');
         const response = await request(`/api/integrations/google/gsc/history?${params}`, { signal, cache: 'no-store' });
         if (response.redirected || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Your session has expired. Sign in again to view Search Insights.');
         const payload = await response.json();
