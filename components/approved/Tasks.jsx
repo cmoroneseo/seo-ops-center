@@ -9,27 +9,8 @@ const SearchArt = () => (
 const states = ['To do', 'In progress', 'Completed'],
     tones = ['neutral', 'info', 'success'];
 import { ViewTools, SortLabel } from './controls.jsx';
-import React, { useState, useEffect, useRef } from 'react';
-import {
-    Plus,
-    Search,
-    Columns3,
-    List,
-    Circle,
-    SquareCheckBig,
-    Sun,
-    Moon,
-    AlertCircle,
-    CheckCircle2,
-    X,
-    Layers,
-    ChevronDown,
-    Users,
-    Clock,
-    ArrowRight,
-    ChevronRight,
-    Flag,
-} from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, Columns3, List, Circle, SquareCheckBig, CheckCircle2, X, Flag } from 'lucide-react';
 export function Button({ variant = 'solid', icon: Icon, children, ...props }) {
     return (
         <button type="button" className={'uiButton ' + variant} {...props}>

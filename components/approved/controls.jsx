@@ -1,25 +1,6 @@
 'use client';
-import React, { useRef, useState, useEffect } from 'react';
-import {
-    SlidersHorizontal,
-    BookmarkPlus,
-    Trash2,
-    ArrowUp,
-    ArrowDown,
-    X,
-    Search,
-    CornerDownLeft,
-    Plus,
-    Layers,
-    SquareCheckBig,
-    FileText,
-    ArrowUpRight,
-    LayoutDashboard,
-    ChartNoAxesCombined,
-    Globe,
-    SunMoon,
-    ArrowUpDown,
-} from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { SlidersHorizontal, BookmarkPlus, Trash2, ArrowUp, ArrowDown, X, ArrowUpDown } from 'lucide-react';
 
 function stored(key, fallback) {
     try {

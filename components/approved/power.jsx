@@ -6,7 +6,6 @@ import {
     Keyboard,
     ListChecks,
     X,
-    Undo2,
     ArrowRight,
     Check,
     Filter,

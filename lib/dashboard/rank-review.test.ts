@@ -62,7 +62,8 @@ test('SEO Ops ranking exports round trip across commas, quotes and measured posi
     const draft = rankingDraft('a', saved, row, tag);
     assert.match(draft.description, /2026-01-02 · #8 → 2026-02-01 · #11/);
     assert.match(draft.description, /Imported CSV/);
-    assert.match(draft.description, /example.com\/setup/);
+    const rankingUrl = draft.description.split('\n').find(line => line.startsWith('Ranking URL · '));
+    assert.equal(new URL(rankingUrl!.slice('Ranking URL · '.length)).href, 'https://example.com/setup');
     assert.equal(tag, await rankTag({ ...row, now: 18, keyword: row.keyword.toUpperCase() }));
     assert.notEqual(tag, await rankTag({ ...row, location: 'Corona' }));
     const task = { clientId: 'a', tags: draft.tags, status: 'todo' } as Task;

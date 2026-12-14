@@ -24,7 +24,7 @@ export function PortalHome({ waiting, inProgress, shipped, latestReport, plan, p
     latestReport: PortalReportSummary | null; plan: PortalPlanView; performance: PortalPerformanceMonth[];
     clientName: string; launchDate?: string; today: string; update: PortalUpdate | null; managerName: string; analyticsShared: boolean; analyticsSyncedAt?: string;
 }) {
-    const {pilot}=usePortalView()
+    const { pilot } = usePortalView();
     const [workView, setWorkView] = useState<'shipped' | 'in_progress'>(shipped.length ? 'shipped' : 'in_progress');
     const [showAll, setShowAll] = useState(false);
     const milestones = first90Days(plan.items, launchDate);
