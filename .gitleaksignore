@@ -4,3 +4,7 @@
 d8b2ac285815df5c2a0022e99c60c094cb557672:lib/page-templates/slots.generated.ts:generic-api-key:439
 d8b2ac285815df5c2a0022e99c60c094cb557672:lib/page-templates/slots.generated.ts:generic-api-key:440
 d8b2ac285815df5c2a0022e99c60c094cb557672:lib/page-templates/slots.generated.ts:generic-api-key:441
+# False positive (generic-api-key) in a recorded public fixture: lib/search-events/fixtures/incidents.json
+# is Google's public Search Status Dashboard payload (status.search.google.com/incidents.json). The flagged
+# "service_key" values are Google's public product ids, not credentials. Scoped to this one finding.
+e3fea90577b8f91ea9fa5988241086c7cbb81c3c:lib/search-events/fixtures/incidents.json:generic-api-key:1

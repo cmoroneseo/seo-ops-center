@@ -178,7 +178,8 @@ export function parseGoogleStatusAtom(xml: string): AtomIncidentChange[] | null 
         const rawTitle = tag(entry, 'title');
         if (!href || !updated || !rawTitle) continue;
         const summary = tag(entry, 'summary') ?? '';
-        const text = (summary.match(/status-update-text[^>]*>\s*<p>([\s\S]*?)<\/p>/i)?.[1] ?? '').replace(/<[^>]+>/g, '').trim();
+        // Only matched against plain-text patterns below; never rendered.
+        const text = (summary.match(/status-update-text[^>]*>\s*<p>([\s\S]*?)<\/p>/i)?.[1] ?? '').trim();
         const affected = summary.match(/Affected products:\s*([^<]+)/i)?.[1]?.trim() ?? 'Ranking';
         const externalId = href[2];
         const previous = newest.get(externalId);
