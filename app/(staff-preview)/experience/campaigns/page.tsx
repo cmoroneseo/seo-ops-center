@@ -1,3 +1,4 @@
+import { taskWorkspace } from '@/lib/dashboard/task-workspace';
 import { ArrowLeft, ArrowUpRight } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { Geist } from 'next/font/google';
@@ -76,7 +77,9 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
                                 </select>
                                 <button type="submit">View</button>
                             </form>
-                            <div className="rosterCount">
+                            <div className="rosterCount flex-wrap">
+                                {taskWorkspace(process.env, boot.session) &&
+                                    <Link prefetch={false} href={'/experience/tasks?client=' + client.id}>Client tasks</Link>}
                                 <Link href={classic + 'campaign'} prefetch={false}>Classic checklist <ArrowUpRight size={16} /></Link>
                                 {campaignWorkspaceEnabled() && <Link href={classic + CAMPAIGN_WORKSPACE_TAB + '&campaignView=roadmap'} prefetch={false}>
                                     Classic roadmap <ArrowUpRight size={16} />

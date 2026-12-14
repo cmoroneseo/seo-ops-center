@@ -1,3 +1,4 @@
+import { taskWorkspace } from '@/lib/dashboard/task-workspace';
 import { ArrowLeft, ArrowUpRight } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { Geist } from 'next/font/google';
@@ -77,7 +78,9 @@ export default async function Deliverables({ searchParams }: { searchParams: Pro
                                 <label>Month<input type="month" name="month" required defaultValue={month} /></label>
                                 <button type="submit">View</button>
                             </form>
-                            <div className="rosterCount">
+                            <div className="rosterCount flex-wrap">
+                                {taskWorkspace(process.env, boot.session) &&
+                                    <Link prefetch={false} href={'/experience/tasks?client=' + client.id}>Client tasks</Link>}
                                 <Link href={classic} prefetch={false}>Classic deliverables <ArrowUpRight size={16} aria-hidden /></Link>
                                 {isDeliverablesTimelineEnabledFor(client.id) &&
                                     <Link href={classic + '&deliverablesView=history'} prefetch={false}>History <ArrowUpRight size={16} aria-hidden /></Link>}

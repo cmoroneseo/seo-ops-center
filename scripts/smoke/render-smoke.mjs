@@ -11,6 +11,7 @@ import { chromium } from 'playwright-core';
 import { checkPilot } from './owner-pilot.mjs';
 import { clientA, clientB, multiPieceClient, outsideTimelineClient, startMock, unmatchedClientId, user, organization } from './mock-supabase.mjs';
 
+const taskWorkspace = process.argv.includes('--task-workspace');
 const host = '127.0.0.1';
 const port = 3100;
 const mockPort = 54321;
@@ -74,9 +75,12 @@ async function withNext(enabled, run, chartsEnabled = true) {
                 NEXT_PUBLIC_SUPABASE_ANON_KEY: 'smoke_anon_key',
                 SUPABASE_SERVICE_ROLE_KEY: 'smoke_service_key',
                 NEXT_PUBLIC_SITE_URL: origin,
-                SEO_OPS_OWNER_PILOT: String(enabled),
+                SEO_OPS_OWNER_PILOT: String(enabled || taskWorkspace),
                 SEO_OPS_OWNER_ORG_ID: organization.id,
                 SEO_OPS_OWNER_USER_ID: user.id,
+                SEO_OPS_CLIENT_DIRECTORY: String(taskWorkspace),
+                SEO_OPS_TASK_PILOT: String(taskWorkspace),
+                SEO_OPS_TASK_WORKSPACE: String(taskWorkspace && enabled),
                 AGENCY_DASHBOARD: String(chartsEnabled),
                 AGENCY_DASHBOARD_ORG_IDS: organization.id,
                 GUIDED_SETUP_ENABLED: String(enabled),
@@ -262,11 +266,26 @@ async function addSmokeSession(context) {
 async function run() {
     mkdirSync(outDir, { recursive: true });
     writeFileSync(logPath, '');
-    const mock = startMock({ port: mockPort, appOrigin: origin });
+    const mock = startMock({ port: mockPort, appOrigin: origin, taskWorkspace });
     let browser;
     try {
         await once(mock, 'listening');
         browser = await chromium.launch({ executablePath: chromeExecutable(), headless: true });
+        if (taskWorkspace) {
+            const { checkTaskWorkspace } = await import('./task-workspace.mjs');
+            for (const enabled of [true, false]) {
+                await withNext(enabled, async () => {
+                    const context = await browser.newContext();
+                    try {
+                        await addSmokeSession(context);
+                        await checkTaskWorkspace(context, { origin, enabled });
+                    } finally {
+                        await context.close();
+                    }
+                });
+            }
+            return;
+        }
         const workspaceA = `/workspace/${clientA.id}`;
         const workspaceB = `/workspace/${clientB.id}`;
         for (const [enabled, cases] of [

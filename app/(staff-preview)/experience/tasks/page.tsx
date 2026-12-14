@@ -7,6 +7,8 @@ import { readPages } from '@/lib/deliverables-timeline/paged-read';
 import { createUserSupabaseClient } from '@/lib/supabase/server';
 import { OrganizationProvider } from '@/components/providers/organization-provider';
 import { OwnerAccess } from '@/components/approved/OwnerAccess';
+import { taskWorkspace } from '@/lib/dashboard/task-workspace';
+import { OwnerTaskWorkspace } from '@/components/approved/OwnerTaskWorkspace';
 import { TaskPilot } from '@/components/approved/TaskPilot';
 import '@/app/(dashboard)/experience.css';
 import '@/app/(dashboard)/approved.css';
@@ -45,6 +47,7 @@ export default async function Tasks({ searchParams }: { searchParams: Promise<{ 
     if (boot.status !== 'ready') notFound();
     const access = ownerPilot(process.env, boot.session);
     if (!access) notFound();
+    const workspace = taskWorkspace(process.env, boot.session);
     const data = await loadTasks(access.organizationId).catch(() => null);
     const { client } = await searchParams;
     if (data && client !== undefined && !selectedPilotClient(data.clients, client)) notFound();
@@ -53,7 +56,9 @@ export default async function Tasks({ searchParams }: { searchParams: Promise<{ 
         <OrganizationProvider initial={{ organization: boot.session.organization, memberships: boot.session.memberships }}>
             <OwnerAccess {...access}>
                 <main className={'ops-preview ops-cobalt ' + geist.variable}>
-                    <TaskPilot key={selected} data={data} initialClient={selected} userId={access.userId} />
+                    {workspace && data
+                        ? <OwnerTaskWorkspace key={selected} data={data} initialClient={selected} {...workspace} />
+                        : <TaskPilot key={selected} data={data} initialClient={selected} userId={access.userId} />}
                 </main>
             </OwnerAccess>
         </OrganizationProvider>
