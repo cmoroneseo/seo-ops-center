@@ -45,7 +45,7 @@ export default function TasksPage() {
     const clearClientParams = new URLSearchParams(searchParams.toString());
     clearClientParams.delete('client');
     const { organization, isLoading: organizationLoading } = useOrganization();
-    const { clients } = useClients({ statuses: ['Active', 'Onboarding'] });
+    const { clients, isLoading: clientsLoading } = useClients({ statuses: ['Active', 'Onboarding'] });
     const { clientId: selectedClientId } = useSelectedClient();
     const selectedClient = clients.find(client => client.id === selectedClientId);
     const { userId, isLoading: memberLoading } = useCurrentMember();
@@ -57,17 +57,17 @@ export default function TasksPage() {
     const [isDetailOpen, setIsDetailOpen] = useState(false);
     const [draftClient, setDraftClient] = useState<string | null | undefined>();
     const defaultClient = draftClient === undefined
-        ? clients.find(c => c.id === clientFilter) ?? selectedClient
+        ? (pilot && clientFilter ? clients.find(c => c.id === clientFilter) : selectedClient)
         : clients.find(c => c.id === draftClient);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     useEffect(()=>{
-        if(pilot && searchParams.get('create')==='1'){
+        if(pilot && !clientsLoading && searchParams.get('create')==='1'){
             setIsCreateOpen(true);
             const url=new URL(window.location.href);
             url.searchParams.delete('create');
             window.history.replaceState(null,'',url);
         }
-    },[pilot,searchParams]);
+    },[pilot,clientsLoading,searchParams]);
     const [createdTaskId, setCreatedTaskId] = useState<string | null>(null);
     const [tasks, setTasks] = useState<Task[]>([]);
     const [taskError, setTaskError] = useState(false);

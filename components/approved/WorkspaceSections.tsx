@@ -343,10 +343,15 @@ export function WorkspaceSections({
                     </p>
                 </div>
                 {view === 1 ? (
+                    <>
                     <button className="action" onClick={campaign}>
                         <SlidersHorizontal />
-                        Edit plan
+                        Open campaign
                     </button>
+                    <button className="action" onClick={() => tab('campaign')}>
+                        Monthly work
+                    </button>
+                    </>
                 ) : view === 5 ? (
                     <button className="action" onClick={queue}>
                         Review priorities <ChevronRight />

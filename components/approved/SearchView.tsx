@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
 import { useOrganization } from '@/components/providers/organization-provider';
+import { stats as clientStats } from './useSearch';
 import { stats, useSearch } from './usePortfolio';
 import type { ClientProject, Task } from '@/lib/types';
 import { getTasksByClient } from '@/lib/supabase/tasks';
@@ -64,7 +65,6 @@ export function SearchView({
     const { current, prior, enabled, failed, retry } = useSearch(
         organization?.id ?? '',
         full ? (query.get('days') === '7' ? 7 : 28) : days,
-        !directory && !full,
     );
     const id = client?.id;
     useEffect(() => {
@@ -85,13 +85,13 @@ export function SearchView({
     }, [id, taskAttempt]);
     const cards = new Map(current?.cards.map((c) => [c.clientId, c]));
     const card = id ? cards.get(id) : undefined;
-    const previous = id ? prior?.cards.find((c) => c.clientId === id) : null;
+    const previous = new Map(prior?.cards.map(c => [c.clientId, c]));
     const series = id
-        ? stats(card?.metrics, card?.series, previous?.series)
+        ? card ? clientStats(card, days, previous.get(card.clientId)) : stats()
         : stats(current?.kpis, current?.kpiSeries, prior?.kpiSeries);
     const rows = clients.map((c, i) => {
         const data = cards.get(c.id);
-        return { i, name: c.clientName, ...stats(data?.metrics, data?.series)[metric] };
+        return { i, name: c.clientName, ...(data ? clientStats(data, days, previous.get(c.id)) : stats())[metric] };
     });
     function go(page: number, i: number) {
         router.push(page === 1 ? '/workspace/' + encodeURIComponent(clients[i].id) : '/tasks');

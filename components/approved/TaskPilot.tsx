@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientWorkLinks } from './ClientWorkLinks';
 import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowLeft, ArrowUpRight, LockKeyhole, Plus, Pencil, Search } from 'lucide-react';
@@ -13,8 +14,6 @@ type Editor = {
     error: string;
     created: { id: string; title: string; clientId?: string } | null;
 };
-
-import { ClientWorkLinks } from './ClientWorkLinks';
 
 type Props = {
     workLinks?: boolean;

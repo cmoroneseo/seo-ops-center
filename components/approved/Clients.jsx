@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { ViewTools, SortLabel } from './controls';
 export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, changeDays }) {
@@ -13,6 +13,17 @@ export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, 
         days: 28,
     };
     const [view, set] = useState(defaults);
+    const key = 'seo:clients:query:' + storageKey;
+    useEffect(() => {
+        try {
+            const query = sessionStorage.getItem(key) || '';
+            set(current => ({ ...current, query }));
+        } catch { /* Keep in-memory filters if session storage is blocked. */ }
+    }, [key]);
+    function search(query) {
+        set({ ...view, query });
+        try { sessionStorage.setItem(key, query); } catch { /* Storage is optional. */ }
+    }
     const config = { ...view, days };
     const apply = (v) => {
         set(v);
@@ -41,7 +52,7 @@ export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, 
                         aria-label="Search clients"
                         placeholder="Search clients"
                         value={view.query}
-                        onChange={(e) => set({ ...view, query: e.target.value })}
+                        onChange={(e) => search(e.target.value)}
                     />
                 </div>
                 <ViewTools
@@ -88,7 +99,7 @@ export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, 
                         <div className="uiEmpty">
                             <Search />
                             No clients match your search.
-                            <button className="action" onClick={() => set({ ...view, query: '' })}>
+                            <button className="action" onClick={() => search('')}>
                                 Clear search
                             </button>
                         </div>
