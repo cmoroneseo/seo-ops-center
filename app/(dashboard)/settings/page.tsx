@@ -12,6 +12,7 @@ import { AppearanceTab } from '@/components/settings/AppearanceTab';
 import { ProfileInformationCard } from '@/components/settings/ProfileInformationCard';
 import { TeamInviteForm } from '@/components/settings/TeamInviteForm';
 import { SyncBingButton } from '@/components/settings/SyncBingButton';
+import { SearchEventsSettings, useSearchEvents } from '@/components/settings/SearchEventsSettings';
 import { ForecastClientMap } from '@/components/forecast/ForecastClientMap';
 import { mergeProfilePrefill, resolveProfilePrefill, type ProfileFieldValues } from '@/lib/settings/profile-prefill';
 
@@ -53,9 +54,9 @@ const SEVERITY_STYLES: Record<string, string> = {
     blocking: 'text-red-500 font-semibold',
 };
 
-type SettingsTab = 'general' | 'appearance' | 'feedback' | 'forecast';
+type SettingsTab = 'general' | 'appearance' | 'feedback' | 'forecast' | 'search-events';
 
-const TAB_IDS: SettingsTab[] = ['general', 'appearance', 'feedback', 'forecast'];
+const TAB_IDS: SettingsTab[] = ['general', 'appearance', 'feedback', 'forecast', 'search-events'];
 
 export default function SettingsPage() {
     const { organization } = useOrganization();
@@ -63,6 +64,8 @@ export default function SettingsPage() {
     const canSyncBing = role === 'owner' || role === 'admin';
     const canMapForecast = role === 'owner' || role === 'admin';
     const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+    // Answers { enabled: false } while search events are off, which hides the tab.
+    const searchEvents = useSearchEvents(organization?.id ?? null);
     const [members, setMembers] = useState<MemberWithUser[]>([]);
     const [membersLoaded, setMembersLoaded] = useState(false);
     const [profile, setProfile] = useState<ProfileFieldValues>({ fullName: '', email: '' });
@@ -207,6 +210,17 @@ export default function SettingsPage() {
                         Forecast
                     </button>
                 )}
+                {searchEvents.data?.enabled && (
+                    <button
+                        onClick={() => setActiveTab('search-events')}
+                        className={cn(
+                            'px-4 py-1.5 text-sm font-medium rounded-md transition-all',
+                            activeTab === 'search-events' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+                        )}
+                    >
+                        Search events
+                    </button>
+                )}
                 <button
                     onClick={() => setActiveTab('feedback')}
                     className={cn(
@@ -225,6 +239,9 @@ export default function SettingsPage() {
 
             {/* ── Appearance Tab ── */}
             {activeTab === 'appearance' && <AppearanceTab />}
+            {activeTab === 'search-events' && organization && (
+                <SearchEventsSettings organizationId={organization.id} list={searchEvents} />
+            )}
 
             {activeTab === 'forecast' && canMapForecast && organization && (
                 <ForecastClientMap organizationId={organization.id} />
