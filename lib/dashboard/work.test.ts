@@ -6,7 +6,8 @@ test('client Delivery shortcuts open Content and every other section for the sam
     const links = clientShortcuts('c/1', true, 7);
     const href = (label: string) => links.find(l => l.label === label)?.href;
     assert.deepEqual(links.map(l => l.label), ['Overview', 'Performance', 'Keyword rankings', 'Roadmap',
-        'Tasks', 'Deliverables', 'Content', 'Integrations']);
+        'SEO Tests', 'Tasks', 'Deliverables', 'Content', 'Integrations']);
+    assert.equal(href('SEO Tests'), '/workspace/c%2F1?tab=changes');
     assert.equal(href('Content'), '/workspace/c%2F1?tab=overview&studio=planner&days=7');
     assert.equal(href('Deliverables'), '/workspace/c%2F1?tab=deliverables');
     assert.equal(href('Integrations'), '/workspace/c%2F1?tab=overview&source=connections&days=7');
@@ -33,4 +34,20 @@ test('ambiguous and unavailable task filters never select all clients or the fir
     assert.equal(resolve('missing'), null);
     assert.equal(resolve(null), -1);
     assert.equal(taskClientIndex(['a'], ['Shop'], 'Shop'), 0);
+});
+
+import { testPreview } from './test-preview';
+import { exampleBoard } from '../change-log/fixture';
+
+test('SEO Tests prioritizes upcoming checks, then recent results without changing the full list', () => {
+    const item = exampleBoard().items[0];
+    const done = { ...item, id: 'done', nextCheckOn: null, headlineDays: 56 as const };
+    const list = [done, { ...item, id: 'later', nextCheckOn: '2027-01-03' },
+        { ...item, id: 'next', nextCheckOn: '2026-12-30' }];
+    const summary = testPreview(list);
+    assert.equal(summary.active, 2);
+    assert.deepEqual(summary.preview.map(row => row.id), ['next','later','done']);
+    assert.equal(list[0].id, 'done');
+    assert.deepEqual(testPreview([]), { active: 0, preview: [] });
+    assert.equal(testPreview([...list, done]).preview.length, 3);
 });
