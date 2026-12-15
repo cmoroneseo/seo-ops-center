@@ -223,3 +223,22 @@
 .centerEditor details {
     overflow-wrap: anywhere;
 }
+.reviewWeeks a {
+    display: inline-block;
+    padding: 10px 0;
+    color: var(--brand);
+    font-weight: 600;
+}
+.teamHours {
+    margin-bottom: 18px;
+}
+.teamHours summary {
+    cursor: pointer;
+    font-size: 17px;
+    font-weight: 650;
+    margin-bottom: 12px;
+}
+.teamHours :is(td, th:not(:first-child)) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}

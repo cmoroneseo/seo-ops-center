@@ -29,3 +29,31 @@ export function coverage(rows: { hours: number; linked: boolean }[]) {
         hours: rows.reduce((s, r) => s + Math.round(r.hours * 100), 0) / 100,
     };
 }
+
+export function shiftWeek(monday: string, direction: -1 | 1) {
+    const date = new Date(monday + 'T00:00Z');
+    date.setUTCDate(date.getUTCDate() + direction * 7);
+    return date.toISOString().slice(0, 10);
+}
+
+export function reviewWeek(current: string[], requested?: string) {
+    if (!requested) return current;
+    if (typeof requested !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(requested) ||
+        requested > current[0] || requested < '0001-01-01') return null;
+    const date = new Date(requested + 'T12:00Z');
+    if (!Number.isFinite(date.getTime())) return null;
+    const week = workWeek(date);
+    return week[0] === requested ? week : null;
+}
+
+export function teamHours(rows: { memberId: string; member: string; date: string; hours: number }[]) {
+    const team = new Map<string, { name: string; days: Map<string, number>; total: number }>();
+    for (const row of rows) {
+        const person = team.get(row.memberId) ?? { name: row.member, days: new Map<string, number>(), total: 0 };
+        const units = Math.round(row.hours * 100);
+        person.days.set(row.date, (person.days.get(row.date) ?? 0) + units);
+        person.total += units;
+        team.set(row.memberId, person);
+    }
+    return team;
+}
