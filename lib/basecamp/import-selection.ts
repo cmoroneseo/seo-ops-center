@@ -1,0 +1,5 @@
+/** "3 tasks" when the count is known, nothing when Basecamp has not told us. */
+export function taskCountLabel(count: number | null | undefined): string {
+    if (typeof count !== 'number' || !Number.isFinite(count)) return '';
+    return count + (count === 1 ? ' task' : ' tasks');
+}

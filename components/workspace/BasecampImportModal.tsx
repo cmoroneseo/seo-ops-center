@@ -7,11 +7,12 @@ import { X, ChevronDown, ChevronRight, CheckSquare, Square, Loader2, CheckCircle
 import { cn } from '@/lib/utils';
 import { authorizedProjectId } from '@/lib/basecamp/project-selection';
 import { emptyBasecampImportScope } from '@/lib/basecamp/scope-state';
+import { taskCountLabel } from '@/lib/basecamp/import-selection';
 import { AddOnboardingToPlanButton } from '@/components/marketing-plan/AddOnboardingToPlanButton';
 import { ONBOARDING_IMPORT_HINT } from '@/lib/seo-plan/onboarding-import';
 
 interface BasecampProject { id: number; name: string; }
-interface BasecampTodolist { id: number; title: string; name: string; todos_count: number; }
+interface BasecampTodolist { id: number; title: string; name: string; todos_count?: number; }
 interface BasecampTodoFull {
     id: number;
     title: string;
@@ -425,8 +426,8 @@ export function BasecampImportModal({
                                                     )}
                                                     <span className="text-xs text-muted-foreground ml-auto">
                                                         {ls.todos.length > 0
-                                                            ? `${activeTodos.length} task${activeTodos.length !== 1 ? 's' : ''}`
-                                                            : `${ls.todolist.todos_count} task${ls.todolist.todos_count !== 1 ? 's' : ''}`
+                                                            ? taskCountLabel(activeTodos.length)
+                                                            : taskCountLabel(ls.todolist.todos_count)
                                                         }
                                                     </span>
                                                     <span className="text-muted-foreground">
