@@ -340,6 +340,45 @@
             color 140ms ease;
     }
 }
+/* Dialogs portal to document.body. The scope wrapper repeats these classes so the
+   surface follows this preview, including a theme switch while the dialog is open.
+   Classic pages never wear .ops-preview, so they keep the staff canvas. */
+.ops-preview[data-ops-dialog-scope] {
+    font-size: 14px;
+}
+/* Preflight sets outline-color to a 50% mix on every element, and that used color
+   stays on these controls. The solid link color is the focus ring for this preview. */
+.ops-preview :is([data-slot="dialog-content"], [data-basecamp-import]) :focus-visible {
+    outline-style: solid;
+    outline-width: 3px;
+    outline-color: var(--ops-link) !important;
+    outline-offset: 2px;
+}
+.ops-preview [data-slot="dialog-content"] {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+    border-color: var(--border);
+}
+/* A faded brand fill fails text contrast and, on the Classic primary, reads as pink.
+   Disabled actions use a solid neutral fill. The outline is a mix of the muted text
+   color so the control stays visible on both the white and charcoal popover. */
+.ops-preview [data-slot="dialog-content"] :is(button, [data-slot="button"]).bg-primary:disabled,
+.ops-preview [data-basecamp-import] :is(button, [data-slot="button"]).bg-primary:disabled {
+    background-color: var(--muted);
+    color: var(--muted-foreground);
+    border: 1px solid color-mix(in srgb, var(--muted-foreground) 70%, var(--popover));
+    opacity: 1;
+    box-shadow: none;
+    cursor: not-allowed;
+}
+.dark .ops-preview [data-slot="dialog-content"] :is(button, [data-slot="button"]).bg-primary:disabled,
+.dark .ops-preview [data-basecamp-import] :is(button, [data-slot="button"]).bg-primary:disabled {
+    /* Dark muted and popover are the same charcoal, so the fill has to lift off the surface. */
+    background-color: color-mix(in srgb, var(--foreground) 12%, var(--muted));
+}
+.ops-preview [data-work-plan-basecamp] button:not(.bg-primary):hover:not(:disabled) {
+    background-color: var(--selection);
+}
 .ops-metrics .ops-percent {
     margin-left: 10px;
     display: inline-block;
