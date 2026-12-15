@@ -20,10 +20,35 @@ const field = 'mt-1.5 w-full rounded-lg border bg-background px-3 py-2 text-sm t
 const card = 'rounded-xl border bg-card p-5';
 const muted = 'text-sm text-muted-foreground';
 
-export function Activation({ initialName }: { initialName: string }) {
+import { Sources, type Account } from './Sources';
+
+export function Activation({ initialName, accounts, organizationId }: {
+    initialName: string; accounts: Account[] | null; organizationId: string;
+}) {
+    const [selected, select] = useState('');
+    const account = accounts?.find(row => row.id === selected);
+    const matches = accounts?.filter(row => initialName && row.name.trim().toLowerCase() === initialName.trim().toLowerCase());
+    return <>
+        <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-8">
+            <label className="text-sm font-medium">SEO Ops account
+                <select className={field} value={selected} onChange={event => select(event.target.value)}>
+                    <option value="">Unlinked preview · {initialName || 'Choose an account'}</option>
+                    {accounts?.map(row => <option key={row.id} value={row.id}>{row.name} · {row.domain || 'Domain missing'}</option>)}
+                </select>
+            </label>
+            {!accounts ? <p role="alert">Account lookup unavailable.</p> : initialName && !account &&
+                <p className={muted}>{matches?.length ? 'Confirm the matching account and domain above.' : 'No exact account name match. Check the domain before selecting an account.'}</p>}
+        </div>
+        <Plan key={selected} account={account} organizationId={organizationId} initialName={account?.name || initialName}/>
+    </>;
+}
+
+function Plan({ initialName, account, organizationId }: {
+    initialName: string; account?: Account; organizationId: string;
+}) {
     const [hours, setHours] = useState("8");
     const [name, setName] = useState(initialName);
-    const [date, setDate] = useState('2026-12-01');
+    const [date, setDate] = useState(account?.launch_date || '2026-12-01');
     const [quantity, setQuantity] = useState('3');
     const [existing, setExisting] = useState('');
     const [topic, setTopic] = useState('');
@@ -54,12 +79,14 @@ export function Activation({ initialName }: { initialName: string }) {
                 {review ? 'Edit intake' : 'Review campaign'} <ArrowRight size={16}/>
             </button>
         </header>
+        <Sources account={account} organizationId={organizationId} name={initialName}
+            onTopic={setTopic} onQuantity={setQuantity} />
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
             <div className="min-w-0 space-y-5">
                 <section className={card}>
                     <h2 className="mb-4 text-lg font-semibold">{review ? client + ' · Launch month' : 'Confirm scope'}</h2>
                     {!review && <div className="grid gap-4 text-sm font-medium sm:grid-cols-2">
-                        <label>Client name<input className={field} value={name} maxLength={100} onChange={e=>setName(e.target.value)}/></label>
+                        <label>Client name<input readOnly={!!account} className={field} value={name} maxLength={100} onChange={e=>setName(e.target.value)}/></label>
                         <label>Scope starts<input type="date" className={field} value={date} onChange={e=>setDate(e.target.value)}/></label>
                         <label>Average monthly SEO hours<input type="number" min="0" className={field} value={hours} onChange={e=>setHours(e.target.value)}/></label>
                         <label>Content pieces per month<input type="number" min={1} max={100} className={field} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
@@ -100,7 +127,7 @@ export function Activation({ initialName }: { initialName: string }) {
                     <p className="mt-4 text-sm font-semibold text-[var(--ops-link)]">Ready now</p>
                     <p className="mt-1 text-sm">{verified.includes(setup[5]) ? 'Compare target queries with existing service pages.' : 'Research service keywords and local competitors.'}</p>
                     <p className="mt-4 flex items-center gap-2 text-sm font-semibold"><Clock3 size={15}/> Waiting on input</p>
-                    <p className={muted}>Account manager · Verify the client domain and Basecamp match.{!verified.includes(setup[2]) && ' Confirm analytics access.'}</p>
+                    <p className={muted}>{account?.project ? 'Review linked project scope.' : 'Account manager · Verify the domain and Basecamp match.'}{!verified.includes(setup[2]) && ' Confirm analytics access.'}</p>
                     <p className="mt-4 text-sm font-semibold">Needs a decision</p>
                     <p className={muted}>Strategist · Confirm how content, directory listings and Business Profile work fit the monthly hours.</p>
                 </section>
