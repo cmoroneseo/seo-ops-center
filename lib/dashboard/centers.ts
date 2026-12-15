@@ -5,13 +5,19 @@ export function workWeek(now: Date) {
     return Array.from({ length: 7 }, (_, i) => new Date(date.getTime() + i * 86400000).toISOString().slice(0, 10));
 }
 
+export function activeCoverageFilter(organizationId: string) {
+    return { organization_id: organizationId, client_status: 'active' };
+}
+
 export function sourceCheck(status: string | null, last: string | null, now: number) {
+    if (status === null) return 'Not connected';
+    if (status === 'pending_setup') return 'Setup in progress';
     if (status === 'error') return 'Sync error';
     if (status === 'disconnected') return 'Disconnected';
     if (status !== 'active') return 'Unverified';
     const at = Date.parse(last || '');
     if (!Number.isFinite(at) || at > now) return 'Unverified';
-    return now - at > 48 * 3600000 ? 'Over 48h' : 'Recent sync';
+    return now - at > 48 * 3600000 ? 'Last sync over 48 hours ago' : 'Recent sync';
 }
 
 export function coverage(rows: { hours: number; linked: boolean }[]) {

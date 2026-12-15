@@ -5,7 +5,8 @@ import { loadDashboardBootstrap } from '@/lib/organization/load-dashboard-sessio
 import { OWNER_DESIGN_COOKIE, ownerDesignExperience } from '@/lib/dashboard/owner-design';
 import { ownerPilot } from '@/lib/dashboard/owner-pilot';
 import { createUserSupabaseClient } from '@/lib/supabase/server';
-import { sourceCheck, workWeek } from '@/lib/dashboard/centers';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { activeCoverageFilter, sourceCheck, workWeek } from '@/lib/dashboard/centers';
 import { Centers } from './Centers';
 
 export default async function Page({
@@ -31,13 +32,13 @@ export default async function Page({
     }
     const measurement = view === 'measurement';
     if (measurement) {
-        const { data, count, error } = await db
+        const { data, count, error } = await createAdminClient()
             .from('client_search_coverage')
             .select(
                 'client_id,client_name,ga4_sync_status,gsc_sync_status,ga4_last_success_at,gsc_last_success_at',
                 { count: 'exact' },
             )
-            .eq('organization_id', owner.organizationId)
+            .match(activeCoverageFilter(owner.organizationId))
             .order('client_name')
             .order('client_id');
         const clients =

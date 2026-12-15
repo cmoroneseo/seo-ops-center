@@ -111,7 +111,7 @@ export function DashboardShell({
                             {canReview && !pilot && (
                                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
                                     {designAvailable ? <form action={setDesignMode}>
-                                        <button name="mode" value="owner" className="rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground">Open redesigned workspace</button>
+                                        <button name="mode" value="owner" className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700">Open redesigned workspace</button>
                                     </form> : <span className="font-medium">New experience · Read-only pilot</span>}
                                     <a className="font-semibold text-primary hover:underline" href={reviewClient ? '/experience?client=' + encodeURIComponent(reviewClient) : '/experience'}>Try new experience →</a>
                                 </div>

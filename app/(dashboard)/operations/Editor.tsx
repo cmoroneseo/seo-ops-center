@@ -142,7 +142,7 @@ export function Editor({
                     Preview · Use sample notes only. Saves and new tasks are simulated until you leave this view.
                 </strong>
             )}
-            <p role="status">{notice || (!records ? 'Loading saved records…' : 'Owner pilot · ' + name)}</p>
+            <p role="status">{notice || (!records ? 'Loading saved records…' : 'Owner access only · ' + name)}</p>
             {kind === 'event' && (
                 <>
                     <div className="centerList">
@@ -200,7 +200,7 @@ export function Editor({
                                 'tracking',
                                 [
                                     ...issues,
-                                    'Check GA4, Search Console, GTM, call and form tracking for ' + name,
+                                    'Check Google Analytics 4, Search Console, GTM, call and form tracking for ' + name,
                                 ].join('\n'),
                                 owner.userId,
                             )}

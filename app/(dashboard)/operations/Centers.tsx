@@ -126,7 +126,7 @@ export function Centers({
                                 <thead>
                                     <tr>
                                         {(measurement
-                                            ? ['Client', 'GA4', 'Search Console', 'Events & setup']
+                                            ? ['Client', 'Google Analytics 4', 'Search Console', 'Events & setup']
                                             : ['Day', 'Team member', 'Client', 'Task', 'Hours', 'Basecamp']
                                         ).map((h) => (
                                             <th key={h}>{h}</th>

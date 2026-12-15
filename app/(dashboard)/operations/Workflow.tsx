@@ -1,4 +1,5 @@
-import { sourceCheck } from '@/lib/dashboard/centers';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { activeCoverageFilter, sourceCheck } from '@/lib/dashboard/centers';
 import { createUserSupabaseClient } from '@/lib/supabase/server';
 import { gscAiSearchEnabled } from '@/lib/gsc/flags';
 import { ClientAiSearchCard, AiSearchProvider } from '@/components/workspace/ClientAiSearchCard';
@@ -25,7 +26,11 @@ export async function Workflow({ view, subject, entry, owner, week }: Props) {
     const db = await createUserSupabaseClient();
     const org = owner.organizationId;
     const [clients, members] = await Promise.all([
-        db.from('clients').select('id,name', { count: 'exact' }).eq('organization_id', org).order('name'),
+        db.from('client_search_coverage')
+            .select('id:client_id,name:client_name', { count: 'exact' })
+            .match(activeCoverageFilter(org))
+            .order('client_name')
+            .order('client_id'),
         db
             .from('organization_members')
             .select('user_id,user:users!organization_members_user_id_fkey(full_name)', { count: 'exact' })
@@ -60,10 +65,10 @@ export async function Workflow({ view, subject, entry, owner, week }: Props) {
                 .eq('client_id', selected.id)
                 .contains('tags', ['measurement'])
                 .not('status', 'in', '(done,approved)'),
-            db
+            createAdminClient()
                 .from('client_search_coverage')
                 .select('ga4_sync_status,gsc_sync_status,ga4_last_success_at,gsc_last_success_at')
-                .eq('organization_id', org)
+                .match(activeCoverageFilter(org))
                 .eq('client_id', selected.id)
                 .maybeSingle(),
         ]);
@@ -71,7 +76,7 @@ export async function Workflow({ view, subject, entry, owner, week }: Props) {
         if (source) {
             const now = Date.now();
             const checks = [
-                ['GA4', sourceCheck(source.ga4_sync_status, source.ga4_last_success_at, now)],
+                ['Google Analytics 4', sourceCheck(source.ga4_sync_status, source.ga4_last_success_at, now)],
                 ['Search Console', sourceCheck(source.gsc_sync_status, source.gsc_last_success_at, now)],
             ];
             for (const [label, result] of checks) {
