@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Copy, ClipboardCheck } from 'lucide-react';
-import { proratedQuantity } from '@/lib/seo-ops-logic';
+import { activationDue } from '@/lib/seo-ops-logic';
 
 const setup = [
     'Add the project to the SEO platform',
@@ -19,6 +19,7 @@ const setup = [
 const field = 'mt-1.5 w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground';
 const card = 'rounded-xl border bg-card p-5';
 const muted = 'text-sm text-muted-foreground';
+const scope = (value: number | null) => value != null && +value > 0 ? String(+value) : '';
 
 import { Sources, type Account } from './Sources';
 
@@ -46,17 +47,18 @@ export function Activation({ initialName, accounts, organizationId }: {
 function Plan({ initialName, account, organizationId }: {
     initialName: string; account?: Account; organizationId: string;
 }) {
-    const [hours, setHours] = useState("8");
+    const [hours, setHours] = useState(account ? scope(account.seo_hours) : '8');
     const [name, setName] = useState(initialName);
     const [date, setDate] = useState(account?.launch_date || '2026-12-01');
-    const [quantity, setQuantity] = useState('3');
+    const [quantity, setQuantity] = useState(account ? scope(account.blogs_due_per_month) : '3');
     const [existing, setExisting] = useState('');
     const [topic, setTopic] = useState('');
     const [verified, setVerified] = useState<string[]>([]);
     const [copy, setCopy] = useState('');
     const [review, setReview] = useState(false);
     const valid = date && Number.isInteger(+quantity) && +quantity > 0 && +quantity <= 100;
-    const expected = valid ? proratedQuantity({ startsOn: new Date(date + "T00:00:00"), quantityPerMonth: +quantity }, date.slice(0,7)) : null;
+    const due = valid ? activationDue(date, +quantity, new Date()) : null;
+    const expected = due?.due ?? null;
     const count = existing !== '' && Number.isInteger(+existing) && +existing >= 0 ? +existing : null;
     const gap = expected === null || count === null ? null : expected - count;
     const client = name.trim() || 'Client';
@@ -73,7 +75,7 @@ function Plan({ initialName, account, organizationId }: {
         <Link href="/workspace" className="inline-flex items-center gap-2 text-sm text-[var(--ops-link)]"><ArrowLeft size={16}/> Clients</Link>
         <header className="flex flex-wrap items-center justify-between gap-3">
             <div><h1 className="text-3xl font-bold tracking-tight">Campaign activation</h1>
-            <p className={muted}>Owner preview · Sample scope and setup checklist · Changes last until reload</p></div>
+            <p className={muted}>Owner preview · {account ? 'Scope from the SEO Ops account' : 'Sample scope'} and setup checklist · Changes last until reload</p></div>
             <button className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
                 disabled={!name.trim() || !valid} onClick={() => setReview(!review)}>
                 {review ? 'Edit intake' : 'Review campaign'} <ArrowRight size={16}/>
@@ -93,7 +95,7 @@ function Plan({ initialName, account, organizationId }: {
                         <label>Already scheduled this month<input type="number" min={0} placeholder="Awaiting calendar check" className={field} value={existing} onChange={e=>setExisting(e.target.value)}/></label>
                     </div>}
                     <div aria-live="polite" className="my-4 grid grid-cols-3 gap-3 rounded-lg bg-muted p-4">
-                        {[[expected,'Due this month'],[count,'Scheduled'],[gap === null ? null : Math.max(0,gap),'To schedule']].map(([value,label])=>
+                        {[[expected, due?.upcoming ? 'Due in launch month' : 'Due this month'],[count,'Scheduled'],[gap === null ? null : Math.max(0,gap),'To schedule']].map(([value,label])=>
                             <div key={label}><div className="text-2xl font-semibold">{value ?? '—'}</div><div className={muted}>{label}</div></div>)}
                     </div>
                     <p className={muted}>{!valid ? 'Enter a date and 1–100 monthly pieces.' : gap === null ? 'Check the calendar before scheduling work.' : gap < 0 ? 'Review excess work with the strategist.' : gap === 0 ? 'Scope covered. Start with an existing item.' : 'Match existing pages and briefs before adding work.'}</p>

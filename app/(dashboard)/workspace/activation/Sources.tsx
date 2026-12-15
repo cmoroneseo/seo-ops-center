@@ -5,6 +5,7 @@ import Link from 'next/link';
 
 export type Account = {
     id: string; name: string; domain: string | null; project: string | null; launch_date: string | null;
+    seo_hours: number | null; blogs_due_per_month: number | null;
 };
 type Project = { id: number; name: string };
 type Todo = { id: number; title: string; completed: boolean };

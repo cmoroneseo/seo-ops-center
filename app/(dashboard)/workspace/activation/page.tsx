@@ -19,7 +19,7 @@ export default async function Page({ searchParams }: {
     const { client } = await searchParams;
     const db = await createUserSupabaseClient();
     const { data, error } = await db.from('clients')
-        .select('id,name,domain,launch_date,project:custom_fields->>basecamp_project_id')
+        .select('id,name,domain,launch_date,seo_hours,blogs_due_per_month,project:custom_fields->>basecamp_project_id')
         .eq('organization_id', owner.organizationId).order('name');
     return <OwnerAccess {...owner}>
         <Activation accounts={error ? null : data} organizationId={owner.organizationId} initialName={typeof client === 'string' ? client.slice(0, 100) : ''} />
