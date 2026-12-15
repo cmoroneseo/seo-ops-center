@@ -33,7 +33,7 @@ export function VerdictPill({
     const label = resultLabel(verdict, estimate);
     const pilot = useContext(ExperienceContext);
     const formatted = formatHeadlinePct(pct);
-    const pctText = pilot ? formatted?.replace('%', ' pp') : formatted;
+    const pctText = pilot && formatted?.endsWith('%') ? formatted.slice(0, -1) + ' pp' : formatted;
     return (
         <Badge
             variant="outline"
