@@ -1,5 +1,6 @@
 'use client';
 
+import Link from "next/link";
 import { useState, useEffect } from 'react';
 import { ApprovalQueue } from './ApprovalQueue';
 import { Analytics, Connections } from './Sources';
@@ -335,6 +336,7 @@ export function SearchView({
                         )}
                         {directory ? (
                             <>
+                                <Link className="action" href="/workspace/activation">Campaign activation</Link>
                                 <Clients
                                     stats={rows}
                                     Logo={Logo}

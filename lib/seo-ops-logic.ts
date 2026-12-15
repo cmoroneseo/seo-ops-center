@@ -198,6 +198,28 @@ export function proratedQuantity(c: CommitmentWindow, month: string): number {
   return Math.max(0, Math.ceil(c.quantityPerMonth * (activeDays / daysInMonth)));
 }
 
+/**
+ * Quantity due while a campaign activates: the launch month until it ends,
+ * then the current month. A past launch date never prorates today's month.
+ */
+export function activationDue(launchDate: string, quantityPerMonth: number, today: Date): { month: string; due: number; upcoming: boolean } {
+  const current = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
+  const launch = launchDate.slice(0, 7);
+  const upcoming = launch > current;
+  const month = upcoming ? launch : current;
+  return { month, upcoming, due: proratedQuantity({ startsOn: new Date(launchDate + 'T00:00:00'), quantityPerMonth }, month) };
+}
+
+/**
+ * Account to preselect on campaign activation: the id when exactly one account
+ * name matches the requested name (trimmed, case-insensitive), otherwise ''.
+ */
+export function exactAccount(accounts: { id: string; name: string }[] | null | undefined, name: string): string {
+  const wanted = name.trim().toLowerCase();
+  const matches = wanted ? accounts?.filter(row => row.name.trim().toLowerCase() === wanted) ?? [] : [];
+  return matches.length === 1 ? matches[0].id : '';
+}
+
 export type FulfillmentStatus = 'Fulfilled' | 'On Pace' | 'At Risk' | 'Behind' | 'Overdue';
 
 export interface FulfillmentInput {

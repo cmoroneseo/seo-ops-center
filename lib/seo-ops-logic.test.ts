@@ -23,6 +23,8 @@ import {
   mapLegacyDeliverableStatus,
   clientSlug,
   proratedQuantity,
+  activationDue,
+  exactAccount,
   fulfillmentStatus,
 } from './seo-ops-logic.ts';
 
@@ -155,4 +157,28 @@ test('fulfillmentStatus: lifecycle of a 2x/month client', () => {
   assert.equal(fulfillmentStatus({ promised: 2, delivered: 1, inProgress: 0, overdue: 0, daysLeftInMonth: 8 }).status, 'At Risk');
   // Final days, more remaining than in production -> Behind
   assert.equal(fulfillmentStatus({ promised: 2, delivered: 0, inProgress: 1, overdue: 0, daysLeftInMonth: 3 }).status, 'Behind');
+});
+
+test('activationDue: launch month prorates, a past launch counts the current month, a future launch waits', () => {
+  const today = new Date(2026, 11, 15);
+  assert.deepEqual(activationDue('2026-12-01', 3, today), { month: '2026-12', upcoming: false, due: 3 });
+  // 17 of 31 days -> ceil(3 * 17/31) = 2
+  assert.deepEqual(activationDue('2026-12-15', 3, today), { month: '2026-12', upcoming: false, due: 2 });
+  assert.deepEqual(activationDue('2026-12-31', 3, today), { month: '2026-12', upcoming: false, due: 1 });
+  assert.deepEqual(activationDue('2025-07-22', 2, today), { month: '2026-12', upcoming: false, due: 2 });
+  assert.deepEqual(activationDue('2027-01-16', 3, today), { month: '2027-01', upcoming: true, due: 2 });
+});
+
+test('exactAccount: preselects only a single exact name match, ignoring case and surrounding spaces', () => {
+  const total = { id: 'tc', name: 'Total Comfort' };
+  const other = { id: 'eco', name: 'Ecoworkz' };
+  assert.equal(exactAccount([other, total], 'Total Comfort'), 'tc');
+  assert.equal(exactAccount([other, total], '  total comfort ' ), 'tc');
+  assert.equal(exactAccount([other, { id: 'tc2', name: 'TOTAL COMFORT ' }], 'Total Comfort'), 'tc2');
+  assert.equal(exactAccount([other, total], 'Total'), '');
+  assert.equal(exactAccount([other], 'Total Comfort'), '');
+  assert.equal(exactAccount([total, { id: 'dup', name: 'total comfort' }], 'Total Comfort'), '');
+  assert.equal(exactAccount([total], ''), '');
+  assert.equal(exactAccount([total], '   '), '');
+  assert.equal(exactAccount(null, 'Total Comfort'), '');
 });
