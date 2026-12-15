@@ -104,8 +104,8 @@ export function DashboardShell({
                                     ? "overflow-hidden p-0 pt-14 pb-[14rem] lg:pt-0 lg:pb-0"
                                     : isTraining
                                         ? "overflow-y-auto p-0 pb-[14rem] pt-14 lg:pb-0 lg:pt-0 xl:overflow-hidden"
-                                    // Base padding, then mobile top/bottom offsets to clear the fixed bars and floating actions.
-                                    : "p-4 sm:p-6 lg:p-8 pt-[calc(3.5rem+1rem)] pb-[14rem] lg:pt-8 lg:pb-8",
+                                    // Base padding, then top/bottom offsets to clear the fixed bars and floating actions (lg:pb-36 = timer + feedback buttons).
+                                    : "p-4 sm:p-6 lg:p-8 pt-[calc(3.5rem+1rem)] pb-[14rem] lg:pt-8 lg:pb-36",
                             isClientWorkspacePath(pathname) && "max-lg:pt-[calc(3.5rem+2.75rem+1rem+env(safe-area-inset-top))]"
                         )}>
                             {canReview && !pilot && (
