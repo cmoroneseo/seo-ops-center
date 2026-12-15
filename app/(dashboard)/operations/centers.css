@@ -1,27 +1,210 @@
-.approved.opsCenters{max-width:1480px;margin:auto;padding:clamp(14px,3vw,36px);color:var(--ink);font-size:14px}
-.opsCenters nav,.centerTools,.centerDays{display:flex;align-items:center;gap:18px;overflow:auto}
-.opsCenters nav{border-bottom:1px solid var(--border)}
-.opsCenters nav a{padding:12px 0;white-space:nowrap}
-.opsCenters nav [aria-current],.opsCenters td a,.centerTiles svg{color:var(--brand)}
-.opsCenters nav [aria-current]{border-bottom:2px solid}
-.opsCenters h1{margin:26px 0 6px;font-size:28px;font-weight:700;letter-spacing:-.03em}
-.opsCenters p{color:var(--prototype-muted);margin:12px 0}
-.opsCenters .centerTiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:22px 0}
-.centerTiles>div,.centerList,.centerDays{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px}
-.centerTiles svg{display:inline;margin-right:8px}
-.centerTiles strong,.centerDays strong{display:block;margin-top:10px;font-size:26px;letter-spacing:-.03em}
-.centerDays{margin-bottom:18px;gap:8px}
-.centerDays button{flex:1;min-width:108px;padding:10px;text-align:left;border-radius:9px}
-.centerDays button:hover,.centerDays [aria-pressed=true]{background:var(--tint);color:var(--brand)}
-.centerDays strong{font-size:18px}
-.centerDays span{display:block;height:5px;background:var(--brand);border-radius:6px;margin-top:12px}
-.centerTools{flex-wrap:wrap;margin-bottom:16px;gap:12px}
-.centerTools h2{margin-right:auto;font-size:17px;font-weight:650}
-.centerTools input[type=search]{border:1px solid var(--border);border-radius:9px;padding:9px 12px;max-width:100%;background:var(--surface)}
-.centerScroll{overflow:auto}
-.centerScroll table{width:100%;text-align:left;white-space:nowrap}
-.centerScroll :is(th,td){padding:15px 10px;border-bottom:1px solid var(--border)}
-.centerScroll th{font-size:13px;color:var(--prototype-muted);background:var(--wash)}
-.centerScroll [data-good]{display:inline-block;padding:4px 9px;border-radius:20px;background:var(--wash);font-size:13px}
-.centerScroll [data-good=true]{background:var(--tint);color:var(--brand)}
-@media(max-width:900px){.opsCenters .centerTiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.centerTiles>div,.centerDays,.centerList{padding:12px}.centerTiles strong{font-size:22px}}
+.approved.opsCenters {
+    max-width: 1480px;
+    margin: auto;
+    padding: clamp(14px, 3vw, 36px);
+    color: var(--ink);
+    font-size: 14px;
+}
+.opsCenters nav,
+.centerTools,
+.centerDays {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    overflow: auto;
+}
+.opsCenters nav {
+    border-bottom: 1px solid var(--border);
+}
+.opsCenters nav a {
+    padding: 12px 0;
+    white-space: nowrap;
+}
+.opsCenters nav [aria-current],
+.opsCenters td a,
+.centerTiles svg {
+    color: var(--brand);
+}
+.opsCenters nav [aria-current] {
+    border-bottom: 2px solid;
+}
+.opsCenters h1 {
+    margin: 26px 0 6px;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+}
+.opsCenters p {
+    color: var(--prototype-muted);
+    margin: 12px 0;
+}
+.opsCenters .centerTiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin: 22px 0;
+}
+.centerTiles > div,
+.centerList,
+.centerDays {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+}
+.centerTiles svg {
+    display: inline;
+    margin-right: 8px;
+}
+.centerTiles strong,
+.centerDays strong {
+    display: block;
+    margin-top: 10px;
+    font-size: 26px;
+    letter-spacing: -0.03em;
+}
+.centerDays {
+    margin-bottom: 18px;
+    gap: 8px;
+}
+.centerDays button {
+    flex: 1;
+    min-width: 108px;
+    padding: 10px;
+    text-align: left;
+    border-radius: 9px;
+}
+.centerDays button:hover,
+.centerDays [aria-pressed='true'] {
+    background: var(--tint);
+    color: var(--brand);
+}
+.centerDays strong {
+    font-size: 18px;
+}
+.centerDays span {
+    display: block;
+    height: 5px;
+    background: var(--brand);
+    border-radius: 6px;
+    margin-top: 12px;
+}
+.centerTools {
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+    gap: 12px;
+}
+.centerTools h2 {
+    margin-right: auto;
+    font-size: 17px;
+    font-weight: 650;
+}
+.centerTools input[type='search'] {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 12px;
+    max-width: 100%;
+    background: var(--surface);
+}
+.centerScroll {
+    overflow: auto;
+}
+.centerScroll table {
+    width: 100%;
+    text-align: left;
+    white-space: nowrap;
+}
+.centerScroll :is(th, td) {
+    padding: 15px 10px;
+    border-bottom: 1px solid var(--border);
+}
+.centerScroll th {
+    font-size: 13px;
+    color: var(--prototype-muted);
+    background: var(--wash);
+}
+.centerScroll [data-good] {
+    display: inline-block;
+    padding: 4px 9px;
+    border-radius: 20px;
+    background: var(--wash);
+    font-size: 13px;
+}
+.centerScroll [data-good='true'] {
+    background: var(--tint);
+    color: var(--brand);
+}
+@media (max-width: 900px) {
+    .opsCenters .centerTiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .centerTiles > div,
+    .centerDays,
+    .centerList {
+        padding: 12px;
+    }
+    .centerTiles strong {
+        font-size: 22px;
+    }
+}
+.opsCenters .centerTools {
+    margin-top: 16px;
+}
+.opsCenters :is(select, textarea, input[name='event']) {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    padding: 10px;
+    border-radius: 8px;
+    color: var(--ink);
+    max-width: 100%;
+}
+.opsCenters .centerTools label {
+    min-width: 0;
+    max-width: 100%;
+}
+.centerEditor {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+}
+.centerEditor form {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+    align-items: end;
+    margin-top: 18px;
+}
+.centerEditor form label {
+    display: grid;
+    gap: 7px;
+}
+.centerEditor textarea {
+    min-height: 96px;
+    resize: vertical;
+    width: 100%;
+}
+.opsCenters :is(.centerTools, .centerEditor) button {
+    background: var(--tint);
+    color: var(--brand);
+    border-radius: 9px;
+    padding: 9px 12px;
+    cursor: pointer;
+}
+.centerEditor :is(a, summary) {
+    color: var(--brand);
+    cursor: pointer;
+}
+.opsCenters .centerEditor form button,
+.opsCenters .centerEditor button[aria-pressed='true'] {
+    justify-self: start;
+    background: var(--brand);
+    color: var(--accentText);
+}
+.opsCenters button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+.centerEditor details {
+    overflow-wrap: anywhere;
+}
