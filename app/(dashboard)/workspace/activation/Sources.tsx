@@ -17,8 +17,9 @@ async function read<T>(url: string, signal: AbortSignal): Promise<T> {
     return response.json();
 }
 
-export function Sources({ account, organizationId, name, onTopic, onQuantity }: {
+export function Sources({ account, organizationId, name, onTopic, onQuantity, onResearch }: {
     account?: Account; organizationId: string; name: string;
+    onResearch: (rows: Position[]) => void;
     onTopic: (value: string) => void; onQuantity: (value: string) => void;
 }) {
     const [projects, setProjects] = useState<Project[]>([]);
@@ -48,13 +49,14 @@ export function Sources({ account, organizationId, name, onTopic, onQuantity }: 
                     if (signal.aborted) return;
                     const opportunities = data.positions.filter(p => p.position >= 4 && p.position <= 20)
                         .sort((a,b) => a.position - b.position).slice(0,5);
+                    onResearch(data.connected ? opportunities : []);
                     setPositions(data.connected ? opportunities : []);
                     setResearch(!data.connected ? 'Connect Search Console to research this account.' :
                         opportunities.length ? 'Search Console · Average positions 4–20' : 'No queries found in positions 4–20.');
                 }).catch(() => { if (!signal.aborted) setResearch('Search Console unavailable. Retry by refreshing.'); });
         }
         return () => controller.abort();
-    }, [account, name, org]);
+    }, [account, name, org, onResearch]);
     return <section className="grid gap-5 rounded-xl border bg-card p-5 text-sm md:grid-cols-2">
         <div className="min-w-0 space-y-2">
             <h2 className="font-semibold">Basecamp scope</h2>

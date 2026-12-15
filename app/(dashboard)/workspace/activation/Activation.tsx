@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Copy, ClipboardCheck } from 'lucide-react';
+import { campaignDraft, type Opportunity } from '@/lib/dashboard/campaign-draft';
 import { activationDue } from '@/lib/seo-ops-logic';
 
 const setup = [
@@ -55,6 +56,10 @@ function Plan({ initialName, account, organizationId }: {
     const [topic, setTopic] = useState('');
     const [verified, setVerified] = useState<string[]>([]);
     const [copy, setCopy] = useState('');
+    const [market, setMarket] = useState('');
+    const [local, setLocal] = useState(false);
+    const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
+    const [phase, setPhase] = useState(0);
     const [review, setReview] = useState(false);
     const valid = date && Number.isInteger(+quantity) && +quantity > 0 && +quantity <= 100;
     const due = valid ? activationDue(date, +quantity, new Date()) : null;
@@ -62,10 +67,16 @@ function Plan({ initialName, account, organizationId }: {
     const count = existing !== '' && Number.isInteger(+existing) && +existing >= 0 ? +existing : null;
     const gap = expected === null || count === null ? null : expected - count;
     const client = name.trim() || 'Client';
-    const focus = topic.trim() || 'Select the first approved calendar topic';
+    const draft = campaignDraft({
+        client, month: due?.month ?? '', due: expected ?? 0, scheduled: count, hours,
+        focus: topic, market, local, opportunities, linked: !!account?.project && !!account.domain,
+        pending: setup.filter(item => !verified.includes(item)), analyticsReady: verified.includes(setup[2]),
+    });
+    const step = draft.phases[phase];
+    const focus = draft.target || 'Select the first approved calendar topic';
     const brief = [
         client + ' · ' + date,
-        'First brief — ' + focus,
+        'First brief — ' + focus, draft.objective, draft.basis,
         'Strategist • Confirm service area, search intent and conversion goal. Compare existing landing pages before choosing a new page or refresh.',
         'Writer • Answer the main customer question, cite approved service facts, add a relevant internal link and a clear booking action.',
         'Reviewer • Check scope, factual claims, title, H1 and tracking. Record the live URL after approval.',
@@ -77,17 +88,19 @@ function Plan({ initialName, account, organizationId }: {
             <div><h1 className="text-3xl font-bold tracking-tight">Campaign activation</h1>
             <p className={muted}>Owner preview · {account ? 'Scope from the SEO Ops account' : 'Sample scope'} and setup checklist · Changes last until reload</p></div>
             <button className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
-                disabled={!name.trim() || !valid} onClick={() => setReview(!review)}>
-                {review ? 'Edit intake' : 'Review campaign'} <ArrowRight size={16}/>
+                disabled={!name.trim() || !valid} onClick={() => { setPhase(0); setReview(!review); }}>
+                {review ? 'Edit intake' : 'Generate campaign'} <ArrowRight size={16}/>
             </button>
         </header>
         <Sources account={account} organizationId={organizationId} name={initialName}
-            onTopic={setTopic} onQuantity={setQuantity} />
+            onResearch={setOpportunities} onTopic={setTopic} onQuantity={setQuantity} />
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
             <div className="min-w-0 space-y-5">
                 <section className={card}>
-                    <h2 className="mb-4 text-lg font-semibold">{review ? client + ' · Launch month' : 'Confirm scope'}</h2>
+                    <h2 className="mb-4 text-lg font-semibold">{review ? client + ' · ' + due?.month : 'Confirm scope'}</h2>
                     {!review && <div className="grid gap-4 text-sm font-medium sm:grid-cols-2">
+                        <label>Service area<input className={field} value={market} onChange={e=>setMarket(e.target.value)} placeholder="Confirmed cities or region"/></label>
+                        <label className="flex items-center gap-2"><input className="accent-primary" type="checkbox" checked={local} onChange={e=>setLocal(e.target.checked)}/>Local SEO included in scope</label>
                         <label>Client name<input readOnly={!!account} className={field} value={name} maxLength={100} onChange={e=>setName(e.target.value)}/></label>
                         <label>Scope starts<input type="date" className={field} value={date} onChange={e=>setDate(e.target.value)}/></label>
                         <label>Average monthly SEO hours<input type="number" min="0" className={field} value={hours} onChange={e=>setHours(e.target.value)}/></label>
@@ -101,24 +114,39 @@ function Plan({ initialName, account, organizationId }: {
                     <p className={muted}>{!valid ? 'Enter a date and 1–100 monthly pieces.' : gap === null ? 'Check the calendar before scheduling work.' : gap < 0 ? 'Review excess work with the strategist.' : gap === 0 ? 'Scope covered. Start with an existing item.' : 'Match existing pages and briefs before adding work.'}</p>
                 </section>
                 {review && <section className={card}>
-                    <h2 className="text-lg font-semibold">Proposed work plan</h2>
-                    <p className={muted}>Starts {date} · {hours || 'Unconfirmed'} SEO hours per month</p>
-                    {[
-                        ['Launch day · Strategist', topic.trim() ? 'Review ' + topic : 'Choose a topic from the existing calendar and verify search intent.'],
-                        ['Week 1 · Operations', verified.includes(setup[2]) ? 'Validate a lead event and capture the baseline.' : 'Request analytics access. Start crawl and index checks in parallel.'],
-                        ['Week 1 · Local SEO', 'Audit directory accuracy and Business Profile coverage. Confirm scope before edits.'],
-                        ['Month 1 · Content lead', gap === null ? 'Reconcile the calendar with commitments.' : gap > 0 ? 'Schedule ' + gap + ' remaining pieces after reviewing existing pages.' : gap < 0 ? 'Resolve excess assignments before release.' : 'Review the scheduled pieces and confirm publication dates.'],
-                        ['Day 30 · Strategist', 'Review published URLs, tracking and delivery gaps. Select one improvement to test.'],
-                        ['Days 60–90 · Strategist', 'Compare qualified leads and organic performance. Record findings and adjust the next cycle.'],
-                    ].map(([when, action]) => <div key={when} className="mt-4 border-t pt-3 text-sm">
-                        <strong>{when}</strong><p className="mt-1 break-words">{action}</p>
-                    </div>)}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="text-lg font-semibold">90-day campaign draft</h2>
+                        <button className="rounded-lg border px-3 py-2 text-sm hover:bg-muted" onClick={() => {
+                            const url = URL.createObjectURL(new Blob([draft.summary, '\n\n', brief], { type: 'text/plain' }));
+                            const link = document.createElement('a');
+                            link.href = url;
+                            link.download = 'campaign-' + due?.month + '.txt';
+                            link.click();
+                            setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        }}>Download plan</button>
+                    </div>
+                    <p className="my-2 break-words">{draft.objective}</p>
+                    <p className={muted}>{draft.basis} · {hours || 'Unconfirmed'} monthly SEO hours</p>
+                    <div className="my-4 flex gap-2 rounded-lg bg-muted p-1">
+                        {draft.phases.map((item, index) => <button key={item.title} aria-pressed={phase === index}
+                            className="flex-1 rounded-md py-2 text-sm font-medium aria-pressed:bg-card aria-pressed:text-[var(--ops-link)]"
+                            onClick={()=>setPhase(index)}>Day {(index+1)*30}</button>)}
+                    </div>
+                    <h3 className="font-semibold">{step.title}</h3>
+                    <ul>{step.actions.map(action => <li key={action} className="break-words border-b py-3 text-sm">{action}</li>)}</ul>
+                    <p className="my-3 rounded-lg bg-muted p-3 text-sm">{step.measure}</p>
+                    {phase === 0 && draft.slots.length > 0 && <details open>
+                        <summary className="cursor-pointer text-sm font-semibold">Content candidates · {draft.slots.length}</summary>
+                        <p className={muted}>Check for overlapping intent and scheduled topics before assigning.</p>
+                        <ol className="ml-5 list-decimal text-sm">{draft.slots.map((slot,index)=>
+                            <li className="break-words py-1" key={index}>{slot}</li>)}</ol>
+                    </details>}
                 </section>}
                 <section className={card}>
                     <h2 className="mb-3 text-lg font-semibold">First content brief</h2>
                     <label className="text-sm">Approved topic or target page<input className={field} placeholder="From the content calendar" value={topic} onChange={e=>setTopic(e.target.value)}/></label>
                     <div className="my-4 whitespace-pre-line break-words text-sm leading-6">{brief}</div>
-                    <button disabled={!topic.trim() || !name.trim() || !valid} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+                    <button disabled={!draft.target || !name.trim() || !valid} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
                         onClick={async()=>{try {await navigator.clipboard.writeText(brief); setCopy('Copied');} catch {setCopy('Select the brief text to copy manually.');}}}>
                         <Copy size={15}/> Copy brief</button> <span role="status" className={muted}>{copy}</span>
                 </section>
