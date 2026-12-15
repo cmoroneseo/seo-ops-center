@@ -6,13 +6,13 @@ import { OWNER_DESIGN_COOKIE, ownerDesignExperience } from '@/lib/dashboard/owne
 import { ownerPilot } from '@/lib/dashboard/owner-pilot';
 import { createUserSupabaseClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { activeCoverageFilter, sourceCheck, workWeek } from '@/lib/dashboard/centers';
+import { activeCoverageFilter, sourceCheck, workWeek, reviewWeek } from '@/lib/dashboard/centers';
 import { Centers } from './Centers';
 
 export default async function Page({
     searchParams,
 }: {
-    searchParams: Promise<{ view?: string; subject?: string; entry?: string }>;
+    searchParams: Promise<{ view?: string; subject?: string; entry?: string; week?: string }>;
 }) {
     const boot = await loadDashboardBootstrap();
     if (boot.status !== 'ready') notFound();
@@ -25,10 +25,12 @@ export default async function Page({
     if (!owner || design.experience?.organizationId !== owner.organizationId) notFound();
     const db = await createUserSupabaseClient();
     const now = new Date();
-    const week = workWeek(now);
-    const { view, subject, entry } = await searchParams;
+    const current = workWeek(now);
+    const { view, subject, entry, week: requested } = await searchParams;
+    const week = reviewWeek(current, !view || view === 'overview' || view === 'audit' ? requested : undefined);
+    if (!week) notFound();
     if (view === 'audit' || view === 'checkin' || view === 'event' || view === 'ai') {
-        return <Workflow view={view} subject={subject} entry={entry} owner={owner} week={week} />;
+        return <Workflow view={view} subject={subject} entry={entry} owner={owner} week={week} current={current[0]} />;
     }
     const measurement = view === 'measurement';
     if (measurement) {
@@ -55,7 +57,7 @@ export default async function Page({
     const { data, error, count } = await db
         .from('time_logs')
         .select(
-            'id,date,hours,client_id,clients(name),users!time_logs_user_id_fkey(full_name),tasks(title,client_id,organization_id,basecamp_todo_id)',
+            'id,date,hours,user_id,client_id,clients(name),users!time_logs_user_id_fkey(full_name),tasks(title,client_id,organization_id,basecamp_todo_id)',
             { count: 'exact' },
         )
         .eq('organization_id', owner.organizationId)
@@ -78,10 +80,11 @@ export default async function Page({
                       date: r.date,
                       hours: Number(r.hours),
                       client: [r.clients].flat()[0]?.name ?? 'Unavailable',
-                      member: [r.users].flat()[0]?.full_name ?? 'Unknown member',
+                      memberId: r.user_id ?? 'unassigned',
+                      member: r.user_id ? [r.users].flat()[0]?.full_name ?? 'Unknown member' : 'Unassigned hours',
                       title: valid ? task.title : 'No matching task',
                       linked: !!(valid && task.basecamp_todo_id),
                   };
               });
-    return <Centers key="operations" logs={logs} week={week} />;
+    return <Centers key={week[0]} current={current[0]} logs={logs} week={week} />;
 }

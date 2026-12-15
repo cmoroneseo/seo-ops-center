@@ -4,7 +4,7 @@ import { createUserSupabaseClient } from '@/lib/supabase/server';
 import { gscAiSearchEnabled } from '@/lib/gsc/flags';
 import { ClientAiSearchCard, AiSearchProvider } from '@/components/workspace/ClientAiSearchCard';
 import { parseGtmEventsSnapshot, type GtmEventsSnapshot } from '@/lib/reports/gtm-events';
-import { CenterNav } from './CenterNav';
+import { CenterNav, WeekNav } from './CenterNav';
 import { Editor } from './Editor';
 import './centers.css';
 
@@ -20,9 +20,10 @@ type Props = {
     entry?: string;
     owner: { userId: string; organizationId: string };
     week: string[];
+    current: string;
 };
 
-export async function Workflow({ view, subject, entry, owner, week }: Props) {
+export async function Workflow({ view, subject, entry, owner, week, current }: Props) {
     const db = await createUserSupabaseClient();
     const org = owner.organizationId;
     const [clients, members] = await Promise.all([
@@ -132,14 +133,16 @@ export async function Workflow({ view, subject, entry, owner, week }: Props) {
     }
     return (
         <div className="approved opsCenters">
-            <CenterNav view={view} client={view === 'checkin' ? undefined : selected?.id} />
+            <CenterNav view={view} week={view === 'audit' ? week[0] : undefined} client={view === 'checkin' ? undefined : selected?.id} />
             <h1>{titles[view]}</h1>
+            {view === 'audit' && <WeekNav start={week[0]} current={current} client={selected?.id ?? null} />}
             {!available ? (
                 <p>Selection unavailable. Reopen this tab to retry.</p>
             ) : (
                 <>
                     <form className="centerTools" action="/operations">
                         <input type="hidden" name="view" value={view} />
+                        {view === 'audit' && <input type="hidden" name="week" value={week[0]} />}
                         <label>
                             {view === 'checkin' ? 'Team member' : 'Client'}{' '}
                             <select key={selected.id} name="subject" defaultValue={selected.id}>
@@ -170,7 +173,7 @@ export async function Workflow({ view, subject, entry, owner, week }: Props) {
                     ) : (
                         <Editor
                             preview={process.env.VERCEL_ENV === 'preview'}
-                            key={[view, selected.id, entry].join('/')}
+                            key={[view, selected.id, entry, week[0]].join('/')}
                             kind={view}
                             owner={owner}
                             subject={selected.id}

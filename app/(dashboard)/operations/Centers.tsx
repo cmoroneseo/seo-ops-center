@@ -1,8 +1,8 @@
 'use client';
 import { useState } from 'react';
-import { CenterNav } from './CenterNav';
+import { CenterNav, WeekNav } from './CenterNav';
 import Link from 'next/link';
-import { coverage } from '@/lib/dashboard/centers';
+import { coverage, teamHours } from '@/lib/dashboard/centers';
 import { Clock, Link2, TriangleAlert, Users } from 'lucide-react';
 import './centers.css';
 
@@ -11,6 +11,7 @@ type Entry = {
     id: string;
     date: string;
     member: string;
+    memberId: string;
     client: string;
     hours: number;
     title: string;
@@ -21,10 +22,12 @@ const review = (c: Client) => c.ga !== 'Recent sync' || c.gsc !== 'Recent sync';
 const icons = [Clock, Link2, TriangleAlert, Users];
 export function Centers({
     week,
+    current,
     clients,
     logs,
 }: {
     week: string[];
+    current?: string;
     clients?: Client[] | null;
     logs?: Entry[] | null;
 }) {
@@ -53,8 +56,9 @@ export function Centers({
           ];
     return (
         <div className="approved opsCenters">
-            <CenterNav view={measurement ? 'measurement' : 'overview'} />
+            <CenterNav week={current && week[0]} view={measurement ? 'measurement' : 'overview'} />
             <h1>{measurement ? 'Tracking health' : 'Operations overview'}</h1>
+            {current && <WeekNav start={week[0]} current={current} />}
             {clients === null || logs === null ? (
                 <p>Complete records unavailable. Reload to retry. Partial totals are hidden.</p>
             ) : (
@@ -105,6 +109,34 @@ export function Centers({
                                 );
                             })}
                         </div>
+                    )}
+                    {logs && logs.length > 0 && (
+                        <details className="centerList teamHours" open>
+                            <summary>Team hours by day</summary>
+                            <div className="centerScroll">
+                                <table aria-label="Team hours by day">
+                                    <thead><tr>
+                                        <th scope="col">Team member</th>
+                                        {week.map(d => <th scope="col" key={d}>
+                                            {new Date(d).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })}
+                                        </th>)}
+                                        <th scope="col">Week</th>
+                                    </tr></thead>
+                                    <tbody>
+                                        {Array.from(teamHours(logs), ([id, person]) => (
+                                            <tr key={id}>
+                                                <th scope="row">{person.name}</th>
+                                                {week.map(d => <td key={d}>
+                                                    {person.days.has(d) ? person.days.get(d)! / 100 : '—'}
+                                                </td>)}
+                                                <td><strong>{person.total / 100}</strong></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p>All confirmed entries for the week. A dash means no confirmed entry.</p>
+                        </details>
                     )}
                     <div className="centerList">
                         <div className="centerTools">
@@ -174,7 +206,7 @@ export function Centers({
                                                             '/operations?view=audit&subject=' +
                                                             l.clientId +
                                                             '&entry=' +
-                                                            l.id
+                                                            l.id + '&week=' + week[0]
                                                         }
                                                     >
                                                         Review entry →
