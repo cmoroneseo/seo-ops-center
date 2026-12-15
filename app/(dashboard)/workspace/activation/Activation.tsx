@@ -1,27 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Copy, ClipboardCheck } from 'lucide-react';
-import { activationDue, exactAccount } from '@/lib/seo-ops-logic';
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock3, Copy, ClipboardCheck } from 'lucide-react';
+import { activationDue, activationSetup, connectionState, exactAccount, type ConnectionState } from '@/lib/seo-ops-logic';
+import type { ClientIntegration } from '@/lib/types';
 
-const setup = [
-    'Add the project to the SEO platform',
-    'Confirm cookie tracking',
-    'Connect Analytics and Search Console',
-    'Connect reporting to the client portal',
-    'Benchmark organic traffic and leads',
-    'Research keywords',
-    'Add keywords to position tracking',
-    'Prepare the roadmap and recommendations',
-    'Review campaign launch',
-];
+const connectionLabel: Record<ConnectionState, string> = {
+    connected: 'Connected', error: 'Needs reconnecting', missing: 'Not connected',
+};
 const field = 'mt-1.5 w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground';
 const card = 'rounded-xl border bg-card p-5';
 const muted = 'text-sm text-muted-foreground';
 const scope = (value: number | null) => value != null && +value > 0 ? String(+value) : '';
 
-import { Sources, type Account } from './Sources';
+import { Sources, type Account, type Todo } from './Sources';
 
 export function Activation({ initialName, accounts, organizationId }: {
     initialName: string; accounts: Account[] | null; organizationId: string;
@@ -51,15 +44,35 @@ function Plan({ initialName, account, organizationId }: {
     const [name, setName] = useState(initialName);
     const [date, setDate] = useState(account?.launch_date || '2026-12-01');
     const [quantity, setQuantity] = useState(account ? scope(account.blogs_due_per_month) : '3');
-    const [existing, setExisting] = useState('');
     const [topic, setTopic] = useState('');
-    const [verified, setVerified] = useState<string[]>([]);
+    const [todos, setTodos] = useState<Todo[] | null>();
+    const [integrations, setIntegrations] = useState<ClientIntegration[] | null>();
     const [copy, setCopy] = useState('');
     const [review, setReview] = useState(false);
+    useEffect(() => {
+        if (!account) return;
+        const controller = new AbortController();
+        fetch('/api/integrations/status?clientId=' + encodeURIComponent(account.id) + '&orgId=' + encodeURIComponent(organizationId),
+            { signal: controller.signal, cache: 'no-store' })
+            .then(response => response.ok ? response.json() : Promise.reject(new Error('Status unavailable')))
+            .then((data: { integrations: ClientIntegration[] }) => setIntegrations(data.integrations))
+            .catch(() => { if (!controller.signal.aborted) setIntegrations(null); });
+        return () => controller.abort();
+    }, [account, organizationId]);
+    const checks = activationSetup(account?.project ? todos : null);
+    const done = checks.filter(check => check.done).length;
+    const researched = checks.some(check => check.label === 'Research keywords' && check.done);
+    const connections = integrations ? { ga4: connectionState(integrations, 'ga4'), gsc: connectionState(integrations, 'gsc') } : null;
+    const analyticsReady = connections?.ga4 === 'connected' && connections.gsc === 'connected';
+    const setupNote = !account ? 'Select an SEO Ops account to read setup progress from Basecamp.'
+        : !account.project ? 'Link a Basecamp project to read setup progress.'
+        : todos === undefined ? 'Reading setup progress from Basecamp…'
+        : todos === null ? 'Could not read Basecamp, so setup shows as not done.'
+        : 'From the Basecamp setup list. Check off to-dos there.';
     const valid = date && Number.isInteger(+quantity) && +quantity > 0 && +quantity <= 100;
     const due = valid ? activationDue(date, +quantity, new Date()) : null;
     const expected = due?.due ?? null;
-    const count = existing !== '' && Number.isInteger(+existing) && +existing >= 0 ? +existing : null;
+    const count = due && account?.scheduled ? account.scheduled[due.month] ?? 0 : null;
     const gap = expected === null || count === null ? null : expected - count;
     const client = name.trim() || 'Client';
     const focus = topic.trim() || 'Select the first approved calendar topic';
@@ -75,14 +88,14 @@ function Plan({ initialName, account, organizationId }: {
         <Link href="/workspace" className="inline-flex items-center gap-2 text-sm text-[var(--ops-link)]"><ArrowLeft size={16}/> Clients</Link>
         <header className="flex flex-wrap items-center justify-between gap-3">
             <div><h1 className="text-3xl font-bold tracking-tight">Campaign activation</h1>
-            <p className={muted}>Owner preview · {account ? 'Scope from the SEO Ops account' : 'Sample scope'} and setup checklist · Changes last until reload</p></div>
+            <p className={muted}>Owner preview · {account ? 'Scope, setup and scheduled content from SEO Ops and Basecamp' : 'Sample scope'} · Edits here are not saved</p></div>
             <button className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
                 disabled={!name.trim() || !valid} onClick={() => setReview(!review)}>
                 {review ? 'Edit intake' : 'Review campaign'} <ArrowRight size={16}/>
             </button>
         </header>
         <Sources account={account} organizationId={organizationId} name={initialName}
-            onTopic={setTopic} onQuantity={setQuantity} />
+            onTopic={setTopic} onQuantity={setQuantity} onSetup={setTodos} />
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
             <div className="min-w-0 space-y-5">
                 <section className={card}>
@@ -92,20 +105,19 @@ function Plan({ initialName, account, organizationId }: {
                         <label>Scope starts<input type="date" className={field} value={date} onChange={e=>setDate(e.target.value)}/></label>
                         <label>Average monthly SEO hours<input type="number" min="0" className={field} value={hours} onChange={e=>setHours(e.target.value)}/></label>
                         <label>Content pieces per month<input type="number" min={1} max={100} className={field} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
-                        <label>Already scheduled this month<input type="number" min={0} placeholder="Awaiting calendar check" className={field} value={existing} onChange={e=>setExisting(e.target.value)}/></label>
                     </div>}
                     <div aria-live="polite" className="my-4 grid grid-cols-3 gap-3 rounded-lg bg-muted p-4">
                         {[[expected, due?.upcoming ? 'Due in launch month' : 'Due this month'],[count,'Scheduled'],[gap === null ? null : Math.max(0,gap),'To schedule']].map(([value,label])=>
                             <div key={label}><div className="text-2xl font-semibold">{value ?? '—'}</div><div className={muted}>{label}</div></div>)}
                     </div>
-                    <p className={muted}>{!valid ? 'Enter a date and 1–100 monthly pieces.' : gap === null ? 'Check the calendar before scheduling work.' : gap < 0 ? 'Review excess work with the strategist.' : gap === 0 ? 'Scope covered. Start with an existing item.' : 'Match existing pages and briefs before adding work.'}</p>
+                    <p className={muted}>{!valid ? 'Enter a date and 1–100 monthly pieces.' : !account ? 'Select an SEO Ops account to count scheduled content.' : gap === null ? 'Scheduled content is unavailable. Check Deliverables before scheduling work.' : gap < 0 ? 'Review excess work with the strategist.' : gap === 0 ? 'Scope covered. Start with an existing item.' : 'Match existing pages and briefs before adding work.'}</p>
                 </section>
                 {review && <section className={card}>
                     <h2 className="text-lg font-semibold">Proposed work plan</h2>
                     <p className={muted}>Starts {date} · {hours || 'Unconfirmed'} SEO hours per month</p>
                     {[
                         ['Launch day · Strategist', topic.trim() ? 'Review ' + topic : 'Choose a topic from the existing calendar and verify search intent.'],
-                        ['Week 1 · Operations', verified.includes(setup[2]) ? 'Validate a lead event and capture the baseline.' : 'Request analytics access. Start crawl and index checks in parallel.'],
+                        ['Week 1 · Operations', analyticsReady ? 'Validate a lead event and capture the baseline.' : 'Request analytics access. Start crawl and index checks in parallel.'],
                         ['Week 1 · Local SEO', 'Audit directory accuracy and Business Profile coverage. Confirm scope before edits.'],
                         ['Month 1 · Content lead', gap === null ? 'Reconcile the calendar with commitments.' : gap > 0 ? 'Schedule ' + gap + ' remaining pieces after reviewing existing pages.' : gap < 0 ? 'Resolve excess assignments before release.' : 'Review the scheduled pieces and confirm publication dates.'],
                         ['Day 30 · Strategist', 'Review published URLs, tracking and delivery gaps. Select one improvement to test.'],
@@ -127,19 +139,30 @@ function Plan({ initialName, account, organizationId }: {
                 <section className={card}>
                     <h2 className="flex items-center gap-2 font-semibold"><ClipboardCheck size={18}/> Launch review</h2>
                     <p className="mt-4 text-sm font-semibold text-[var(--ops-link)]">Ready now</p>
-                    <p className="mt-1 text-sm">{verified.includes(setup[5]) ? 'Compare target queries with existing service pages.' : 'Research service keywords and local competitors.'}</p>
+                    <p className="mt-1 text-sm">{researched ? 'Compare target queries with existing service pages.' : 'Research service keywords and local competitors.'}</p>
                     <p className="mt-4 flex items-center gap-2 text-sm font-semibold"><Clock3 size={15}/> Waiting on input</p>
-                    <p className={muted}>{account?.project ? 'Review linked project scope.' : 'Account manager · Verify the domain and Basecamp match.'}{!verified.includes(setup[2]) && ' Confirm analytics access.'}</p>
+                    <p className={muted}>{account?.project ? 'Review linked project scope.' : 'Account manager · Verify the domain and Basecamp match.'}{!analyticsReady && ' Confirm analytics access.'}</p>
                     <p className="mt-4 text-sm font-semibold">Needs a decision</p>
                     <p className={muted}>Strategist · Confirm how content, directory listings and Business Profile work fit the monthly hours.</p>
                 </section>
                 <section className={card}>
-                    <h2 className="flex justify-between font-semibold">Setup checks <span>{verified.length} / {setup.length}</span></h2>
-                    <progress className="my-3 h-2 w-full accent-primary" value={verified.length} max={setup.length}/>
-                    {setup.map(item=><label key={item} className="flex cursor-pointer items-start gap-3 border-t py-3 text-sm">
-                        <input type="checkbox" className="mt-1 accent-primary" checked={verified.includes(item)} onChange={e=>setVerified(e.target.checked ? [...verified,item] : verified.filter(v=>v!==item))}/>
-                        {item}</label>)}
-                    {verified.length===setup.length && <p className={muted}><CheckCircle2 size={16}/> Checklist reviewed locally</p>}
+                    <h2 className="flex justify-between font-semibold">Setup checks <span>{done} / {checks.length}</span></h2>
+                    <progress className="my-3 h-2 w-full accent-primary" value={done} max={checks.length}/>
+                    <p role="status" className={muted}>{setupNote}</p>
+                    {checks.map(check => <div key={check.label} className="mt-3 flex items-start gap-3 border-t pt-3 text-sm">
+                        {check.done ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-primary" aria-label="Done"/>
+                            : <Circle size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-label="Not done"/>}
+                        <span>{check.label}{check.done === null && todos && <span className="block text-muted-foreground">Not found in the Basecamp setup list</span>}</span>
+                    </div>)}
+                </section>
+                <section className={card}>
+                    <h2 className="font-semibold">Tracking connections</h2>
+                    {!account ? <p className={muted + ' mt-3'}>Select an SEO Ops account to check connections.</p>
+                        : <>{([['ga4', 'Google Analytics'], ['gsc', 'Search Console']] as const).map(([service, label]) =>
+                            <p key={service} className="mt-3 flex justify-between gap-3 border-t pt-3 text-sm">{label}
+                                <span className={connections?.[service] === 'connected' ? 'text-[var(--ops-link)]' : 'text-muted-foreground'}>
+                                    {connections ? connectionLabel[connections[service]] : integrations === null ? 'Unavailable' : 'Checking…'}</span></p>)}
+                            <Link className="mt-3 inline-block text-sm text-[var(--ops-link)]" href={'/workspace/' + account.id + '?tab=integrations'}>Manage connections →</Link></>}
                 </section>
             </aside>
         </div>
