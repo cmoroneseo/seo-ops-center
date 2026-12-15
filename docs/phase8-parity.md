@@ -28,6 +28,7 @@ Verified: `lib/dashboard/owner-design.test.ts` (signed out, second staff user, a
 | /approvals/[id] | Same component; focused review keeps its own shell | Verified (same component; approval-links test for return to client and filters). |
 | /client-portal/[id] | Same component | Verified (same component). No live invitations in QA. |
 | /planner | Same component | Verified (same component; reachable from Operations). |
+| /operations | Owner-only time, audit decisions, check-ins, measurement, event drafts and AI search. Vercel previews simulate edits. | Component checks with fixtures. Authenticated preview and persistent workflow QA pending. |
 | /timesheets | Same component | Verified (same component; reachable from Operations). |
 | /page-templates | Same component | Verified (same component; reachable from Operations). |
 | /training | Same component | Verified (same component; reachable from Operations). |

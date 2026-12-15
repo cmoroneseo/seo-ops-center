@@ -120,6 +120,8 @@ export function Rail({
                 {more && (
                     <div className="moreOps">
                         {[
+                            { href: '/operations', label: 'Operations overview' },
+                            { href: '/operations?view=measurement', label: 'Measurement' },
                             ...agencyLinks({ agencyDashboard: false }).filter((l) =>
                                 ['time', 'planner'].includes(l.id),
                             ),

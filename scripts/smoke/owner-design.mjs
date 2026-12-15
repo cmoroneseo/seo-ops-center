@@ -282,6 +282,7 @@ export async function checkOwnerDesign(context, { origin, outDir }) {
     ];
     await page.goto(origin + '/dashboard');
     await page.getByRole('button', { name: 'Open redesigned workspace' }).click();
+    await page.waitForURL(origin + '/operations');
     await page.locator('.approved.navigation').waitFor();
     const canvas = { light: 'rgb(246, 248, 252)', dark: 'rgb(11, 11, 12)' };
     for (const theme of ['light', 'dark']) {
