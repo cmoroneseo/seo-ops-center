@@ -24,6 +24,7 @@ import {
   clientSlug,
   proratedQuantity,
   activationDue,
+  exactAccount,
   fulfillmentStatus,
 } from './seo-ops-logic.ts';
 
@@ -166,4 +167,18 @@ test('activationDue: launch month prorates, a past launch counts the current mon
   assert.deepEqual(activationDue('2026-12-31', 3, today), { month: '2026-12', upcoming: false, due: 1 });
   assert.deepEqual(activationDue('2025-07-22', 2, today), { month: '2026-12', upcoming: false, due: 2 });
   assert.deepEqual(activationDue('2027-01-16', 3, today), { month: '2027-01', upcoming: true, due: 2 });
+});
+
+test('exactAccount: preselects only a single exact name match, ignoring case and surrounding spaces', () => {
+  const total = { id: 'tc', name: 'Total Comfort' };
+  const other = { id: 'eco', name: 'Ecoworkz' };
+  assert.equal(exactAccount([other, total], 'Total Comfort'), 'tc');
+  assert.equal(exactAccount([other, total], '  total comfort ' ), 'tc');
+  assert.equal(exactAccount([other, { id: 'tc2', name: 'TOTAL COMFORT ' }], 'Total Comfort'), 'tc2');
+  assert.equal(exactAccount([other, total], 'Total'), '');
+  assert.equal(exactAccount([other], 'Total Comfort'), '');
+  assert.equal(exactAccount([total, { id: 'dup', name: 'total comfort' }], 'Total Comfort'), '');
+  assert.equal(exactAccount([total], ''), '');
+  assert.equal(exactAccount([total], '   '), '');
+  assert.equal(exactAccount(null, 'Total Comfort'), '');
 });

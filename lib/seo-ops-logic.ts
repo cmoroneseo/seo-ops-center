@@ -210,6 +210,16 @@ export function activationDue(launchDate: string, quantityPerMonth: number, toda
   return { month, upcoming, due: proratedQuantity({ startsOn: new Date(launchDate + 'T00:00:00'), quantityPerMonth }, month) };
 }
 
+/**
+ * Account to preselect on campaign activation: the id when exactly one account
+ * name matches the requested name (trimmed, case-insensitive), otherwise ''.
+ */
+export function exactAccount(accounts: { id: string; name: string }[] | null | undefined, name: string): string {
+  const wanted = name.trim().toLowerCase();
+  const matches = wanted ? accounts?.filter(row => row.name.trim().toLowerCase() === wanted) ?? [] : [];
+  return matches.length === 1 ? matches[0].id : '';
+}
+
 export type FulfillmentStatus = 'Fulfilled' | 'On Pace' | 'At Risk' | 'Behind' | 'Overdue';
 
 export interface FulfillmentInput {

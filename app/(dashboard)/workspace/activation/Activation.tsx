@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Copy, ClipboardCheck } from 'lucide-react';
-import { activationDue } from '@/lib/seo-ops-logic';
+import { activationDue, exactAccount } from '@/lib/seo-ops-logic';
 
 const setup = [
     'Add the project to the SEO platform',
@@ -26,7 +26,7 @@ import { Sources, type Account } from './Sources';
 export function Activation({ initialName, accounts, organizationId }: {
     initialName: string; accounts: Account[] | null; organizationId: string;
 }) {
-    const [selected, select] = useState('');
+    const [selected, select] = useState(() => exactAccount(accounts, initialName));
     const account = accounts?.find(row => row.id === selected);
     const matches = accounts?.filter(row => initialName && row.name.trim().toLowerCase() === initialName.trim().toLowerCase());
     return <>
