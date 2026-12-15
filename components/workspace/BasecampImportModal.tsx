@@ -7,7 +7,7 @@ import { X, ChevronDown, ChevronRight, CheckSquare, Square, Loader2, CheckCircle
 import { cn } from '@/lib/utils';
 import { authorizedProjectId } from '@/lib/basecamp/project-selection';
 import { emptyBasecampImportScope } from '@/lib/basecamp/scope-state';
-import { taskCountLabel } from '@/lib/basecamp/import-selection';
+import { importableTodos, taskCountLabel } from '@/lib/basecamp/import-selection';
 import { AddOnboardingToPlanButton } from '@/components/marketing-plan/AddOnboardingToPlanButton';
 import { ONBOARDING_IMPORT_HINT } from '@/lib/seo-plan/onboarding-import';
 
@@ -224,8 +224,8 @@ export function BasecampImportModal({
             if (i !== listIdx) return s;
             const next = new Set(s.selectedTodoIds);
             if (next.has(todoId)) next.delete(todoId); else next.add(todoId);
-            const activeTodos = s.todos.filter(t => !t.completed);
-            const listChecked = activeTodos.length > 0 && activeTodos.every(t => next.has(t.id));
+            const selectable = importableTodos(s.todos, alreadyImported);
+            const listChecked = selectable.length > 0 && selectable.every(t => next.has(t.id));
             return { ...s, selectedTodoIds: next, listChecked };
         }));
     }
@@ -233,10 +233,9 @@ export function BasecampImportModal({
     function toggleList(listIdx: number) {
         setListStates(prev => prev.map((s, i) => {
             if (i !== listIdx) return s;
-            const activeTodos = s.todos.filter(t => !t.completed);
             const newChecked = !s.listChecked;
             const next = new Set<number>();
-            if (newChecked) activeTodos.forEach(t => next.add(t.id));
+            if (newChecked) importableTodos(s.todos, alreadyImported).forEach(t => next.add(t.id));
             return { ...s, listChecked: newChecked, selectedTodoIds: next };
         }));
     }
