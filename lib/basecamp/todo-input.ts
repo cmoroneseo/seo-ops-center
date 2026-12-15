@@ -1,5 +1,8 @@
 import { numericId } from './import-tasks-route.ts';
 
+// Current to-do links use app.basecamp.com. Older links still use 3.basecamp.com.
+const BASECAMP_TODO_HOSTS = new Set(['3.basecamp.com', 'app.basecamp.com']);
+
 export function parseBasecampTodoInput(value: unknown): { todoId: string; projectId: string | null } | null {
     const id = numericId(value);
     if (id) return { todoId: String(Number(id)), projectId: null };
@@ -7,7 +10,7 @@ export function parseBasecampTodoInput(value: unknown): { todoId: string; projec
 
     try {
         const url = new URL(value.trim());
-        if (url.origin !== 'https://3.basecamp.com' || url.username || url.password) return null;
+        if (url.protocol !== 'https:' || url.port !== '' || !BASECAMP_TODO_HOSTS.has(url.hostname) || url.username || url.password) return null;
         const path = /^\/\d+\/(?:buckets\/(\d+)\/)?todos\/(\d+)\/?$/.exec(url.pathname);
         if (!path) return null;
         const todoId = numericId(path[2]);

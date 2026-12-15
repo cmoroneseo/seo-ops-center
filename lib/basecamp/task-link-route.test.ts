@@ -105,17 +105,34 @@ test('parses a positive safe id and a Basecamp to-do URL with its bucket', () =>
         todoId, projectId,
     });
     assert.deepEqual(parseBasecampTodoInput(`https://3.basecamp.com/10/todos/${todoId}`), { todoId, projectId: null });
+    assert.deepEqual(parseBasecampTodoInput('https://app.basecamp.com/5338018/buckets/49321952/todos/10424786391'), {
+        todoId: '10424786391', projectId: '49321952',
+    });
+    assert.deepEqual(parseBasecampTodoInput(`https://app.basecamp.com/5338018/buckets/${projectId}/todos/${todoId}?x=1#checklist`), {
+        todoId, projectId,
+    });
     for (const invalid of [null, 0, -1, '1.5', '1e3', '9007199254740992', '', 'https://example.com/10/buckets/202/todos/10',
-        'https://3.basecamp.com.evil/10/buckets/202/todos/10', 'https://3.basecamp.com/10/buckets/202/todolists/10']) {
-        assert.equal(parseBasecampTodoInput(invalid), null);
+        'https://3.basecamp.com.evil/10/buckets/202/todos/10', 'https://3.basecamp.com.evil.com/10/buckets/202/todos/10',
+        'https://evil-basecamp.com/5338018/buckets/49321952/todos/10424786391',
+        'https://app.basecamp.com.evil.com/5338018/buckets/49321952/todos/10424786391',
+        'https://app.basecamp.com.evil/5338018/buckets/49321952/todos/10424786391',
+        'http://app.basecamp.com/5338018/buckets/49321952/todos/10424786391',
+        'http://3.basecamp.com/10/buckets/202/todos/10',
+        'https://user:pass@app.basecamp.com/5338018/buckets/49321952/todos/10424786391',
+        'https://app.basecamp.com:8443/5338018/buckets/49321952/todos/10424786391',
+        'https://3.basecamp.com/10/buckets/202/todolists/10']) {
+        assert.equal(parseBasecampTodoInput(invalid), null, String(invalid));
     }
+    const otherProject = parseBasecampTodoInput('https://app.basecamp.com/5338018/buckets/111/todos/10424786391');
+    assert.deepEqual(otherProject, { todoId: '10424786391', projectId: '111' });
+    assert.equal(otherProject?.projectId === '49321952', false);
 });
 
 test('links an existing task, keeps a unique local title match, and imports the other steps once', async () => {
     const f = fixture();
     const local = { ...parent, id: 'local', parentTaskId: parent.id, title: '  STEP 1 ' };
     f.tasks.push(local);
-    const result = await f.call('link', `https://3.basecamp.com/10/buckets/${projectId}/todos/${todoId}`);
+    const result = await f.call('link', `https://app.basecamp.com/5338018/buckets/${projectId}/todos/${todoId}`);
     assert.equal(result.status, 200);
     assert.deepEqual(await result.json(), { todoId, projectId, imported: 8, linked: 1 });
     assert.equal(f.root.basecampTodoId, todoId);
@@ -133,6 +150,9 @@ test('refuses invalid ids, another project, steps, and missing project configura
     const wrongBucket = fixture();
     assert.equal((await wrongBucket.call('link', `https://3.basecamp.com/10/buckets/999/todos/${todoId}`)).status, 404);
     assert.deepEqual(wrongBucket.readCalls, []);
+    const wrongAppBucket = fixture();
+    assert.equal((await wrongAppBucket.call('link', `https://app.basecamp.com/5338018/buckets/999/todos/${todoId}`)).status, 404);
+    assert.deepEqual(wrongAppBucket.readCalls, []);
     assert.equal((await fixture({ configuredProjectId: '999' }).call('link')).status, 404);
     const step = fixture();
     assert.equal((await step.call('link', step.steps[0].id)).status, 400);
