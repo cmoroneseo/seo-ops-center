@@ -39,6 +39,7 @@ export function clientShortcuts(id: string, campaignWorkspace: boolean, days: nu
         { key: 'insights', label: 'Performance', href: tab('insights') },
         { key: 'keyword-rankings', label: 'Keyword rankings', href: tab('keyword-rankings') },
         { key: campaign, label: campaignWorkspace ? 'Roadmap' : 'SEO plan', href: tab(campaign) },
+        { key: 'changes', label: 'SEO Tests', href: tab('changes') },
         { key: 'tasks', label: 'Tasks', href: tab('tasks') },
         { key: 'deliverables', label: 'Deliverables', href: tab('deliverables') },
         { key: 'planner', label: 'Content', href: clientSectionHref(id, 'planner', days) },

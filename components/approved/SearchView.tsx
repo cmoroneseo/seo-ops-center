@@ -27,6 +27,7 @@ import { stats as clientStats, compareChange } from './useSearch';
 import { stats, useSearch } from './usePortfolio';
 import type { ClientProject, Task } from '@/lib/types';
 import { getTasksByClient } from '@/lib/supabase/tasks';
+import { ActiveSeoTests } from './ActiveSeoTests';
 import { ClientNav } from './ClientNav';
 import { WorkspaceSections, sections } from './WorkspaceSections';
 import { Clients } from './Clients';
@@ -107,6 +108,7 @@ export function SearchView({
     const source = !view && id ? query.get('source') : null;
     const panel = source === 'analytics' || source === 'connections' ? source : 'search';
     function visit(i: number, record?: string) {
+        if (i === 14) return router.push(base + '?tab=changes');
         if (i === 10) return router.push('/tasks?client=' + encodeURIComponent(id!));
         if (i === 11) return router.push(base + '?tab=deliverables');
         router.push(clientSectionHref(id!, i ? sections[i] : undefined, days, record));
@@ -390,6 +392,7 @@ export function SearchView({
                                         </article>
                                     ))
                                 )}
+                                {id && panel === 'search' && <ActiveSeoTests key={id} clientId={id} />}
                                 <div className={id ? 'split' : 'split overviewSplit'}>
                                     {!id ? (
                                         <article>

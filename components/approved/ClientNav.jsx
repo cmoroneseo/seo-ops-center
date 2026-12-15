@@ -56,9 +56,9 @@ export function ClientNav({ view, change, open }) {
             document.removeEventListener('focusin', close);
         };
     }, [delivery]);
-    const items = ['Overview', 'Strategy', 'SEO intelligence', 'Content', 'Delivery'];
+    const items = ['Overview', 'Strategy', 'SEO intelligence', 'SEO Tests', 'Content', 'Delivery'];
     const sub = ['Technical audit', 'Competitors', 'AI visibility', 'Recommendations'];
-    const group = view < 2 ? view : view < 6 ? 2 : view < 10 ? 3 : 4;
+    const group = view < 2 ? view : view < 6 ? 2 : view < 10 ? 4 : 5;
     const routes = [
         'Overview',
         'Strategy',
@@ -71,6 +71,7 @@ export function ClientNav({ view, change, open }) {
         'Deliverables',
         'Reports',
         'Approvals',
+        'SEO Tests',
     ];
     return (
         <div className="uiWorkspace">
@@ -91,7 +92,7 @@ export function ClientNav({ view, change, open }) {
                     label="Client sections"
                     expanded={delivery}
                     items={items.map((n, i) =>
-                        i === 4 ? (
+                        i === 5 ? (
                             <>
                                 {n}
                                 <ChevronDown />
@@ -102,16 +103,16 @@ export function ClientNav({ view, change, open }) {
                     )}
                     active={group}
                     onChange={(i) => {
-                        if (i === 4) D(!delivery);
+                        if (i === 5) D(!delivery);
                         else {
                             D(false);
-                            change([0, 1, 2, 6][i]);
+                            change([0, 1, 2, 14, 6][i]);
                         }
                     }}
                 />
                 {delivery && (
                     <div className="deliverMenu">
-                        {routes.slice(10).map((n, i) => (
+                        {routes.slice(10, 14).map((n, i) => (
                             <button
                                 key={i}
                                 onClick={() => {
