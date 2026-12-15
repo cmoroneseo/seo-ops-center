@@ -1,5 +1,9 @@
 'use client';
 
+import { TestEvidence } from './TestEvidence';
+import { useContext } from 'react';
+import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
+
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, Download, Info, MoreHorizontal } from 'lucide-react';
 
@@ -63,6 +67,7 @@ import { VerdictPill } from './VerdictPill';
 type SortKey = 'query' | 'clicks' | 'impressions' | 'position';
 
 export function ChangeDetail({
+    createTask,
     change,
     impact,
     confounders,
@@ -76,7 +81,8 @@ export function ChangeDetail({
     onOpen,
     onRemove,
     onSaveControlPages,
-}: {
+ }: {
+    createTask?: (draft: import('@/lib/dashboard/workflow').WorkDraft) => void;
     change: SeoChange;
     impact: ImpactModel;
     confounders: Confounder[];
@@ -94,6 +100,9 @@ export function ChangeDetail({
     onRemove: () => void;
     onSaveControlPages?: (urls: string[]) => Promise<void>;
 }) {
+    const pilot = useContext(ExperienceContext);
+    const [panel, setPanel] = useState('Performance');
+    const visible = (name: string) => panel === name;
     const [revertOpen, setRevertOpen] = useState(revertInitiallyOpen);
     const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'impressions', dir: 'desc' });
     const [downloadOpen, setDownloadOpen] = useState(false);
@@ -131,14 +140,173 @@ export function ChangeDetail({
             : { key, dir: key === 'query' ? 'asc' : 'desc' });
     }
 
+    const metadata = (
+                <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+                    <div>
+                        <dt className="text-xs text-muted-foreground">Went live</dt>
+                        <dd>{formatWentLive(change.liveAt)}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-muted-foreground">What we&apos;re watching</dt>
+                        <dd>
+                            {KPI_LABEL[impact.kpi]}
+                            {KPI_HINT[impact.kpi] ? <span className="text-zinc-400"> ({KPI_HINT[impact.kpi]})</span> : null}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-muted-foreground">{grouped ? 'Pages' : 'Page'}</dt>
+                        <dd className="break-all">
+                            {grouped
+                                ? `${change.pages.length} pages, same change`
+                                : change.pages.map(page => pageLine(page)).join(', ') || '—'}
+                        </dd>
+                    </div>
+                </dl>
+    );
+    const setupSection = (<>
+            <section className="rounded-lg border border-border bg-card p-4">
+                <h3 className="text-sm font-medium">What changed</h3>
+                <WordDiff before={change.beforeText} after={change.afterText} />
+            </section>
+
+            <ControlPages change={change} wholeSite={impact.checkpoints.some(check => check.controlMode === 'sitewide')}
+                onSave={canEdit && !example ? onSaveControlPages : undefined} />
+    </>);
+    const overlapSection = (<>
+            {confounders.length > 0 && (
+                <section className="rounded-lg border border-amber-300 bg-card p-4" aria-label="Overlapping changes">
+                    <h3 className="text-sm font-medium">Overlapping changes</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">These logged changes may affect the test or its comparison.</p>
+                    <ul className="mt-2 space-y-2 text-sm">
+                        {confounders.map(item => (
+                            <li key={item.id}>
+                                <button type="button" className="font-medium text-primary" onClick={() => onOpen(item.id)}>{item.title}</button>
+                                <span className="text-muted-foreground"> · {formatDayWithYear(item.liveOn)} · {overlapLabel(item.overlap)}</span>
+                                {item.touchesTestPage && <span className="text-muted-foreground"> · Touched a test page</span>}
+                                {item.touchesControlPage && <strong> · Touched a control page</strong>}
+                                {!item.touchesTestPage && !item.touchesControlPage && <span className="text-muted-foreground"> · Other page on this site</span>}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+    </>);
+    const progressSection = (<>
+            <TestProgressCard liveOn={change.liveOn} finalThrough={impact.finalThrough} />
+    </>);
+    const checksSection = (<>
+            <CheckStepper change={change} impact={impact} today={asOf} />
+    </>);
+    const resultsSection = (<>
+            {grouped ? <GroupResults impact={impact} /> : <ResultsTable impact={impact} />}
+    </>);
+    const chartSection = (<>
+            <section className="rounded-lg border border-border bg-card p-4">
+                <ImpactChart
+                    key={impact.kpi}
+                    points={impact.series}
+                    kpi={impact.kpi}
+                    liveOn={change.liveOn}
+                    finalThrough={impact.finalThrough}
+                    controlLabel={impact.controlLabel}
+                    lowData={impact.headline.lowData}
+                    markers={markers}
+                    seriesName={grouped ? 'This group' : 'This page'}
+                    subject={grouped ? 'group' : 'page'}
+                />
+            </section>
+    </>);
+    const gbpSection = (<>
+            {impact.gbp && <GbpResults summary={impact.gbp} checkpointDays={head.ready ? head.days : null} />}
+    </>);
+    const termsSection = (<>
+            <SearchTerms
+                queries={queries}
+                context={impact.searchTermContext}
+                ready={head.ready}
+                empty={searchTermsEmpty(impact.queries)}
+                gaps={termsHaveGaps(impact.queries)}
+                onToggle={toggle}
+            />
+    </>);
+    const actionSection = (<>
+            <section className="rounded-lg border border-border bg-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-medium">What happens next</h3>
+                    <Button type="button" size="sm" variant="outline" className="change-log-no-print" onClick={() => setRevertOpen(true)}>How to undo</Button>
+                </div>
+                <p className="mt-1 text-sm">{nextStep(change.changeType, head.verdict, head.controlMode)}</p>
+                {revertOpen && (
+                    <div className="mt-3 rounded-md bg-muted p-3 text-sm">
+                        <p className="font-medium">Shows the saved steps. Doesn&apos;t change the live site.</p>
+                        <p className="mt-1">{change.revertInstructions || 'No undo steps were saved.'}</p>
+                        {change.backupReference && <p className="mt-1 text-muted-foreground">Saved copy of the old version: {change.backupReference}</p>}
+                    </div>
+                )}
+            </section>
+    </>);
+    const recordSection = (<>
+            <details className="change-log-record rounded-lg border border-border bg-card">
+                <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Record details</summary>
+                <div className="space-y-3 border-t border-border px-4 py-3 text-sm">
+                    <div>
+                        <p className="text-xs text-muted-foreground">Approved by</p>
+                        <p>{change.approvedByName}</p>
+                    </div>
+                    <div>
+                        <p className="text-xs text-muted-foreground">Saved copy of the old version</p>
+                        <p>{change.backupReference || '—'}</p>
+                    </div>
+                    {change.pages.map(page => (
+                        <div key={page.url}>
+                            <p className="text-xs text-muted-foreground">{page.label || 'Page'}</p>
+                            <p className="break-all">{page.url}</p>
+                            {page.cmsPageId && <p>Page id {page.cmsPageId}</p>}
+                            {page.cmsWidgetId && <p>Section id {page.cmsWidgetId}</p>}
+                        </div>
+                    ))}
+                    <div>
+                        <p className="text-xs text-muted-foreground">Starting point</p>
+                        <p>
+                            {impact.baselineReady
+                                ? `${impact.baseline.daysPresent} of ${impact.baseline.daysExpected} days before ${formatDay(change.liveOn)} are saved. Numbers are final through ${formatDay(impact.finalThrough)}.`
+                                : "The 28 days before this change aren't saved yet."}
+                        </p>
+                        {baselineNote && <p className="mt-1">{baselineNote}</p>}
+                        {impact.yoyNote && (
+                            <p className="mt-2">
+                                {impact.yoyNote}
+                                {impact.yoy?.measured ? ` Last year: ${impact.yoy.clicks} clicks from Google, ${impact.yoy.impressions} times shown in Google.` : ''}
+                            </p>
+                        )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">{impact.sources.join(' · ')}. {SEARCH_CONSOLE_HINT}</p>
+                </div>
+            </details>
+    </>);
+
     return (
         <div className="change-log-sheet space-y-4">
             <div className="change-log-no-print flex flex-wrap items-center justify-between gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={onBack}>
                     <ChevronLeft />
-                    All changes
+                    {pilot ? 'All tests' : 'All changes'}
                 </Button>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    {pilot && canEdit && !example && createTask && (
+                        <Button type="button" size="sm" onClick={() => createTask({
+                            clientId: change.clientId,
+                            title: ('Review SEO test · ' + change.title).slice(0, 140),
+                            category: 'strategy',
+                            tags: ['seo-test'],
+                            description: [
+                                change.title,
+                                head.ready ? head.days + '-day check · ' + KPI_LABEL[impact.kpi] + ' · ' + head.note : 'Waiting for the first checkpoint.',
+                                nextStep(change.changeType, head.verdict, head.controlMode),
+                                window.location.origin + '/workspace/' + encodeURIComponent(change.clientId) + '?tab=changes&change=' + encodeURIComponent(change.id),
+                            ].join('\n'),
+                        })}>Create task</Button>
+                    )}
                     <ActionMenu
                         menuLabel="Download"
                         open={downloadOpen}
@@ -180,7 +348,7 @@ export function ChangeDetail({
                 </div>
             </div>
 
-            <section className="rounded-lg border border-border bg-card p-5">
+            <section className="test-heading rounded-lg border border-border bg-card p-5">
                 <p className="text-xs text-muted-foreground">
                     {grouped && change.treatment
                         ? <>Group test · {TREATMENT_LABEL[change.treatment]}</>
@@ -198,7 +366,9 @@ export function ChangeDetail({
                     <VerdictPill verdict={head.verdict} estimate={head.estimate} pct={headlinePct} />
                     {head.ready && <span className="text-xs text-muted-foreground">Latest: {head.days}-day check</span>}
                 </div>
-                <p className="mt-3 text-sm">{answerLine(impact.kpi, impact)}</p>
+                <p className="mt-3 text-sm">{pilot && headlinePct != null && headlinePct !== 0
+                    ? <>{head.note} {KPI_LABEL[impact.kpi]} performance was {Math.abs(headlinePct)} percentage points {headlinePct < 0 ? 'behind' : 'ahead of'} the comparison.</>
+                    : answerLine(impact.kpi, impact)}</p>
                 {impact.lowClickBaseline != null && (
                     <p className="mt-2 text-sm text-amber-900">
                         The saved metric is {KPI_LABEL[change.kpi]}. Google reported only {impact.lowClickBaseline} {impact.lowClickBaseline === 1 ? 'click' : 'clicks'} in the 28 days before the change.
@@ -209,137 +379,67 @@ export function ChangeDetail({
                     <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <span>{impact.causation}</span>
                 </p>
-                <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
-                    <div>
-                        <dt className="text-xs text-muted-foreground">Went live</dt>
-                        <dd>{formatWentLive(change.liveAt)}</dd>
-                    </div>
-                    <div>
-                        <dt className="text-xs text-muted-foreground">What we&apos;re watching</dt>
-                        <dd>
-                            {KPI_LABEL[impact.kpi]}
-                            {KPI_HINT[impact.kpi] ? <span className="text-zinc-400"> ({KPI_HINT[impact.kpi]})</span> : null}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt className="text-xs text-muted-foreground">{grouped ? 'Pages' : 'Page'}</dt>
-                        <dd className="break-all">
-                            {grouped
-                                ? `${change.pages.length} pages, same change`
-                                : change.pages.map(page => pageLine(page)).join(', ') || '—'}
-                        </dd>
-                    </div>
-                </dl>
+                {!pilot && metadata}
             </section>
 
-            <section className="rounded-lg border border-border bg-card p-4">
-                <h3 className="text-sm font-medium">What changed</h3>
-                <WordDiff before={change.beforeText} after={change.afterText} />
-            </section>
+            {!pilot ? <>
+            {setupSection}
+            {overlapSection}
 
-            <ControlPages change={change} wholeSite={impact.checkpoints.some(check => check.controlMode === 'sitewide')}
-                onSave={canEdit && !example ? onSaveControlPages : undefined} />
-            {confounders.length > 0 && (
-                <section className="rounded-lg border border-amber-300 bg-card p-4" aria-label="Overlapping changes">
-                    <h3 className="text-sm font-medium">Overlapping changes</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">These logged changes may affect the test or its comparison.</p>
-                    <ul className="mt-2 space-y-2 text-sm">
-                        {confounders.map(item => (
-                            <li key={item.id}>
-                                <button type="button" className="font-medium text-primary" onClick={() => onOpen(item.id)}>{item.title}</button>
-                                <span className="text-muted-foreground"> · {formatDayWithYear(item.liveOn)} · {overlapLabel(item.overlap)}</span>
-                                {item.touchesTestPage && <span className="text-muted-foreground"> · Touched a test page</span>}
-                                {item.touchesControlPage && <strong> · Touched a control page</strong>}
-                                {!item.touchesTestPage && !item.touchesControlPage && <span className="text-muted-foreground"> · Other page on this site</span>}
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            )}
+            {progressSection}
+            {checksSection}
+            {resultsSection}
 
-            <TestProgressCard liveOn={change.liveOn} finalThrough={impact.finalThrough} />
-            <CheckStepper change={change} impact={impact} today={asOf} />
-            {grouped ? <GroupResults impact={impact} /> : <ResultsTable impact={impact} />}
+            {chartSection}
 
-            <section className="rounded-lg border border-border bg-card p-4">
-                <ImpactChart
-                    key={impact.kpi}
-                    points={impact.series}
-                    kpi={impact.kpi}
-                    liveOn={change.liveOn}
-                    finalThrough={impact.finalThrough}
-                    controlLabel={impact.controlLabel}
-                    lowData={impact.headline.lowData}
-                    markers={markers}
-                    seriesName={grouped ? 'This group' : 'This page'}
-                    subject={grouped ? 'group' : 'page'}
-                />
-            </section>
+            {gbpSection}
 
-            {impact.gbp && <GbpResults summary={impact.gbp} checkpointDays={head.ready ? head.days : null} />}
+            {termsSection}
 
-            <SearchTerms
-                queries={queries}
-                context={impact.searchTermContext}
-                ready={head.ready}
-                empty={searchTermsEmpty(impact.queries)}
-                gaps={termsHaveGaps(impact.queries)}
-                onToggle={toggle}
-            />
+            {actionSection}
 
-            <section className="rounded-lg border border-border bg-card p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-medium">What happens next</h3>
-                    <Button type="button" size="sm" variant="outline" className="change-log-no-print" onClick={() => setRevertOpen(true)}>How to undo</Button>
-                </div>
-                <p className="mt-1 text-sm">{nextStep(change.changeType, head.verdict, head.controlMode)}</p>
-                {revertOpen && (
-                    <div className="mt-3 rounded-md bg-muted p-3 text-sm">
-                        <p className="font-medium">Shows the saved steps. Doesn&apos;t change the live site.</p>
-                        <p className="mt-1">{change.revertInstructions || 'No undo steps were saved.'}</p>
-                        {change.backupReference && <p className="mt-1 text-muted-foreground">Saved copy of the old version: {change.backupReference}</p>}
-                    </div>
-                )}
-            </section>
+            {recordSection}
 
-            <details className="change-log-record rounded-lg border border-border bg-card">
-                <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Record details</summary>
-                <div className="space-y-3 border-t border-border px-4 py-3 text-sm">
-                    <div>
-                        <p className="text-xs text-muted-foreground">Approved by</p>
-                        <p>{change.approvedByName}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-muted-foreground">Saved copy of the old version</p>
-                        <p>{change.backupReference || '—'}</p>
-                    </div>
-                    {change.pages.map(page => (
-                        <div key={page.url}>
-                            <p className="text-xs text-muted-foreground">{page.label || 'Page'}</p>
-                            <p className="break-all">{page.url}</p>
-                            {page.cmsPageId && <p>Page id {page.cmsPageId}</p>}
-                            {page.cmsWidgetId && <p>Section id {page.cmsWidgetId}</p>}
-                        </div>
-                    ))}
-                    <div>
-                        <p className="text-xs text-muted-foreground">Starting point</p>
-                        <p>
-                            {impact.baselineReady
-                                ? `${impact.baseline.daysPresent} of ${impact.baseline.daysExpected} days before ${formatDay(change.liveOn)} are saved. Numbers are final through ${formatDay(impact.finalThrough)}.`
-                                : "The 28 days before this change aren't saved yet."}
-                        </p>
-                        {baselineNote && <p className="mt-1">{baselineNote}</p>}
-                        {impact.yoyNote && (
-                            <p className="mt-2">
-                                {impact.yoyNote}
-                                {impact.yoy?.measured ? ` Last year: ${impact.yoy.clicks} clicks from Google, ${impact.yoy.impressions} times shown in Google.` : ''}
-                            </p>
-                        )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">{impact.sources.join(' · ')}. {SEARCH_CONSOLE_HINT}</p>
-                </div>
-            </details>
+            </> : <>
+                {overlapSection}
 
+                {head.ready && <div className="test-read">
+                    <div><small>{grouped ? 'Test group' : 'Test page'} · {KPI_LABEL[impact.kpi]}</small>
+                        <strong>{moveLabel(head.pageMove) ?? 'Unavailable'}</strong></div>
+                    <div><small>{head.controlMode === 'none' ? 'Comparison' : controlModeLabel(head.controlMode)}</small>
+                        <strong>{head.controlMode === 'none' ? 'Unavailable' : moveLabel(head.controlMove) ?? 'Unavailable'}</strong></div>
+                    <div><small>Final data through</small><strong>{formatDayWithYear(impact.finalThrough)}</strong></div>
+                </div>}
+                <nav className="test-nav change-log-no-print" aria-label="Test sections">
+                    {['Performance','Checkpoints','Search terms','Setup'].map(name =>
+                        <button key={name} aria-pressed={panel === name} onClick={() => setPanel(name)}>{name}</button>)}
+                </nav>
+            <div className="test-panel space-y-4" hidden={!visible('Setup')}>
+                <section className="rounded-lg border border-border bg-card">{metadata}</section>
+                {setupSection}
+                {recordSection}
+
+            </div>
+            <div className="test-panel space-y-4" hidden={!visible('Checkpoints')}>
+                {progressSection}
+                {checksSection}
+            </div>
+            <div className="test-panel space-y-4" hidden={!visible('Performance')}>
+                {chartSection}
+                <TestEvidence impact={impact} overlap={confounders.length > 0 || markers.length > 0} multiple={change.pages.length !== 1} />
+
+                {resultsSection}
+
+                {actionSection}
+
+            </div>
+            <div className="test-panel space-y-4" hidden={!visible('Search terms')}>
+                {gbpSection}
+
+                {termsSection}
+
+            </div>
+            </>}
             <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
                 <DialogContent>
                     <DialogHeader>

@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
 import { ArrowDown, ArrowUp, Clock, Minus } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -29,7 +31,9 @@ export function VerdictPill({
     pct?: number | null;
 }) {
     const label = resultLabel(verdict, estimate);
-    const pctText = formatHeadlinePct(pct);
+    const pilot = useContext(ExperienceContext);
+    const formatted = formatHeadlinePct(pct);
+    const pctText = pilot ? formatted?.replace('%', ' pp') : formatted;
     return (
         <Badge
             variant="outline"
