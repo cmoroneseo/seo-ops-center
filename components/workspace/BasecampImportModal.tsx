@@ -328,7 +328,7 @@ export function BasecampImportModal({
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
             <ModalFocusScope label="Import from Basecamp" onEscape={onClose}>
-            <div className="bg-card border border-border w-full max-w-2xl rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]">
+            <div data-basecamp-import="" className="bg-card border border-border w-full max-w-2xl rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]">
 
                 {/* Header */}
                 <div className="flex items-center justify-between p-4 border-b border-border bg-muted/30 flex-shrink-0">

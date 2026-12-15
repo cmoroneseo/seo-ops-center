@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { BasecampImportModal } from '@/components/workspace/BasecampImportModal';
 import { getClientBasecampConfig } from '@/lib/supabase/tasks';
 import { parseBasecampTodoInput } from '@/lib/basecamp/todo-input';
@@ -9,11 +9,13 @@ import type { StageListTask } from '@/lib/seo-plan/stage-list';
 
 type Mode = 'choose' | 'paste' | 'browse' | 'link';
 
-export function WorkPlanBasecamp({ clientId, organizationId, tasks, reload }: {
+export function WorkPlanBasecamp({ clientId, organizationId, tasks, reload, connectedProjectId }: {
     clientId: string;
     organizationId: string;
     tasks: readonly StageListTask[];
     reload: () => void;
+    /** Skip the project lookup when the authorized Basecamp project id is already known. */
+    connectedProjectId?: string;
 }) {
     const [mode, setMode] = useState<Mode | null>(null);
     const [url, setUrl] = useState('');
@@ -25,6 +27,12 @@ export function WorkPlanBasecamp({ clientId, organizationId, tasks, reload }: {
     const eligible = tasks.filter(task => !task.basecamp && !task.parentTaskId && !task.excluded && /^[a-f0-9-]{36}$/i.test(task.id));
 
     async function choose(next: Mode) {
+        if (connectedProjectId) {
+            setProjectId(connectedProjectId);
+            setMessage('');
+            setMode(next);
+            return;
+        }
         setBusy(true);
         try {
             const config = await getClientBasecampConfig(clientId);
@@ -57,20 +65,27 @@ export function WorkPlanBasecamp({ clientId, organizationId, tasks, reload }: {
         finally { setBusy(false); }
     }
 
+    const description = mode === 'link'
+        ? 'Choose an unlinked task and paste its Basecamp to-do URL.'
+        : mode === 'choose'
+            ? 'Paste a Basecamp URL, browse the project, or link a task that is already in SEO Ops.'
+            : 'Paste a to-do URL from this client’s Basecamp project.';
+
     return <>
         <button type="button" className="rounded-lg border bg-card px-3 py-1.5 text-foreground" onClick={() => { setMode('choose'); setUrl(''); setTaskId(''); setMessage(''); }}>Import from Basecamp</button>
         {!mode && message && <span role="status">{message}</span>}
         <Dialog open={!!mode && mode !== 'browse'} onOpenChange={open => { if (!open && !busy) setMode(null); }}>
-            <DialogContent>
+            <DialogContent data-work-plan-basecamp="">
                 <DialogTitle>{mode === 'link' ? 'Link existing task' : 'Import from Basecamp'}</DialogTitle>
+                <DialogDescription className="sr-only">{description}</DialogDescription>
                 {mode === 'choose' ? <div className="grid gap-2">{(['paste','browse','link'] as const).map((option, i) =>
-                    <button key={option} disabled={busy} className="rounded-md border p-3 text-left hover:bg-muted" onClick={() => choose(option)}>{['Paste Basecamp URL','Browse Basecamp','Link existing task'][i]}</button>)}</div> : <>
-                    {mode === 'link' && <label>SEO Ops task<select className="block w-full rounded border bg-background p-2" value={taskId} onChange={event => setTaskId(event.target.value)}><option value="">Choose an unlinked task</option>{eligible.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>}
-                    <label>Basecamp to-do URL<input type="url" className="block w-full rounded border bg-background p-2" value={url} onChange={event => setUrl(event.target.value)} /></label>
-                    {url && <p>{parsed?.projectId === projectId ? 'Basecamp to-do #' + parsed.todoId : 'Paste a to-do link from this client’s Basecamp project.'}</p>}
-                    <button disabled={busy || parsed?.projectId !== projectId || (mode === 'link' && !taskId)} onClick={submit} className="rounded-md bg-primary p-2 text-primary-foreground disabled:opacity-50">{busy ? 'Saving…' : mode === 'link' ? 'Link task' : 'Import task'}</button>
+                    <button type="button" key={option} disabled={busy} className="rounded-md border p-3 text-left hover:bg-muted" onClick={() => choose(option)}>{['Paste Basecamp URL','Browse Basecamp','Link existing task'][i]}</button>)}</div> : <>
+                    {mode === 'link' && <label className="grid gap-2 text-sm">SEO Ops task<select className="block w-full rounded-md border bg-background p-2" value={taskId} onChange={event => setTaskId(event.target.value)}><option value="">Choose an unlinked task</option>{eligible.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>}
+                    <label className="grid gap-2 text-sm">Basecamp to-do URL<input type="url" className="block w-full rounded-md border bg-background p-2" value={url} onChange={event => setUrl(event.target.value)} /></label>
+                    {url && <p className={parsed?.projectId === projectId ? 'text-sm text-muted-foreground' : 'text-sm text-destructive'}>{parsed?.projectId === projectId ? 'Basecamp to-do #' + parsed.todoId : 'Paste a to-do link from this client’s Basecamp project.'}</p>}
+                    <button type="button" disabled={busy || parsed?.projectId !== projectId || (mode === 'link' && !taskId)} onClick={submit} className="rounded-md bg-primary p-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50">{busy ? 'Saving…' : mode === 'link' ? 'Link task' : 'Import task'}</button>
                 </>}
-                {message && <p role="status">{message}</p>}
+                {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
             </DialogContent>
         </Dialog>
         {mode === 'browse' && <BasecampImportModal isOpen clientId={clientId} organizationId={organizationId} preselectedProjectId={projectId} onClose={() => setMode(null)} onSuccess={reload} />}
