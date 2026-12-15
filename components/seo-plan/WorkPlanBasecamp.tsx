@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { BasecampImportModal } from '@/components/workspace/BasecampImportModal';
 import { getClientBasecampConfig } from '@/lib/supabase/tasks';
@@ -18,6 +18,7 @@ export function WorkPlanBasecamp({ clientId, organizationId, tasks, reload, conn
     connectedProjectId?: string;
 }) {
     const [mode, setMode] = useState<Mode | null>(null);
+    const importButton = useRef<HTMLButtonElement>(null);
     const [url, setUrl] = useState('');
     const [taskId, setTaskId] = useState('');
     const [projectId, setProjectId] = useState('');
@@ -72,7 +73,7 @@ export function WorkPlanBasecamp({ clientId, organizationId, tasks, reload, conn
             : 'Paste a to-do URL from this client’s Basecamp project.';
 
     return <>
-        <button type="button" className="rounded-lg border bg-card px-3 py-1.5 text-foreground" onClick={() => { setMode('choose'); setUrl(''); setTaskId(''); setMessage(''); }}>Import from Basecamp</button>
+        <button type="button" ref={importButton} className="rounded-lg border bg-card px-3 py-1.5 text-foreground" onClick={() => { setMode('choose'); setUrl(''); setTaskId(''); setMessage(''); }}>Import from Basecamp</button>
         {!mode && message && <span role="status">{message}</span>}
         <Dialog open={!!mode && mode !== 'browse'} onOpenChange={open => { if (!open && !busy) setMode(null); }}>
             <DialogContent data-work-plan-basecamp="">
@@ -88,6 +89,6 @@ export function WorkPlanBasecamp({ clientId, organizationId, tasks, reload, conn
                 {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
             </DialogContent>
         </Dialog>
-        {mode === 'browse' && <BasecampImportModal isOpen clientId={clientId} organizationId={organizationId} preselectedProjectId={projectId} onClose={() => setMode(null)} onSuccess={reload} />}
+        {mode === 'browse' && <BasecampImportModal isOpen clientId={clientId} organizationId={organizationId} preselectedProjectId={projectId} returnFocusTo={importButton} onClose={() => setMode(null)} onSuccess={reload} />}
     </>;
 }

@@ -42,6 +42,8 @@ export interface BasecampImportModalProps {
     clientId: string;
     organizationId: string;
     preselectedProjectId?: string;
+    /** Focus goes here on close when the button that opened the importer has since left the page. */
+    returnFocusTo?: React.RefObject<HTMLElement | null>;
 }
 
 export function BasecampImportModal({
@@ -51,6 +53,7 @@ export function BasecampImportModal({
     clientId,
     organizationId,
     preselectedProjectId,
+    returnFocusTo,
 }: BasecampImportModalProps) {
     const router = useRouter();
 
@@ -327,7 +330,7 @@ export function BasecampImportModal({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-            <ModalFocusScope label="Import from Basecamp" onEscape={onClose}>
+            <ModalFocusScope label="Import from Basecamp" onEscape={onClose} returnFocusTo={returnFocusTo}>
             <div data-basecamp-import="" className="bg-card border border-border w-full max-w-2xl rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]">
 
                 {/* Header */}
