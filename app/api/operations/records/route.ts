@@ -5,6 +5,7 @@ import { ownerPilot } from '@/lib/dashboard/owner-pilot';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createUserSupabaseClient } from '@/lib/supabase/server';
 import { recordInput } from '@/lib/dashboard/center-records';
+import { appendRecord, subjectExists } from '@/lib/dashboard/center-record-store';
 import { z } from 'zod';
 
 async function access() {
@@ -27,6 +28,8 @@ export async function GET(req: Request) {
     const kind = z.enum(['audit', 'event', 'checkin']).safeParse(params.get('kind'));
     const subject = z.uuid().safeParse(params.get('subject'));
     if (!kind.success || !subject.success) return fail(400);
+    const db = await createUserSupabaseClient();
+    if (!(await subjectExists(db, owner.organizationId, kind.data, subject.data))) return fail(404);
     const { data, error, count } = await createAdminClient()
         .from('owner_operations_records')
         .select('record_key,body,revision,created_at', { count: 'exact' })
@@ -59,19 +62,11 @@ export async function POST(req: Request) {
     if (!owner) return fail(404);
     const parsed = recordInput.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return fail(400);
-    const { kind, subject, key, body, revision } = parsed.data;
+    const { kind, subject, key } = parsed.data;
     const db = await createUserSupabaseClient();
-    async function belongs(table: string, id: string) {
-        const { data, error } = await db
-            .from(table)
-            .select('id')
-            .eq('organization_id', owner!.organizationId)
-            .eq(table === 'organization_members' ? 'user_id' : 'id', id)
-            .maybeSingle();
-        return !error && !!data;
-    }
-    if (!(await belongs(kind === 'checkin' ? 'organization_members' : 'clients', subject))) return fail(404);
-    if (parsed.data.kind === 'event' && !(await belongs('organization_members', parsed.data.body.assignee)))
+    if (!(await subjectExists(db, owner.organizationId, kind, subject))) return fail(404);
+    if (parsed.data.kind === 'event' &&
+        !(await subjectExists(db, owner.organizationId, 'assignee', parsed.data.body.assignee)))
         return fail(404);
     if (kind === 'audit' && key !== 'onboarding') {
         const { data } = await db
@@ -83,16 +78,6 @@ export async function POST(req: Request) {
             .maybeSingle();
         if (!data) return fail(404);
     }
-    const { error } = await createAdminClient()
-        .from('owner_operations_records')
-        .insert({
-            organization_id: owner.organizationId,
-            owner_id: owner.userId,
-            kind,
-            subject_id: subject,
-            record_key: key,
-            revision: revision + 1,
-            body,
-        });
-    return error ? fail(error.code === '23505' ? 409 : 503) : new Response(null, { status: 201 });
+    const status = await appendRecord(createAdminClient(), owner, parsed.data);
+    return new Response(null, { status });
 }
