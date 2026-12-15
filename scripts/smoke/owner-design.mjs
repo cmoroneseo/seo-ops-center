@@ -331,9 +331,10 @@ export async function checkOwnerDesign(context, { origin, outDir }) {
     await checkDarkCampaignContrast(page, { origin, outDir, client });
     await checkChangeColumn(page, { origin, outDir });
     await page.setViewportSize({ width: 1440, height: 980 });
-    await page.goto(origin + '/dashboard');
+    await page.goto(origin + '/operations');
     await page.getByRole('button', { name: 'Operations' }).click();
     await page.getByRole('button', { name: 'Back to Classic' }).click();
+    await page.waitForURL(origin + '/dashboard');
     await page.getByRole('button', { name: 'Open redesigned workspace' }).waitFor();
     assert.equal(await page.locator('.approved.navigation').count(), 0);
     assert.deepEqual(errors, []);
