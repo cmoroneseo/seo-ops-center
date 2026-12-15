@@ -176,7 +176,7 @@ function AssigneeStack({ ids, people }: { ids: string[]; people: readonly PlanAs
                         key={id}
                         title={person?.name ?? 'Teammate'}
                         className={cn(
-                            'inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#e4e4e7] text-[10px] font-medium text-[#18181b]',
+                            'inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#e4e4e7] text-[10px] font-medium text-foreground',
                             index > 0 && '-ml-1.5 ring-2 ring-[#ffffff]',
                         )}
                     >
@@ -214,6 +214,7 @@ function hintKey(hint: DropHint | null): string {
 }
 
 export function StagePlanListView({
+    basecampActions,
     tasks,
     query,
     onQueryChange,
@@ -250,6 +251,7 @@ export function StagePlanListView({
     project,
 }: {
     project?: PartOfChoice;
+    basecampActions?: React.ReactNode;
     tasks: readonly StageListTask[];
     query: string;
     onQueryChange: (query: string) => void;
@@ -410,14 +412,15 @@ export function StagePlanListView({
     }, [filters.partOf, partOfChoices, partOfReady]);
 
     const list = (
-        <div ref={listRef} data-seo-plan-stage-list className="min-w-0 flex-1 space-y-3 text-[13px] text-[#18181b]">
+        <div ref={listRef} data-seo-plan-stage-list className="min-w-0 flex-1 space-y-3 text-[13px] text-foreground">
             {!project && <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-sm font-medium">Work plan</span>
+                <span className="mr-auto text-sm font-medium">Work plan</span>
+                {basecampActions}
                 <button
                     type="button"
                     data-playbook-open="plan"
                     onClick={() => setPlaybook({ from: null })}
-                    className="rounded-lg border border-[#e4e4e7] bg-[#ffffff] px-3 py-1.5 text-[13px] font-medium text-[#18181b] hover:bg-[#f4f4f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ec4899]"
+                    className="rounded-lg border border-[#e4e4e7] bg-[#ffffff] px-3 py-1.5 text-[13px] font-medium text-foreground hover:bg-[#f4f4f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ec4899]"
                 >
                     {PLAYBOOK_COPY.button}
                 </button>
@@ -1048,7 +1051,7 @@ function PlanRow({
                                     event.stopPropagation();
                                     onUndoDone?.(task.id);
                                 }}
-                                className="font-medium text-[#18181b] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ec4899]"
+                                className="font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ec4899]"
                             >
                                 Undo
                             </button>
@@ -1076,7 +1079,7 @@ function PlanRow({
                         <button
                             type="button"
                             onClick={() => setOpenOverride(!open)}
-                            className="shrink-0 rounded-full border border-[#e4e4e7] px-1.5 py-0.5 text-[11px] text-[#71717a] hover:text-[#18181b]"
+                            className="shrink-0 rounded-full border border-[#e4e4e7] px-1.5 py-0.5 text-[11px] text-[#71717a] hover:text-foreground"
                         >
                             {options.urlCount} URLs
                         </button>
@@ -1183,7 +1186,7 @@ function PlanRow({
                         aria-controls={panelId}
                         aria-label={`${open ? 'Hide' : 'Show'} ${group.childCount === 1 ? '1 subtask' : `${group.childCount} subtasks`} of ${group.task.title}`}
                         onClick={() => setOpenOverride(!open)}
-                        className="text-[#71717a] hover:text-[#18181b]"
+                        className="text-[#71717a] hover:text-foreground"
                     >
                         <ChevronRight className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-90')} />
                     </button>

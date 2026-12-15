@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkPlanBasecamp } from './WorkPlanBasecamp';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
@@ -735,6 +736,7 @@ export function StagePlanList({
             {timerNotice && <p role="status" data-plan-timer-notice className="mb-2 text-sm text-muted-foreground">{timerNotice}</p>}
             {timerError && <p role="alert" className="mb-2 text-sm text-[#dc2626]">{timerError}</p>}
             <StagePlanListView
+                basecampActions={organization && <WorkPlanBasecamp key={clientId} clientId={clientId} organizationId={organization.id} tasks={tasks ?? []} reload={reload} />}
                 project={project}
                 tasks={visibleTasks}
                 query={query}
