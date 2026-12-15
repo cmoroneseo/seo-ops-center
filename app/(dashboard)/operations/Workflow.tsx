@@ -1,3 +1,4 @@
+import { sourceCheck } from '@/lib/dashboard/centers';
 import { createUserSupabaseClient } from '@/lib/supabase/server';
 import { gscAiSearchEnabled } from '@/lib/gsc/flags';
 import { ClientAiSearchCard, AiSearchProvider } from '@/components/workspace/ClientAiSearchCard';
@@ -38,11 +39,12 @@ export async function Workflow({ view, subject, entry, owner, week }: Props) {
     const options = view === 'checkin' ? team : (clients.data ?? []);
     const selected = subject ? options.find((o) => o.id === subject) : options[0];
     const available = members.count === team.length && clients.count === clients.data?.length && selected;
+    const issues: string[] = [];
     let snapshot: GtmEventsSnapshot | null = null;
     let tasks: { id: string; title: string; status: string; tags: string[] }[] | null = [];
     let entries: { id: string; date: string; hours: number; linked: boolean }[] | null = [];
     if (available && view === 'event') {
-        const [reports, work] = await Promise.all([
+        const [reports, work, coverage] = await Promise.all([
             db
                 .from('reports')
                 .select('sections,report_month')
@@ -58,7 +60,24 @@ export async function Workflow({ view, subject, entry, owner, week }: Props) {
                 .eq('client_id', selected.id)
                 .contains('tags', ['measurement'])
                 .not('status', 'in', '(done,approved)'),
+            db
+                .from('client_search_coverage')
+                .select('ga4_sync_status,gsc_sync_status,ga4_last_success_at,gsc_last_success_at')
+                .eq('organization_id', org)
+                .eq('client_id', selected.id)
+                .maybeSingle(),
         ]);
+        const source = coverage.data;
+        if (source) {
+            const now = Date.now();
+            const checks = [
+                ['GA4', sourceCheck(source.ga4_sync_status, source.ga4_last_success_at, now)],
+                ['Search Console', sourceCheck(source.gsc_sync_status, source.gsc_last_success_at, now)],
+            ];
+            for (const [label, result] of checks) {
+                if (result !== 'Recent sync') issues.push(label + ' · ' + result);
+            }
+        } else issues.push('Sync evidence unavailable');
         tasks = work.data?.length === work.count ? work.data : null;
         for (const r of reports.data ?? []) {
             if (r.sections?.version !== 2 || !Array.isArray(r.sections.blocks)) continue;
@@ -77,6 +96,7 @@ export async function Workflow({ view, subject, entry, owner, week }: Props) {
             if (snapshot) break;
         }
     }
+    if (view === 'event' && !snapshot) issues.push('Event snapshot unavailable');
     if (available && view === 'audit') {
         const response = await db
             .from('time_logs')
@@ -155,6 +175,7 @@ export async function Workflow({ view, subject, entry, owner, week }: Props) {
                             entries={entries}
                             entry={entry}
                             tasks={tasks}
+                            issues={issues}
                             month={snapshot?.reportMonth}
                             events={snapshot?.events ?? []}
                         />

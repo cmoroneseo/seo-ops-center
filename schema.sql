@@ -28811,6 +28811,6 @@ create table public.owner_operations_records (
     unique (organization_id,owner_id,kind,subject_id,record_key,revision)
 );
 alter table public.owner_operations_records enable row level security;
-revoke all on public.owner_operations_records from public,anon,authenticated;
+revoke all on public.owner_operations_records from public,anon,authenticated,service_role;
 grant select,insert on public.owner_operations_records to service_role;
 commit;

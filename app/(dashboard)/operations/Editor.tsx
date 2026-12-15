@@ -17,6 +17,7 @@ import type { GtmEventRow } from '@/lib/reports/gtm-events';
 const Task = dynamic(() => import('@/components/tasks/CreateTaskModal').then((m) => m.CreateTaskModal));
 type Props = {
     preview: boolean;
+    issues: string[];
     owner: { userId: string; organizationId: string };
     kind: Saved['kind'];
     name: string;
@@ -32,6 +33,7 @@ type Props = {
 const api = '/api/operations/records';
 export function Editor({
     preview,
+    issues,
     owner,
     kind,
     name,
@@ -190,10 +192,16 @@ export function Editor({
                             </table>
                         </div>
                         <div className="centerTools">
-                            <strong>Client tracking review</strong>
+                            <strong>{issues.length ? 'Review suggested' : 'Client tracking review'}</strong>
+                            {issues.map((issue) => (
+                                <span key={issue}>{issue}</span>
+                            ))}
                             {follow(
                                 'tracking',
-                                'Check GA4, Search Console, GTM, call and form tracking for ' + name,
+                                [
+                                    ...issues,
+                                    'Check GA4, Search Console, GTM, call and form tracking for ' + name,
+                                ].join('\n'),
                                 owner.userId,
                             )}
                         </div>
