@@ -40,6 +40,7 @@ const dashboardTitles: Record<string, string> = {
     '/approvals': 'Approvals',
     '/page-templates': 'Page templates',
     '/planner': 'Planner',
+    '/operations': 'Operations',
     '/timesheets': 'Timesheets',
     '/settings': 'Settings',
     '/training': 'Training',
