@@ -38,6 +38,7 @@ export interface ImpactSource {
     now: Date;
     compareLastYear: boolean;
     gscConnected: boolean;
+    verifiedZeroDays?: readonly string[];
     ga4Connected: boolean;
     pageDays: readonly DayPoint[];
     gscPageDays?: readonly DayPoint[];
@@ -94,7 +95,7 @@ export function buildImpact(source: ImpactSource): ImpactModel {
 
     return {
         kpi,
-        evidence: evidence(source.liveOn, through, kpi, source.gscPageDays ?? source.pageDays, source.pageDays),
+        evidence: evidence(source.liveOn, through, kpi, source.gscPageDays ?? source.pageDays, source.pageDays, source.verifiedZeroDays),
         lowClickBaseline,
         liveOn: source.liveOn,
         finalThrough: through,

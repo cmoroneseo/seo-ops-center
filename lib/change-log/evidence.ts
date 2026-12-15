@@ -2,7 +2,7 @@ import type { DayPoint, Kpi } from './types';
 import { baselineWindow, afterWindow } from './time';
 import { eachDate } from '@/lib/search-reporting/range';
 
-export function evidence(liveOn: string, through: string, kpi: Kpi, search: readonly DayPoint[], analytics: readonly DayPoint[]) {
+export function evidence(liveOn: string, through: string, kpi: Kpi, search: readonly DayPoint[], analytics: readonly DayPoint[], verifiedZeroDays: readonly string[] = []) {
     const before = baselineWindow(liveOn);
     const after = afterWindow(liveOn, 28);
     const dates = [...eachDate(before.start, before.end), ...eachDate(after.start, after.end)];
@@ -15,13 +15,20 @@ export function evidence(liveOn: string, through: string, kpi: Kpi, search: read
         });
     }
     const events = values(analytics, 'keyEvents');
+    const reconciled: string[] = [];
+    dates.forEach((date, i) => {
+        if (date <= through && verifiedZeroDays.includes(date) && events[i] == null) {
+            events[i] = 0;
+            reconciled.push(date);
+        }
+    });
     const summarize = (rows: (number | null)[]) => {
         const saved = rows.filter(n => n != null);
         return { days: saved.length, total: saved.length === 28 ? saved.reduce((a,b) => a+b, 0) : null };
     };
     const interval = kpi === 'clicks' || kpi === 'impressions'
         ? weeklyInterval(values(search, kpi)) : null;
-    return { before: summarize(events.slice(0,28)), after: summarize(events.slice(28)), interval };
+    return { reconciled, before: summarize(events.slice(0,28)), after: summarize(events.slice(28)), interval };
 }
 
 // Four non-overlapping weekly daily averages per period. Use the conservative

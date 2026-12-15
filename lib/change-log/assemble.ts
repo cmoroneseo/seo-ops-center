@@ -26,6 +26,7 @@ export function impactsFromRows(input: {
     propertyFacts: readonly GscFactRow[];
     queryFacts: readonly GscFactRow[];
     ga4Pages: readonly Ga4PageRow[];
+    verifiedZeroDays?: readonly string[];
     ga4Site: readonly Ga4SiteRow[];
 }): Record<string, ImpactModel> {
     const sitewide = mergeGa4Site(propertyDaysFromFacts(input.historyDays, input.propertyFacts), input.ga4Site);
@@ -49,6 +50,7 @@ export function impactsFromRows(input: {
             ga4Connected: input.ga4Connected,
             pageDays,
             gscPageDays,
+            verifiedZeroDays: input.changes.length === 1 ? input.verifiedZeroDays : undefined,
             sitewideDays: sitewide,
             restPositionDays: input.restPositionDays?.get(change.id),
             pickedControlDays: picked ? pickedDaysFromFacts(input.historyDays, input.pageFacts, controls) : undefined,

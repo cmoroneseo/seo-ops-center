@@ -591,3 +591,27 @@ test('detail overlap includes both windows, matches the logged site and labels t
     tables.seo_changes[0].control_urls = [];
     assert.equal((await database(tables).read()).confounders.find(item => item.id === 'after-edge')?.touchesControlPage, true);
 });
+
+test('event evidence reconciles only absent paths on fully accounted final GA4 days', async () => {
+    const dates = baselineDates.slice(0, 9);
+    const db = database({
+        ...seed('ga4'),
+        ga4_history_days: dates.map((day,i) => ({
+            ...scope, id: day, day, property: 'properties/1', is_final: i !== 2,
+            sampled: i === 3, thresholded: i === 4, row_count: i === 0 ? 0 : i === 5 ? 2 : 1,
+        })),
+        ga4_daily: dates.map((day,i) => ({
+            day_id: day, organic_sessions: i === 0 ? 0 : i === 6 ? 3 : 2,
+            key_events: i === 0 ? 0 : i === 7 ? 2 : 1,
+        })),
+        ga4_landing_page_days: dates.slice(1).map((day,i) => ({
+            ...scope, day_id: day, day, landing_page_norm: i === 7 ? '/' : '/other',
+            organic_sessions: 2, key_events: i === 7 ? null : 1,
+        })),
+    });
+    const { impact } = await db.read();
+    assert.deepEqual(impact?.evidence?.reconciled, dates.slice(0,2));
+    assert.deepEqual(impact?.evidence?.before, { days: 2, total: null });
+    assert.equal(impact?.baseline.keyEvents, null);
+    assert.deepEqual(db.writes, []);
+});
