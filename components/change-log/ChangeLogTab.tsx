@@ -11,13 +11,15 @@ import type { ChangeInput } from '@/lib/change-log/validate';
 import { ChangeLogView, type ChangeLogMode } from './ChangeLogView';
 
 export function ChangeLogTab({
+    createTask,
     clientId,
     clientName,
     example,
     changeId,
     view,
     screen,
-}: {
+ }: {
+    createTask?: (draft: import('@/lib/dashboard/workflow').WorkDraft) => void;
     clientId: string;
     clientName: string;
     example: boolean;
@@ -180,6 +182,7 @@ export function ChangeLogTab({
                 </p>
             )}
             <ChangeLogView
+                    createTask={createTask}
                 clientName={example ? `${clientName} · example` : clientName}
                 mode={mode}
                 example={example}

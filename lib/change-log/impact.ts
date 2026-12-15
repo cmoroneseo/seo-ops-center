@@ -1,3 +1,4 @@
+import { evidence } from './evidence';
 import { dateOffset } from '@/lib/gsc/history';
 import { eachDate } from '@/lib/search-reporting/range';
 import { proofHost } from '@/lib/search-reporting/proof';
@@ -93,6 +94,7 @@ export function buildImpact(source: ImpactSource): ImpactModel {
 
     return {
         kpi,
+        evidence: evidence(source.liveOn, through, kpi, source.gscPageDays ?? source.pageDays, source.pageDays),
         lowClickBaseline,
         liveOn: source.liveOn,
         finalThrough: through,

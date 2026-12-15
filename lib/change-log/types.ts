@@ -253,6 +253,7 @@ export interface PageImpactRow {
 }
 
 export interface ImpactModel {
+    evidence?: ReturnType<typeof import('./evidence').evidence>;
     kpi: Kpi;
     /** Baseline clicks when the result uses impressions in place of the saved clicks metric. */
     lowClickBaseline: number | null;

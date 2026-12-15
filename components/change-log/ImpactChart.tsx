@@ -36,7 +36,7 @@ import { formatDay } from '@/lib/change-log/time';
 import type { ChartPoint, Kpi } from '@/lib/change-log/types';
 import { cn } from '@/lib/utils';
 
-const PAGE = '#18181b';
+const PAGE = 'var(--test-line, #18181b)';
 const BEFORE = '#71717a';
 const MUTED = '#a1a1aa';
 const LIVE = '#b45309';
@@ -342,6 +342,11 @@ function ChartFrame({ label, children }: { label: string; children: (width: numb
         if (!node) return;
         const measure = () => setWidth(node.clientWidth);
         measure();
+        if (typeof ResizeObserver !== 'undefined') {
+            const observer = new ResizeObserver(measure);
+            observer.observe(node);
+            return () => observer.disconnect();
+        }
         window.addEventListener('resize', measure);
         return () => window.removeEventListener('resize', measure);
     }, []);

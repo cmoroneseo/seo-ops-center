@@ -4,6 +4,7 @@ import { Geist } from 'next/font/google';
 import './experience.css';
 import './client-experience.css';
 import './work-experience.css';
+import '@/components/change-log/testing.css';
 import './approved.css';
 import './internal.css';
 import './intelligence.css';

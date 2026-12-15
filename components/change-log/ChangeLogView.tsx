@@ -1,5 +1,8 @@
 'use client';
 
+import { useContext } from 'react';
+import { ExperienceContext } from '@/components/dashboard/ExperienceContext';
+
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ChevronsUpDown, Clock, Minus } from 'lucide-react';
 
@@ -56,6 +59,7 @@ import { WentLiveFilter } from './WentLiveFilter';
 export type ChangeLogMode = 'list' | 'form' | 'detail' | 'loading' | 'empty' | 'setup';
 
 export function ChangeLogView({
+    createTask,
     clientName,
     mode,
     example,
@@ -75,7 +79,8 @@ export function ChangeLogView({
     onRemove,
     onSaveControlPages,
     onExample,
-}: {
+ }: {
+    createTask?: (draft: import('@/lib/dashboard/workflow').WorkDraft) => void;
     clientName: string;
     mode: ChangeLogMode;
     example: boolean;
@@ -104,6 +109,7 @@ export function ChangeLogView({
     onSaveControlPages?: (urls: string[]) => Promise<void>;
     onExample?: () => void;
 }) {
+    const pilot = useContext(ExperienceContext);
     const [pageQuery, setPageQuery] = useState('');
     const [type, setType] = useState<ChangeType | ''>('');
     const [from, setFrom] = useState('');
@@ -121,8 +127,11 @@ export function ChangeLogView({
         [narrowed, result, sort],
     );
 
+    const next = pilot ? shown.filter(item => item.nextCheckOn)
+        .sort((a,b) => a.nextCheckOn!.localeCompare(b.nextCheckOn!))[0] : undefined;
+
     return (
-        <div className="change-log-root mx-auto max-w-6xl space-y-4">
+        <div className={cn("change-log-root mx-auto max-w-6xl space-y-4", pilot && "seo-tests")}>
             <style>{`
                 .change-log-root .field {
                     width: 100%;
@@ -147,13 +156,16 @@ export function ChangeLogView({
             )}
             {mode !== 'detail' && mode !== 'form' && (
                 <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
+                    {pilot ? <div>
+                        <h1 className="text-2xl font-semibold tracking-tight">SEO tests</h1>
+                        <p className="text-sm text-muted-foreground">Measure how changes to {clientName} perform in Google Search.</p>
+                    </div> : (<div>
                         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Changes</p>
                         <h1 className="text-2xl font-semibold tracking-tight">{clientName}</h1>
                         <p className="text-sm text-muted-foreground">Client: {clientName}</p>
-                    </div>
+                    </div>)}
                     {canEdit && mode !== 'setup' && mode !== 'loading' && (
-                        <Button type="button" onClick={onLog}>Log a change</Button>
+                        <Button type="button" onClick={onLog}>{pilot ? '+ New test' : 'Log a change'}</Button>
                     )}
                 </header>
             )}
@@ -178,7 +190,20 @@ export function ChangeLogView({
             )}
             {mode === 'list' && (
                 <>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                    {next && <button className="test-focus" onClick={() => onOpen(next.id)}>
+                        <span><small>Next check · {formatDayWithYear(next.nextCheckOn!)}</small>
+                            <strong>{next.title}</strong>{KPI_LABEL[next.kpi]} · {next.nextCheckDays} days
+                        </span>
+                        <span className="test-track">
+                            <small>Search Console coverage {next.progressPercent != null && `· ${next.progressPercent}%`}</small>
+                            <span className="test-steps">
+                                {[7,14,28,56].map(day => <span key={day} data-state={day === next.nextCheckDays ? 'current' : day < (next.nextCheckDays ?? 0) ? 'done' : 'waiting'}>{day}d</span>)}
+                            </span>
+                        </span>
+                        <b>View test →</b>
+                    </button>}
+                    <div className="test-filters grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                        {pilot && <button aria-pressed={!result} onClick={() => setResult(null)}>All tests <b>{narrowed.length}</b></button>}
                         {RESULT_STRIP.map(bucket => {
                             const selected = result === bucket.id;
                             return (
@@ -250,6 +275,9 @@ export function ChangeLogView({
                                     <TableRow>
                                         <TableCell colSpan={CHANGE_COLUMNS.length} className="text-sm text-muted-foreground">
                                             No changes match these filters.
+                                            {pilot && <button className="ml-2 text-primary" onClick={() => {
+                                                setPageQuery(''); setType(''); setFrom(''); setTo(''); setResult(null);
+                                            }}>Clear filters</button>}
                                         </TableCell>
                                     </TableRow>
                                 ) : shown.map(item => {
@@ -313,6 +341,7 @@ export function ChangeLogView({
             )}
             {mode === 'detail' && detail && (
                 <ChangeDetail
+                    createTask={createTask}
                     key={detail.change.id}
                     change={detail.change}
                     impact={detail.impact}

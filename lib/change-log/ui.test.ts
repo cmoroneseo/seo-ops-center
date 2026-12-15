@@ -3,6 +3,7 @@ import test from 'node:test';
 import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { ExperienceContext } from '../../components/dashboard/ExperienceContext.tsx';
 import { ChangeLogView } from '../../components/change-log/ChangeLogView.tsx';
 import { exampleBoard, exampleConfounders, exampleGroupBoard, ecoworkzH1Input } from './fixture.ts';
 import type { TimelineItem } from './types.ts';
@@ -12,8 +13,8 @@ import type { TimelineItem } from './types.ts';
 const board = exampleBoard();
 const h1 = board.changes[0];
 
-function html(mode: 'list' | 'form' | 'detail' | 'loading' | 'empty') {
-    return renderToStaticMarkup(createElement(ChangeLogView, {
+function html(mode: 'list' | 'form' | 'detail' | 'loading' | 'empty', pilot = false) {
+    return renderToStaticMarkup(createElement(ExperienceContext.Provider, {value: pilot}, createElement(ChangeLogView, {
         clientName: 'Ecoworkz',
         mode,
         example: true,
@@ -31,7 +32,7 @@ function html(mode: 'list' | 'form' | 'detail' | 'loading' | 'empty') {
         onBack: () => undefined,
         onSubmit: () => undefined,
         onRemove: () => undefined,
-    }));
+    })));
 }
 
 test('the example list shows one result pill per row', () => {
@@ -401,4 +402,15 @@ test('a group test shows the summary, each page, and a finished gauge', () => {
     assert.equal(markup.includes('Split test'), false);
     const pages = markup.slice(markup.indexOf('data-group-pages'));
     assert.equal(pages.includes('Improved'), false);
+});
+
+test('the pilot surfaces the next check and separates page movement from lift', () => {
+    assert.doesNotMatch(html('list'), /View test →/);
+    assert.match(html('list', true), /View test →/);
+    const detail = html('detail', true);
+    assert.match(detail, /47.5 percentage points/);
+    assert.match(detail, /47.5 pp/);
+    assert.match(detail, /aria-label="Test sections"/);
+    assert.match(detail, /Test page · Clicks from Google/);
+    assert.doesNotMatch(html('detail'), /aria-label="Test sections"/);
 });

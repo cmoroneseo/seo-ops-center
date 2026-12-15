@@ -762,6 +762,12 @@ export default function ClientDetailPage() {
 
             {activeTab === 'changes' && client.organizationId === organization?.id && (
                 <ChangeLogTab
+                    key={client.id}
+                    createTask={pilot && !memberLoading && canEditContent(membership?.role) ? draft => {
+                        if (draft.clientId !== client.id) return;
+                        setWorkDraft(draft);
+                        setIsCreateTaskOpen(true);
+                    } : undefined}
                     clientId={client.id}
                     clientName={client.clientName}
                     example={searchParams.get('example') === '1'}
