@@ -10,7 +10,7 @@ export async function setDesignMode(form: FormData) {
     // Leaving the redesign never needs eligibility, so Back to Classic always clears it.
     if (form.get('mode') !== 'owner') {
         jar.delete(OWNER_DESIGN_COOKIE);
-        return;
+        redirect('/dashboard');
     }
     const boot = await loadDashboardBootstrap();
     if (boot.status !== 'ready' || !ownerDesign(process.env, boot.session)) return;
