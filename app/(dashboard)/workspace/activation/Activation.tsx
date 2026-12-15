@@ -1,0 +1,118 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Copy, ClipboardCheck } from 'lucide-react';
+import { proratedQuantity } from '@/lib/seo-ops-logic';
+
+const setup = [
+    'Add the project to the SEO platform',
+    'Confirm cookie tracking',
+    'Connect Analytics and Search Console',
+    'Connect reporting to the client portal',
+    'Benchmark organic traffic and leads',
+    'Research keywords',
+    'Add keywords to position tracking',
+    'Prepare the roadmap and recommendations',
+    'Review campaign launch',
+];
+const field = 'mt-1.5 w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground';
+const card = 'rounded-xl border bg-card p-5';
+const muted = 'text-sm text-muted-foreground';
+
+export function Activation({ initialName }: { initialName: string }) {
+    const [hours, setHours] = useState("8");
+    const [name, setName] = useState(initialName);
+    const [date, setDate] = useState('2026-12-01');
+    const [quantity, setQuantity] = useState('3');
+    const [existing, setExisting] = useState('');
+    const [topic, setTopic] = useState('');
+    const [verified, setVerified] = useState<string[]>([]);
+    const [copy, setCopy] = useState('');
+    const [review, setReview] = useState(false);
+    const valid = date && Number.isInteger(+quantity) && +quantity > 0 && +quantity <= 100;
+    const expected = valid ? proratedQuantity({ startsOn: new Date(date + "T00:00:00"), quantityPerMonth: +quantity }, date.slice(0,7)) : null;
+    const count = existing !== '' && Number.isInteger(+existing) && +existing >= 0 ? +existing : null;
+    const gap = expected === null || count === null ? null : expected - count;
+    const client = name.trim() || 'Client';
+    const focus = topic.trim() || 'Select the first approved calendar topic';
+    const brief = [
+        client + ' · ' + date,
+        'First brief — ' + focus,
+        'Strategist • Confirm service area, search intent and conversion goal. Compare existing landing pages before choosing a new page or refresh.',
+        'Writer • Answer the main customer question, cite approved service facts, add a relevant internal link and a clear booking action.',
+        'Reviewer • Check scope, factual claims, title, H1 and tracking. Record the live URL after approval.',
+        'Measurement • Compare organic clicks and qualified leads over matched 28-day windows. Flag missing baseline data.',
+    ].join('\n\n');
+    return <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 text-foreground sm:px-8">
+        <Link href="/workspace" className="inline-flex items-center gap-2 text-sm text-[var(--ops-link)]"><ArrowLeft size={16}/> Clients</Link>
+        <header className="flex flex-wrap items-center justify-between gap-3">
+            <div><h1 className="text-3xl font-bold tracking-tight">Campaign activation</h1>
+            <p className={muted}>Owner preview · Sample scope and setup checklist · Changes last until reload</p></div>
+            <button className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+                disabled={!name.trim() || !valid} onClick={() => setReview(!review)}>
+                {review ? 'Edit intake' : 'Review campaign'} <ArrowRight size={16}/>
+            </button>
+        </header>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
+            <div className="min-w-0 space-y-5">
+                <section className={card}>
+                    <h2 className="mb-4 text-lg font-semibold">{review ? client + ' · Launch month' : 'Confirm scope'}</h2>
+                    {!review && <div className="grid gap-4 text-sm font-medium sm:grid-cols-2">
+                        <label>Client name<input className={field} value={name} maxLength={100} onChange={e=>setName(e.target.value)}/></label>
+                        <label>Scope starts<input type="date" className={field} value={date} onChange={e=>setDate(e.target.value)}/></label>
+                        <label>Average monthly SEO hours<input type="number" min="0" className={field} value={hours} onChange={e=>setHours(e.target.value)}/></label>
+                        <label>Content pieces per month<input type="number" min={1} max={100} className={field} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
+                        <label>Already scheduled this month<input type="number" min={0} placeholder="Awaiting calendar check" className={field} value={existing} onChange={e=>setExisting(e.target.value)}/></label>
+                    </div>}
+                    <div aria-live="polite" className="my-4 grid grid-cols-3 gap-3 rounded-lg bg-muted p-4">
+                        {[[expected,'Due this month'],[count,'Scheduled'],[gap === null ? null : Math.max(0,gap),'To schedule']].map(([value,label])=>
+                            <div key={label}><div className="text-2xl font-semibold">{value ?? '—'}</div><div className={muted}>{label}</div></div>)}
+                    </div>
+                    <p className={muted}>{!valid ? 'Enter a date and 1–100 monthly pieces.' : gap === null ? 'Check the calendar before scheduling work.' : gap < 0 ? 'Review excess work with the strategist.' : gap === 0 ? 'Scope covered. Start with an existing item.' : 'Match existing pages and briefs before adding work.'}</p>
+                </section>
+                {review && <section className={card}>
+                    <h2 className="text-lg font-semibold">Proposed work plan</h2>
+                    <p className={muted}>Starts {date} · {hours || 'Unconfirmed'} SEO hours per month</p>
+                    {[
+                        ['Launch day · Strategist', topic.trim() ? 'Review ' + topic : 'Choose a topic from the existing calendar and verify search intent.'],
+                        ['Week 1 · Operations', verified.includes(setup[2]) ? 'Validate a lead event and capture the baseline.' : 'Request analytics access. Start crawl and index checks in parallel.'],
+                        ['Week 1 · Local SEO', 'Audit directory accuracy and Business Profile coverage. Confirm scope before edits.'],
+                        ['Month 1 · Content lead', gap === null ? 'Reconcile the calendar with commitments.' : gap > 0 ? 'Schedule ' + gap + ' remaining pieces after reviewing existing pages.' : gap < 0 ? 'Resolve excess assignments before release.' : 'Review the scheduled pieces and confirm publication dates.'],
+                        ['Day 30 · Strategist', 'Review published URLs, tracking and delivery gaps. Select one improvement to test.'],
+                        ['Days 60–90 · Strategist', 'Compare qualified leads and organic performance. Record findings and adjust the next cycle.'],
+                    ].map(([when, action]) => <div key={when} className="mt-4 border-t pt-3 text-sm">
+                        <strong>{when}</strong><p className="mt-1 break-words">{action}</p>
+                    </div>)}
+                </section>}
+                <section className={card}>
+                    <h2 className="mb-3 text-lg font-semibold">First content brief</h2>
+                    <label className="text-sm">Approved topic or target page<input className={field} placeholder="From the content calendar" value={topic} onChange={e=>setTopic(e.target.value)}/></label>
+                    <div className="my-4 whitespace-pre-line break-words text-sm leading-6">{brief}</div>
+                    <button disabled={!topic.trim() || !name.trim() || !valid} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+                        onClick={async()=>{try {await navigator.clipboard.writeText(brief); setCopy('Copied');} catch {setCopy('Select the brief text to copy manually.');}}}>
+                        <Copy size={15}/> Copy brief</button> <span role="status" className={muted}>{copy}</span>
+                </section>
+            </div>
+            <aside className="space-y-5">
+                <section className={card}>
+                    <h2 className="flex items-center gap-2 font-semibold"><ClipboardCheck size={18}/> Launch review</h2>
+                    <p className="mt-4 text-sm font-semibold text-[var(--ops-link)]">Ready now</p>
+                    <p className="mt-1 text-sm">{verified.includes(setup[5]) ? 'Compare target queries with existing service pages.' : 'Research service keywords and local competitors.'}</p>
+                    <p className="mt-4 flex items-center gap-2 text-sm font-semibold"><Clock3 size={15}/> Waiting on input</p>
+                    <p className={muted}>Account manager · Verify the client domain and Basecamp match.{!verified.includes(setup[2]) && ' Confirm analytics access.'}</p>
+                    <p className="mt-4 text-sm font-semibold">Needs a decision</p>
+                    <p className={muted}>Strategist · Confirm how content, directory listings and Business Profile work fit the monthly hours.</p>
+                </section>
+                <section className={card}>
+                    <h2 className="flex justify-between font-semibold">Setup checks <span>{verified.length} / {setup.length}</span></h2>
+                    <progress className="my-3 h-2 w-full accent-primary" value={verified.length} max={setup.length}/>
+                    {setup.map(item=><label key={item} className="flex cursor-pointer items-start gap-3 border-t py-3 text-sm">
+                        <input type="checkbox" className="mt-1 accent-primary" checked={verified.includes(item)} onChange={e=>setVerified(e.target.checked ? [...verified,item] : verified.filter(v=>v!==item))}/>
+                        {item}</label>)}
+                    {verified.length===setup.length && <p className={muted}><CheckCircle2 size={16}/> Checklist reviewed locally</p>}
+                </section>
+            </aside>
+        </div>
+    </div>;
+}

@@ -335,6 +335,7 @@ export function SearchView({
                         )}
                         {directory ? (
                             <>
+                                <a className="action" href="/workspace/activation">Campaign activation</a>
                                 <Clients
                                     stats={rows}
                                     Logo={Logo}
