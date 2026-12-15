@@ -276,9 +276,9 @@ async function readRestPositions(
     return result;
 }
 
-async function ga4Rows(db: Admin, organizationId: string, clientId: string, property: string, span: { start: string; end: string }, paths: string[]): Promise<{ pages: Ga4PageRow[]; site: Ga4SiteRow[] }> {
+async function ga4Rows(db: Admin, organizationId: string, clientId: string, property: string, span: { start: string; end: string }, paths: string[], detail?: SeoChange): Promise<{ pages: Ga4PageRow[]; site: Ga4SiteRow[]; verified: string[] }> {
     const days = await rows(db.from('ga4_history_days')
-        .select('id, day, is_final')
+        .select('id, day, is_final, sampled, thresholded, row_count')
         .eq('organization_id', organizationId)
         .eq('client_id', clientId)
         .eq('property', property)
@@ -320,7 +320,40 @@ async function ga4Rows(db: Admin, organizationId: string, clientId: string, prop
         .select('day_id, organic_sessions, key_events')
         .in('day_id', [...dayMeta.keys()])
         .limit(800));
+    // Only reconcile absent landing pages in the 28-day detail comparison.
+    // Keep raw facts, explicit nulls, scoring and other report windows intact.
+    const verified: string[] = [];
+    const path = detail?.pages.length === 1 ? ga4PathFor(detail.pages[0].url) : null;
+    if (detail && path) {
+        const start = baselineWindow(detail.liveOn).start;
+        const end = afterWindow(detail.liveOn, 28).end;
+        const present = new Set(pages.filter(page => page.path === path).map(page => page.date));
+        const candidates = days.filter(day => {
+            const date = text(day.day);
+            return date >= start && date <= end && date !== detail.liveOn && !present.has(date)
+                && day.is_final === true && day.sampled === false && day.thresholded === false
+                && typeof day.row_count === 'number' && day.row_count >= 0 && day.row_count <= 1000;
+        });
+        const ids = candidates.filter(day => day.row_count !== 0).map(day => text(day.id));
+        // A capped response cannot qualify a day unless every stored row is present.
+        const landing = ids.length ? await rows(db.from('ga4_landing_page_days')
+            .select('day_id, landing_page_norm, organic_sessions, key_events')
+            .eq('organization_id', organizationId).eq('client_id', clientId)
+            .in('day_id', ids).order('id').limit(1000)) : [];
+        for (const day of candidates) {
+            const daily = siteRows.find(row => row.day_id === day.id);
+            const other = landing.filter(row => row.day_id === day.id);
+            if (!daily || other.length !== day.row_count || other.some(row => row.landing_page_norm === path)) continue;
+            const balanced = ['organic_sessions', 'key_events'].every(metric => {
+                const total = nullableNum(daily[metric]);
+                return total !== null && other.every(row => nullableNum(row[metric]) !== null)
+                    && other.reduce((sum, row) => sum + Number(row[metric]), 0) === total;
+            });
+            if (balanced) verified.push(text(day.day));
+        }
+    }
     return {
+        verified,
         pages,
         site: siteRows.flatMap(row => {
             const meta = dayMeta.get(text(row.day_id));
@@ -389,7 +422,7 @@ async function loadImpacts(db: Admin, organizationId: string, clientId: string, 
         candidates.length && queryNeedles.length
             ? facts(db, detail ? afterDayIds : dayIds, 'query_page', { pages: candidates, queries: queryNeedles })
             : Promise.resolve([]),
-        ga4Property ? ga4Rows(db, organizationId, clientId, ga4Property, span, paths) : Promise.resolve({ pages: [], site: [] }),
+        ga4Property ? ga4Rows(db, organizationId, clientId, ga4Property, span, paths, detail) : Promise.resolve({ pages: [], site: [], verified: [] }),
         detailDayIds.length && queryNeedles.length
             ? facts(db, detailDayIds, 'query_page', { queries: queryNeedles })
             : Promise.resolve([]),
@@ -413,6 +446,7 @@ async function loadImpacts(db: Admin, organizationId: string, clientId: string, 
         restPositionDays,
         propertyFacts,
         queryFacts: [...baselineQueryFacts, ...trackedQueryFacts],
+        verifiedZeroDays: ga.verified,
         ga4Pages: ga.pages,
         ga4Site: ga.site,
     });

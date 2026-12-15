@@ -5,7 +5,7 @@ export function TestEvidence({ impact, overlap, multiple }: {
     impact: ImpactModel; overlap: boolean; multiple: boolean;
 }) {
     if (!impact.evidence) return null;
-    const {before, after, interval} = impact.evidence;
+    const {before, after, interval, reconciled = []} = impact.evidence;
     const check = impact.checkpoints.find(row => row.days === 28);
     const reason = overlap ? 'Another change may affect the same page.'
         : !['clicks','impressions'].includes(impact.kpi) ? 'Choose clicks or impressions to estimate a range.'
@@ -38,6 +38,10 @@ export function TestEvidence({ impact, overlap, multiple }: {
                             </div>)}
                         </div>
                         <p>{difference == null ? 'Waiting for complete landing page data.' : (difference > 0 ? '+' : '') + number.format(difference) + ' events over 28 days.'}</p>
+                        {reconciled.length > 0 && <details className="text-xs text-muted-foreground">
+                            <summary className="cursor-pointer">How we verified zero events on {reconciled.length} {reconciled.length === 1 ? 'day' : 'days'}</summary>
+                            GA4 had no row for this page. Other landing pages accounted for all reported organic sessions and events on these dates, including days with no organic activity. {reconciled.join(', ')}
+                        </details>}
                         <p className="text-xs text-muted-foreground">Counts events, including repeat actions. Excludes launch day.</p>
                     </>}
             </section>
