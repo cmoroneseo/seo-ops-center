@@ -99,6 +99,21 @@
     font-size: 17px;
     font-weight: 650;
 }
+@media (forced-colors: none) {
+    .opsCenters input[type='checkbox'] {
+        appearance: none;
+        width: 18px;
+        height: 18px;
+        vertical-align: middle;
+        border: 1px solid var(--muted-foreground);
+        border-radius: 4px;
+        background: var(--surface);
+    }
+    .opsCenters input[type='checkbox']:checked {
+        border-color: transparent;
+        background: var(--primary) center / 16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8l3 3 7-7' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E");
+    }
+}
 .centerTools input[type='search'] {
     border: 1px solid var(--border);
     border-radius: 9px;
