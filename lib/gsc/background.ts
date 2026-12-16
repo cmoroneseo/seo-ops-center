@@ -77,7 +77,80 @@ export function planBackgroundDays(
     ].slice(0, limit);
 }
 
-type BackgroundDay = { data_date: string; imported_at: string; is_incomplete: boolean };
+export type BackgroundDay = { data_date: string; imported_at: string; is_incomplete: boolean };
+export type EmptyCheckDay = BackgroundDay & { has_facts: boolean };
+
+/**
+ * Empty final days are re-pulled in one pass once the property has any stored facts.
+ * The pass walks oldest first and records the last checked date on the daily job's
+ * unused cursor_date. EMPTY_REPULL_DONE means the pass finished; later checks are weekly.
+ */
+export const EMPTY_REPULL_DONE = '1970-01-01';
+/** Matches the backfill message cap, so one claim stays well under the per-site quota. */
+export const EMPTY_REPULL_DAYS_PER_CLAIM = 12;
+/** Isolated empty days on a property that already has data are re-checked at most this often. */
+export const EMPTY_WEEKLY_DAYS_PER_CLAIM = 2;
+const EMPTY_WEEKLY_RECHECK_MS = 7 * 24 * HOURLY_REFRESH_MS;
+
+/**
+ * One claim of empty-day repair.
+ * - No stored facts: nothing. The newest-days refresh is the probe.
+ * - Facts exist and the pass is not done: re-pull stored empty final days oldest first,
+ *   including days older than 90, without waiting 7 days. Skip days already chosen this claim.
+ * - Pass done: re-check a couple of empty final days whose last import is at least 7 days old.
+ */
+export function planEmptyFinalDays(
+    dates: string[],
+    existing: EmptyCheckDay[],
+    now: Date,
+    cursor: string | null,
+    alreadySelected: readonly string[] = [],
+): { dates: string[]; cursor: string | null; remaining: boolean; mode: 'none' | 'pass' | 'weekly' } {
+    const known = new Map(existing.map(day => [day.data_date, day]));
+    const finalThrough = finalHistoryDate(now);
+    const selected = new Set(alreadySelected);
+    if (!existing.some(day => day.has_facts)) {
+        return { dates: [], cursor, remaining: false, mode: 'none' };
+    }
+    const emptyFinal = (date: string) => {
+        const day = known.get(date);
+        return !!day && !day.is_incomplete && !day.has_facts && date <= finalThrough && !selected.has(date);
+    };
+    if (cursor !== EMPTY_REPULL_DONE) {
+        const oldestFirst = [...dates].reverse();
+        let start = 0;
+        if (cursor) {
+            const seen = oldestFirst.indexOf(cursor);
+            start = seen >= 0 ? seen + 1 : oldestFirst.findIndex(date => date > cursor);
+            if (start < 0) start = oldestFirst.length;
+        }
+        const picked: string[] = [];
+        let last = cursor;
+        let index = start;
+        for (; index < oldestFirst.length; index++) {
+            const date = oldestFirst[index];
+            if (!emptyFinal(date)) {
+                last = date;
+                continue;
+            }
+            if (picked.length >= EMPTY_REPULL_DAYS_PER_CLAIM) break;
+            picked.push(date);
+            last = date;
+        }
+        const finished = index >= oldestFirst.length;
+        return {
+            dates: picked,
+            cursor: finished ? EMPTY_REPULL_DONE : last,
+            remaining: !finished,
+            mode: 'pass',
+        };
+    }
+    const cutoff = now.getTime() - EMPTY_WEEKLY_RECHECK_MS;
+    const weekly = dates.filter(date => emptyFinal(date) && Date.parse(known.get(date)!.imported_at) <= cutoff)
+        .sort((a, b) => Date.parse(known.get(a)!.imported_at) - Date.parse(known.get(b)!.imported_at) || a.localeCompare(b))
+        .slice(0, EMPTY_WEEKLY_DAYS_PER_CLAIM);
+    return { dates: weekly, cursor: EMPTY_REPULL_DONE, remaining: false, mode: 'weekly' };
+}
 
 /** Optional repair within the last 90 Pacific dates, after seven days without an import. */
 export function planOlderFinalDay(dates: string[], existing: BackgroundDay[], now: Date): string | null {
