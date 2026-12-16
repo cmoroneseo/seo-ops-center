@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { applyChange, guidance, proposal, suggestions, type Change, type Entry } from '@/lib/dashboard/brand-intelligence';
 
 const field = 'block w-full rounded-lg border bg-background p-2 text-sm';
-const button = 'rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50';
+const action = 'rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50';
+const button = action + ' border hover:bg-muted';
 const today = () => new Date().toISOString().slice(0,10);
 type Profile = { entries: Entry[]; revision: number; preview?: boolean };
 
@@ -71,7 +72,7 @@ export function BrandIntelligence({client, onChange}: {client:string; onChange:(
         <summary className="cursor-pointer font-semibold">Brand and voice guidance · {approved.length} in use · {entries.filter(row=>row.status==='Pending').length} pending</summary>
         {error && <p role="alert" className="my-3">{error}</p>}
         {profile && <fieldset disabled={busy} className="mt-4 min-w-0 space-y-4">
-            <p className="text-muted-foreground">{profile.preview ? 'Preview decisions reset on reload.' : 'Reviewed changes save to this client.'} When a replacement is awaiting review, we temporarily leave that guidance out.</p>
+            <p className="text-muted-foreground">{profile.preview ? 'Preview decisions reset on reload.' : 'Reviewed changes save to this client.'} Changes awaiting approval won&apos;t appear in briefs.</p>
             <div className="flex flex-wrap gap-2">{(['Fact','Voice','Customer insight'] as const).map(tab=>
                 <button key={tab} aria-pressed={tab===kind} className={button+' aria-pressed:bg-primary aria-pressed:text-primary-foreground'}
                     onClick={()=>{setKind(tab); setText(''); setValue(''); setLabel(''); setSource(''); setPermission(false);}}>{tab}</button>)}</div>
@@ -88,17 +89,17 @@ export function BrandIntelligence({client, onChange}: {client:string; onChange:(
                 <label>Effective date<input className={field} type="date" value={effective} max={today()} onChange={e=>setEffective(e.target.value)}/></label>
             </div>
             <label className="block">Proposed guidance<textarea className={field} maxLength={800} value={value} onChange={e=>setValue(e.target.value)}/></label>
-            <button className={button} disabled={!parsed.success || (feedback && !permission) || effective>today()} onClick={()=>parsed.success && submit({action:'add',item:parsed.data})}>Queue for review</button>
+            <button className={button} disabled={!parsed.success || (feedback && !permission) || effective>today()} onClick={()=>parsed.success && submit({action:'add',item:parsed.data})}>Submit for review</button>
             {entries.filter(row=>row.kind===kind).map(row=><article key={row.id} className="space-y-2 break-words border-t pt-3">
                 <strong>{row.label} · {row.status}</strong><p>{row.value}</p>
                 <p className="text-muted-foreground">{row.source} · Effective {row.effective} {row.reviewed && '· Reviewed '+row.reviewed.slice(0,10)}</p>
                 <div className="flex flex-wrap gap-2">
                     {row.status==='Pending' && <>
-                        <button className={button} disabled={row.effective>today()} onClick={()=>submit({action:'approve',id:row.id})}>Approve</button>
+                        <button className={action + ' bg-primary text-primary-foreground enabled:hover:bg-primary/90'} disabled={row.effective>today()} onClick={()=>submit({action:'approve',id:row.id})}>Approve</button>
                         <button className={button} onClick={()=>submit({action:'reject',id:row.id})}>Reject</button>
                     </>}
                     {row.status==='Approved' && <button className={button} onClick={()=>{setLabel(row.label);setValue(row.value);setSource('');setEffective(today());}}>Propose update</button>}
-                    <button className={button} onClick={()=>{if(window.confirm('Remove this entry and its review history?')) void submit({action:'remove',id:row.id});}}>Remove entry</button>
+                    <button className={action + ' text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive'} onClick={()=>{if(window.confirm('Remove this entry and its review history?')) void submit({action:'remove',id:row.id});}}>Remove entry</button>
                 </div>
             </article>)}
         </fieldset>}
