@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrandIntelligence } from '@/components/approved/BrandIntelligence';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock3, Copy, ClipboardCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock3, Copy, ClipboardCheck, Loader2 } from 'lucide-react';
 import { activationDue, activationSetup, connectionState, exactAccount, type ConnectionState } from '@/lib/seo-ops-logic';
 import type { ClientIntegration } from '@/lib/types';
 import { campaignDraft } from '@/lib/dashboard/campaign-draft';
@@ -126,10 +126,11 @@ function Plan({ initialName, account, organizationId }: {
             <p className={muted}>Owner preview · {account ? 'Scope, setup and scheduled content from SEO Ops and Basecamp' : 'Sample scope'}</p></div>
             <button className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
                 disabled={!name.trim() || !valid || (!review && loading)} onClick={() => setReview(!review)}>
-                {review ? 'Edit intake' : 'Generate campaign draft'} <ArrowRight size={16}/>
+                {loading && !review
+                    ? <span className="inline-flex items-center gap-2" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading account data…</span>
+                    : <>{review ? 'Edit intake' : 'Generate campaign draft'} <ArrowRight size={16}/></>}
             </button>
         </header>
-        {loading && !review && <p role="status" className={muted + ' text-right'}>Loading account data…</p>}
         {account && <BrandIntelligence client={account.id} onChange={setGuidance}/>}
         <Sources account={account} organizationId={organizationId} name={initialName} onResearch={setOpportunities} onResearchSettled={researchSettled}
             onTopic={setTopic} onQuantity={setQuantity} onSetup={setTodos} />
