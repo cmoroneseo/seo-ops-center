@@ -19,10 +19,12 @@ async function read<T>(url: string, signal: AbortSignal): Promise<T> {
     return response.json();
 }
 
-export function Sources({ account, organizationId, name, onTopic, onQuantity, onSetup, onResearch }: {
+export function Sources({ account, organizationId, name, onTopic, onQuantity, onSetup, onResearch, onResearchSettled }: {
     account?: Account; organizationId: string; name: string;
     onTopic: (value: string) => void; onQuantity: (value: string) => void;
     onResearch: (rows: Position[]) => void;
+    /** Called once the keyword research request settles, whether it succeeded or not. */
+    onResearchSettled: () => void;
     onSetup: (todos: Todo[] | null) => void;
 }) {
     const [projects, setProjects] = useState<Project[]>([]);
@@ -61,10 +63,15 @@ export function Sources({ account, organizationId, name, onTopic, onQuantity, on
                     onResearch(data.connected ? opportunities : []);
                     setResearch(!data.connected ? 'Connect Search Console to research this account.' :
                         opportunities.length ? 'Search Console · Average positions 4–20' : 'No queries found in positions 4–20.');
-                }).catch(() => { if (!signal.aborted) setResearch('Search Console unavailable. Retry by refreshing.'); });
+                    onResearchSettled();
+                }).catch(() => {
+                    if (signal.aborted) return;
+                    setResearch('Search Console unavailable. Retry by refreshing.');
+                    onResearchSettled();
+                });
         }
         return () => controller.abort();
-    }, [account, name, org, onSetup, onResearch]);
+    }, [account, name, org, onSetup, onResearch, onResearchSettled]);
     return <section className="grid gap-5 rounded-xl border bg-card p-5 text-sm md:grid-cols-2">
         <div className="min-w-0 space-y-2">
             <h2 className="font-semibold">Basecamp scope</h2>

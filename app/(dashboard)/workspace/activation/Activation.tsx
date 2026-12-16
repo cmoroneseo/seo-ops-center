@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BrandIntelligence } from '@/components/approved/BrandIntelligence';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock3, Copy, ClipboardCheck } from 'lucide-react';
@@ -56,12 +56,16 @@ function Plan({ initialName, account, organizationId }: {
     const [review, setReview] = useState(false);
     const [opportunities, setOpportunities] = useState<Position[]>([]);
     const [approved, setApproved] = useState<ApprovedGuidance | null>(null);
+    const [guidanceLoaded, setGuidanceLoaded] = useState(false);
+    const [researchLoaded, setResearchLoaded] = useState(false);
+    const researchSettled = useCallback(() => setResearchLoaded(true), []);
     const [copied, setCopied] = useState('');
     useEffect(() => {
         // Reload whenever the guidance panel changes so the draft uses the latest approved entries.
         if (!account) return;
         let live = true;
-        approvedGuidance(account.id).then(value => { if (live) setApproved(value); }, () => { if (live) setApproved(null); });
+        approvedGuidance(account.id).then(value => { if (live) setApproved(value); }, () => { if (live) setApproved(null); })
+            .finally(() => { if (live) setGuidanceLoaded(true); });
         return () => { live = false; };
     }, [account, guidance]);
     useEffect(() => {
@@ -91,6 +95,9 @@ function Plan({ initialName, account, organizationId }: {
     const gap = expected === null || count === null ? null : expected - count;
     const client = name.trim() || 'Client';
     const focus = topic.trim() || 'Select the first approved calendar topic';
+    // Wait for every account input so the draft never reports guidance or connections as missing while they load.
+    const loading = !!account && (!guidanceLoaded || !researchLoaded || integrations === undefined
+        || (!!account.project && todos === undefined));
     const draft = campaignDraft({
         client, month: due?.month ?? '', due: expected ?? 0, scheduled: count, hours, focus: topic, opportunities,
         pending: account?.project && todos ? checks.filter(check => !check.done).map(check => check.label) : [],
@@ -111,12 +118,13 @@ function Plan({ initialName, account, organizationId }: {
             <div><h1 className="text-3xl font-bold tracking-tight">Campaign activation</h1>
             <p className={muted}>Owner preview · {account ? 'Scope, setup and scheduled content from SEO Ops and Basecamp' : 'Sample scope'} · Scope changes reset on reload. Reviewed guidance is saved for linked clients outside preview.</p></div>
             <button className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
-                disabled={!name.trim() || !valid} onClick={() => setReview(!review)}>
+                disabled={!name.trim() || !valid || (!review && loading)} onClick={() => setReview(!review)}>
                 {review ? 'Edit intake' : 'Generate campaign draft'} <ArrowRight size={16}/>
             </button>
         </header>
+        {loading && !review && <p role="status" className={muted + ' text-right'}>Loading account data…</p>}
         {account && <BrandIntelligence client={account.id} onChange={setGuidance}/>}
-        <Sources account={account} organizationId={organizationId} name={initialName} onResearch={setOpportunities}
+        <Sources account={account} organizationId={organizationId} name={initialName} onResearch={setOpportunities} onResearchSettled={researchSettled}
             onTopic={setTopic} onQuantity={setQuantity} onSetup={setTodos} />
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
             <div className="min-w-0 space-y-5">
