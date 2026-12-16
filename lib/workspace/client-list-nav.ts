@@ -3,6 +3,8 @@
  * The tasks board is the one exception: it stays on /tasks and filters there.
  */
 
+import { isUuid } from '../reports/access';
+
 export function clientListHref(pathname: string, clientId: string): string {
     const id = encodeURIComponent(clientId);
     if (pathname === '/tasks' || pathname.startsWith('/tasks/')) return `/tasks?client=${id}`;
@@ -12,11 +14,14 @@ export function clientListHref(pathname: string, clientId: string): string {
 export function activeClientId(pathname: string, clientQuery: string | null): string | null {
     const match = pathname.match(/^\/workspace\/([^/]+)/);
     if (match?.[1]) {
+        // Static pages such as /workspace/activation are not clients.
+        let segment = match[1];
         try {
-            return decodeURIComponent(match[1]);
+            segment = decodeURIComponent(segment);
         } catch {
-            return match[1];
+            /* keep the raw segment */
         }
+        return isUuid(segment) ? segment : null;
     }
     if (pathname === '/tasks' || pathname.startsWith('/tasks/')) return clientQuery;
     return null;

@@ -1,3 +1,5 @@
+import { isUuid } from '../reports/access';
+
 /** Recent clients live in localStorage. Parsing stays pure so a bad value cannot throw. */
 
 export const SELECTED_CLIENT_KEY = 'seo-ops.selectedClientId';
@@ -27,4 +29,9 @@ export function rememberClientId(current: readonly string[], id: string, limit =
     const trimmed = id.trim();
     if (!trimmed) return current.slice(0, limit);
     return [trimmed, ...current.filter(item => item !== trimmed)].slice(0, limit);
+}
+
+/** The saved selection, or null when it is not a client id (an older bug saved page names such as "activation"). */
+export function parseSelectedClientId(raw: string | null): string | null {
+    return isUuid(raw) ? raw : null;
 }
