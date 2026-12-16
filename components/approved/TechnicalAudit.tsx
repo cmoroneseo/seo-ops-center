@@ -2,12 +2,65 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { SiteCrawlRun, SiteInventoryPayload } from '@/lib/types';
 
+const ROBOTS_FAILURE = "The last crawl stopped because it couldn't read the website's robots.txt file, which tells crawlers which pages they may visit. Check that the website is online, then run the crawl again.";
+
+/** Plain-English reason a crawl stopped, plus the original note when it is more technical. */
+export function crawlFailureCopy(summary: string | undefined): { explanation: string; detail: string } {
+    const raw = summary?.trim() ?? '';
+    const explanation = plainCrawlFailure(raw);
+    return { explanation, detail: raw && raw !== explanation ? raw : '' };
+}
+
+function plainCrawlFailure(raw: string): string {
+    if (!raw) return 'The last crawl stopped before it finished.';
+    if (/robots\.txt/i.test(raw)) return ROBOTS_FAILURE;
+    if (/timed out|timeout/i.test(raw))
+        return 'The website took too long to respond, so the crawl stopped. Check that the site is online, then run the crawl again.';
+    if (/size limit|too large/i.test(raw))
+        return 'A page was too large to read, so the crawl stopped. Run the crawl again.';
+    if (/sitemap/i.test(raw))
+        return /could not be read/i.test(raw)
+            ? raw
+            : "The website's sitemap could not be read, so the crawl stopped before it finished. Run the crawl again.";
+    if (/public address|did not resolve|remote address/i.test(raw))
+        return 'The website address could not be confirmed, so the crawl stopped. Check the address, then run the crawl again.';
+    if (/redirect/i.test(raw))
+        return 'The website sent the crawl through too many redirects, or away from the site, so it stopped. Check the address, then run the crawl again.';
+    if (/site scope/i.test(raw))
+        return 'The crawl left this website, so it stopped. Check the website address, then run the crawl again.';
+    if (/lease expired/i.test(raw))
+        return 'The crawl was interrupted before it finished. Run it again.';
+    if (/could not be stored/i.test(raw))
+        return 'The crawl stopped before all of its notes could be saved. Run it again.';
+    if (/\bHTTP\s+\d{3}\b|server error|ENOTFOUND|ECONN|EAI_AGAIN|fetch failed|getaddrinfo|certificate|ETIMEDOUT/i.test(raw))
+        return 'The website could not be reached, so the crawl stopped. Check that it is online, then run the crawl again.';
+    return 'The last crawl stopped before it finished.';
+}
+
 /** Plain-English reason a crawl stopped, for the audit page. */
 export function crawlFailureMessage(run: Pick<SiteCrawlRun, 'errorSummary'>): string {
-    const summary = run.errorSummary?.trim() ?? '';
-    if (/robots\.txt/i.test(summary))
-        return "The last crawl stopped because it couldn't read the website's robots.txt file, which tells crawlers which pages they may visit. Check that the website is online, then run the crawl again.";
-    return 'The last crawl stopped before it finished.' + (summary ? ' ' + summary : '');
+    return crawlFailureCopy(run.errorSummary).explanation;
+}
+
+function CrawlFailure({ run, className, trailing }: {
+    run: Pick<SiteCrawlRun, 'errorSummary'>;
+    className?: string;
+    trailing?: string;
+}) {
+    const { explanation, detail } = crawlFailureCopy(run.errorSummary);
+    return (
+        <>
+            <p className={className} role="alert">
+                {explanation}{trailing ? ' ' + trailing : ''}
+            </p>
+            {detail ? (
+                <details>
+                    <summary>Technical detail</summary>
+                    <p className={className}>{detail}</p>
+                </details>
+            ) : null}
+        </>
+    );
 }
 
 export function crawlProgressLabel(run: Pick<SiteCrawlRun, 'processedCount'>): string {
@@ -38,11 +91,7 @@ export function AuditEmptyState({ inventory, startError, action }: EmptyProps) {
             ) : (
                 <>
                     <h2>{failed ? "The last crawl didn't finish" : 'No crawl has run yet'}</h2>
-                    {failed && (
-                        <p className="foot" role="alert">
-                            {crawlFailureMessage(failed)}
-                        </p>
-                    )}
+                    {failed && <CrawlFailure run={failed} className="foot" />}
                     {startError && (
                         <p className="foot" role="alert">
                             {startError}
@@ -117,9 +166,9 @@ export function AuditCrawlStatus({
         <div className="auditCrawl">
             {active && <p role="status">{crawlProgressLabel(active)} The results below are from the last finished crawl.</p>}
             {failed && (
-                <p role="alert">
-                    {crawlFailureMessage(failed)} The results below are from the last finished crawl.
-                </p>
+                <div>
+                    <CrawlFailure run={failed} trailing="The results below are from the last finished crawl." />
+                </div>
             )}
             {startError && <p role="alert">{startError}</p>}
             {action && <span className="push">{action}</span>}

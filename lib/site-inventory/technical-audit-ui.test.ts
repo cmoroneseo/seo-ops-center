@@ -250,11 +250,28 @@ test('a failed first crawl explains the robots.txt problem and offers Run crawl'
     const failed = run({ status: 'failed', errorSummary: 'Unable to verify robots.txt safely' });
     await mount(inventory({ previousRuns: [failed] }));
     const text = container.textContent ?? '';
+    const alert = container.querySelector('[role="alert"]');
     assert.match(text, /The last crawl didn't finish/);
-    assert.match(text, /couldn't read the website's robots\.txt file/);
-    assert.doesNotMatch(text, /Unable to verify robots\.txt safely/);
+    assert.match(alert?.textContent ?? '', /couldn't read the website's robots\.txt file/);
+    assert.doesNotMatch(alert?.textContent ?? '', /Unable to verify robots\.txt safely/);
+    const details = container.querySelector('details');
+    assert.ok(details);
+    assert.equal((details as HTMLDetailsElement).open, false);
+    assert.match(details.textContent ?? '', /Unable to verify robots\.txt safely/);
     assert.doesNotMatch(text, /Provisional score/);
     assert.ok(button('Run crawl'));
+    await unmount();
+});
+
+test('a technical crawl error stays in a collapsed detail', async () => {
+    const failed = run({ status: 'failed', errorSummary: 'Host did not resolve exclusively to public addresses' });
+    await mount(inventory({ previousRuns: [failed] }));
+    const alert = container.querySelector('[role="alert"]');
+    assert.match(alert?.textContent ?? '', /website address could not be confirmed/);
+    assert.doesNotMatch(alert?.textContent ?? '', /public addresses/);
+    const details = container.querySelector('details');
+    assert.equal((details as HTMLDetailsElement).open, false);
+    assert.match(details?.textContent ?? '', /Host did not resolve exclusively to public addresses/);
     await unmount();
 });
 
@@ -265,7 +282,11 @@ test('a failed re-crawl shows the failure above the last finished results', asyn
         previousRuns: [failed, run()],
         health: { score: 88, provisional: false, categories, limitations: [] },
     }));
-    assert.match(container.textContent ?? '', /couldn't read the website's robots\.txt file/);
+    const alert = container.querySelector('[role="alert"]');
+    assert.match(alert?.textContent ?? '', /couldn't read the website's robots\.txt file/);
+    assert.match(alert?.textContent ?? '', /The results below are from the last finished crawl/);
+    assert.doesNotMatch(alert?.textContent ?? '', /Unable to verify robots\.txt safely/);
+    assert.match(container.querySelector('details')?.textContent ?? '', /Unable to verify robots\.txt safely/);
     assert.ok(container.querySelector('.gauge'));
     await unmount();
 });
