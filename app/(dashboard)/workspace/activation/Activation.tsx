@@ -148,7 +148,7 @@ function Plan({ initialName, account, organizationId }: {
                     </div>
                     <p className={muted}>{!valid ? 'Enter a date and 1–100 monthly pieces.' : !account ? 'Select an SEO Ops account to count scheduled content.' : gap === null ? 'Scheduled content is unavailable. Check Deliverables before scheduling work.' : gap < 0 ? 'Review excess work with the strategist.' : gap === 0 ? 'Scope covered. Start with an existing item.' : 'Match existing pages and briefs before adding work.'}</p>
                 </section>
-                {review && <section className={card}>
+                {review && <section className={card} aria-busy={loading || undefined}>
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-lg font-semibold">Campaign draft</h2>
                         <button className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50"
@@ -157,24 +157,35 @@ function Plan({ initialName, account, organizationId }: {
                             <Copy size={15}/> Copy draft</button>
                     </div>
                     <p className={muted}>For strategist approval. Nothing is assigned or activated from this draft. <span role="status">{copied}</span></p>
-                    <p className={muted}>Starts {date} · {hours || 'Unconfirmed'} SEO hours per month</p>
-                    <p className="mt-4 break-words text-sm font-medium">{draft.objective}</p>
-                    <p className={muted}>{draft.basis} · {draft.source}</p>
-                    <ul className="mt-3 space-y-1 text-sm">{draft.rules.map(rule => <li key={rule} className="break-words">{rule}</li>)}</ul>
-                    {draft.slots.length > 0 && <div className="mt-4 border-t pt-3 text-sm">
-                        <strong>Content candidates</strong>
-                        <p className={muted}>Check for overlapping intent and scheduled topics before assigning.</p>
-                        <ul className="mt-1 list-disc pl-5">{draft.slots.map((slot, index) => <li key={index} className="break-words">{slot}</li>)}</ul>
-                    </div>}
-                    {draft.phases.map((phase, index) => <div key={phase.title} className="mt-4 border-t pt-3 text-sm">
-                        <strong>Day {(index + 1) * 30} · {phase.title}</strong>
-                        <ul className="mt-1 space-y-1">{phase.actions.map(action => <li key={action} className="break-words">{action}</li>)}</ul>
-                        <p className={muted + ' mt-2'}>{phase.measure}</p>
-                    </div>)}
-                    {draft.missing.length > 0 && <div className="mt-4 rounded-lg bg-muted p-3 text-sm">
-                        <strong>Missing before approval</strong>
-                        <ul className="mt-1 list-disc pl-5">{draft.missing.map(item => <li key={item}>{item}</li>)}</ul>
-                    </div>}
+                    <div className="mt-5 space-y-5">
+                        <section className="space-y-2">
+                            <h3 className="text-sm font-semibold text-primary">Goal</h3>
+                            <p className="break-words text-sm font-medium">{draft.objective}</p>
+                            <p className={muted}>{draft.basis} · {draft.source}</p>
+                            <p className={muted}>Starts {date} · {hours || 'Unconfirmed'} SEO hours per month</p>
+                        </section>
+                        <section className="space-y-2 border-t border-border pt-5">
+                            <h3 className="text-sm font-semibold text-primary">Content plan</h3>
+                            <ul className="space-y-1 text-sm">{draft.rules.map(rule => <li key={rule} className="break-words">{rule}</li>)}</ul>
+                            {draft.slots.length > 0 && <>
+                                <p className="pt-2 text-sm font-medium">Content candidates</p>
+                                <p className={muted}>Check for overlapping intent and scheduled topics before assigning.</p>
+                                <ul className="list-disc space-y-1 pl-5 text-sm">{draft.slots.map((slot, index) => <li key={index} className="break-words">{slot}</li>)}</ul>
+                            </>}
+                        </section>
+                        <section className="space-y-4 border-t border-border pt-5">
+                            <h3 className="text-sm font-semibold text-primary">Phases</h3>
+                            {draft.phases.map((phase, index) => <div key={phase.title} className="space-y-1 text-sm">
+                                <p className="font-medium">Day {(index + 1) * 30} · {phase.title}</p>
+                                <ul className="space-y-1">{phase.actions.map(action => <li key={action} className="break-words">{action}</li>)}</ul>
+                                <p className={muted}>{phase.measure}</p>
+                            </div>)}
+                        </section>
+                        {draft.missing.length > 0 && <section className="space-y-2 rounded-lg bg-muted p-3 text-sm">
+                            <h3 className="font-semibold">Still needed</h3>
+                            <ul className="list-disc space-y-1 pl-5">{draft.missing.map(item => <li key={item}>{item}</li>)}</ul>
+                        </section>}
+                    </div>
                 </section>}
                 <section className={card}>
                     <h2 className="mb-3 text-lg font-semibold">First content brief</h2>
