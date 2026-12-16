@@ -91,7 +91,7 @@ function Plan({ initialName, account, organizationId }: {
         <Link href="/workspace" className="inline-flex items-center gap-2 text-sm text-[var(--ops-link)]"><ArrowLeft size={16}/> Clients</Link>
         <header className="flex flex-wrap items-center justify-between gap-3">
             <div><h1 className="text-3xl font-bold tracking-tight">Campaign activation</h1>
-            <p className={muted}>Owner preview · {account ? 'Scope, setup and scheduled content from SEO Ops and Basecamp' : 'Sample scope'} · Scope edits reset on reload</p></div>
+            <p className={muted}>Owner preview · {account ? 'Scope, setup and scheduled content from SEO Ops and Basecamp' : 'Sample scope'} · Scope changes reset on reload. Reviewed guidance is saved for linked clients outside preview.</p></div>
             <button className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
                 disabled={!name.trim() || !valid} onClick={() => setReview(!review)}>
                 {review ? 'Edit intake' : 'Review campaign'} <ArrowRight size={16}/>

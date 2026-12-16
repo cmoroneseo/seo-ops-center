@@ -68,15 +68,15 @@ export function BrandIntelligence({client, onChange}: {client:string; onChange:(
     const parsed = proposal.safeParse({kind,source,label,value,effective});
     const candidates = suggestions(text,kind);
     return <details className="rounded-xl border bg-card p-5 text-sm">
-        <summary className="cursor-pointer font-semibold">Brand Intelligence · {approved.length} in use · {entries.filter(row=>row.status==='Pending').length} pending</summary>
+        <summary className="cursor-pointer font-semibold">Brand and voice guidance · {approved.length} in use · {entries.filter(row=>row.status==='Pending').length} pending</summary>
         {error && <p role="alert" className="my-3">{error}</p>}
         {profile && <fieldset disabled={busy} className="mt-4 min-w-0 space-y-4">
-            <p className="text-muted-foreground">{profile.preview ? 'Preview decisions reset on reload.' : 'Reviewed changes save to this client.'} Pending replacements hold the same label out of the brief.</p>
+            <p className="text-muted-foreground">{profile.preview ? 'Preview decisions reset on reload.' : 'Reviewed changes save to this client.'} When a replacement is awaiting review, we temporarily leave that guidance out.</p>
             <div className="flex flex-wrap gap-2">{(['Fact','Voice','Customer insight'] as const).map(tab=>
                 <button key={tab} aria-pressed={tab===kind} className={button+' aria-pressed:bg-primary aria-pressed:text-primary-foreground'}
                     onClick={()=>{setKind(tab); setText(''); setValue(''); setLabel(''); setSource(''); setPermission(false);}}>{tab}</button>)}</div>
             {!feedback && <button className={button} onClick={()=>submit({action:'website'})}>Read client homepage</button>}
-            {feedback && <label className="block"><input type="checkbox" checked={permission} onChange={e=>setPermission(e.target.checked)}/> I have permission to analyze these de-identified first-party excerpts.</label>}
+            {feedback && <label className="block"><input type="checkbox" checked={permission} onChange={e=>setPermission(e.target.checked)}/> I have permission to use this customer feedback, with names removed.</label>}
             <label className="block">Source name or URL<input className={field} value={source} maxLength={350} onChange={e=>setSource(e.target.value)}/></label>
             <label className="block">{feedback ? 'Authorized feedback, one excerpt per line' : 'Discovery notes or writing sample'}
                 <textarea className={field} disabled={feedback && !permission} maxLength={30000} rows={3} value={text} onChange={e=>setText(e.target.value)}/></label>
@@ -98,7 +98,7 @@ export function BrandIntelligence({client, onChange}: {client:string; onChange:(
                         <button className={button} onClick={()=>submit({action:'reject',id:row.id})}>Reject</button>
                     </>}
                     {row.status==='Approved' && <button className={button} onClick={()=>{setLabel(row.label);setValue(row.value);setSource('');setEffective(today());}}>Propose update</button>}
-                    <button className={button} onClick={()=>{if(window.confirm('Remove all entries from this source, including review history?')) void submit({action:'remove',id:row.id});}}>Remove source</button>
+                    <button className={button} onClick={()=>{if(window.confirm('Remove this entry and its review history?')) void submit({action:'remove',id:row.id});}}>Remove entry</button>
                 </div>
             </article>)}
         </fieldset>}

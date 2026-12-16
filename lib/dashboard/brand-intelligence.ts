@@ -30,7 +30,7 @@ export function applyChange(entries: Entry[], input: Change, reviewer: string, n
     }
     const item = entries.find(row => row.id === input.id);
     if (!item) throw Error('Missing proposal');
-    if (input.action === 'remove') return entries.filter(row => row.source !== item.source);
+    if (input.action === 'remove') return entries.filter(row => row.id !== input.id);
     if (item.status !== 'Pending') throw Error('Already reviewed');
     if (input.action === 'approve' && item.effective > now.slice(0,10)) throw Error('Future date');
     return entries.map(row => {
@@ -41,10 +41,20 @@ export function applyChange(entries: Entry[], input: Change, reviewer: string, n
     });
 }
 
-export function guidance(entries: Entry[]) {
+export type ApprovedGuidance = {
+    revision: number;
+    entries: (Pick<Entry, 'id' | 'kind' | 'label' | 'value' | 'source' | 'effective'> & { status: 'Approved' })[];
+};
+
+export function approvedEntries(entries: Entry[]): ApprovedGuidance['entries'] {
     const pending = new Set(entries.filter(row => row.status === 'Pending').map(key));
     return entries.filter(row => row.status === 'Approved' && !pending.has(key(row)))
-        .map(row => (row.kind === 'Customer insight' ? 'Audience theme only' : row.kind) +
+        .map(({ id, kind, label, value, source, effective }) =>
+            ({ id, kind, label, value, source, effective, status: 'Approved' }));
+}
+
+export function guidance(entries: Entry[]) {
+    return approvedEntries(entries).map(row => (row.kind === 'Customer insight' ? 'What customers care about' : row.kind) +
             ' · ' + row.label + ' — ' + row.value + ' (' + row.source + ')');
 }
 
