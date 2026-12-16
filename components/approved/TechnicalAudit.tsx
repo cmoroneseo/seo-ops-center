@@ -17,12 +17,12 @@ export function crawlProgressLabel(run: Pick<SiteCrawlRun, 'processedCount'>): s
 
 type EmptyProps = {
     inventory: SiteInventoryPayload;
-    canRun: boolean;
+    startError?: string;
     action?: ReactNode;
 };
 
 /** Shown until the client's first crawl finishes. */
-export function AuditEmptyState({ inventory, canRun, action }: EmptyProps) {
+export function AuditEmptyState({ inventory, startError, action }: EmptyProps) {
     const active = inventory.activeRun;
     const last = inventory.previousRuns[0];
     const failed = !active && last?.status === 'failed' ? last : undefined;
@@ -43,13 +43,18 @@ export function AuditEmptyState({ inventory, canRun, action }: EmptyProps) {
                             {crawlFailureMessage(failed)}
                         </p>
                     )}
+                    {startError && (
+                        <p className="foot" role="alert">
+                            {startError}
+                        </p>
+                    )}
                     <p className="foot">
                         A crawl checks up to 200 pages of this website for technical issues such as broken
                         pages, missing titles, and pages search engines are told not to list.
                     </p>
                 </>
             )}
-            {canRun && action}
+            {!active && action}
         </article>
     );
 }
@@ -75,5 +80,49 @@ export function AuditScore({
                       : 'Latest retained crawl'}
             </p>
         </>
+    );
+}
+
+export function AuditRunButton({
+    again,
+    disabled,
+    onClick,
+}: {
+    again: boolean;
+    disabled: boolean;
+    onClick: () => void;
+}) {
+    return (
+        <button type="button" className="action primary" disabled={disabled} onClick={onClick}>
+            {again ? 'Run crawl again' : 'Run crawl'}
+        </button>
+    );
+}
+
+/** Status line above finished results: a re-crawl in progress, a failed re-crawl, or a start error. */
+export function AuditCrawlStatus({
+    inventory,
+    startError,
+    action,
+}: {
+    inventory: SiteInventoryPayload;
+    startError?: string;
+    action?: ReactNode;
+}) {
+    const active = inventory.activeRun;
+    const last = inventory.previousRuns[0];
+    const failed = !active && last?.status === 'failed' ? last : undefined;
+    if (!active && !failed && !startError && !action) return null;
+    return (
+        <div className="auditCrawl">
+            {active && <p role="status">{crawlProgressLabel(active)} The results below are from the last finished crawl.</p>}
+            {failed && (
+                <p role="alert">
+                    {crawlFailureMessage(failed)} The results below are from the last finished crawl.
+                </p>
+            )}
+            {startError && <p role="alert">{startError}</p>}
+            {action && <span className="push">{action}</span>}
+        </div>
     );
 }

@@ -182,3 +182,100 @@ test('audit shows Latest retained crawl for a complete completed crawl', async (
     assert.match(container.textContent ?? '', /Latest retained crawl/);
     await unmount();
 });
+
+async function click(target: HTMLButtonElement | undefined) {
+    assert.ok(target, 'button exists');
+    await act(async () => {
+        target!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    });
+    await settle();
+}
+
+const startCalls = () => calls.filter((c) => c.url === '/api/site-crawl/runs' && c.method === 'POST');
+
+test('Run crawl on the empty audit starts the existing crawl with the 200-page default', async () => {
+    await mount(inventory());
+    const runButton = button('Run crawl');
+    assert.ok(runButton, 'Run crawl button');
+    assert.equal(runButton!.disabled, false);
+    inventoryQueue = [inventory({ activeRun: run({ status: 'queued', processedCount: 0 }), previousRuns: [run({ status: 'queued' })] })];
+    await click(runButton);
+    assert.equal(startCalls().length, 1);
+    assert.deepEqual(startCalls()[0].body, { clientId: 'client-1', urlLimit: 200 });
+    assert.match(container.textContent ?? '', /Crawling… 0 pages checked/);
+    assert.equal(button('Run crawl'), undefined, 'no second start while a crawl is active');
+    await unmount();
+});
+
+test('a running first crawl shows progress and refreshes the audit when it finishes', async () => {
+    const running = run({ status: 'running', processedCount: 12, discoveredCount: 30 });
+    await mount(inventory({ activeRun: running, previousRuns: [running] }));
+    assert.match(container.textContent ?? '', /Crawling… 12 pages checked/);
+    assert.doesNotMatch(container.textContent ?? '', /Provisional score/);
+    assert.equal(button('Run crawl'), undefined);
+    const readsBefore = calls.filter((c) => c.url.startsWith('/api/site-inventory')).length;
+    inventoryQueue = [inventory({
+        latestCompletedRun: run(),
+        previousRuns: [run()],
+        health: { score: 88, provisional: false, categories, limitations: [] },
+    })];
+    await act(async () => { await new Promise((r) => setTimeout(r, 4_300)); });
+    await settle();
+    assert.ok(calls.filter((c) => c.url.startsWith('/api/site-inventory')).length > readsBefore, 'polled while running');
+    const text = container.textContent ?? '';
+    assert.match(text, /Latest retained crawl/);
+    assert.doesNotMatch(text, /Crawling…/);
+    assert.ok(container.querySelector('.gauge'));
+    const again = button('Run crawl again');
+    assert.ok(again, 'Run crawl again after results');
+    assert.equal(again!.disabled, false);
+    await unmount();
+});
+
+test('a re-crawl in progress keeps the last results and disables the button', async () => {
+    const running = run({ id: 'run-2', status: 'running', processedCount: 5 });
+    await mount(inventory({
+        activeRun: running,
+        latestCompletedRun: run(),
+        previousRuns: [running, run()],
+        health: { score: 88, provisional: false, categories, limitations: [] },
+    }));
+    assert.match(container.textContent ?? '', /Crawling… 5 pages checked/);
+    assert.ok(container.querySelector('.gauge'));
+    assert.equal(button('Run crawl again')?.disabled, true);
+    await unmount();
+});
+
+test('a failed first crawl explains the robots.txt problem and offers Run crawl', async () => {
+    const failed = run({ status: 'failed', errorSummary: 'Unable to verify robots.txt safely' });
+    await mount(inventory({ previousRuns: [failed] }));
+    const text = container.textContent ?? '';
+    assert.match(text, /The last crawl didn't finish/);
+    assert.match(text, /couldn't read the website's robots\.txt file/);
+    assert.doesNotMatch(text, /Unable to verify robots\.txt safely/);
+    assert.doesNotMatch(text, /Provisional score/);
+    assert.ok(button('Run crawl'));
+    await unmount();
+});
+
+test('a failed re-crawl shows the failure above the last finished results', async () => {
+    const failed = run({ id: 'run-2', status: 'failed', errorSummary: 'Unable to verify robots.txt safely' });
+    await mount(inventory({
+        latestCompletedRun: run(),
+        previousRuns: [failed, run()],
+        health: { score: 88, provisional: false, categories, limitations: [] },
+    }));
+    assert.match(container.textContent ?? '', /couldn't read the website's robots\.txt file/);
+    assert.ok(container.querySelector('.gauge'));
+    await unmount();
+});
+
+test('a refused start shows the plain error from the server', async () => {
+    await mount(inventory());
+    startResponse = () => json({ error: 'Add a client website or select a primary GSC property before starting a crawl' }, 400);
+    await click(button('Run crawl'));
+    assert.match(container.textContent ?? '', /Add a client website or select a primary GSC property before starting a crawl/);
+    assert.equal(button('Run crawl')?.disabled, false);
+    startResponse = () => json({ run: run({ status: 'queued' }) });
+    await unmount();
+});
