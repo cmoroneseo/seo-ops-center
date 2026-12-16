@@ -1,12 +1,11 @@
 import {
-    BACKFILL_QUEUE_FAILURE_NOTICE, backfillWorkRemains, nextBackfillQueueMessage, shouldContinueBackfill,
+    BACKFILL_BUDGET_MS, BACKFILL_QUEUE_FAILURE_NOTICE, backfillWorkRemains, nextBackfillQueueMessage, shouldContinueBackfill,
 } from './backfill';
 import { enqueueGscBackfillContinuation } from './backfill-queue';
 import {
     enqueueConnectedGscJobs, finishGscBackfillLock, listGscV2BackfillProgress, recordGscBackfillProgress,
-    runGscV2BackfillWorker, type GscBackfillWorkerResult,
+    repairPendingEmptyDays, runGscV2BackfillWorker, type GscBackfillWorkerResult,
 } from '@/lib/supabase/gsc-background';
-
 export function backfillLockStatus(result: GscBackfillWorkerResult): 'completed' | 'partial' | 'failed' {
     if (result.quotaPaused || (result.failed > 0 && result.imported > 0)) return 'partial';
     if (result.failed > 0) return 'failed';
@@ -25,6 +24,8 @@ export function backfillClientSummary(progress: Awaited<ReturnType<typeof listGs
 
 export async function runBackfillBatch(chain: number) {
     const started = Date.now();
+    // Before enqueueing: enqueue wakes idle daily jobs, and those belong to the daily run.
+    await repairPendingEmptyDays(BACKFILL_BUDGET_MS);
     await enqueueConnectedGscJobs();
     const result = await runGscV2BackfillWorker();
     const progress = await listGscV2BackfillProgress();
