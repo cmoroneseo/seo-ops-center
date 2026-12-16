@@ -6,9 +6,11 @@ import Link from 'next/link';
 export type Account = {
     id: string; name: string; domain: string | null; project: string | null; launch_date: string | null;
     seo_hours: number | null; blogs_due_per_month: number | null;
+    /** Content deliverables per 'YYYY-MM' month; null when they could not be read. */
+    scheduled: Record<string, number> | null;
 };
 type Project = { id: number; name: string };
-type Todo = { id: number; title: string; completed: boolean };
+export type Todo = { id: number; title: string; completed: boolean };
 type Position = { query: string; position: number };
 
 async function read<T>(url: string, signal: AbortSignal): Promise<T> {
@@ -17,9 +19,10 @@ async function read<T>(url: string, signal: AbortSignal): Promise<T> {
     return response.json();
 }
 
-export function Sources({ account, organizationId, name, onTopic, onQuantity }: {
+export function Sources({ account, organizationId, name, onTopic, onQuantity, onSetup }: {
     account?: Account; organizationId: string; name: string;
     onTopic: (value: string) => void; onQuantity: (value: string) => void;
+    onSetup: (todos: Todo[] | null) => void;
 }) {
     const [projects, setProjects] = useState<Project[]>([]);
     const [project, setProject] = useState(account?.project || '');
@@ -37,11 +40,16 @@ export function Sources({ account, organizationId, name, onTopic, onQuantity }: 
             const match = projects.find(p => String(p.id) === account?.project);
             if (account?.project) {
                 setStatus(match ? 'Linked · ' + match.name : 'Linked project unavailable. Check access.');
+                if (!match) onSetup(null);
                 return;
             }
             const candidates = projects.filter(p => name.trim() && p.name.toLowerCase().startsWith(name.trim().toLowerCase() + ' '));
             setStatus(candidates.length === 1 ? 'Suggested project · ' + candidates[0].name : 'Choose a project for read-only review.');
-        }).catch(() => { if (!signal.aborted) setStatus('Basecamp unavailable. Check the connection.'); });
+        }).catch(() => {
+            if (signal.aborted) return;
+            setStatus('Basecamp unavailable. Check the connection.');
+            if (account?.project) onSetup(null);
+        });
         if (account) {
             read<{connected:boolean; positions:Position[]}>('/api/topical-map/keyword-positions?clientId=' + encodeURIComponent(account.id), signal)
                 .then(data => {
@@ -54,7 +62,7 @@ export function Sources({ account, organizationId, name, onTopic, onQuantity }: 
                 }).catch(() => { if (!signal.aborted) setResearch('Search Console unavailable. Retry by refreshing.'); });
         }
         return () => controller.abort();
-    }, [account, name, org]);
+    }, [account, name, org, onSetup]);
     return <section className="grid gap-5 rounded-xl border bg-card p-5 text-sm md:grid-cols-2">
         <div className="min-w-0 space-y-2">
             <h2 className="font-semibold">Basecamp scope</h2>
@@ -64,7 +72,8 @@ export function Sources({ account, organizationId, name, onTopic, onQuantity }: 
                 <option value="">Preview a project</option>
                 {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>}
-            {projects.some(p=>String(p.id)===project) && <Lists key={project} query={org + '&projectId=' + encodeURIComponent(project)} onQuantity={onQuantity}/>}
+            {projects.some(p=>String(p.id)===project) && <Lists key={project} query={org + '&projectId=' + encodeURIComponent(project)} onQuantity={onQuantity}
+                onSetup={project === account?.project ? onSetup : undefined}/>}
             {account && <Link className="inline-block text-[var(--ops-link)]" href={'/workspace/'+account.id+'?tab=integrations&setup=basecamp'}>Review project connection →</Link>}
         </div>
         <div className="space-y-2">
@@ -77,7 +86,7 @@ export function Sources({ account, organizationId, name, onTopic, onQuantity }: 
     </section>;
 }
 
-function Lists({query, onQuantity}: {query:string; onQuantity:(value:string)=>void}) {
+function Lists({query, onQuantity, onSetup}: {query:string; onQuantity:(value:string)=>void; onSetup?:(todos:Todo[]|null)=>void}) {
     const [groups, setGroups] = useState<{title:string; todos:Todo[]}[]>([]);
     const [notice, setNotice] = useState('Reading scope and setup…');
     useEffect(() => {
@@ -93,11 +102,16 @@ function Lists({query, onQuantity}: {query:string; onQuantity:(value:string)=>vo
             }));
             if (signal.aborted) return;
             setGroups(result);
+            onSetup?.(result.find(group => /^set up seo campaign$/i.test(group.title.trim()))?.todos ?? []);
             setNotice(result.length < 2 ? 'Check for missing scope or setup lists.' : '');
         }
-        load().catch(()=>{if (!signal.aborted) setNotice('Could not verify lists. Check Basecamp access.');});
+        load().catch(()=>{
+            if (signal.aborted) return;
+            setNotice('Could not verify lists. Check Basecamp access.');
+            onSetup?.(null);
+        });
         return ()=>controller.abort();
-    }, [query]);
+    }, [query, onSetup]);
     return <>{notice && <p role="status">{notice}</p>}{groups.map(group=><details key={group.title} className="rounded-lg border p-3">
         <summary className="cursor-pointer font-medium">{group.title} · {group.todos.length} returned</summary>
         {!group.todos.length && <p>Verify list availability in Basecamp.</p>}

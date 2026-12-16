@@ -220,6 +220,53 @@ export function exactAccount(accounts: { id: string; name: string }[] | null | u
   return matches.length === 1 ? matches[0].id : '';
 }
 
+/** Campaign activation setup checks, each read from its Basecamp "Set up SEO campaign" to-do. */
+export const ACTIVATION_SETUP = [
+  ['Confirm cookie tracking', 'Set Up Empire Cookies'],
+  ['Research keywords', 'Perform keyword research'],
+  ['Benchmark organic traffic and leads', 'Benchmark current SEO & Website analytics (if possible)'],
+  ['Prepare the roadmap and recommendations', 'Create SEO Roadmap & Recommendations List'],
+  ['Add the project to the SEO platform', 'Add Project to SEO platform'],
+  ['Add keywords to position tracking', 'Add keywords to Position tracking'],
+  ['Connect Analytics and Search Console', 'Connect Google Analytics and Search Console to website'],
+  ['Connect reporting to the client portal', 'Connect Search Console and Analytics to Client Portal'],
+  ['Review campaign launch', 'Campaign Launch'],
+] as const;
+
+const todoKey = (title: string) => title.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/&/g, ' and ')
+  .replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Setup checks from Basecamp to-dos. `done` is null when the matching to-do is missing. */
+export function activationSetup(todos: readonly { title: string; completed: boolean }[] | null | undefined):
+  { label: string; done: boolean | null }[] {
+  const done = new Map<string, boolean>();
+  for (const todo of todos ?? []) done.set(todoKey(todo.title), done.get(todoKey(todo.title)) || todo.completed);
+  return ACTIVATION_SETUP.map(([label, todo]) => ({ label, done: done.get(todoKey(todo)) ?? null }));
+}
+
+export type ConnectionState = 'connected' | 'error' | 'missing';
+
+/** Whether a client's GA4 or GSC connection can feed reporting. */
+export function connectionState(
+  integrations: readonly { service: string; syncStatus: string; needsPropertySetup?: boolean; connectionHealth?: string }[],
+  service: 'ga4' | 'gsc',
+): ConnectionState {
+  const row = integrations.find(item => item.service === service);
+  if (!row || row.syncStatus === 'disconnected' || row.syncStatus === 'pending_setup' || row.needsPropertySetup) return 'missing';
+  return row.syncStatus === 'error' || row.connectionHealth ? 'error' : 'connected';
+}
+
+/** Content deliverables per client and 'YYYY-MM' month. */
+export function contentByMonth(rows: readonly { client_id: string; month: string | null }[]): Record<string, Record<string, number>> {
+  const counts: Record<string, Record<string, number>> = {};
+  for (const { client_id, month } of rows) {
+    if (!month) continue;
+    const client = counts[client_id] ??= {};
+    client[month] = (client[month] ?? 0) + 1;
+  }
+  return counts;
+}
+
 export type FulfillmentStatus = 'Fulfilled' | 'On Pace' | 'At Risk' | 'Behind' | 'Overdue';
 
 export interface FulfillmentInput {

@@ -25,6 +25,10 @@ import {
   proratedQuantity,
   activationDue,
   exactAccount,
+  ACTIVATION_SETUP,
+  activationSetup,
+  connectionState,
+  contentByMonth,
   fulfillmentStatus,
 } from './seo-ops-logic.ts';
 
@@ -181,4 +185,49 @@ test('exactAccount: preselects only a single exact name match, ignoring case and
   assert.equal(exactAccount([total], ''), '');
   assert.equal(exactAccount([total], '   '), '');
   assert.equal(exactAccount(null, 'Total Comfort'), '');
+});
+
+test('activationSetup: reads each check from its Basecamp to-do, ignoring case, punctuation and notes', () => {
+  const checks = activationSetup([
+    { title: 'set up empire cookies', completed: true },
+    { title: 'Benchmark current SEO and website analytics', completed: true },
+    { title: 'Perform keyword research', completed: false },
+    { title: 'Campaign Launch ', completed: false },
+    { title: 'Campaign launch', completed: true },
+    { title: 'Unrelated to-do', completed: true },
+  ]);
+  assert.equal(checks.length, ACTIVATION_SETUP.length);
+  const done = Object.fromEntries(checks.map(check => [check.label, check.done]));
+  assert.equal(done['Confirm cookie tracking'], true);
+  assert.equal(done['Benchmark organic traffic and leads'], true);
+  assert.equal(done['Research keywords'], false);
+  assert.equal(done['Review campaign launch'], true);
+  assert.equal(done['Add the project to the SEO platform'], null);
+});
+
+test('activationSetup: every check is missing when there is no linked list', () => {
+  assert.ok(activationSetup(null).every(check => check.done === null));
+  assert.ok(activationSetup([]).every(check => check.done === null));
+});
+
+test('connectionState: connected, needs attention or not connected', () => {
+  assert.equal(connectionState([], 'ga4'), 'missing');
+  assert.equal(connectionState([{ service: 'gsc', syncStatus: 'active' }], 'ga4'), 'missing');
+  assert.equal(connectionState([{ service: 'gsc', syncStatus: 'active' }], 'gsc'), 'connected');
+  assert.equal(connectionState([{ service: 'gsc', syncStatus: 'error' }], 'gsc'), 'error');
+  assert.equal(connectionState([{ service: 'ga4', syncStatus: 'active', connectionHealth: 'reconnect_analytics' }], 'ga4'), 'error');
+  assert.equal(connectionState([{ service: 'ga4', syncStatus: 'active', needsPropertySetup: true }], 'ga4'), 'missing');
+  assert.equal(connectionState([{ service: 'ga4', syncStatus: 'pending_setup' }], 'ga4'), 'missing');
+  assert.equal(connectionState([{ service: 'ga4', syncStatus: 'disconnected' }], 'ga4'), 'missing');
+});
+
+test('contentByMonth: counts content deliverables per client and month', () => {
+  assert.deepEqual(contentByMonth([
+    { client_id: 'a', month: '2026-12' },
+    { client_id: 'a', month: '2026-12' },
+    { client_id: 'a', month: '2027-01' },
+    { client_id: 'b', month: '2026-12' },
+    { client_id: 'b', month: null },
+  ]), { a: { '2026-12': 2, '2027-01': 1 }, b: { '2026-12': 1 } });
+  assert.deepEqual(contentByMonth([]), {});
 });
