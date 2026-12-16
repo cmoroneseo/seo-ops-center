@@ -25,7 +25,7 @@ export default async function Page({ searchParams }: {
         db.from('clients')
             .select('id,name,domain,launch_date,seo_hours,blogs_due_per_month,project:custom_fields->>basecamp_project_id')
             .eq('organization_id', owner.organizationId).order('name'),
-        db.from('deliverables').select('client_id,month')
+        db.from('deliverables').select('client_id,month,title,generated_by')
             .eq('organization_id', owner.organizationId).eq('type', 'Content').gte('month', fromMonth),
     ]);
     const scheduled = content.error ? null : contentByMonth(content.data);

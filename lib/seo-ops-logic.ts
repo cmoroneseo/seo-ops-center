@@ -256,11 +256,22 @@ export function connectionState(
   return row.syncStatus === 'error' || row.connectionHealth ? 'error' : 'connected';
 }
 
-/** Content deliverables per client and 'YYYY-MM' month. */
-export function contentByMonth(rows: readonly { client_id: string; month: string | null }[]): Record<string, Record<string, number>> {
+const PLACEHOLDER_TITLE = / \d+ of \d+ — (January|February|March|April|May|June|July|August|September|October|November|December) \d{4}$/;
+
+/**
+ * An empty slot the daily job created for a monthly content commitment. It is marked
+ * generated_by 'cron' and keeps the job's title, "<commitment> 2 of 4 — December 2026",
+ * until someone gives the piece a real topic.
+ */
+export function isContentPlaceholder(row: { title: string | null; generated_by: string | null }): boolean {
+  return row.generated_by === 'cron' && PLACEHOLDER_TITLE.test(row.title ?? '');
+}
+
+/** Scheduled content pieces per client and 'YYYY-MM' month. Empty placeholder slots are not scheduled. */
+export function contentByMonth(rows: readonly { client_id: string; month: string | null; title: string | null; generated_by: string | null }[]): Record<string, Record<string, number>> {
   const counts: Record<string, Record<string, number>> = {};
-  for (const { client_id, month } of rows) {
-    if (!month) continue;
+  for (const { client_id, month, title, generated_by } of rows) {
+    if (!month || isContentPlaceholder({ title, generated_by })) continue;
     const client = counts[client_id] ??= {};
     client[month] = (client[month] ?? 0) + 1;
   }
