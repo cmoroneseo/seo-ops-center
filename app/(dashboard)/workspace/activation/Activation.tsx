@@ -60,6 +60,12 @@ function Plan({ initialName, account, organizationId }: {
     const [researchLoaded, setResearchLoaded] = useState(false);
     const researchSettled = useCallback(() => setResearchLoaded(true), []);
     const [copied, setCopied] = useState('');
+    // Clear the loaded flag in this render, before the effect refreshes approved guidance.
+    const [guidanceSeen, setGuidanceSeen] = useState(guidance);
+    if (guidanceSeen !== guidance) {
+        setGuidanceSeen(guidance);
+        setGuidanceLoaded(false);
+    }
     useEffect(() => {
         // Reload whenever the guidance panel changes so the draft uses the latest approved entries.
         if (!account) return;
@@ -145,7 +151,8 @@ function Plan({ initialName, account, organizationId }: {
                 {review && <section className={card}>
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-lg font-semibold">Campaign draft</h2>
-                        <button className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted"
+                        <button className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50"
+                            disabled={loading}
                             onClick={async()=>{try {await navigator.clipboard.writeText(draft.summary); setCopied('Copied');} catch {setCopied('Select the draft text to copy manually.');}}}>
                             <Copy size={15}/> Copy draft</button>
                     </div>
