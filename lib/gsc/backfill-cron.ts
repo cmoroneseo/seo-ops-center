@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { backfillWorkRemains } from './backfill';
 import { backfillClientSummary, continueBackfill, runBackfillBatch } from './backfill-session';
+import { repairPendingEmptyDays } from '@/lib/supabase/gsc-background';
 import { gscAiBackfillEnabled, gscHistoryV2BackfillEnabled } from './flags';
 import { cronAuthorized } from '@/lib/security/cron-auth';
 import { GSC_AI_BACKFILL_MIN_MONTH_MS, runGscAiBackfill } from '@/lib/supabase/gsc-ai-backfill';
@@ -17,7 +18,10 @@ const defaultDeps = {
     openGscBackfillLock, runBackfillBatch, continueBackfill,
 };
 
-export function createGscBackfillHandler(maxDuration: number, deps: typeof defaultDeps = defaultDeps) {
+export function createGscBackfillHandler(
+    maxDuration: number,
+    deps: typeof defaultDeps & { repairPendingEmptyDays?: typeof repairPendingEmptyDays } = { ...defaultDeps, repairPendingEmptyDays },
+) {
     return async function GET(req: Request) {
         const started = Date.now();
         if (!deps.cronAuthorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -46,6 +50,8 @@ export function createGscBackfillHandler(maxDuration: number, deps: typeof defau
         try {
             await deps.closeStaleGscBackfillLocks();
             if (await deps.gscBackfillLockIsHeld()) return respond({ skipped: true, reason: 'already_running' });
+            // Before enqueueing: enqueue wakes idle daily jobs, and those belong to the daily run.
+            await deps.repairPendingEmptyDays?.(maxDuration * 1_000 - CRON_MARGIN_MS - (Date.now() - started));
             await deps.enqueueConnectedGscJobs();
             const queued = await deps.listGscV2BackfillProgress();
             if (!backfillWorkRemains(queued, Date.now())) {

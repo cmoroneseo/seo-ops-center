@@ -2,7 +2,8 @@ import { createAdminClient } from './admin';
 import { getGoogleAccessToken, GoogleAuthError } from '@/lib/sync/token';
 import { fetchGscDay, gbpLandingUrlsFromCustomFields, GSC_HISTORY_FACT_LIMIT } from '@/lib/gsc/history';
 import {
-    backgroundHistoryDates, backgroundWindowLength, planBackgroundDays, planOlderFinalDay, planV2Backfill, retryDelaySeconds,
+    backgroundHistoryDates, backgroundWindowLength, planBackgroundDays, planEmptyFinalDays, planOlderFinalDay, planV2Backfill,
+    retryDelaySeconds, EMPTY_REPULL_DONE, type EmptyCheckDay,
     BACKGROUND_DAYS_PER_CLAIM, V2_BACKFILL_HISTORY_DAYS, V2_DAY_BUDGET_MS, V2_REQUEST_GAP_MS,
 } from '@/lib/gsc/background';
 import {
@@ -77,22 +78,48 @@ async function landingUrlsFor(admin: ReturnType<typeof createAdminClient>, organ
 
 const dailyWorkerDeps = { createAdminClient, getGoogleAccessToken, fetchGscDay, refreshClientLiveUrls, createGscAiRangeFetcher };
 
+/**
+ * A stored day has facts when it has a property-grain row. Every day with facts
+ * has that row, and the property-day index makes the lookup an index scan.
+ */
+async function loadFactState(
+    admin: ReturnType<typeof createAdminClient>,
+    days: { id: string; data_date: string }[],
+): Promise<Map<string, boolean>> {
+    const state = new Map(days.map(day => [day.data_date, false]));
+    const byId = new Map(days.map(day => [day.id, day.data_date]));
+    const ids = [...byId.keys()];
+    for (let offset = 0; offset < ids.length; offset += 200) {
+        const chunk = ids.slice(offset, offset + 200);
+        const { data, error } = await admin.from('gsc_history_facts').select('day_id').eq('grain', 'property').in('day_id', chunk);
+        if (error) throw new Error('Unable to read coverage');
+        for (const row of data ?? []) {
+            const date = byId.get(row.day_id);
+            if (date) state.set(date, true);
+        }
+    }
+    return state;
+}
+
 const AI_SYNC_BUDGET_MS = 10_000;
 
 /** Leased batches survive request cancellation, crashes, retries, and overlapping workers. */
 export async function runGscSyncWorker(
-    options: { clientId?: string; budgetMs?: number } = {},
+    options: { clientId?: string; budgetMs?: number; skipAi?: boolean } = {},
     deps = dailyWorkerDeps,
 ) {
     const deadline = Date.now() + (options.budgetMs ?? 240000);
     const admin = deps.createAdminClient();
-    const aiEnabled = !options.clientId && gscAiSearchEnabled();
+    const aiEnabled = !options.clientId && !options.skipAi && gscAiSearchEnabled();
     const aiAttempted = new Set<string>();
     let aiQuotaPaused = false;
     let imported = 0;
     let failed = 0;
     let olderRecheckAttempted = false;
+    let quotaPaused = false;
+    const weeklyEmptyAttempted = new Set<string>();
     while (Date.now() + 20000 < deadline) {
+        if (quotaPaused) break;
         const { data, error } = await admin.rpc('claim_gsc_sync', { p_client_id: options.clientId ?? null });
         if (error) throw new Error('Unable to claim search performance work');
         const row = (data as JobRow[] | null)?.[0];
@@ -102,6 +129,8 @@ export async function runGscSyncWorker(
         let delay = 0;
         let succeeded = false;
         let aiToken: string | null = null;
+        let nextCursor: string | null | undefined;
+        let quotaDelay: number | null = null;
         try {
             const now = new Date();
             const dates = backgroundHistoryDates(now, backgroundWindowLength());
@@ -109,13 +138,14 @@ export async function runGscSyncWorker(
             const auth = await deps.getGoogleAccessToken(job.clientId, 'gsc');
             if (!auth || auth.creds.site_url !== job.property) throw new Error('Connection changed');
             const { data: days, error: coverageError } = await admin.from('gsc_history_days')
-                .select('data_date,imported_at,is_incomplete').eq('organization_id', job.organizationId)
+                .select('id,data_date,imported_at,is_incomplete').eq('organization_id', job.organizationId)
                 .eq('client_id', job.clientId).eq('property', job.property).eq('search_type', 'web')
                 .gte('data_date', dates.at(-1)!).lte('data_date', dates[0]);
             if (coverageError) throw new Error('Unable to read coverage');
             const selected = planBackgroundDays(dates, days ?? [], now);
             const sharedSignal = v2 ? null : AbortSignal.timeout(Math.max(1, Math.min(60000, deadline - Date.now() - 2000)));
             const coverage = new Map((days ?? []).map(day => [day.data_date, day]));
+            const factState = await loadFactState(admin, days ?? []);
             const gbpLandingUrls = v2 ? await landingUrlsFor(admin, job.organizationId, job.clientId) : [];
             const importDay = async (date: string, signal: AbortSignal, minIntervalMs: number) => {
                 const day = await deps.fetchGscDay(job.property, auth.token, date, {
@@ -127,7 +157,8 @@ export async function runGscSyncWorker(
                     p_query_limited: day.queryLimited, p_facts: day.facts, p_is_incomplete: day.isIncomplete,
                 });
                 if (saveError || saved !== true) throw new Error('Snapshot was not saved');
-                coverage.set(date, { data_date: date, imported_at: new Date().toISOString(), is_incomplete: day.isIncomplete });
+                coverage.set(date, { ...(coverage.get(date) ?? { id: '' }), data_date: date, imported_at: new Date().toISOString(), is_incomplete: day.isIncomplete });
+                factState.set(date, day.facts.length > 0);
                 imported += 1;
             };
             const daySignal = () => AbortSignal.timeout(Math.max(1, Math.min(60000, deadline - Date.now() - 2000)));
@@ -143,8 +174,53 @@ export async function runGscSyncWorker(
                     .eq('service', 'gsc').eq('credentials->>site_url', job.property);
                 if (connectionError) throw new Error('Unable to update connection health');
             }
+            remaining = planBackgroundDays(dates, [...coverage.values()], now, 1).length > 0;
+            const emptyDays: EmptyCheckDay[] = [...coverage.values()].map(day => ({
+                data_date: day.data_date, imported_at: day.imported_at, is_incomplete: day.is_incomplete,
+                has_facts: factState.get(day.data_date) === true,
+            }));
+            const passDone = job.cursorDate === EMPTY_REPULL_DONE;
+            const skipWeekly = passDone && weeklyEmptyAttempted.has(job.id);
+            const emptyPlan = skipWeekly
+                ? { dates: [] as string[], cursor: job.cursorDate, remaining: false, mode: 'weekly' as const }
+                : planEmptyFinalDays(dates, emptyDays, now, job.cursorDate, selected);
+            if (emptyPlan.mode === 'weekly' && emptyPlan.dates.length > 0) weeklyEmptyAttempted.add(job.id);
+            if (emptyPlan.mode === 'pass') nextCursor = emptyPlan.cursor;
+            for (const date of emptyPlan.dates) {
+                if (deadline - Date.now() < V2_DAY_BUDGET_MS) {
+                    if (emptyPlan.mode === 'pass') {
+                        // Leave the cursor before this day so the next claim retries it.
+                        const previous = emptyPlan.dates[emptyPlan.dates.indexOf(date) - 1];
+                        nextCursor = previous ?? job.cursorDate;
+                        emptyPlan.remaining = true;
+                    }
+                    break;
+                }
+                try {
+                    await importDay(date, daySignal(), V2_REQUEST_GAP_MS);
+                } catch (error) {
+                    if (isGscQuotaError(error)) {
+                        quotaPaused = true;
+                        quotaDelay = quotaDelaySeconds(job.attempts);
+                        if (emptyPlan.mode === 'pass') {
+                            const previous = emptyPlan.dates[emptyPlan.dates.indexOf(date) - 1];
+                            nextCursor = previous ?? job.cursorDate;
+                        }
+                        remaining = true;
+                        break;
+                    }
+                    failed += 1;
+                    if (emptyPlan.mode !== 'pass') continue;
+                    // Keep the pass cursor before the failed day so it is retried.
+                    const previous = emptyPlan.dates[emptyPlan.dates.indexOf(date) - 1];
+                    nextCursor = previous ?? job.cursorDate;
+                    emptyPlan.remaining = true;
+                    break;
+                }
+            }
+            if (emptyPlan.remaining) remaining = true;
             const liveBudget = deadline - Date.now() - 2000;
-            if (liveBudget > 3000) {
+            if (liveBudget > 3000 && !quotaPaused) {
                 try {
                     await deps.refreshClientLiveUrls({
                         admin,
@@ -159,8 +235,7 @@ export async function runGscSyncWorker(
                     // History for this claim is already saved. Live URL rows retry on the next daily sync.
                 }
             }
-            remaining = planBackgroundDays(dates, [...coverage.values()], now, 1).length > 0;
-            if (!remaining && selected.length < BACKGROUND_DAYS_PER_CLAIM && !olderRecheckAttempted
+            if (!remaining && !quotaPaused && selected.length < BACKGROUND_DAYS_PER_CLAIM && !olderRecheckAttempted
                 && deadline - Date.now() >= V2_DAY_BUDGET_MS) {
                 const olderDate = planOlderFinalDay(dates, [...coverage.values()], now);
                 if (olderDate) {
@@ -176,22 +251,28 @@ export async function runGscSyncWorker(
             succeeded = true;
             delay = remaining ? 0 : 3600;
             aiToken = auth.token;
-        } catch {
+        } catch (error) {
             // No raw API responses or tokens enter job records or client-visible errors.
             failed += 1;
             remaining = true;
             delay = retryDelaySeconds(job.attempts);
+            if (isGscQuotaError(error)) {
+                quotaPaused = true;
+                delay = quotaDelaySeconds(job.attempts);
+            }
         }
+        if (quotaDelay != null) delay = quotaDelay;
         const { error: finishError } = await admin.from('gsc_sync_jobs').update({
             status: remaining ? 'pending' : 'idle', available_at: new Date(Date.now() + delay * 1000).toISOString(),
             lease_token: null, lease_until: null, updated_at: new Date().toISOString(),
             ...(succeeded ? { attempts: 0 } : {}),
+            ...(nextCursor !== undefined ? { cursor_date: nextCursor } : {}),
         }).eq('id', job.id).eq('lease_token', job.leaseToken);
         if (finishError) throw new Error('Unable to release search performance work');
 
         // Web work and its lease are settled before starting any optional AI work.
         const aiBudget = Math.min(AI_SYNC_BUDGET_MS, deadline - Date.now() - 20_000);
-        if (aiEnabled && aiToken && !aiQuotaPaused && !aiAttempted.has(job.id) && aiBudget >= 3000) {
+        if (aiEnabled && aiToken && !aiQuotaPaused && !quotaPaused && !aiAttempted.has(job.id) && aiBudget >= 3000) {
             const range = dailyGscAiRange(new Date());
             if (!range) continue;
             aiAttempted.add(job.id);
@@ -211,6 +292,26 @@ export async function runGscSyncWorker(
         }
     }
     return { imported, failed };
+}
+
+/** Leave time for the database writes and the queue send. */
+const EMPTY_REPAIR_MIN_BUDGET_MS = 40_000;
+const EMPTY_REPAIR_MAX_BUDGET_MS = 120_000;
+
+/**
+ * Hourly backfill path: continue empty-day re-pulls that the daily sync left pending.
+ * Uses the daily worker, so leases, the per-claim cap, and quota backoff stay the same.
+ * Does nothing when no daily job is pending. Optional AI Search work is left to the daily run.
+ */
+export async function repairPendingEmptyDays(budgetMs: number): Promise<{ imported: number; failed: number } | null> {
+    if (budgetMs < EMPTY_REPAIR_MIN_BUDGET_MS) return null;
+    try {
+        // At most half the backfill budget, so historical backfill keeps its share.
+        return await runGscSyncWorker({ budgetMs: Math.min(budgetMs, EMPTY_REPAIR_MAX_BUDGET_MS), skipAi: true });
+    } catch {
+        console.warn('Empty Search Console day repair will retry on the next run.');
+        return null;
+    }
 }
 
 export interface GscBackfillWorkerResult {
