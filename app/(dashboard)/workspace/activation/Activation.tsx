@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { BrandIntelligence } from '@/components/approved/BrandIntelligence';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock3, Copy, ClipboardCheck } from 'lucide-react';
 import { activationDue, activationSetup, connectionState, exactAccount, type ConnectionState } from '@/lib/seo-ops-logic';
@@ -40,6 +41,7 @@ export function Activation({ initialName, accounts, organizationId }: {
 function Plan({ initialName, account, organizationId }: {
     initialName: string; account?: Account; organizationId: string;
 }) {
+    const [guidance, setGuidance] = useState<string[]>([]);
     const [hours, setHours] = useState(account ? scope(account.seo_hours) : '8');
     const [name, setName] = useState(initialName);
     const [date, setDate] = useState(account?.launch_date || '2026-12-01');
@@ -79,6 +81,7 @@ function Plan({ initialName, account, organizationId }: {
     const brief = [
         client + ' · ' + date,
         'First brief — ' + focus,
+        ...guidance,
         'Strategist • Confirm service area, search intent and conversion goal. Compare existing landing pages before choosing a new page or refresh.',
         'Writer • Answer the main customer question, cite approved service facts, add a relevant internal link and a clear booking action.',
         'Reviewer • Check scope, factual claims, title, H1 and tracking. Record the live URL after approval.',
@@ -88,12 +91,13 @@ function Plan({ initialName, account, organizationId }: {
         <Link href="/workspace" className="inline-flex items-center gap-2 text-sm text-[var(--ops-link)]"><ArrowLeft size={16}/> Clients</Link>
         <header className="flex flex-wrap items-center justify-between gap-3">
             <div><h1 className="text-3xl font-bold tracking-tight">Campaign activation</h1>
-            <p className={muted}>Owner preview · {account ? 'Scope, setup and scheduled content from SEO Ops and Basecamp' : 'Sample scope'} · Edits here are not saved</p></div>
+            <p className={muted}>Owner preview · {account ? 'Scope, setup and scheduled content from SEO Ops and Basecamp' : 'Sample scope'} · Scope changes reset on reload. Reviewed guidance is saved for linked clients outside preview.</p></div>
             <button className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
                 disabled={!name.trim() || !valid} onClick={() => setReview(!review)}>
                 {review ? 'Edit intake' : 'Review campaign'} <ArrowRight size={16}/>
             </button>
         </header>
+        {account && <BrandIntelligence client={account.id} onChange={setGuidance}/>}
         <Sources account={account} organizationId={organizationId} name={initialName}
             onTopic={setTopic} onQuantity={setQuantity} onSetup={setTodos} />
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
@@ -114,6 +118,7 @@ function Plan({ initialName, account, organizationId }: {
                 </section>
                 {review && <section className={card}>
                     <h2 className="text-lg font-semibold">Proposed work plan</h2>
+                    {guidance.map(line => <p key={line} className="my-2 break-words text-sm">{line}</p>)}
                     <p className={muted}>Starts {date} · {hours || 'Unconfirmed'} SEO hours per month</p>
                     {[
                         ['Launch day · Strategist', topic.trim() ? 'Review ' + topic : 'Choose a topic from the existing calendar and verify search intent.'],
