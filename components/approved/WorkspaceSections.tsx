@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, ChevronRight, Printer, Sparkles, FileText, SlidersHorizontal } from 'lucide-react';
 import type { CampaignPlan, ClientProject, Task, SiteInventoryPayload } from '@/lib/types';
@@ -24,6 +24,8 @@ import { Competitors, Visibility, Recommendations } from './Intelligence';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
 import { canEditContent } from '@/lib/content/access';
 import { Studio } from './Studio';
+import { AuditCrawlStatus, AuditEmptyState, AuditRunButton, AuditScore } from './TechnicalAudit';
+import { siteCrawlPollAction } from '@/lib/site-inventory/run-status';
 
 export const sections = [
     'overview',
@@ -100,6 +102,8 @@ export function WorkspaceSections({
     const [requestedCategory, filter] = useState(view === 2 ? (record ?? '') : '');
     const editable = canEditContent(useCurrentMember().role);
     const [present, toggle] = useState(view === 1 && !!presentation);
+    const [starting, setStarting] = useState(false);
+    const [startError, setStartError] = useState('');
     const id = encodeURIComponent(client.id),
         org = client.organizationId;
     const tab = (key: string) => router.push('/workspace/' + id + '?tab=' + key);
@@ -171,6 +175,63 @@ export function WorkspaceSections({
             });
         return () => controller.abort();
     }, [client.id, id, org, view, attempt]);
+    const refreshAudit = useCallback(() => retry((n) => n + 1), []);
+    const activeRun = view === 2 ? data?.inventory?.activeRun : undefined;
+    const activeRunId = activeRun?.id;
+    useEffect(() => {
+        if (!activeRunId) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let stopped = false;
+        let lastKickAt = -Infinity;
+        async function poll() {
+            if (stopped) return;
+            if (!document.hidden) await check().catch(() => undefined);
+            if (!stopped) timer = setTimeout(poll, 4_000);
+        }
+        async function check() {
+            const response = await fetch('/api/site-inventory?clientId=' + id, { cache: 'no-store' }).catch(
+                () => undefined,
+            );
+            const latest = response?.ok ? ((await response.json()) as SiteInventoryPayload) : undefined;
+            if (latest) {
+                set((current) => ({ ...current, inventory: latest }));
+                const now = Date.now();
+                if (siteCrawlPollAction(latest.activeRun, true, now, lastKickAt) === 'kick' && latest.activeRun) {
+                    lastKickAt = now;
+                    // Resume a stalled crawl the same way the Site pages screen does.
+                    void fetch('/api/site-crawl/runs/' + latest.activeRun.id + '/process', {
+                        method: 'POST',
+                        headers: { 'content-type': 'application/json' },
+                        body: JSON.stringify({ clientId: client.id }),
+                    }).catch(() => undefined);
+                }
+                if (!latest.activeRun) stopped = true;
+            }
+        }
+        timer = setTimeout(poll, 4_000);
+        return () => {
+            stopped = true;
+            clearTimeout(timer);
+        };
+    }, [activeRunId, client.id, id]);
+    const startCrawl = async () => {
+        setStarting(true);
+        setStartError('');
+        try {
+            const response = await fetch('/api/site-crawl/runs', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ clientId: client.id, urlLimit: 200 }),
+            });
+            const body = (await response.json().catch(() => ({}))) as { error?: string };
+            if (!response.ok) throw Error(body.error || 'Unable to start the crawl. Try again.');
+            refreshAudit();
+        } catch (reason) {
+            setStartError(reason instanceof Error ? reason.message : 'Unable to start the crawl. Try again.');
+        } finally {
+            setStarting(false);
+        }
+    };
     const { ga, dates: gaDates } = analyticsFor(model, client.id);
     const previousGa = analyticsFor(prior, client.id).ga;
     const card = model?.cards.find((c) => c.clientId === client.id);
@@ -183,6 +244,7 @@ export function WorkspaceSections({
     const start = Date.parse(dates[0]),
         end = Date.parse(dates[dates.length - 1]) + 86400000;
     const health = data?.inventory?.health;
+    const inventory = data?.inventory;
     const category = health?.categories.some((c) => c.key === requestedCategory) ? requestedCategory : '';
     const ai = data?.ai;
     const campaign = () => tab(campaignWorkspaceEnabled() ? 'campaign-workspace' : 'campaign');
@@ -556,27 +618,40 @@ export function WorkspaceSections({
                     )}
                 </>
             )}
-            {view === 2 && health && (
+            {view === 2 && inventory && !inventory.latestCompletedRun && (
+                <AuditEmptyState
+                    inventory={inventory}
+                    startError={startError}
+                    action={
+                        editable && (
+                            <AuditRunButton
+                                again={false}
+                                disabled={starting}
+                                onClick={() => void startCrawl()}
+                            />
+                        )
+                    }
+                />
+            )}
+            {view === 2 && health && inventory?.latestCompletedRun && (
                 <>
+                    <AuditCrawlStatus
+                        inventory={inventory}
+                        startError={startError}
+                        action={
+                            editable && (
+                                <AuditRunButton
+                                    again
+                                    disabled={starting || !!inventory.activeRun}
+                                    onClick={() => void startCrawl()}
+                                />
+                            )
+                        }
+                    />
                     <div className="duo audit">
                         <article>
                             <h2>Site health</h2>
-                            <div
-                                className="gauge"
-                                style={{ '--score': (health.score ?? 0) + '%' } as CSSProperties}
-                            >
-                                <div>
-                                    <b>{health.score ?? '—'}</b>
-                                    <small>out of 100</small>
-                                </div>
-                            </div>
-                            <p className="foot">
-                                {health.provisional
-                                    ? 'Provisional score'
-                                    : health.score == null
-                                      ? 'No completed crawl'
-                                      : 'Latest retained crawl'}
-                            </p>
+                            <AuditScore health={health} />
                         </article>
                         <article>
                             <h2>
