@@ -73,3 +73,14 @@ test('a fully supplied intake reports nothing missing', () => {
     assert.deepEqual(plan.missing, []);
     assert.doesNotMatch(plan.summary, /Missing before approval/);
 });
+
+test('without keyword research the placeholder content idea appears once', () => {
+    const plan = campaignDraft({...pilot, opportunities: [], scheduled: 0, due: 3});
+    assert.deepEqual(plan.slots, ['Select an uncovered service topic after checking the calendar']);
+    assert.equal(plan.summary.split('Select an uncovered service topic').length - 1, 1);
+});
+
+test('identical content ideas are listed once', () => {
+    const plan = campaignDraft({...pilot, opportunities: [{query: 'heating repair', position: 8}], scheduled: 0, due: 4});
+    assert.deepEqual(plan.slots, ['heating repair', 'Select an uncovered service topic after checking the calendar']);
+});

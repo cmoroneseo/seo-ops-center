@@ -45,10 +45,10 @@ export function campaignDraft(input: Intake) {
         : gap < 0 ? 'Review ' + Math.abs(gap) + ' pieces above scope before release.'
         : gap === 0 ? 'Use the existing calendar. Review the next scheduled piece.'
         : 'Plan ' + gap + (gap === 1 ? ' remaining piece.' : ' remaining pieces.');
-    const slots = Array.from({ length: Math.max(0, gap ?? 0) }, (_, index) => {
-        const topics = [target, ...candidates.filter(row => row !== evidence).map(row => row.query)];
-        return topics[index] || 'Select an uncovered service topic after checking the calendar';
-    });
+    const topics = [target, ...candidates.filter(row => row !== evidence).map(row => row.query)];
+    // Without enough topics the placeholder appears once, not once per remaining piece.
+    const slots = [...new Set(Array.from({ length: Math.max(0, gap ?? 0) }, (_, index) =>
+        topics[index] || 'Select an uncovered service topic after checking the calendar'))];
     const rules = [
         facts.length ? 'Claims · State only these approved facts: ' + facts.map(row => row.label + ' — ' + row.value).join('; ') + '.'
             : 'Claims · Make no business claims until facts are approved in Brand and voice guidance.',
