@@ -18,11 +18,20 @@ test('the tasks board keeps its own client filter', () => {
     assert.equal(activeClientId('/tasks', null), null);
 });
 
+const CLIENT = '3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b';
+
 test('the open workspace client is the active row, including query strings the path ignores', () => {
-    assert.equal(activeClientId('/workspace/vita', null), 'vita');
-    assert.equal(activeClientId('/workspace/vita', 'other'), 'vita');
+    assert.equal(activeClientId(`/workspace/${CLIENT}`, null), CLIENT);
+    assert.equal(activeClientId(`/workspace/${CLIENT}`, 'other'), CLIENT);
+    assert.equal(activeClientId(`/workspace/${CLIENT.toUpperCase()}/setup`, null), CLIENT.toUpperCase());
     assert.equal(activeClientId('/dashboard', null), null);
     assert.equal(activeClientId('/workspace', null), null);
+});
+
+test('a static workspace page such as Campaign Activation is not a client', () => {
+    assert.equal(activeClientId('/workspace/activation', null), null);
+    assert.equal(activeClientId('/workspace/activation', CLIENT), null);
+    assert.equal(activeClientId('/workspace/%E0%A4%A', null), null);
 });
 
 test('rows are at least 32px and active is distinct from hover', () => {
