@@ -11,7 +11,7 @@ export type Account = {
 };
 type Project = { id: number; name: string };
 export type Todo = { id: number; title: string; completed: boolean };
-type Position = { query: string; position: number };
+export type Position = { query: string; position: number };
 
 async function read<T>(url: string, signal: AbortSignal): Promise<T> {
     const response = await fetch(url, { signal, cache: 'no-store' });
@@ -19,9 +19,10 @@ async function read<T>(url: string, signal: AbortSignal): Promise<T> {
     return response.json();
 }
 
-export function Sources({ account, organizationId, name, onTopic, onQuantity, onSetup }: {
+export function Sources({ account, organizationId, name, onTopic, onQuantity, onSetup, onResearch }: {
     account?: Account; organizationId: string; name: string;
     onTopic: (value: string) => void; onQuantity: (value: string) => void;
+    onResearch: (rows: Position[]) => void;
     onSetup: (todos: Todo[] | null) => void;
 }) {
     const [projects, setProjects] = useState<Project[]>([]);
@@ -57,12 +58,13 @@ export function Sources({ account, organizationId, name, onTopic, onQuantity, on
                     const opportunities = data.positions.filter(p => p.position >= 4 && p.position <= 20)
                         .sort((a,b) => a.position - b.position).slice(0,5);
                     setPositions(data.connected ? opportunities : []);
+                    onResearch(data.connected ? opportunities : []);
                     setResearch(!data.connected ? 'Connect Search Console to research this account.' :
                         opportunities.length ? 'Search Console · Average positions 4–20' : 'No queries found in positions 4–20.');
                 }).catch(() => { if (!signal.aborted) setResearch('Search Console unavailable. Retry by refreshing.'); });
         }
         return () => controller.abort();
-    }, [account, name, org, onSetup]);
+    }, [account, name, org, onSetup, onResearch]);
     return <section className="grid gap-5 rounded-xl border bg-card p-5 text-sm md:grid-cols-2">
         <div className="min-w-0 space-y-2">
             <h2 className="font-semibold">Basecamp scope</h2>

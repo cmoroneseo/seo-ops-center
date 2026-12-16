@@ -6,6 +6,9 @@ import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock3, Copy, ClipboardCheck } from 'lucide-react';
 import { activationDue, activationSetup, connectionState, exactAccount, type ConnectionState } from '@/lib/seo-ops-logic';
 import type { ClientIntegration } from '@/lib/types';
+import { campaignDraft } from '@/lib/dashboard/campaign-draft';
+import type { ApprovedGuidance } from '@/lib/dashboard/brand-intelligence';
+import { approvedGuidance } from './actions';
 
 const connectionLabel: Record<ConnectionState, string> = {
     connected: 'Connected', error: 'Needs reconnecting', missing: 'Not connected',
@@ -15,7 +18,7 @@ const card = 'rounded-xl border bg-card p-5';
 const muted = 'text-sm text-muted-foreground';
 const scope = (value: number | null) => value != null && +value > 0 ? String(+value) : '';
 
-import { Sources, type Account, type Todo } from './Sources';
+import { Sources, type Account, type Position, type Todo } from './Sources';
 
 export function Activation({ initialName, accounts, organizationId }: {
     initialName: string; accounts: Account[] | null; organizationId: string;
@@ -51,6 +54,16 @@ function Plan({ initialName, account, organizationId }: {
     const [integrations, setIntegrations] = useState<ClientIntegration[] | null>();
     const [copy, setCopy] = useState('');
     const [review, setReview] = useState(false);
+    const [opportunities, setOpportunities] = useState<Position[]>([]);
+    const [approved, setApproved] = useState<ApprovedGuidance | null>(null);
+    const [copied, setCopied] = useState('');
+    useEffect(() => {
+        // Reload whenever the guidance panel changes so the draft uses the latest approved entries.
+        if (!account) return;
+        let live = true;
+        approvedGuidance(account.id).then(value => { if (live) setApproved(value); }, () => { if (live) setApproved(null); });
+        return () => { live = false; };
+    }, [account, guidance]);
     useEffect(() => {
         if (!account) return;
         const controller = new AbortController();
@@ -78,6 +91,11 @@ function Plan({ initialName, account, organizationId }: {
     const gap = expected === null || count === null ? null : expected - count;
     const client = name.trim() || 'Client';
     const focus = topic.trim() || 'Select the first approved calendar topic';
+    const draft = campaignDraft({
+        client, month: due?.month ?? '', due: expected ?? 0, scheduled: count, hours, focus: topic, opportunities,
+        pending: account?.project && todos ? checks.filter(check => !check.done).map(check => check.label) : [],
+        linked: !!account?.project && !!account.domain, analyticsReady, guidance: account ? approved : null,
+    });
     const brief = [
         client + ' · ' + date,
         'First brief — ' + focus,
@@ -94,11 +112,11 @@ function Plan({ initialName, account, organizationId }: {
             <p className={muted}>Owner preview · {account ? 'Scope, setup and scheduled content from SEO Ops and Basecamp' : 'Sample scope'} · Scope changes reset on reload. Reviewed guidance is saved for linked clients outside preview.</p></div>
             <button className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
                 disabled={!name.trim() || !valid} onClick={() => setReview(!review)}>
-                {review ? 'Edit intake' : 'Review campaign'} <ArrowRight size={16}/>
+                {review ? 'Edit intake' : 'Generate campaign draft'} <ArrowRight size={16}/>
             </button>
         </header>
         {account && <BrandIntelligence client={account.id} onChange={setGuidance}/>}
-        <Sources account={account} organizationId={organizationId} name={initialName}
+        <Sources account={account} organizationId={organizationId} name={initialName} onResearch={setOpportunities}
             onTopic={setTopic} onQuantity={setQuantity} onSetup={setTodos} />
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
             <div className="min-w-0 space-y-5">
@@ -117,19 +135,32 @@ function Plan({ initialName, account, organizationId }: {
                     <p className={muted}>{!valid ? 'Enter a date and 1–100 monthly pieces.' : !account ? 'Select an SEO Ops account to count scheduled content.' : gap === null ? 'Scheduled content is unavailable. Check Deliverables before scheduling work.' : gap < 0 ? 'Review excess work with the strategist.' : gap === 0 ? 'Scope covered. Start with an existing item.' : 'Match existing pages and briefs before adding work.'}</p>
                 </section>
                 {review && <section className={card}>
-                    <h2 className="text-lg font-semibold">Proposed work plan</h2>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="text-lg font-semibold">Campaign draft</h2>
+                        <button className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted"
+                            onClick={async()=>{try {await navigator.clipboard.writeText(draft.summary); setCopied('Copied');} catch {setCopied('Select the draft text to copy manually.');}}}>
+                            <Copy size={15}/> Copy draft</button>
+                    </div>
+                    <p className={muted}>For strategist approval. Nothing is assigned or activated from this draft. <span role="status">{copied}</span></p>
                     {guidance.map(line => <p key={line} className="my-2 break-words text-sm">{line}</p>)}
                     <p className={muted}>Starts {date} · {hours || 'Unconfirmed'} SEO hours per month</p>
-                    {[
-                        ['Launch day · Strategist', topic.trim() ? 'Review ' + topic : 'Choose a topic from the existing calendar and verify search intent.'],
-                        ['Week 1 · Operations', analyticsReady ? 'Validate a lead event and capture the baseline.' : 'Request analytics access. Start crawl and index checks in parallel.'],
-                        ['Week 1 · Local SEO', 'Audit directory accuracy and Business Profile coverage. Confirm scope before edits.'],
-                        ['Month 1 · Content lead', gap === null ? 'Reconcile the calendar with commitments.' : gap > 0 ? 'Schedule ' + gap + ' remaining pieces after reviewing existing pages.' : gap < 0 ? 'Resolve excess assignments before release.' : 'Review the scheduled pieces and confirm publication dates.'],
-                        ['Day 30 · Strategist', 'Review published URLs, tracking and delivery gaps. Select one improvement to test.'],
-                        ['Days 60–90 · Strategist', 'Compare qualified leads and organic performance. Record findings and adjust the next cycle.'],
-                    ].map(([when, action]) => <div key={when} className="mt-4 border-t pt-3 text-sm">
-                        <strong>{when}</strong><p className="mt-1 break-words">{action}</p>
+                    <p className="mt-4 break-words text-sm font-medium">{draft.objective}</p>
+                    <p className={muted}>{draft.basis} · {draft.source}</p>
+                    <ul className="mt-3 space-y-1 text-sm">{draft.rules.map(rule => <li key={rule} className="break-words">{rule}</li>)}</ul>
+                    {draft.slots.length > 0 && <div className="mt-4 border-t pt-3 text-sm">
+                        <strong>Content candidates</strong>
+                        <p className={muted}>Check for overlapping intent and scheduled topics before assigning.</p>
+                        <ul className="mt-1 list-disc pl-5">{draft.slots.map((slot, index) => <li key={index} className="break-words">{slot}</li>)}</ul>
+                    </div>}
+                    {draft.phases.map((phase, index) => <div key={phase.title} className="mt-4 border-t pt-3 text-sm">
+                        <strong>Day {(index + 1) * 30} · {phase.title}</strong>
+                        <ul className="mt-1 space-y-1">{phase.actions.map(action => <li key={action} className="break-words">{action}</li>)}</ul>
+                        <p className={muted + ' mt-2'}>{phase.measure}</p>
                     </div>)}
+                    {draft.missing.length > 0 && <div className="mt-4 rounded-lg bg-muted p-3 text-sm">
+                        <strong>Missing before approval</strong>
+                        <ul className="mt-1 list-disc pl-5">{draft.missing.map(item => <li key={item}>{item}</li>)}</ul>
+                    </div>}
                 </section>}
                 <section className={card}>
                     <h2 className="mb-3 text-lg font-semibold">First content brief</h2>
