@@ -37,6 +37,7 @@ const { AppRouterContext } = require('next/dist/shared/lib/app-router-context.sh
 };
 const { createRoot } = require('react-dom/client') as typeof import('react-dom/client');
 const { WorkPlanBasecamp } = require('@/components/seo-plan/WorkPlanBasecamp') as typeof import('@/components/seo-plan/WorkPlanBasecamp');
+const { TaskToolbar } = require('@/components/seo-plan/TaskToolbar') as typeof import('@/components/seo-plan/TaskToolbar');
 const { BasecampImportModal } = require('@/components/workspace/BasecampImportModal') as typeof import('@/components/workspace/BasecampImportModal');
 
 const tick = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
@@ -194,4 +195,93 @@ test('the browse importer stays inside the preview instead of the staff canvas',
     assert.ok(container.querySelector('.ops-preview')!.contains(panel!));
     assert.equal(panel!.closest('.staff-canvas'), null);
     assert.equal(panel!.closest('[role="dialog"]')?.getAttribute('aria-label'), 'Import from Basecamp');
+});
+
+test('Escape in the browse importer puts focus back on the Import from Basecamp button', async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/projects')) return Response.json({ projects: [{ id: 1001, name: 'Sample project' }] });
+        if (url.includes('/imported-ids')) return Response.json({ ids: [] });
+        if (url.includes('/todolists')) return Response.json({ todolists: [] });
+        return Response.json({ todos: [] });
+    }) as typeof fetch;
+    t.after(() => { globalThis.fetch = original; });
+
+    const container = await mount(t, createElement(AppRouterContext.Provider, {
+        value: { push() {}, refresh() {} },
+    }, shell(importer())));
+    const opener = [...container.querySelectorAll('button')].find(button => button.textContent === 'Import from Basecamp')!;
+    opener.focus();
+    await act(async () => { opener.click(); });
+    await tick();
+    const browse = [...document.querySelectorAll('button')].find(button => button.textContent === 'Browse Basecamp')!;
+    await act(async () => { browse.click(); });
+    await tick();
+    assert.ok(document.querySelector('[data-basecamp-import]'));
+
+    await press(document.activeElement!, 'Escape');
+    await tick();
+    assert.equal(document.querySelector('[data-basecamp-import]') === null, true, 'the importer closes');
+    assert.equal(document.activeElement === opener, true, 'focus is back on ' + document.activeElement?.tagName + ' ' + document.activeElement?.textContent);
+});
+
+function ToolbarPage() {
+    const [open, setOpen] = React.useState(false);
+    const returnFocus = React.useRef<HTMLElement | null>(null);
+    return createElement('div', null,
+        createElement(TaskToolbar, {
+            clientName: 'Sample client', activeCount: 0, completedCount: 0, overflowImport: true, onCreate: () => undefined,
+            onImport: (target: HTMLElement | null) => { returnFocus.current = target; setOpen(true); },
+        }),
+        open && createElement(BasecampImportModal, {
+            isOpen: true, clientId: '22222222-2222-4222-8222-222222222222', organizationId: '33333333-3333-4333-8333-333333333333',
+            returnFocusTo: returnFocus, onClose: () => setOpen(false), onSuccess: () => undefined,
+        }),
+    );
+}
+
+test('Escape in the importer opened from the task actions menu puts focus back on that menu button', async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+        if (String(input).includes('/projects')) return Response.json({ projects: [] });
+        return Response.json({ ids: [] });
+    }) as typeof fetch;
+    t.after(() => { globalThis.fetch = original; });
+
+    const container = await mount(t, createElement(AppRouterContext.Provider, { value: { push() {}, refresh() {} } }, shell(createElement(ToolbarPage))));
+    const menuButton = container.querySelector<HTMLButtonElement>('[aria-label="Task actions"]')!;
+    menuButton.focus();
+    await act(async () => { menuButton.click(); });
+    const item = container.querySelector<HTMLElement>('[role="menuitem"]')!;
+    item.focus();
+    await act(async () => { item.click(); });
+    await tick();
+    assert.ok(document.querySelector('[data-basecamp-import]'));
+
+    await press(document.activeElement!, 'Escape');
+    await tick();
+    assert.equal(document.querySelector('[data-basecamp-import]') === null, true, 'the importer closes');
+    assert.equal(document.activeElement === menuButton, true, 'focus is back on ' + document.activeElement?.tagName);
+});
+
+test('the browse importer never prints "undefined tasks" for a list whose count is unknown', async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/projects')) return Response.json({ projects: [{ id: 1001, name: 'Sample project' }] });
+        if (url.includes('/imported-ids')) return Response.json({ ids: [] });
+        if (url.includes('/todolists')) return Response.json({ todolists: [{ id: 9, title: 'Sample list', name: 'Sample list' }] });
+        return Response.json({ todos: [] });
+    }) as typeof fetch;
+    t.after(() => { globalThis.fetch = original; });
+
+    await mount(t, createElement(AppRouterContext.Provider, { value: { push() {}, refresh() {} } }, shell(createElement(BasecampImportModal, {
+        isOpen: true, clientId: '22222222-2222-4222-8222-222222222222', organizationId: '33333333-3333-4333-8333-333333333333',
+        preselectedProjectId: '1001', onClose: () => undefined, onSuccess: () => undefined,
+    }))));
+    await tick();
+    const text = document.querySelector('[data-basecamp-import]')?.textContent ?? '';
+    assert.match(text, /Sample list/);
+    assert.doesNotMatch(text, /undefined|NaN/);
 });

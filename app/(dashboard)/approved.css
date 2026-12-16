@@ -4403,7 +4403,9 @@ nav button:nth-child(7) {
 .ops-preview .approved.mast {flex:none}
 .ops-preview .approved .logo img {object-fit:contain;width:100%;height:100%}
 .ops-preview .approved .logo b {display:grid;place-items:center;border-radius:6px;background:var(--tint);color:var(--brand);height:100%;width:100%}
-.ops-preview main[data-approved] {padding:0 0 90px;scrollbar-gutter:auto}
+/* Bottom space clears the floating timer and feedback buttons: 9rem from 1024px up, 14rem below. */
+.ops-preview main[data-approved] {padding:0 0 9rem;scrollbar-gutter:auto}
+@media(max-width:1023px){.ops-preview main[data-approved] {padding-bottom:14rem}}
 .ops-preview main[data-approved]>:not(.approved):not(.fixed) {padding:24px}
 .ops-preview .approved .uiTask {overflow-wrap:anywhere}
 .ops-preview .approved .uiPriority.Urgent {color:var(--danger)}

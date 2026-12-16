@@ -13,6 +13,8 @@ type ModalFocusScopeProps = {
   role?: "dialog" | "alertdialog"
   /** Called when Escape is pressed inside the dialog. Leave out if the dialog already closes on Escape. */
   onEscape?: () => void
+  /** Where focus goes on close when the control that opened the dialog is gone, e.g. a menu item or an earlier dialog. */
+  returnFocusTo?: React.RefObject<HTMLElement | null>
 }
 
 /**
@@ -26,6 +28,7 @@ export function ModalFocusScope({
   label,
   role = "dialog",
   onEscape,
+  returnFocusTo,
 }: ModalFocusScopeProps) {
   const opener = React.useRef<HTMLElement | null>(null)
 
@@ -41,9 +44,10 @@ export function ModalFocusScope({
       trapped
       loop
       onUnmountAutoFocus={(event) => {
-        if (!opener.current?.isConnected) return
+        const target = opener.current?.isConnected ? opener.current : returnFocusTo?.current
+        if (!target?.isConnected) return
         event.preventDefault()
-        opener.current.focus({ preventScroll: true })
+        target.focus({ preventScroll: true })
       }}
     >
       <Slot

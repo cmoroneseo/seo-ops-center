@@ -7,11 +7,12 @@ import { X, ChevronDown, ChevronRight, CheckSquare, Square, Loader2, CheckCircle
 import { cn } from '@/lib/utils';
 import { authorizedProjectId } from '@/lib/basecamp/project-selection';
 import { emptyBasecampImportScope } from '@/lib/basecamp/scope-state';
+import { importableTodos, taskCountLabel } from '@/lib/basecamp/import-selection';
 import { AddOnboardingToPlanButton } from '@/components/marketing-plan/AddOnboardingToPlanButton';
 import { ONBOARDING_IMPORT_HINT } from '@/lib/seo-plan/onboarding-import';
 
 interface BasecampProject { id: number; name: string; }
-interface BasecampTodolist { id: number; title: string; name: string; todos_count: number; }
+interface BasecampTodolist { id: number; title: string; name: string; todos_count?: number; }
 interface BasecampTodoFull {
     id: number;
     title: string;
@@ -41,6 +42,8 @@ export interface BasecampImportModalProps {
     clientId: string;
     organizationId: string;
     preselectedProjectId?: string;
+    /** Focus goes here on close when the button that opened the importer has since left the page. */
+    returnFocusTo?: React.RefObject<HTMLElement | null>;
 }
 
 export function BasecampImportModal({
@@ -50,6 +53,7 @@ export function BasecampImportModal({
     clientId,
     organizationId,
     preselectedProjectId,
+    returnFocusTo,
 }: BasecampImportModalProps) {
     const router = useRouter();
 
@@ -223,8 +227,8 @@ export function BasecampImportModal({
             if (i !== listIdx) return s;
             const next = new Set(s.selectedTodoIds);
             if (next.has(todoId)) next.delete(todoId); else next.add(todoId);
-            const activeTodos = s.todos.filter(t => !t.completed);
-            const listChecked = activeTodos.length > 0 && activeTodos.every(t => next.has(t.id));
+            const selectable = importableTodos(s.todos, alreadyImported);
+            const listChecked = selectable.length > 0 && selectable.every(t => next.has(t.id));
             return { ...s, selectedTodoIds: next, listChecked };
         }));
     }
@@ -232,10 +236,9 @@ export function BasecampImportModal({
     function toggleList(listIdx: number) {
         setListStates(prev => prev.map((s, i) => {
             if (i !== listIdx) return s;
-            const activeTodos = s.todos.filter(t => !t.completed);
             const newChecked = !s.listChecked;
             const next = new Set<number>();
-            if (newChecked) activeTodos.forEach(t => next.add(t.id));
+            if (newChecked) importableTodos(s.todos, alreadyImported).forEach(t => next.add(t.id));
             return { ...s, listChecked: newChecked, selectedTodoIds: next };
         }));
     }
@@ -327,7 +330,7 @@ export function BasecampImportModal({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-            <ModalFocusScope label="Import from Basecamp" onEscape={onClose}>
+            <ModalFocusScope label="Import from Basecamp" onEscape={onClose} returnFocusTo={returnFocusTo}>
             <div data-basecamp-import="" className="bg-card border border-border w-full max-w-2xl rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]">
 
                 {/* Header */}
@@ -425,8 +428,8 @@ export function BasecampImportModal({
                                                     )}
                                                     <span className="text-xs text-muted-foreground ml-auto">
                                                         {ls.todos.length > 0
-                                                            ? `${activeTodos.length} task${activeTodos.length !== 1 ? 's' : ''}`
-                                                            : `${ls.todolist.todos_count} task${ls.todolist.todos_count !== 1 ? 's' : ''}`
+                                                            ? taskCountLabel(activeTodos.length)
+                                                            : taskCountLabel(ls.todolist.todos_count)
                                                         }
                                                     </span>
                                                     <span className="text-muted-foreground">
