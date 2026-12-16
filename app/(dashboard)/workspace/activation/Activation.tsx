@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrandIntelligence } from '@/components/approved/BrandIntelligence';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock3, Copy, ClipboardCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock3, Copy, ClipboardCheck, Loader2 } from 'lucide-react';
 import { activationDue, activationSetup, connectionState, exactAccount, type ConnectionState } from '@/lib/seo-ops-logic';
 import type { ClientIntegration } from '@/lib/types';
 import { campaignDraft } from '@/lib/dashboard/campaign-draft';
@@ -60,6 +60,12 @@ function Plan({ initialName, account, organizationId }: {
     const [researchLoaded, setResearchLoaded] = useState(false);
     const researchSettled = useCallback(() => setResearchLoaded(true), []);
     const [copied, setCopied] = useState('');
+    // Clear the loaded flag in this render, before the effect refreshes approved guidance.
+    const [guidanceSeen, setGuidanceSeen] = useState(guidance);
+    if (guidanceSeen !== guidance) {
+        setGuidanceSeen(guidance);
+        setGuidanceLoaded(false);
+    }
     useEffect(() => {
         // Reload whenever the guidance panel changes so the draft uses the latest approved entries.
         if (!account) return;
@@ -116,13 +122,15 @@ function Plan({ initialName, account, organizationId }: {
         <Link href="/workspace" className="inline-flex items-center gap-2 text-sm text-[var(--ops-link)]"><ArrowLeft size={16}/> Clients</Link>
         <header className="flex flex-wrap items-center justify-between gap-3">
             <div><h1 className="text-3xl font-bold tracking-tight">Campaign activation</h1>
-            <p className={muted}>Owner preview · {account ? 'Scope, setup and scheduled content from SEO Ops and Basecamp' : 'Sample scope'} · Scope changes reset on reload. Reviewed guidance is saved for linked clients outside preview.</p></div>
+            <p className={muted}>Scope changes reset on reload. Approved guidance is saved to this client.</p>
+            <p className={muted}>Owner preview · {account ? 'Scope, setup and scheduled content from SEO Ops and Basecamp' : 'Sample scope'}</p></div>
             <button className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
                 disabled={!name.trim() || !valid || (!review && loading)} onClick={() => setReview(!review)}>
-                {review ? 'Edit intake' : 'Generate campaign draft'} <ArrowRight size={16}/>
+                {loading && !review
+                    ? <span className="inline-flex items-center gap-2" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading account data…</span>
+                    : <>{review ? 'Edit intake' : 'Generate campaign draft'} <ArrowRight size={16}/></>}
             </button>
         </header>
-        {loading && !review && <p role="status" className={muted + ' text-right'}>Loading account data…</p>}
         {account && <BrandIntelligence client={account.id} onChange={setGuidance}/>}
         <Sources account={account} organizationId={organizationId} name={initialName} onResearch={setOpportunities} onResearchSettled={researchSettled}
             onTopic={setTopic} onQuantity={setQuantity} onSetup={setTodos} />
@@ -142,33 +150,44 @@ function Plan({ initialName, account, organizationId }: {
                     </div>
                     <p className={muted}>{!valid ? 'Enter a date and 1–100 monthly pieces.' : !account ? 'Select an SEO Ops account to count scheduled content.' : gap === null ? 'Scheduled content is unavailable. Check Deliverables before scheduling work.' : gap < 0 ? 'Review excess work with the strategist.' : gap === 0 ? 'Scope covered. Start with an existing item.' : 'Match existing pages and briefs before adding work.'}</p>
                 </section>
-                {review && <section className={card}>
+                {review && <section className={card} aria-busy={loading || undefined}>
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-lg font-semibold">Campaign draft</h2>
-                        <button className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted"
+                        <button className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50"
+                            disabled={loading}
                             onClick={async()=>{try {await navigator.clipboard.writeText(draft.summary); setCopied('Copied');} catch {setCopied('Select the draft text to copy manually.');}}}>
                             <Copy size={15}/> Copy draft</button>
                     </div>
                     <p className={muted}>For strategist approval. Nothing is assigned or activated from this draft. <span role="status">{copied}</span></p>
-                    {guidance.map(line => <p key={line} className="my-2 break-words text-sm">{line}</p>)}
-                    <p className={muted}>Starts {date} · {hours || 'Unconfirmed'} SEO hours per month</p>
-                    <p className="mt-4 break-words text-sm font-medium">{draft.objective}</p>
-                    <p className={muted}>{draft.basis} · {draft.source}</p>
-                    <ul className="mt-3 space-y-1 text-sm">{draft.rules.map(rule => <li key={rule} className="break-words">{rule}</li>)}</ul>
-                    {draft.slots.length > 0 && <div className="mt-4 border-t pt-3 text-sm">
-                        <strong>Content candidates</strong>
-                        <p className={muted}>Check for overlapping intent and scheduled topics before assigning.</p>
-                        <ul className="mt-1 list-disc pl-5">{draft.slots.map((slot, index) => <li key={index} className="break-words">{slot}</li>)}</ul>
-                    </div>}
-                    {draft.phases.map((phase, index) => <div key={phase.title} className="mt-4 border-t pt-3 text-sm">
-                        <strong>Day {(index + 1) * 30} · {phase.title}</strong>
-                        <ul className="mt-1 space-y-1">{phase.actions.map(action => <li key={action} className="break-words">{action}</li>)}</ul>
-                        <p className={muted + ' mt-2'}>{phase.measure}</p>
-                    </div>)}
-                    {draft.missing.length > 0 && <div className="mt-4 rounded-lg bg-muted p-3 text-sm">
-                        <strong>Missing before approval</strong>
-                        <ul className="mt-1 list-disc pl-5">{draft.missing.map(item => <li key={item}>{item}</li>)}</ul>
-                    </div>}
+                    <div className="mt-5 space-y-5">
+                        <section className="space-y-2">
+                            <h3 className="text-sm font-semibold text-primary">Goal</h3>
+                            <p className="break-words text-sm font-medium">{draft.objective}</p>
+                            <p className={muted}>{draft.basis} · {draft.source}</p>
+                            <p className={muted}>Starts {date} · {hours || 'Unconfirmed'} SEO hours per month</p>
+                        </section>
+                        <section className="space-y-2 border-t border-border pt-5">
+                            <h3 className="text-sm font-semibold text-primary">Content plan</h3>
+                            <ul className="space-y-1 text-sm">{draft.rules.map(rule => <li key={rule} className="break-words">{rule}</li>)}</ul>
+                            {draft.slots.length > 0 && <>
+                                <p className="pt-2 text-sm font-medium">Content candidates</p>
+                                <p className={muted}>Check for overlapping intent and scheduled topics before assigning.</p>
+                                <ul className="list-disc space-y-1 pl-5 text-sm">{draft.slots.map((slot, index) => <li key={index} className="break-words">{slot}</li>)}</ul>
+                            </>}
+                        </section>
+                        <section className="space-y-4 border-t border-border pt-5">
+                            <h3 className="text-sm font-semibold text-primary">Phases</h3>
+                            {draft.phases.map((phase, index) => <div key={phase.title} className="space-y-1 text-sm">
+                                <p className="font-medium">Day {(index + 1) * 30} · {phase.title}</p>
+                                <ul className="space-y-1">{phase.actions.map(action => <li key={action} className="break-words">{action}</li>)}</ul>
+                                <p className={muted}>{phase.measure}</p>
+                            </div>)}
+                        </section>
+                        {draft.missing.length > 0 && <section className="space-y-2 rounded-lg bg-muted p-3 text-sm">
+                            <h3 className="font-semibold">Still needed</h3>
+                            <ul className="list-disc space-y-1 pl-5">{draft.missing.map(item => <li key={item}>{item}</li>)}</ul>
+                        </section>}
+                    </div>
                 </section>}
                 <section className={card}>
                     <h2 className="mb-3 text-lg font-semibold">First content brief</h2>

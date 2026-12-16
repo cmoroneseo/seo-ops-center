@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { campaignDraft } from './campaign-draft.ts';
-import type { ApprovedGuidance } from './brand-intelligence.ts';
+import { guidance, type ApprovedGuidance } from './brand-intelligence.ts';
 
 const entry = (kind: ApprovedGuidance['entries'][number]['kind'], label: string, value: string) =>
     ({ id: label, kind, label, value, source: 'Client call', effective: '2026-12-01', status: 'Approved' as const });
@@ -51,6 +51,24 @@ test('approved facts become claims, voice sets tone and customer insights only s
     assert.equal(plan.revision, 7);
     assert.match(plan.summary, /Brand guidance version 7/);
     assert.ok(!plan.missing.some(item => /facts|voice|Service area/i.test(item)));
+});
+
+test('each approved guidance entry appears once in the draft rules', () => {
+    const entries = [
+        entry('Fact', 'Warranty', '10-year parts warranty'),
+        entry('Voice', 'Tone', 'Short, friendly sentences.'),
+        entry('Customer insight', 'After-hours calls', 'Customers call after the shop closes.'),
+    ];
+    const plan = campaignDraft({ ...pilot, guidance: { revision: 4, entries } });
+    const rules = plan.rules.join('\n');
+    for (const row of entries) {
+        const value = row.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        assert.match(rules, new RegExp(value));
+        assert.equal(rules.split(row.value).length - 1, 1, row.label);
+    }
+    assert.match(rules, /After-hours calls — Customers call after the shop closes/);
+    // Source lines from the guidance panel are a different shape. The rules already carry the wording.
+    for (const line of guidance(entries)) assert.equal(rules.includes(line), false);
 });
 
 test('without approved guidance the draft withholds claims and lists what is missing', () => {

@@ -49,12 +49,18 @@ export function campaignDraft(input: Intake) {
     // Without enough topics the placeholder appears once, not once per remaining piece.
     const slots = [...new Set(Array.from({ length: Math.max(0, gap ?? 0) }, (_, index) =>
         topics[index] || 'Select an uncovered service topic after checking the calendar'))];
+    // A value that only restates its label stays as the label. Any other wording is kept.
+    const insightNote = (row: { label: string; value: string }) => {
+        const label = row.label.trim();
+        const value = row.value.trim();
+        return value.toLowerCase().startsWith(label.toLowerCase()) ? label : label + ' — ' + value;
+    };
     const rules = [
         facts.length ? 'Claims · State only these approved facts: ' + facts.map(row => row.label + ' — ' + row.value).join('; ') + '.'
             : 'Claims · Make no business claims until facts are approved in Brand and voice guidance.',
         voice.length ? 'Voice · ' + voice.map(row => row.value).join(' ')
             : 'Voice · No approved voice yet. Confirm tone with the client before drafting.',
-        ...(insights.length ? ['What customers care about · ' + insights.map(row => row.label).join(', ') +
+        ...(insights.length ? ['What customers care about · ' + insights.map(insightNote).join(', ') +
             '. Use these to choose angles and examples, never as claims.'] : []),
     ];
     const phases = [
