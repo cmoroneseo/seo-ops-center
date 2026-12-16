@@ -221,13 +221,44 @@ test('connectionState: connected, needs attention or not connected', () => {
   assert.equal(connectionState([{ service: 'ga4', syncStatus: 'disconnected' }], 'ga4'), 'missing');
 });
 
+const topic = (client_id: string, month: string | null, title = 'How to choose a water heater') =>
+  ({ client_id, month, title, generated_by: 'manual' });
+const placeholder = (client_id: string, month: string, n = 1, of = 2, commitment = 'Blog Posts') =>
+  ({ client_id, month, title: commitment + ' ' + n + ' of ' + of + ' — ' + (month === '2026-12' ? 'December 2026' : 'January 2027'), generated_by: 'cron' });
+
 test('contentByMonth: counts content deliverables per client and month', () => {
   assert.deepEqual(contentByMonth([
-    { client_id: 'a', month: '2026-12' },
-    { client_id: 'a', month: '2026-12' },
-    { client_id: 'a', month: '2027-01' },
-    { client_id: 'b', month: '2026-12' },
-    { client_id: 'b', month: null },
+    topic('a', '2026-12'),
+    topic('a', '2026-12'),
+    topic('a', '2027-01'),
+    topic('b', '2026-12'),
+    topic('b', null),
   ]), { a: { '2026-12': 2, '2027-01': 1 }, b: { '2026-12': 1 } });
   assert.deepEqual(contentByMonth([]), {});
+});
+
+test('contentByMonth: empty placeholder slots do not count as scheduled', () => {
+  assert.deepEqual(contentByMonth([
+    placeholder('a', '2026-12', 1),
+    placeholder('a', '2026-12', 2),
+    placeholder('a', '2027-01', 1, 2, 'Content pieces'),
+  ]), {});
+});
+
+test('contentByMonth: a piece with a real topic counts as scheduled', () => {
+  assert.deepEqual(contentByMonth([
+    topic('a', '2026-12'),
+    // A slot the daily job created and someone later gave a topic.
+    { client_id: 'a', month: '2026-12', title: 'Tankless vs. tank water heaters', generated_by: 'cron' },
+  ]), { a: { '2026-12': 2 } });
+});
+
+test('contentByMonth: a mix counts only the pieces with a topic', () => {
+  assert.deepEqual(contentByMonth([
+    placeholder('a', '2026-12', 1, 3),
+    topic('a', '2026-12'),
+    placeholder('a', '2026-12', 3, 3),
+    placeholder('b', '2026-12', 1, 1),
+    { client_id: 'b', month: '2026-12', title: 'Blog Posts 1 of 1 — December 2026', generated_by: 'manual' },
+  ]), { a: { '2026-12': 1 }, b: { '2026-12': 1 } });
 });
