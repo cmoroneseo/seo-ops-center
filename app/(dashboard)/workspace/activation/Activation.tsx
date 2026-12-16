@@ -150,7 +150,6 @@ function Plan({ initialName, account, organizationId }: {
                             <Copy size={15}/> Copy draft</button>
                     </div>
                     <p className={muted}>For strategist approval. Nothing is assigned or activated from this draft. <span role="status">{copied}</span></p>
-                    {guidance.map(line => <p key={line} className="my-2 break-words text-sm">{line}</p>)}
                     <p className={muted}>Starts {date} · {hours || 'Unconfirmed'} SEO hours per month</p>
                     <p className="mt-4 break-words text-sm font-medium">{draft.objective}</p>
                     <p className={muted}>{draft.basis} · {draft.source}</p>
