@@ -4443,3 +4443,33 @@ body:has(.reportSheet,.campaignPrint) :is(main,.ops-preview,.approved,section,di
 .ops-preview .approved .keywordTable .kwRow>b:nth-child(3)::before{content:"Vol. "}
 .ops-preview .approved .keywordTable .kwRow>b:nth-child(4)::before{content:"KD "}
 }
+
+/* Technical audit: before the first crawl finishes there is no score to show. */
+.workspace .auditStart {
+  text-align: center;
+  padding: 40px 24px;
+}
+.workspace .auditStart h2 {
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+.workspace .auditStart .foot {
+  max-width: 520px;
+  margin: 6px auto 0;
+}
+.workspace .auditStart .action {
+  margin-top: 18px;
+}
+.workspace .auditCrawl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.workspace .auditCrawl p {
+  margin: 0;
+}
+.workspace .auditCrawl .push {
+  margin-left: auto;
+}

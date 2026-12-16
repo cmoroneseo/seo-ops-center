@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, ChevronRight, Printer, Sparkles, FileText, SlidersHorizontal } from 'lucide-react';
 import type { CampaignPlan, ClientProject, Task, SiteInventoryPayload } from '@/lib/types';
@@ -24,6 +24,7 @@ import { Competitors, Visibility, Recommendations } from './Intelligence';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
 import { canEditContent } from '@/lib/content/access';
 import { Studio } from './Studio';
+import { AuditEmptyState, AuditScore } from './TechnicalAudit';
 
 export const sections = [
     'overview',
@@ -183,6 +184,7 @@ export function WorkspaceSections({
     const start = Date.parse(dates[0]),
         end = Date.parse(dates[dates.length - 1]) + 86400000;
     const health = data?.inventory?.health;
+    const inventory = data?.inventory;
     const category = health?.categories.some((c) => c.key === requestedCategory) ? requestedCategory : '';
     const ai = data?.ai;
     const campaign = () => tab(campaignWorkspaceEnabled() ? 'campaign-workspace' : 'campaign');
@@ -556,27 +558,15 @@ export function WorkspaceSections({
                     )}
                 </>
             )}
-            {view === 2 && health && (
+            {view === 2 && inventory && !inventory.latestCompletedRun && (
+                <AuditEmptyState inventory={inventory} canRun={false} />
+            )}
+            {view === 2 && health && inventory?.latestCompletedRun && (
                 <>
                     <div className="duo audit">
                         <article>
                             <h2>Site health</h2>
-                            <div
-                                className="gauge"
-                                style={{ '--score': (health.score ?? 0) + '%' } as CSSProperties}
-                            >
-                                <div>
-                                    <b>{health.score ?? '—'}</b>
-                                    <small>out of 100</small>
-                                </div>
-                            </div>
-                            <p className="foot">
-                                {health.provisional
-                                    ? 'Provisional score'
-                                    : health.score == null
-                                      ? 'No completed crawl'
-                                      : 'Latest retained crawl'}
-                            </p>
+                            <AuditScore health={health} />
                         </article>
                         <article>
                             <h2>
