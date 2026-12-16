@@ -15,11 +15,13 @@ export function TaskToolbar({
     activeCount: number;
     completedCount: number;
     overflowImport: boolean;
-    onImport: () => void;
+    /** Receives the control to put focus back on when the importer closes. */
+    onImport: (returnFocusTo: HTMLElement | null) => void;
     onCreate: () => void;
 }) {
     const [open, setOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
+    const menuButtonRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
         if (!open) return;
@@ -44,6 +46,7 @@ export function TaskToolbar({
                             aria-haspopup="menu"
                             aria-expanded={open}
                             aria-label="Task actions"
+                            ref={menuButtonRef}
                             onClick={() => setOpen(value => !value)}
                             className="rounded-lg border border-border p-2 hover:bg-muted"
                         >
@@ -54,7 +57,7 @@ export function TaskToolbar({
                                 <button
                                     type="button"
                                     role="menuitem"
-                                    onClick={() => { setOpen(false); onImport(); }}
+                                    onClick={() => { setOpen(false); onImport(menuButtonRef.current); }}
                                     className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
                                 >
                                     Import from Basecamp
@@ -63,7 +66,7 @@ export function TaskToolbar({
                         )}
                     </div>
                 ) : (
-                    <button type="button" onClick={onImport} className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted">Import from Basecamp</button>
+                    <button type="button" onClick={event => onImport(event.currentTarget)} className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted">Import from Basecamp</button>
                 )}
                 <button
                     type="button"

@@ -18,7 +18,15 @@ test('mobile page padding clears the feedback button', () => {
     assert.match(shell, /pb-\[14rem\]/);
     assert.ok(14 >= bottom + buttonHeightRem);
     assert.match(shell, /overflow-hidden p-0 pt-14 pb-\[14rem\] lg:pt-0 lg:pb-0/);
-    assert.match(shell, /pb-\[14rem\] lg:pt-8 lg:pb-8/);
+    assert.match(shell, /pb-\[14rem\] lg:pt-8 lg:pb-36/);
+});
+
+test('desktop page padding clears the stacked timer and feedback buttons', () => {
+    const feedbackBottomPx = Number(feedback.match(/lg:bottom-\[(\d+)px\]/)?.[1]);
+    const buttonHeightPx = 44; // h-11
+    assert.equal(feedbackBottomPx, 88);
+    assert.match(shell, /lg:pb-36/);
+    assert.ok(36 * 4 >= feedbackBottomPx + buttonHeightPx);
 });
 
 test('the open mobile menu and client switcher sit above the floating buttons', () => {

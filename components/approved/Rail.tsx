@@ -10,6 +10,7 @@ import {
     Building2,
     Star,
     ListChecks,
+    Undo2,
 } from 'lucide-react';
 import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
 import { useOrganization } from '@/components/providers/organization-provider';
@@ -134,9 +135,14 @@ export function Rail({
                             </button>
                         ))}
                         <button onClick={classic}>All navigation</button>
-                        <form action={setDesignMode}><button name="mode" value="classic">Back to Classic</button></form>
                     </div>
                 )}
+                <form action={setDesignMode}>
+                    <button name="mode" value="classic">
+                        <Undo2 />
+                        Back to Classic
+                    </button>
+                </form>
                 <h3>
                     <Star fill="currentColor" />
                     Starred clients

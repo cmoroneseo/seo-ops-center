@@ -135,6 +135,7 @@ export default function ClientDetailPage() {
     const [planView, setPlanView] = useState<PlanView>('plan');
     useSuppressPlanToasts(seoPlanTabHidesToasts({ activeTab, planView, stageListOn, campaignView }));
     const [importOpen, setImportOpen] = useState(false);
+    const importReturnFocus = useRef<HTMLElement | null>(null);
     const setActiveTab = (tab: Tab, extras?: Record<string, string | null>) => {
         if (campaignWorkspaceEnabled() && tab === 'campaign') {
             setActiveTabState('campaign-workspace');
@@ -659,7 +660,7 @@ export default function ClientDetailPage() {
                         activeCount={clientTasks.filter(t => t.status !== 'done').length}
                         completedCount={clientTasks.filter(t => t.status === 'done').length}
                         overflowImport={v2On}
-                        onImport={() => setImportOpen(true)}
+                        onImport={returnFocusTo => { importReturnFocus.current = returnFocusTo; setImportOpen(true); }}
                         onCreate={() => setIsCreateTaskOpen(true)}
                     />
 
@@ -676,7 +677,7 @@ export default function ClientDetailPage() {
                         actorName={displayName}
                         onDone={() => { void getTasksByClient(id).then(setClientTasks); }}
                     />
-                    {importOpen && organization && <BasecampImportModal isOpen onClose={() => setImportOpen(false)} onSuccess={() => {
+                    {importOpen && organization && <BasecampImportModal isOpen returnFocusTo={importReturnFocus} onClose={() => setImportOpen(false)} onSuccess={() => {
                         void getTasksByClient(id).then(setClientTasks);
                     }} clientId={client.id} organizationId={organization.id} />}
                     {tasksLoading ? (
