@@ -1,3 +1,5 @@
+import type { ApprovedGuidance } from './brand-intelligence';
+
 export type Opportunity = { query: string; position: number };
 
 type Intake = {
@@ -7,17 +9,28 @@ type Intake = {
     scheduled: number | null;
     hours: string;
     focus: string;
-    market: string;
     opportunities: Opportunity[];
     pending: string[];
     linked: boolean;
     analyticsReady: boolean;
-    local: boolean;
+    /** Approved brand guidance; null when no account is linked or it could not be loaded. */
+    guidance: ApprovedGuidance | null;
 };
 
+const SERVICE_AREA = /service area|cities|region|location/i;
+
+/**
+ * A 90-day campaign draft built only from the inputs given: scope, the content
+ * calendar, Search Console research and approved brand guidance. Anything it
+ * could not use is listed in missing instead of being filled in.
+ */
 export function campaignDraft(input: Intake) {
-    const { client, month, due, scheduled, hours, pending, linked, analyticsReady, local } = input;
-    const market = input.market.trim();
+    const { client, month, due, scheduled, hours, pending, linked, analyticsReady, guidance } = input;
+    const entries = guidance?.entries ?? [];
+    const facts = entries.filter(row => row.kind === 'Fact');
+    const voice = entries.filter(row => row.kind === 'Voice');
+    const insights = entries.filter(row => row.kind === 'Customer insight');
+    const market = facts.find(row => SERVICE_AREA.test(row.label))?.value.trim() ?? '';
     const gap = scheduled === null ? null : due - scheduled;
     const seen = new Set<string>();
     const candidates = input.opportunities.filter(row => {
@@ -36,6 +49,14 @@ export function campaignDraft(input: Intake) {
         const topics = [target, ...candidates.filter(row => row !== evidence).map(row => row.query)];
         return topics[index] || 'Select an uncovered service topic after checking the calendar';
     });
+    const rules = [
+        facts.length ? 'Claims · State only these approved facts: ' + facts.map(row => row.label + ' — ' + row.value).join('; ') + '.'
+            : 'Claims · Make no business claims until facts are approved in Brand and voice guidance.',
+        voice.length ? 'Voice · ' + voice.map(row => row.value).join(' ')
+            : 'Voice · No approved voice yet. Confirm tone with the client before drafting.',
+        ...(insights.length ? ['What customers care about · ' + insights.map(row => row.label).join(', ') +
+            '. Use these to choose angles and examples, never as claims.'] : []),
+    ];
     const phases = [
         {
             title: 'Confirm scope and establish a baseline',
@@ -45,7 +66,7 @@ export function campaignDraft(input: Intake) {
                 analyticsReady ? 'Analyst · Validate a lead event and record the last 28 days of qualified organic leads.'
                     : 'Analyst · Hold lead comparisons until tracking is verified. Continue public site research.',
                 'Technical SEO · Check crawlability, indexing and canonical URLs for priority pages.',
-                local ? 'Local SEO · Compare verified service areas with Business Profile and directory listings.'
+                market ? 'Strategist · Confirm whether local optimization for ' + market + ' belongs in scope.'
                     : 'Strategist · Confirm whether local optimization belongs in scope.',
                 'Content lead · ' + decision,
             ],
@@ -69,13 +90,28 @@ export function campaignDraft(input: Intake) {
             measure: 'Report qualified organic leads when verified, delivery against commitments and the 56-day result when available.',
         },
     ];
+    const missing = [
+        ...(!linked ? ['A linked Basecamp project and website domain'] : []),
+        ...(scheduled === null ? ['Scheduled content for ' + (month || 'this month')] : []),
+        ...(!(+hours > 0) ? ['Monthly SEO hours'] : []),
+        ...(!candidates.length ? ['Keyword research from Search Console'] : []),
+        ...(!analyticsReady ? ['Google Analytics and Search Console connections'] : []),
+        ...(!guidance ? ['Brand and voice guidance (not available)']
+            : [...(!facts.length ? ['Approved business facts'] : []), ...(!voice.length ? ['Approved brand voice'] : [])]),
+        ...(!market ? ['Service area'] : []),
+    ];
+    const revision = guidance?.revision ?? null;
+    const source = !guidance ? 'Brand guidance unavailable'
+        : entries.length ? 'Brand guidance version ' + revision : 'No approved brand guidance yet';
     const objective = 'Grow qualified organic inquiries for ' + client + (market ? ' in ' + market : '') + '.';
     const basis = evidence ? 'Search Console · “' + evidence.query + '” · Average position ' + evidence.position.toFixed(1)
         : target ? 'Topic supplied in intake · Validate demand and search intent.' : 'Keyword research pending.';
-    const summary = [client + ' · Campaign draft · ' + month, objective, basis,
+    const summary = [client + ' · Campaign draft for strategist approval · ' + month, objective, basis,
         (hours || 'Unconfirmed') + ' monthly SEO hours · ' + due + ' due · ' + (scheduled ?? 'Unknown') + ' scheduled',
-        decision, ...slots.map((slot, index) => 'Candidate ' + (index + 1) + ' · ' + slot),
+        source, ...rules,
+        decision, ...slots.map(slot => 'Content candidate · ' + slot),
         ...phases.map((phase, index) => ['Day ' + (index + 1) * 30 + ' · ' + phase.title, ...phase.actions, phase.measure].join('\n')),
+        ...(missing.length ? ['Missing before approval\n' + missing.map(item => '• ' + item).join('\n')] : []),
     ].join('\n\n');
-    return { target, decision, slots, phases, objective, basis, summary };
+    return { target, decision, slots, phases, rules, missing, revision, source, objective, basis, summary };
 }
