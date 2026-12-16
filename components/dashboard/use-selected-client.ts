@@ -7,6 +7,7 @@ import {
     RECENT_CLIENTS_KEY,
     SELECTED_CLIENT_KEY,
     parseIdList,
+    parseSelectedClientId,
     rememberClientId,
 } from '@/lib/nav/recent-clients';
 import { AGENCY_HOME_HREF, STAFF_NAV_EVENT } from '@/lib/nav/staff-shell';
@@ -60,7 +61,7 @@ export function useSelectedClient() {
 
     useEffect(() => {
         const sync = () => {
-            setStoredId(readStorage(SELECTED_CLIENT_KEY));
+            setStoredId(parseSelectedClientId(readStorage(SELECTED_CLIENT_KEY)));
             setRecentIds(parseIdList(readStorage(RECENT_CLIENTS_KEY)));
         };
         sync();
