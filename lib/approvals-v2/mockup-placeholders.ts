@@ -2,7 +2,8 @@ import { load } from 'cheerio';
 import { mockupBucket, mockupPages, validMockupHtmlDownload, type MockupPayload } from './mockup';
 
 const pageIdPattern = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const bracket = /\[([^\[\]\r\n]{1,160})\]/g;
+const bracket = /\[([^\[\]\r\n]{1,400})\]/g;
+const questionLead = /^(which|what|when|where|who|whose|how|do|does|did|is|are|am|can|could|should|would|will|please)\b/i;
 
 const knownQuestions: Record<string, string> = {
   HOURS: 'What are your business hours?',
@@ -22,9 +23,20 @@ export interface PlaceholderFinding {
   mockupPageId: string;
 }
 
+function questionFromNote(detail: string) {
+  const cleaned = detail.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return 'Please confirm this detail.';
+  const sentence = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  if (/[.?!]$/.test(sentence)) return sentence;
+  if (questionLead.test(cleaned)) return `${sentence}?`;
+  return `Please confirm: ${cleaned}`;
+}
+
 export function questionForPlaceholder(placeholder: string) {
   const inner = placeholder.slice(1, -1).replace(/\s+/g, ' ').trim();
-  const confirm = /^CONFIRM:\s*(.*)$/.exec(inner);
+  const confirmWith = /^confirm\s+with\b[^:]*:\s*(.*)$/i.exec(inner);
+  if (confirmWith) return questionFromNote(confirmWith[1] ?? '');
+  const confirm = /^confirm\s*:\s*(.*)$/i.exec(inner);
   if (confirm) {
     const detail = confirm[1].trim();
     return detail ? `Please confirm: ${detail}` : 'Please confirm this detail.';
@@ -35,22 +47,36 @@ export function questionForPlaceholder(placeholder: string) {
   return `What should we put for ${placeholder}?`;
 }
 
+/** Stored blanks are capped at 160 characters so they fit the existing column check. */
+export function clipPlaceholder(value: string) {
+  if (/^\[[^\[\]]{1,160}\]$/.test(value)) return value;
+  const inner = value.slice(1, -1).replace(/\s+/g, ' ').trim().slice(0, 160).trim();
+  return `[${inner}]`;
+}
+
 export function canonicalPlaceholder(inner: string) {
   const text = inner.replace(/\s+/g, ' ').trim();
   const confirm = /^confirm\s*:\s*(.*)$/i.exec(text);
-  if (confirm) return `[CONFIRM: ${confirm[1].trim()}]`;
-  if (text.includes('$')) return `[${text}]`;
-  return `[${text.toUpperCase()}]`;
+  if (confirm && !/^confirm\s+with\b/i.test(text)) return clipPlaceholder(`[CONFIRM: ${confirm[1].trim()}]`);
+  if (text.includes('$')) return clipPlaceholder(`[${text}]`);
+  if (text === text.toUpperCase() && /[A-Z]/.test(text)) return clipPlaceholder(`[${text.toUpperCase()}]`);
+  return clipPlaceholder(`[${text}]`);
 }
 
 function isPlaceholder(raw: string) {
   const text = raw.replace(/\s+/g, ' ').trim();
-  if (text.length < 2 || text.length > 160) return false;
+  if (text.length < 2 || text.length > 400) return false;
   if (/[<>{}=\\`]/.test(text)) return false;
-  if (/^confirm\s*:/i.test(text)) return /[A-Za-z]/.test(text.replace(/^confirm\s*:/i, ''));
+  if (/^\d{1,3}$/.test(text)) return false;
+  if (/^confirm\b/i.test(text)) return /[A-Za-z]/.test(text.replace(/^confirm\b[:\s-]*/i, ''));
   if (text.includes('$') && /x/i.test(text)) return true;
-  if (text !== text.toUpperCase() || !/[A-Z]/.test(text)) return false;
-  return /^[A-Z0-9][A-Z0-9 $,'’./:+&?-]*$/.test(text);
+  if (text === text.toUpperCase() && /[A-Z]/.test(text)) {
+    return /^[A-Z0-9][A-Z0-9 $,'’./:+&?-]*$/.test(text);
+  }
+  // Mixed-case notes and table cells. Lowercase link labels and css tokens stay out.
+  if (!/[A-Z]/.test(text) || text.split(/\s+/).length < 3) return false;
+  if (/https?:|www\.|#[0-9a-f]{3,8}\b/i.test(text)) return false;
+  return /^[\p{L}\p{N}][\p{L}\p{N}\s$,'’./:+&?;()–—-]*$/u.test(text);
 }
 
 function snippet(text: string, start: number, end: number) {
@@ -86,13 +112,14 @@ export function scanPlaceholderHtml(html: string, mockupPageId: string): Placeho
   for (const match of text.matchAll(bracket)) {
     const inner = match[1] ?? '';
     if (!isPlaceholder(inner)) continue;
+    const full = `[${inner.replace(/\s+/g, ' ').trim()}]`;
     const placeholder = canonicalPlaceholder(inner);
-    if (placeholder.length > 162 || seen.has(placeholder) || findings.length >= 40) continue;
+    if (!/^\[[^\[\]]{1,160}\]$/.test(placeholder) || seen.has(placeholder) || findings.length >= 40) continue;
     seen.add(placeholder);
     const start = match.index ?? 0;
     findings.push({
       placeholder,
-      prompt: questionForPlaceholder(placeholder).slice(0, 500),
+      prompt: questionForPlaceholder(full).slice(0, 500),
       context: snippet(text, start, start + match[0].length),
       mockupPageId,
     });

@@ -43,6 +43,40 @@ test('placeholder questions use plain language and skip code, css, and duplicate
   assert.deepEqual(found.map(item => item.placeholder).filter(item => ['[click here]', '[12]', '[PHONE]', '[data-theme]'].includes(item)), []);
 });
 
+test('mixed-case notes and table cells become plain questions, and footnotes stay out', () => {
+  assert.equal(
+    questionForPlaceholder('[CONFIRM WITH THE TEAM: which offices take in-person meetings]'),
+    'Which offices take in-person meetings?',
+  );
+  assert.equal(questionForPlaceholder('[CONFIRM WITH THE TEAM:]'), 'Please confirm this detail.');
+  assert.doesNotMatch(
+    questionForPlaceholder('[CONFIRM WITH THE TEAM: which offices take in-person meetings]'),
+    /What should we put for/,
+  );
+
+  const html = `<table><tr><td>[Payroll runs, filings, employee pay questions]</td></tr></table>
+    <p>[CONFIRM WITH THE TEAM: which offices take in-person meetings]</p>
+    <p>See note [1] and source [12].</p>
+    <p>[click here] and [data-theme]</p>
+    <style>.card{content:"[HOURS]"}</style>`;
+  const found = scanPlaceholderHtml(html, 'home');
+  assert.deepEqual(found.map(item => item.placeholder), [
+    '[Payroll runs, filings, employee pay questions]',
+    '[CONFIRM WITH THE TEAM: which offices take in-person meetings]',
+  ]);
+  assert.equal(found[1].prompt, 'Which offices take in-person meetings?');
+  assert.match(found[0].prompt, /What should we put for \[Payroll runs, filings, employee pay questions]\?/);
+  assert.deepEqual(found.map(item => item.placeholder).filter(item => ['[1]', '[12]', '[click here]', '[data-theme]', '[HOURS]'].includes(item)), []);
+
+  const detail = `which offices take in-person meetings ${'and weekend visits '.repeat(8)}`.trim();
+  const long = scanPlaceholderHtml(`<p>[CONFIRM WITH THE TEAM: ${detail}]</p>`, 'home');
+  assert.equal(long.length, 1);
+  assert.ok(long[0].placeholder.length <= 162);
+  assert.match(long[0].prompt, /^Which offices take in-person meetings/);
+  assert.ok(long[0].prompt.endsWith('?'));
+  assert.ok(long[0].prompt.length <= 500);
+});
+
 test('the same placeholder on two pages stays attached to each page', () => {
   const html = '<p>Hello [BUSINESS NAME]</p>';
   const first = scanPlaceholderHtml(html, 'page');
