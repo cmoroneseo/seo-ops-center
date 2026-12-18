@@ -3,8 +3,9 @@ import { hashToken } from '@/lib/approvals/token';
 import { PUBLIC_REVIEW_HEADERS } from '@/lib/gbp-approvals/public-view';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { mockupCommentAnchor, mockupCommentRow } from './mockup-comment-anchors';
-import { isMockupKey, mockupBucket, mockupPageHtml, mockupPageId, mockupPayloadSchema, validMockupHtmlDownload } from './mockup';
+import { isMockupKey, mockupBucket, mockupPageHtml, mockupPageId, mockupPages, mockupPayloadSchema, validMockupHtmlDownload } from './mockup';
 import { mockupPageComments, mockupVersionRef } from './mockup-pages';
+import { uuid } from './list';
 import { mockupViewerCsp, renderMockupViewer } from './mockup-viewer';
 import { json, sqlStatus } from './staff';
 
@@ -20,7 +21,7 @@ async function activeMockup(admin: Admin, token: string) {
   const request = await admin.from('approval_requests').select('id, organization_id, item_type, stage, archived_at')
     .eq('id', link.data.request_id).maybeSingle();
   if (request.error || !request.data || request.data.item_type !== 'mockup' || request.data.stage !== 'sent' || request.data.archived_at) return null;
-  const item = await admin.from('approval_items').select('id, released_version_id')
+  const item = await admin.from('approval_items').select('id, released_version_id, status')
     .eq('request_id', request.data.id).eq('item_type', 'mockup').maybeSingle();
   if (item.error || !item.data?.released_version_id) return null;
   const version = await admin.from('approval_item_versions').select('id, version_no, payload')
@@ -45,8 +46,11 @@ export function createPublicMockupViewer(deps = { createAdminClient }) {
       status, headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8' },
     });
     const { token } = await context.params;
-    const pageId = new URL(request.url).searchParams.get('page');
+    const pageUrl = new URL(request.url);
+    const pageId = pageUrl.searchParams.get('page');
+    const focus = pageUrl.searchParams.get('focus');
     if (pageId !== null && !mockupPageId.test(pageId)) return fail(404, 'Page not found.');
+    if (focus !== null && !uuid.test(focus)) return fail(404, 'Page not found.');
     try {
       const found = await activeMockup(deps.createAdminClient(), token);
       if (!found) return fail(404, 'This review link is no longer available.');
@@ -57,8 +61,15 @@ export function createPublicMockupViewer(deps = { createAdminClient }) {
       return new Response(renderMockupViewer({
         html, nonce,
         review: {
-          versionId: found.version.id, canWrite: !!html, client: true, pageId: page.id,
+          versionId: found.version.id,
+          canWrite: !!html,
+          client: true,
+          pageId: page.id,
           endpoint: `/api/public/approvals/${encodeURIComponent(token)}/mockup/comments`,
+          questionsUrl: `/api/public/approvals/${encodeURIComponent(token)}/questions`,
+          pages: mockupPages(found.payload).map(entry => ({ id: entry.id, title: entry.title })),
+          ...(focus ? { focus } : {}),
+          locked: found.item.status === 'approved',
         },
       }), { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } });
     } catch {
