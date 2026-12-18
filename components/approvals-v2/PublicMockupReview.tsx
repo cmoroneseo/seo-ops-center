@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { MockupPageSwitcher } from './MockupPageSwitcher';
 
@@ -19,29 +19,60 @@ export interface PublicMockupView {
   }[];
 }
 
-const field = 'h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-base outline-none focus-visible:border-neutral-950';
+const field = 'h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-base text-[#1A1A1A] outline-none transition-colors focus:border-[#104CFA]';
 
-export function PublicMockupReview({ token, view }: { token: string; view: PublicMockupView }) {
+export function PublicMockupReview({ token, view, initialPageId }: {
+  token: string;
+  view: PublicMockupView;
+  initialPageId?: string;
+}) {
   const item = view.items[0];
   const pages = item?.version.payload.pages?.length ? item.version.payload.pages : [{ id: 'page', title: 'Design' }];
-  const [pageId, setPageId] = useState(pages[0]?.id ?? 'page');
+  const start = pages.some(page => page.id === initialPageId) ? initialPageId! : pages[0]?.id ?? 'page';
+  const [pageId, setPageId] = useState(start);
+  const [previousId, setPreviousId] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(item?.status === 'approved' || item?.status === 'changes_requested' ? item.status : '');
-  const key = useRef(typeof crypto !== 'undefined' ? crypto.randomUUID() : 'mockup-review');
+  const key = useRef(typeof crypto !== 'undefined' ? crypto.randomUUID() : 'review');
+
+  useEffect(() => {
+    if (view.state !== 'active') return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('page') === pageId) return;
+    url.searchParams.set('page', pageId);
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [pageId, view.state]);
+
+  useEffect(() => {
+    if (!ready || !previousId) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => setPreviousId(null), reduce ? 0 : 320);
+    return () => window.clearTimeout(timer);
+  }, [ready, previousId]);
+
   if (view.state !== 'active' || !item) {
     return <main className="grid min-h-dvh place-items-center bg-[#F6F6F3] px-6 text-[#1A1A1A]">
       <div className="max-w-md text-center">
         <h1 className="text-3xl font-semibold tracking-tight">This link has expired</h1>
-        <p className="mt-3 text-[#5C5C57]">Ask the team for a new one if you still need to review these pages.</p>
+        <p className="mt-3 text-[#3F3F3A]">Ask the team for a new one if you still need to review these pages.</p>
       </div>
     </main>;
   }
-  const viewer = `/api/public/approvals/${encodeURIComponent(token)}/mockup?page=${encodeURIComponent(pageId)}`;
+
+  const viewer = (id: string) => `/api/public/approvals/${encodeURIComponent(token)}/mockup?page=${encodeURIComponent(id)}`;
+  const pageTitle = pages.find(page => page.id === pageId)?.title ?? 'Design';
+
+  function choose(id: string) {
+    if (id === pageId) return;
+    setPreviousId(ready ? pageId : previousId);
+    setReady(false);
+    setPageId(id);
+  }
 
   async function submit(decision: 'approved' | 'changes_requested') {
     const respondentName = name.trim();
@@ -68,34 +99,40 @@ export function PublicMockupReview({ token, view }: { token: string; view: Publi
     }
   }
 
-  return <main className="min-h-dvh bg-[#F6F6F3] text-[#1A1A1A]">
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-4 pb-36 pt-8 sm:px-8">
-      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-sm text-[#5C5C57]">{view.clientName}</p>
-          <h1 className="mt-1 text-[1.75rem] font-semibold tracking-tight">{view.title}</h1>
+  return <main className="h-dvh overflow-hidden bg-[#F6F6F3] text-[#1A1A1A]">
+    <div className={`mx-auto flex h-full max-w-[1440px] flex-col px-4 pt-4 sm:px-8 sm:pt-8 ${asking ? 'pb-64 sm:pb-52' : 'pb-32 sm:pb-24'}`}>
+      <header className="mb-3 flex shrink-0 flex-col gap-3 sm:mb-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+        <div className="min-w-0">
+          <p className="text-sm text-[#3F3F3A]">{view.clientName}</p>
+          <h1 className="mt-0.5 text-balance text-xl font-semibold tracking-tight sm:mt-1 sm:text-[1.75rem]">{view.title}</h1>
         </div>
-        <MockupPageSwitcher pages={pages} pageId={pageId} onSelect={id => { setReady(false); setPageId(id); }} />
+        <MockupPageSwitcher pages={pages} pageId={pageId} onSelect={choose} />
       </header>
-      <div className="relative min-h-[68dvh] flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_1px_1px_rgba(0,0,0,0.04),0_16px_40px_rgba(0,0,0,0.06)]">
-        {!ready && <p className="absolute inset-0 grid place-items-center text-sm text-[#5C5C57]">Opening the design…</p>}
-        <iframe key={viewer} src={viewer} title={pages.find(page => page.id === pageId)?.title ?? 'Design'} onLoad={() => setReady(true)}
-          className={`block h-full min-h-[68dvh] w-full border-0 transition-opacity ${ready ? 'opacity-100' : 'opacity-0'}`} />
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_1px_1px_rgba(0,0,0,0.04),0_16px_40px_rgba(0,0,0,0.06)]" aria-busy={!ready}>
+        <p className="sr-only" role="status">{ready ? '' : 'Loading the page'}</p>
+        {!ready && <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-black/[0.06]" aria-hidden>
+          <div className="h-full w-1/3 animate-pulse bg-[#104CFA]" />
+        </div>}
+        {previousId && previousId !== pageId && <iframe key={previousId} src={viewer(previousId)} title="" aria-hidden tabIndex={-1}
+          className="absolute inset-0 h-full w-full border-0 bg-white" />}
+        <iframe key={pageId} src={viewer(pageId)} title={pageTitle} onLoad={() => setReady(true)}
+          className={`absolute inset-0 h-full w-full border-0 bg-white transition-opacity duration-300 ease-out motion-reduce:transition-none ${ready ? 'opacity-100' : 'pointer-events-none opacity-0'}`} />
       </div>
     </div>
-    <div className="fixed inset-x-0 bottom-0 border-t border-black/5 bg-[#F6F6F3]/95 px-4 py-4 backdrop-blur sm:px-8">
-      <div className="mx-auto flex max-w-6xl flex-col gap-3">
+    <div className="fixed inset-x-0 bottom-0 border-t border-black/[0.08] bg-[#F6F6F3]/95 px-4 py-2.5 backdrop-blur sm:px-8 sm:py-3.5">
+      <div className="mx-auto flex max-w-[1440px] flex-col gap-2.5">
         {done ? <p className="flex items-center gap-2 text-base font-medium"><Check size={18} aria-hidden />{done === 'approved' ? 'Approved. Thank you.' : 'Changes requested. The team has your note.'}</p> : <>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <label className="block min-w-0 flex-1 text-sm font-medium">Your name
-              <input className={`${field} mt-1.5 sm:max-w-xs`} value={name} maxLength={120} autoComplete="name" onChange={event => setName(event.target.value)} />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <label className="flex min-w-0 flex-1 items-center gap-3 text-sm font-medium">
+              <span className="shrink-0">Your name</span>
+              <input className="h-11 min-w-0 flex-1 rounded-xl border border-black/10 bg-white px-3 text-base text-[#1A1A1A] outline-none transition-colors focus:border-[#104CFA] sm:max-w-sm" value={name} maxLength={120} autoComplete="name" onChange={event => setName(event.target.value)} />
             </label>
-            <div className="flex gap-2">
-              <button type="button" disabled={busy} onClick={() => void submit('approved')} className="h-11 rounded-full bg-neutral-950 px-5 text-sm font-medium text-white disabled:opacity-50">Approve</button>
-              <button type="button" disabled={busy} onClick={() => void submit('changes_requested')} className="h-11 rounded-full px-5 text-sm font-medium text-neutral-950 disabled:opacity-50">{asking ? 'Send' : 'Request changes'}</button>
+            <div className="flex shrink-0 gap-2">
+              <button type="button" disabled={busy} onClick={() => void submit('approved')} className="h-11 flex-1 rounded-full bg-neutral-950 px-5 text-sm font-medium text-white disabled:opacity-50 sm:flex-none">Approve</button>
+              <button type="button" disabled={busy} onClick={() => void submit('changes_requested')} className="h-11 flex-1 rounded-full px-5 text-sm font-medium text-neutral-950 disabled:opacity-50 sm:flex-none">{asking ? 'Send' : 'Request changes'}</button>
             </div>
           </div>
-          {asking && <label className="block text-sm font-medium">What should change? <span className="font-normal text-[#5C5C57]">Optional</span>
+          {asking && <label className="block text-sm font-medium">What should change? <span className="font-normal text-[#3F3F3A]">Optional</span>
             <textarea className={`${field} mt-1.5 min-h-20 py-2`} rows={2} maxLength={4000} value={note} onChange={event => setNote(event.target.value)} />
           </label>}
         </>}
