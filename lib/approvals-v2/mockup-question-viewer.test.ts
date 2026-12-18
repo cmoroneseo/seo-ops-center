@@ -176,7 +176,7 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
     assert.equal(document.getElementById('thread-list')?.hidden, true);
     assert.match(document.getElementById('thread-detail')?.textContent ?? '', /Back to list/);
     assert.ok(document.getElementById('thread-detail')?.querySelector('textarea'));
-    [...document.getElementById('thread-detail')!.querySelectorAll('button')].find(button => button.textContent === 'Back to list')!.click();
+    document.querySelector<HTMLButtonElement>('#thread-detail .heading button')!.click();
     assert.equal(document.getElementById('thread-list')?.hidden, false);
     assert.equal(document.querySelector('.highlight-fragment.question[data-question="d6dfdebf-c2b1-4585-935f-8e58df301fb0"]'), null);
     assert.deepEqual(errors, []);
