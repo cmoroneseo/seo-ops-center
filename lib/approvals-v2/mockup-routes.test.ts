@@ -24,6 +24,7 @@ const context = { params: Promise.resolve({ id }) };
 function fakeAdmin() {
   let payload: MockupPayload = { htmlKey };
   let htmlAvailable = true;
+  let pageHtml = html;
   let archivedAt: string | null = null;
   const comments: Record<string, unknown>[] = [];
   let role = 'member';
@@ -84,7 +85,7 @@ function fakeAdmin() {
         // Hosted Supabase Storage serves HTML downloads as text/plain.
         download: async (key: string) => {
           downloads.push(key);
-          return { data: key.endsWith('.html') ? htmlAvailable ? new Blob([html], { type: 'text/plain' }) : null
+          return { data: key.endsWith('.html') ? htmlAvailable ? new Blob([pageHtml], { type: 'text/plain' }) : null
             : new Blob(['png'], { type: 'image/png' }) };
         },
       };
@@ -103,6 +104,7 @@ function fakeAdmin() {
     setPayload: (value: MockupPayload) => { payload = value; },
     setArchived: (value: boolean) => { archivedAt = value ? '2026-11-30' : null; },
     setHtmlAvailable: (value: boolean) => { htmlAvailable = value; },
+    setPageHtml: (value: string) => { pageHtml = value; },
   };
 }
 
@@ -132,6 +134,25 @@ test('reserve and complete an HTML-only mockup through the existing create RPC',
   assert.deepEqual(rpc.args.p_items, [{ position: 1, payload: { htmlKey: upload.objectKey } }]);
   await request(complete);
   assert.deepEqual(fake.calls[0], fake.calls[1]);
+});
+
+test('a saved mockup records visible placeholders without sending code or css', async () => {
+  const fake = fakeAdmin();
+  fake.setPageHtml('<style>.a[href]{content:"[HOURS]"}</style><p>Open [HOURS] on weekdays.</p><script>["[YEAR]"]</script>');
+  const handler = createMockupUpload(fake.deps);
+  const target = { clientId: client, taskId: task, title: 'Hours page' };
+  const request = (body: object) => handler(new Request(url, { method: 'POST', body: JSON.stringify(body) }));
+  const reserve = await request({ action: 'reserve', target, files: fixture });
+  const { uploads: [upload] } = await reserve.json();
+  fake.stored.set(upload.objectKey, { contentType: 'text/html', size: 1024 });
+  assert.equal((await request({ action: 'complete', target, payload: { htmlKey: upload.objectKey } })).status, 200);
+  const sync = fake.calls.find(call => call.name === 'sync_mockup_placeholders');
+  assert.ok(sync);
+  const findings = sync.args.p_findings as { placeholder: string; prompt: string; mockupPageId: string; context?: string }[];
+  assert.deepEqual(findings.map(finding => finding.placeholder), ['[HOURS]']);
+  assert.equal(findings[0].prompt, 'What are your business hours?');
+  assert.equal(findings[0].mockupPageId, 'page');
+  assert.match(String(findings[0].context ?? ''), /Open \[HOURS\]/);
 });
 
 test('several pages reserve together and the viewer opens the selected page', async () => {

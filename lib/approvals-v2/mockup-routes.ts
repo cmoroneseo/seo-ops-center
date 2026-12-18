@@ -6,6 +6,7 @@ import { staffContext, json, sqlStatus } from './staff';
 import { canWriteApproval } from './permissions';
 import { uuid } from './list';
 import { isMockupKey, mockupFileKeys, mockupFiles, mockupPageTitle, mockupPayloadSchema, validMockupFile } from './mockup';
+import { placeholderPages, recordMockupPlaceholders } from './mockup-placeholders';
 import { mockupStorage, newMockupObjectKey, signMockupUpload, verifyMockupUpload } from './mockup-storage';
 
 const id = z.string().regex(uuid);
@@ -141,6 +142,7 @@ export function createMockupUpload(deps = dependencies) {
       if (error || data?.ok !== true) return json({ error: 'The mockup could not be saved.' }, error ? 503 : sqlStatus(data?.code));
       requestId = data.requestId;
     }
+    await recordMockupPlaceholders(ctx.admin, ctx.actor, requestId, placeholderPages(payload)).catch(() => undefined);
     return json({ requestId });
   };
 }

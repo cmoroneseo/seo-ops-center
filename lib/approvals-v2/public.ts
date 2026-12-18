@@ -10,6 +10,7 @@ import { uuid } from './list';
 import { imagePaths } from './page-body';
 import { sanitizeDoc } from './page-doc';
 import type { PublicMockupView } from '@/components/approvals-v2/PublicMockupReview';
+import { loadPublicMockupQuestions } from './mockup-questions';
 import { mockupPageTitle } from './mockup';
 import type { PagePayload } from './registry';
 import type { OutlineSection } from './page-body';
@@ -88,6 +89,7 @@ export async function loadApprovalReviewForToken(token: string,
         },
         decision: item.decision ?? null,
       })),
+      questions: data.state === 'active' ? await loadPublicMockupQuestions(admin, token) : [],
     } satisfies PublicMockupView;
   }
   if (data.itemType === 'page') {

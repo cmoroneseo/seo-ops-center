@@ -53,7 +53,10 @@ function RequestReview({ id }: { id: string }) {
       if (path === 'link/revoke' || path === 'return-to-draft') setUrl('');
       setNotice(path === 'send' || path === 'link/issue' ? 'Link created. Nothing was sent to the client.'
         : path === 'link/extend' ? 'Extended 14 days on the same link.'
-        : path === 'return-to-draft' ? 'Moved back to draft. Client links no longer work.' : 'Saved. Nothing was sent to the client.');
+        : path === 'return-to-draft' ? 'Moved back to draft. Client links no longer work.'
+        : path === 'archive' ? 'Archived. It is hidden from the active list, and any live client link is off.'
+        : path === 'unarchive' ? 'Restored to the active list. The old client link stays off.'
+        : 'Saved. Nothing was sent to the client.');
       await load();
       window.dispatchEvent(new Event('approvals:changed'));
       return true;
@@ -105,7 +108,7 @@ function RequestReview({ id }: { id: string }) {
     </div>
   </div>;
 
-  if (data.request.item_type === 'mockup') return <MockupReview data={data} refresh={load} saveReview={saveReview} act={act} shareUrl={url} busy={action !== null} />;
+  if (data.request.item_type === 'mockup') return <MockupReview data={data} refresh={load} saveReview={saveReview} act={act} shareUrl={url} busy={action !== null} error={error} notice={notice} />;
 
   const draft = data.request.stage === 'draft';
   return <StaffReviewView data={data} act={act} saveReview={saveReview} refresh={load}

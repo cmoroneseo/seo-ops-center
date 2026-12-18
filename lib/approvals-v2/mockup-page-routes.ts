@@ -8,6 +8,7 @@ import { uuid } from './list';
 import { isMockupKey, mockupPageId, mockupPayloadSchema, validMockupFile, type MockupPayload } from './mockup';
 import { appendMockupPage, explicitMockupPageTitle, removeMockupPage, reorderMockupPages, retitleMockupPage } from './mockup-pages';
 import { mockupRequest } from './mockup-routes';
+import { recordMockupPlaceholders } from './mockup-placeholders';
 import { mockupStorage, signMockupUpload, verifyMockupUpload } from './mockup-storage';
 
 const id = z.string().regex(uuid);
@@ -100,7 +101,11 @@ export function createMockupPages(deps = dependencies) {
     if (!isMockupKey(input.htmlKey, current.match.organization_id, 'html')) return json({ error: 'That file could not be added.' }, 400);
     const stored = await verifyMockupUpload(mockupStorage(ctx.admin), current.match.organization_id, 'htmlKey', input.htmlKey);
     if (!stored) return json({ error: 'That file could not be added.' }, 400);
-    return publish(ctx, input.target, appendMockupPage(payload, { title: input.title, htmlKey: input.htmlKey }), 'That file could not be added.');
+    const next = appendMockupPage(payload, { title: input.title, htmlKey: input.htmlKey });
+    const saved = await publish(ctx, input.target, next, 'That file could not be added.');
+    const added = next?.pages?.at(-1);
+    if (saved.ok && added) await recordMockupPlaceholders(ctx.admin, ctx.actor, input.target.requestId, [added]).catch(() => undefined);
+    return saved;
   };
 }
 
