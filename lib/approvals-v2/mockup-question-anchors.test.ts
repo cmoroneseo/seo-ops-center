@@ -60,6 +60,117 @@ test('a saved pin or highlight is used instead of searching for a blank', () => 
   assert.deepEqual(questionAnchors(highlight, 'page', text), [{ kind: 'highlight', start: 8, end: 13 }]);
 });
 
+function quoted(text: string, quote: string, occurrence = 0) {
+  let from = 0;
+  let match = -1;
+  for (let i = 0; i <= occurrence; i++) {
+    match = text.indexOf(quote, from);
+    assert.ok(match >= 0, quote);
+    from = match + quote.length;
+  }
+  const start = Array.from(text.slice(0, match)).length;
+  return { kind: 'highlight' as const, start, end: start + Array.from(quote).length };
+}
+
+test('a custom question with no saved blank highlights bracketed blanks quoted in the prompt', () => {
+  const text = 'The top bar and footer show [HOURS]. Plans are [$XX per employee per month] after setup.';
+  const single = {
+    ...hours,
+    blank: null,
+    anchorKind: null,
+    prompt: 'What are your business hours? The top bar and footer show [HOURS].',
+  };
+  assert.deepEqual(questionAnchors(single, 'page', text), [quoted(text, '[HOURS]')]);
+  const price = {
+    ...hours,
+    blank: null,
+    anchorKind: null,
+    mockupPageId: null,
+    prompt: 'What pricing should we show for [$XX per employee per month]?',
+  };
+  assert.deepEqual(questionAnchors(price, 'anywhere', text), [quoted(text, '[$XX per employee per month]')]);
+  assert.deepEqual(questionAnchors({ ...price, mockupPageId: 'payroll' }, 'payroll', text), [quoted(text, '[$XX per employee per month]')]);
+  assert.deepEqual(questionAnchors({ ...price, mockupPageId: 'payroll' }, 'home', text), []);
+
+  const page = [
+    'The top bar and footer show [HOURS].',
+    'Pricing is [$XX per employee per month] and [$X,XXX one time, or included].',
+    'We cover [Payroll runs, filings, employee pay questions].',
+    'Typical reply is [RESPONSE TIME]. Visit [MAP]. Founded in [YEAR].',
+    'Read the guide and see item [1] and note [12].',
+    'Open [See pricing] or [click here] when ready.',
+  ].join(' ');
+  const prompt = [
+    'What are your business hours? The top bar and footer show [HOURS].',
+    'What pricing should we show for [$XX per employee per month] and [$X,XXX one time, or included]?',
+    'What should we put for [Payroll runs, filings, employee pay questions]?',
+    'Also confirm [RESPONSE TIME], [MAP], and [YEAR].',
+    'See [the guide](https://example.com/guide), item [1], note [12], [See pricing], and [click here].',
+    'Repeat [HOURS] once more.',
+  ].join(' ');
+  const custom = { ...hours, blank: null, anchorKind: null, prompt, mockupPageId: null };
+  const expected = [
+    '[HOURS]',
+    '[$XX per employee per month]',
+    '[$X,XXX one time, or included]',
+    '[Payroll runs, filings, employee pay questions]',
+    '[RESPONSE TIME]',
+    '[MAP]',
+    '[YEAR]',
+  ].map(quote => quoted(page, quote));
+  assert.deepEqual(questionAnchors(custom, 'page', page), expected);
+  assert.deepEqual(questionAnchors({ ...custom, mockupPageId: 'locations' }, 'locations', page), expected);
+  assert.deepEqual(questionAnchors({ ...custom, mockupPageId: 'locations' }, 'payroll', page), []);
+  assert.deepEqual(questionAnchors({ ...custom, visibility: 'dismissed' }, 'page', page), []);
+
+  const many = Array.from({ length: 10 }, () => '[YEAR]').join(' ');
+  assert.equal(questionAnchors({ ...hours, blank: null, prompt: 'Which [YEAR]?', mockupPageId: null }, 'page', many).length, 8);
+
+  const linked = { ...hours, blank: null, anchorKind: null, prompt: 'See [HOURS](https://example.com/hours) and item [1].' };
+  assert.deepEqual(questionAnchors(linked, 'page', 'Open [HOURS] daily and item [1].'), []);
+});
+
+test('a saved anchor or blank still wins over blanks quoted in the prompt', () => {
+  const text = 'Open [HOURS] daily. Plans are [$XX per employee per month].';
+  const prompt = 'What are your business hours? Show [HOURS] and [$XX per employee per month].';
+  assert.deepEqual(questionAnchors({ ...hours, blank: '[HOURS]', prompt }, 'page', text), [quoted(text, '[HOURS]')]);
+  assert.deepEqual(questionAnchors({ ...hours, blank: '[MISSING]', prompt }, 'page', text), []);
+  assert.deepEqual(questionAnchors({
+    ...hours,
+    blank: null,
+    prompt,
+    mockupPageId: 'page',
+    anchorKind: 'pin',
+    pinX: 8,
+    pinY: 9,
+    pinViewport: 'desktop',
+  }, 'page', text), [{ kind: 'pin', xPct: 8, yPct: 9, viewport: 'desktop' }]);
+  assert.deepEqual(questionAnchors({
+    ...hours,
+    blank: null,
+    prompt,
+    mockupPageId: 'page',
+    anchorKind: 'highlight',
+    quote: '[$XX per employee per month]',
+    rangeStart: 0,
+    rangeEnd: 1,
+    quotePrefix: 'Plans are ',
+    quoteSuffix: '.',
+  }, 'page', text), [quoted(text, '[$XX per employee per month]')]);
+  assert.deepEqual(questionAnchors({
+    ...hours,
+    blank: null,
+    prompt,
+    mockupPageId: 'page',
+    anchorKind: 'highlight',
+    quote: '[NOT ON PAGE]',
+    rangeStart: 0,
+    rangeEnd: 13,
+    quotePrefix: '',
+    quoteSuffix: '',
+  }, 'page', text), []);
+});
+
 test('an existing answer is the first message and later replies follow it', () => {
   const thread = questionMessages({
     answer: { kind: 'answer', body: 'Nine to five', at: '2026-12-01T00:00:00Z' },

@@ -5,12 +5,12 @@ import { readFileSync } from 'node:fs';
 import { renderMockupViewer } from './mockup-viewer';
 
 const html = `<!doctype html><html><body>
-  <p>Open [HOURS] on weekdays. The plan is [$XX per employee per month].</p>
+  <p>Open [HOURS] on weekdays. The plan is [$XX per employee per month]. Setup is [$X,XXX one time, or included].</p>
 </body></html>`;
 const questionId = 'a6dfdebf-c2b1-4585-935f-8e58df301fb0';
 const priceId = 'b6dfdebf-c2b1-4585-935f-8e58df301fb0';
 
-function question(id: string, prompt: string, blank: string, page: string | null) {
+function question(id: string, prompt: string, blank: string | null, page: string | null) {
   return {
     id, prompt, mockupPageId: page, blank, anchorKind: null, addressed: false, visibility: 'client',
     answer: null, replies: [] as { id: string; role: string; body: string; at: string }[],
@@ -33,8 +33,8 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
   assert.match(css, /background: #3a3a3a/);
 
   const questions = [
-    question(questionId, 'What are your business hours?', '[HOURS]', 'page'),
-    question(priceId, 'What price should we show?', '[$XX per employee per month]', null),
+    question(questionId, 'What are your business hours? The top bar shows [HOURS].', null, 'page'),
+    question(priceId, 'What price should we show for [$XX per employee per month] and [$X,XXX one time, or included]?', null, null),
     question('d6dfdebf-c2b1-4585-935f-8e58df301fb0', 'Where should the map go?', '[MAP]', 'page-2'),
   ];
   const writes: { url: string; body: Record<string, unknown> }[] = [];
@@ -99,11 +99,19 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
     assert.equal(document.querySelector('h2')?.textContent?.includes('Review'), true);
     assert.equal(document.querySelector('#kind-question'), null, 'clients do not place questions');
     const highlights = [...document.querySelectorAll<HTMLElement>('.highlight-fragment.question')];
-    assert.ok(highlights.length >= 2, 'both blanks are highlighted');
+    assert.ok(highlights.length >= 3, 'quoted blanks are highlighted');
+    const priceMarks = highlights.filter(node => node.dataset.question === priceId);
+    assert.ok(priceMarks.length >= 2, 'one custom question highlights each blank it quotes');
+    assert.equal(document.getElementById('comment-count')?.textContent, '4', 'Review counts questions and feedback');
+    assert.equal(document.getElementById('question-open-count')?.textContent, '3');
     assert.equal(document.querySelector('.marker.question')?.textContent, '?');
     const feedback = document.querySelector<HTMLElement>('.marker:not(.question)');
     assert.ok(feedback, 'client feedback keeps its own pin');
     assert.equal(feedback?.classList.contains('question'), false);
+
+    priceMarks[0].click();
+    assert.match(document.getElementById('thread-detail')?.textContent ?? '', /What price should we show/);
+    assert.equal(document.querySelector<HTMLElement>(`.highlight-fragment.question[data-question="${priceId}"]`)?.getAttribute('aria-pressed'), 'true');
 
     highlights[0].click();
     const detail = document.getElementById('thread-detail')!;
@@ -123,6 +131,8 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
     document.getElementById('lane-feedback')!.click();
     assert.equal(document.querySelector(`[data-question="${questionId}"]`), null);
     assert.ok(document.querySelector('[data-thread="pin-1"]'));
+    assert.equal(document.getElementById('comment-count')?.textContent, '4');
+    assert.equal(document.getElementById('question-open-count')?.textContent, '3');
     document.getElementById('lane-all')!.click();
 
     const hours = document.querySelector<HTMLButtonElement>(`[data-question="${questionId}"]`)!;
