@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findQuoteRanges, openPageQuestionCounts, questionAnchors, questionMessages, questionNeedsAttention, questionVisibleOnPage } from './mockup-anchors.mjs';
+import { enclosingFaq, findQuoteRanges, highlightClipInfo, openPageQuestionCounts, questionAnchors, questionMessages, questionNeedsAttention, questionVisibleOnPage } from './mockup-anchors.mjs';
 
 const hours = {
   id: 'hours',
@@ -189,6 +189,9 @@ test('an existing answer is the first message and later replies follow it', () =
   assert.equal(questionNeedsAttention(hours), true);
   assert.equal(questionNeedsAttention({ ...hours, addressed: true }), false);
   assert.equal(questionNeedsAttention({ ...hours, visibility: 'dismissed' }), false);
+  assert.equal(questionNeedsAttention({ ...hours, answer: { kind: 'remove', body: null } }), false);
+  assert.equal(questionNeedsAttention({ ...hours, answer: { kind: 'answer', body: 'Nine to five' } }), false);
+  assert.equal(questionNeedsAttention({ ...hours, answer: null }), true);
 });
 
 test('the sidebar keeps this page’s questions and only the packet-wide ones that belong here', () => {
@@ -217,4 +220,69 @@ test('the sidebar keeps this page’s questions and only the packet-wide ones th
     [{ id: 'page' }, { id: 'payroll' }, { id: 'locations' }],
     [hoursQ, reply, map, missing, general, payrollOnly, { ...payrollOnly, id: 'done', addressed: true }],
   ), { page: 0, payroll: 1, locations: 0 });
+});
+
+function faqNode(partial: Record<string, unknown>) {
+  return {
+    localName: 'div',
+    parentElement: null,
+    children: [] as unknown[],
+    className: '',
+    open: undefined as boolean | undefined,
+    previousElementSibling: null as unknown,
+    getAttribute: (name: string) => (partial.attrs as Record<string, string> | undefined)?.[name] ?? null,
+    querySelector: () => null,
+    ...partial,
+  };
+}
+
+test('collapsed FAQ answers clip highlight boxes and keep the header as the badge target', () => {
+  const body = faqNode({ localName: 'body' });
+  const details = faqNode({ localName: 'details', open: false, parentElement: body });
+  const summary = faqNode({ localName: 'summary', parentElement: details });
+  const answer = faqNode({ localName: 'p', parentElement: details });
+  details.children = [summary, answer];
+  const read = (node: { localName?: string; open?: boolean }) => ({
+    style: { display: 'block', visibility: 'visible', opacity: '1', overflow: 'visible', maxHeight: 'none', height: 'auto' },
+    rect: node.localName === 'details' && node.open === false
+      ? { left: 0, top: 40, right: 400, bottom: 72, width: 400, height: 32 }
+      : { left: 0, top: 40, right: 400, bottom: 120, width: 400, height: 80 },
+  });
+  const leaked = { left: 24, top: 88, right: 180, bottom: 110, width: 156, height: 22 };
+  assert.equal(highlightClipInfo(answer as never, leaked, body as never, read as never).clipped, true);
+  assert.equal(enclosingFaq(answer as never, body as never)?.header, summary);
+  assert.equal(enclosingFaq(answer as never, body as never)?.collapsed, true);
+
+  details.open = true;
+  assert.equal(highlightClipInfo(answer as never, leaked, body as never, read as never).clipped, false);
+  assert.equal(enclosingFaq(answer as never, body as never)?.collapsed, false);
+
+  const item = faqNode({ localName: 'div', className: 'faq-item', parentElement: body });
+  const trigger = faqNode({
+    localName: 'button', parentElement: item, attrs: { 'aria-expanded': 'false' },
+  });
+  const panel = faqNode({ localName: 'div', className: 'faq-a', parentElement: item });
+  const quote = faqNode({ localName: 'span', parentElement: panel });
+  item.querySelector = (selector: string) => String(selector).includes('faq-a') ? panel : trigger;
+  const collapsedRead = (node: { className?: string }) => ({
+    style: {
+      display: 'block', visibility: 'visible', opacity: '1',
+      overflow: node.className === 'faq-a' ? 'hidden' : 'visible',
+      maxHeight: node.className === 'faq-a' ? '0px' : 'none',
+      height: node.className === 'faq-a' ? '0px' : 'auto',
+    },
+    rect: node.className === 'faq-a'
+      ? { left: 0, top: 80, right: 400, bottom: 80, width: 400, height: 0 }
+      : { left: 0, top: 40, right: 400, bottom: 80, width: 400, height: 40 },
+  });
+  const clip = highlightClipInfo(quote as never, leaked, body as never, collapsedRead as never);
+  assert.equal(clip.clipped, true);
+  assert.equal(clip.faq?.header, trigger);
+  assert.equal(clip.faq?.collapsed, true);
+
+  const hidden = faqNode({ localName: 'p', parentElement: body });
+  assert.equal(highlightClipInfo(hidden as never, leaked, body as never, (() => ({
+    style: { display: 'none', visibility: 'visible', opacity: '1', overflow: 'visible' },
+    rect: leaked,
+  })) as never).clipped, true);
 });
