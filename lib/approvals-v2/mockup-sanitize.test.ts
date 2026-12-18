@@ -142,6 +142,8 @@ test('svg image data and inline handlers cannot leave a script surface in srcdoc
   assert.doesNotMatch(Buffer.from(cleaned.split(',')[1], 'base64').toString('utf8'), /onload|<script|alert\(1\)/i);
   const benign = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>').toString('base64');
   assert.equal(sanitizeSvgDataUrl(benign), benign);
+  const htmlUrl = sanitizeSvgDataUrl('data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"><image href="data:text/html,<script>alert(1)</script>"/></svg>'));
+  assert.doesNotMatch(Buffer.from(htmlUrl.split(',')[1] ?? '', 'base64').toString('utf8'), /text\/html|<script|alert\(1\)/i);
   const markup = buildMockupSrcdoc(`<!doctype html><html><body>
     <img alt="Mark" src="data:image/svg+xml;base64,${svg}">
     <p>Click onclick="save" stays as copy</p>

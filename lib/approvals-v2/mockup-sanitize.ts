@@ -16,7 +16,9 @@ const svgNamespace = 'http://www.w3.org/2000/svg';
 
 function activeProtocol(value: string) {
   const protocol = value.trim().toLowerCase();
-  return protocol.startsWith('javascript:') || protocol.startsWith('vbscript:');
+  // Image, font, and media data URLs are the only data: values the preview keeps.
+  if (isMockupMediaData(protocol)) return false;
+  return protocol.startsWith('javascript:') || protocol.startsWith('vbscript:') || protocol.startsWith('data:');
 }
 
 /** An SVG image still carries a script, a noscript block, or an inline handler. */
