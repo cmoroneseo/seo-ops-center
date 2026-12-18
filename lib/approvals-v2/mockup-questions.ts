@@ -42,9 +42,10 @@ export interface ViewerMockupQuestion extends PublicMockupQuestion {
 }
 
 const id = z.string().regex(uuid);
-const prompt = z.string().trim().min(1).max(500);
+export const mockupQuestionPrompt = z.string().trim().min(1).max(500);
+const prompt = mockupQuestionPrompt;
 const curateBody = z.discriminatedUnion('action', [
-  z.object({ action: z.enum(['include', 'dismiss', 'address', 'reopen']), questionId: id }).strict(),
+  z.object({ action: z.enum(['include', 'dismiss', 'address', 'reopen', 'remove', 'clear']), questionId: id }).strict(),
   z.object({ action: z.literal('edit'), questionId: id, prompt }).strict(),
   z.object({
     action: z.literal('add'),
@@ -68,6 +69,13 @@ const answerBody = z.object({
   kind: z.enum(['answer', 'remove', 'clear', 'reply']),
   body: z.string().max(2000).optional(),
 }).strict();
+const patchBody = z.object({ questionId: id, prompt }).strict();
+
+/** Trim and validate a posted question. Empty or over-long wording is rejected. */
+export function normalizeMockupQuestionPrompt(value: unknown) {
+  const parsed = mockupQuestionPrompt.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
 
 const messages: Record<string, string> = {
   forbidden: 'You do not have permission to change these questions.',
@@ -286,6 +294,40 @@ async function currentPageSource(admin: ReturnType<typeof createAdminClient>, re
   return download.data.text();
 }
 
+async function staffAnswerQuestion(
+  admin: ReturnType<typeof createAdminClient>,
+  requestId: string,
+  organizationId: string,
+  questionId: string,
+  kind: 'remove' | 'clear',
+  now: string,
+) {
+  const question = await admin.from('mockup_client_questions')
+    .select('id,organization_id,request_id,visibility')
+    .eq('id', questionId).eq('request_id', requestId).maybeSingle();
+  if (question.error) return { ok: false as const, code: 'unavailable' };
+  if (!question.data || question.data.organization_id !== organizationId) return { ok: false as const, code: 'not_found' };
+  if (kind === 'clear') {
+    const removed = await admin.from('mockup_client_question_answers').delete().eq('question_id', questionId).eq('request_id', requestId);
+    if (removed.error) return { ok: false as const, code: 'unavailable' };
+  } else {
+    const saved = await admin.from('mockup_client_question_answers').upsert({
+      question_id: questionId,
+      organization_id: organizationId,
+      request_id: requestId,
+      kind: 'remove',
+      body: null,
+      updated_at: now,
+    }, { onConflict: 'question_id' });
+    if (saved.error) return { ok: false as const, code: 'unavailable' };
+  }
+  const opened = await admin.from('mockup_client_questions')
+    .update({ addressed_at: null, addressed_by: null, updated_at: now })
+    .eq('id', questionId).eq('request_id', requestId);
+  if (opened.error) return { ok: false as const, code: 'unavailable' };
+  return { ok: true as const, questionId, kind, body: null };
+}
+
 async function placedAnchor(
   admin: ReturnType<typeof createAdminClient>,
   requestId: string,
@@ -328,6 +370,15 @@ export function createMockupQuestionCuration(deps = dependencies) {
     const now = new Date().toISOString();
     let saved: { data: unknown; error: { message?: string } | null };
     try {
+      if (input.action === 'remove' || input.action === 'clear') {
+        const answered = await staffAnswerQuestion(
+          ctx.admin, requestId, match.data.organization_id, input.questionId, input.action, now,
+        );
+        if (!answered.ok) {
+          return json({ error: answered.code === 'unavailable' ? 'That question could not be saved.' : messages.not_found, code: answered.code }, answered.code === 'unavailable' ? 503 : 404);
+        }
+        return json({ ok: true, questionId: answered.questionId, kind: answered.kind, body: answered.body });
+      }
       if (input.action === 'reply') {
         saved = await ctx.admin.rpc('reply_mockup_client_question', {
           p_token_hash: null, p_actor: ctx.actor, p_question_id: input.questionId, p_body: input.body, p_now: now,
@@ -361,12 +412,57 @@ export function createMockupQuestionCuration(deps = dependencies) {
   };
 }
 
+export function createMockupQuestionPatch(deps = dependencies) {
+  return async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+    const ctx = await staffContext(request, deps);
+    if (!ctx) return json({ error: 'Unauthorized' }, 401);
+    if (ctx.unavailable) return json({ error: 'Memberships unavailable.' }, 503);
+    const { id: requestId } = await context.params;
+    if (!uuid.test(requestId)) return json({ error: 'Invalid request ID.' }, 400);
+    const parsed = patchBody.safeParse(await request.json().catch(() => null));
+    const nextPrompt = parsed.success ? normalizeMockupQuestionPrompt(parsed.data.prompt) : null;
+    if (!parsed.success || !nextPrompt) return json({ error: messages.invalid_request }, 400);
+    const orgs = ctx.members.filter(member => canWriteApproval(member.role)).map(member => member.organization_id);
+    if (!orgs.length) return json({ error: messages.forbidden }, 403);
+    const match = await ctx.admin.from('approval_requests')
+      .select('id,organization_id,item_type,archived_at')
+      .eq('id', requestId).in('organization_id', orgs).maybeSingle();
+    if (match.error || !match.data || match.data.item_type !== 'mockup') return json({ error: 'Mockup not found.' }, 404);
+    if (match.data.archived_at) return json({ error: messages.archived }, 409);
+    const saved = await ctx.admin.rpc('curate_mockup_question', {
+      p_actor: ctx.actor,
+      p_request_id: requestId,
+      p_action: 'edit',
+      p_question_id: parsed.data.questionId,
+      p_prompt: nextPrompt,
+      p_page_id: null,
+      p_now: new Date().toISOString(),
+    });
+    const value = saved.data as { ok?: boolean; code?: string; questionId?: string } | null;
+    if (saved.error || !value || value.ok === false) {
+      const code = value?.code ?? 'invalid_request';
+      return json({ error: messages[code] ?? 'That question could not be saved.', code }, saved.error ? 503 : statusFor(code));
+    }
+    return json({ ok: true, questionId: value.questionId, prompt: nextPrompt });
+  };
+}
+
+export function createPublicMockupQuestionPatch() {
+  return async function PATCH() {
+    return json({ error: 'You cannot edit this question.' }, 403);
+  };
+}
+
 export function createPublicMockupQuestions(deps = dependencies) {
   return async function POST(request: Request, context: { params: Promise<{ token: string }> }) {
     const { token } = await context.params;
     const fail = (status: number, message: string) => json({ error: message }, status);
     if (token.length < 20 || token.length > 500) return fail(404, 'This review link is no longer available.');
-    const parsed = answerBody.safeParse(await request.json().catch(() => null));
+    const raw = await request.json().catch(() => null);
+    if (raw && typeof raw === 'object' && (('action' in raw && (raw as { action?: unknown }).action === 'edit') || 'prompt' in raw)) {
+      return fail(403, 'You cannot edit this question.');
+    }
+    const parsed = answerBody.safeParse(raw);
     if (!parsed.success) return fail(400, 'Enter an answer, or say this is not needed.');
     if ((parsed.data.kind === 'answer' || parsed.data.kind === 'reply') && !parsed.data.body?.trim()) {
       return fail(400, 'Enter an answer, or say this is not needed.');
