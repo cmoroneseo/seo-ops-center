@@ -47,7 +47,7 @@ export function ClientQuestions({ questions, pages, locked, onJump, onSave }: {
     }
   }
 
-  return <section className="mb-3 shrink-0 overflow-hidden rounded-2xl bg-white text-[#1A1A1A] shadow-[0_1px_1px_rgba(0,0,0,0.04),0_8px_24px_rgba(0,0,0,0.04)]" aria-label="Questions for you">
+  return <section data-tour="questions" className="mb-3 shrink-0 overflow-hidden rounded-2xl bg-white text-[#1A1A1A] shadow-[0_1px_1px_rgba(0,0,0,0.04),0_8px_24px_rgba(0,0,0,0.04)]" aria-label="Questions for you">
     <button type="button" className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left" aria-expanded={open} onClick={() => setOpen(value => !value)}>
       <span className="text-sm font-medium">Questions for you</span>
       <span className="text-sm text-[#3F3F3A]">{remaining ? `${remaining} to answer` : 'Saved'}</span>
