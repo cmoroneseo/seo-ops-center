@@ -7,6 +7,7 @@ import { ArrowUpRight, Check, ChevronLeft, ClipboardList, Copy, PanelsTopLeft } 
 import { Button } from '@/components/ui/button';
 import { mockupPages, mockupPayloadSchema } from '@/lib/approvals-v2/mockup';
 import { MockupPageSwitcher } from './MockupPageSwitcher';
+import { MockupStage } from './MockupStage';
 import { ReviewDialog } from './StaffReviewDialogs';
 import { MockupUploadButton } from './MockupUploadButton';
 import type { SaveStaffReview, StaffReviewData } from './StaffReviewTypes';
@@ -136,7 +137,9 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy }:
               {viewerUrl && <Button size="sm" variant="ghost" asChild><a href={viewerUrl} target="_blank" rel="noopener noreferrer">Open viewer<ArrowUpRight size={14} /></a></Button>}
             </div>
           </div>
-          {viewerUrl ? <iframe key={viewerUrl} src={viewerUrl} title="Mockup viewer" className="block h-[76dvh] min-h-[480px] w-full border-0" />
+          {version && activePage ? <MockupStage key={version.id} pageIds={pages.map(page => page.id)} pageId={activePage.id}
+            src={id => `/approvals/${request.id}/mockup?version=${version.id}&page=${id}`} title={activePage.title}
+            className="h-[76dvh] min-h-[480px]" />
             : <p className="p-6 text-sm text-muted-foreground">No version is available.</p>}
         </section>
       </div>

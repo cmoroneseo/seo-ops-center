@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { MockupPageSwitcher } from './MockupPageSwitcher';
+import { MockupStage } from './MockupStage';
 
 export interface PublicMockupView {
   itemType: 'mockup';
@@ -30,8 +31,6 @@ export function PublicMockupReview({ token, view, initialPageId }: {
   const pages = item?.version.payload.pages?.length ? item.version.payload.pages : [{ id: 'page', title: 'Design' }];
   const start = pages.some(page => page.id === initialPageId) ? initialPageId! : pages[0]?.id ?? 'page';
   const [pageId, setPageId] = useState(start);
-  const [previousId, setPreviousId] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [asking, setAsking] = useState(false);
@@ -48,13 +47,6 @@ export function PublicMockupReview({ token, view, initialPageId }: {
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }, [pageId, view.state]);
 
-  useEffect(() => {
-    if (!ready || !previousId) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer = window.setTimeout(() => setPreviousId(null), reduce ? 0 : 320);
-    return () => window.clearTimeout(timer);
-  }, [ready, previousId]);
-
   if (view.state !== 'active' || !item) {
     return <main className="grid min-h-dvh place-items-center bg-[#F6F6F3] px-6 text-[#1A1A1A]">
       <div className="max-w-md text-center">
@@ -69,8 +61,6 @@ export function PublicMockupReview({ token, view, initialPageId }: {
 
   function choose(id: string) {
     if (id === pageId) return;
-    setPreviousId(ready ? pageId : previousId);
-    setReady(false);
     setPageId(id);
   }
 
@@ -108,15 +98,8 @@ export function PublicMockupReview({ token, view, initialPageId }: {
         </div>
         <MockupPageSwitcher pages={pages} pageId={pageId} onSelect={choose} />
       </header>
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_1px_1px_rgba(0,0,0,0.04),0_16px_40px_rgba(0,0,0,0.06)]" aria-busy={!ready}>
-        <p className="sr-only" role="status">{ready ? '' : 'Loading the page'}</p>
-        {!ready && <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-black/[0.06]" aria-hidden>
-          <div className="h-full w-1/3 animate-pulse bg-[#104CFA]" />
-        </div>}
-        {previousId && previousId !== pageId && <iframe key={previousId} src={viewer(previousId)} title="" aria-hidden tabIndex={-1}
-          className="absolute inset-0 h-full w-full border-0 bg-white" />}
-        <iframe key={pageId} src={viewer(pageId)} title={pageTitle} onLoad={() => setReady(true)}
-          className={`absolute inset-0 h-full w-full border-0 bg-white transition-opacity duration-300 ease-out motion-reduce:transition-none ${ready ? 'opacity-100' : 'pointer-events-none opacity-0'}`} />
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_1px_1px_rgba(0,0,0,0.04),0_16px_40px_rgba(0,0,0,0.06)]">
+        <MockupStage pageIds={pages.map(page => page.id)} pageId={pageId} src={viewer} title={pageTitle} className="h-full" />
       </div>
     </div>
     <div className="fixed inset-x-0 bottom-0 border-t border-black/[0.08] bg-[#F6F6F3]/95 px-4 py-2.5 backdrop-blur sm:px-8 sm:py-3.5">

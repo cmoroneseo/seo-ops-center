@@ -14,19 +14,43 @@ const commonAttrs = new Set(('id class title lang dir hidden inert role tabindex
 const svgAttrs = new Set(('viewbox preserveaspectratio x y x1 x2 y1 y2 cx cy r rx ry d points transform fill fill-opacity fill-rule stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset stroke-miterlimit stroke-opacity opacity clip-rule clip-path mask filter offset stop-color stop-opacity color vector-effect gradientunits gradienttransform spreadmethod patternunits patterncontentunits patterntransform maskunits maskcontentunits clippathunits markerwidth markerheight refx refy orient markerunits marker-start marker-mid marker-end text-anchor dominant-baseline dx dy rotate textlength lengthadjust font-family font-size font-weight letter-spacing filterunits primitiveunits in in2 result stddeviation flood-color flood-opacity mode operator values type slope intercept amplitude exponent tablevalues radius scale xchannelselector ychannelselector basefrequency numoctaves seed stitchtiles').split(' '));
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
+/** Drop scripts inside SVG image data so a sandboxed frame never parses an inline handler. */
+export function sanitizeSvgDataUrl(value: string) {
+  const match = /^data:image\/svg\+xml((?:;[a-z0-9=_:+.-]+)*),([\s\S]*)$/i.exec(value.trim());
+  if (!match) return value;
+  const base64 = /;base64/i.test(match[1]);
+  let svg: string;
+  try {
+    svg = base64 ? Buffer.from(match[2], 'base64').toString('utf8') : decodeURIComponent(match[2]);
+  } catch {
+    return '';
+  }
+  if (!/<script\b|<\/script|<noscript\b|\son[a-z0-9:-]+\s*=|(?:javascript|vbscript):/i.test(svg)) return value;
+  const cleaned = svg
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
+    .replace(/\s+on[a-z0-9:-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(?:javascript|vbscript):/gi, '');
+  return `data:image/svg+xml;base64,${Buffer.from(cleaned, 'utf8').toString('base64')}`;
+}
+
 function safeAttributes(element: Element) {
   const svg = element.namespace === svgNamespace;
   return Object.entries(element.attribs).flatMap(([name, value]) => {
     const key = name.toLowerCase();
     const tag = element.name;
     let safe = value;
-    // Never copy namespaced attributes, arbitrary attributes, or navigation URLs.
-    if (element['x-attribsPrefix']?.[name]) return [];
+    // Never copy namespaced attributes, arbitrary attributes, event handlers, or navigation URLs.
+    if (element['x-attribsPrefix']?.[name] || key.startsWith('on')) return [];
     if (key === 'style') safe = sanitizeMockupCss(value, true);
     else if (key === 'src' && ['img', 'audio', 'video', 'source'].includes(tag)
       || key === 'poster' && tag === 'video'
       || key === 'href' && svg && tag === 'image') {
       if (!isMockupMediaData(value)) return [];
+      if (/^data:image\/svg\+xml/i.test(value.trim())) {
+        safe = sanitizeSvgDataUrl(value);
+        if (!safe || !isMockupMediaData(safe)) return [];
+      }
     } else if (key === 'href' && svg && ['use', 'textPath', 'linearGradient', 'radialGradient', 'pattern'].includes(tag)) {
       if (!/^#[\w:.-]+$/.test(value)) return [];
     } else if (key === 'srcset' && ['img', 'source'].includes(tag)) {
@@ -84,7 +108,21 @@ export function sanitizeMockup(source: string) {
   serialize($('head')[0].children, 0);
   markup.length = 0;
   serialize(body.children, 0);
-  return { rootAttributes: safeAttributes(root), bodyAttributes: safeAttributes(body), styles: styles.join(''), body: markup.join('') };
+  return {
+    rootAttributes: scrubHandlerAttributes(safeAttributes(root)),
+    bodyAttributes: scrubHandlerAttributes(safeAttributes(body)),
+    styles: styles.join(''),
+    body: scrubHandlerAttributes(markup.join('')),
+  };
+}
+
+/** Last pass so a parser quirk cannot leave a handler, script, or noscript in the frame. */
+export function scrubHandlerAttributes(html: string) {
+  return html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
+    .replace(/<([a-z][\w:-]*)([^<>]*)>/gi, (_full, tag: string, attrs: string) =>
+      `<${tag}${attrs.replace(/\s+on[a-z0-9:-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')}>`);
 }
 
 export function canonicalMockupText(body: string) {
