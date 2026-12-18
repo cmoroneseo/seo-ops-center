@@ -189,7 +189,7 @@ test('backfill reports date differences, protected blanks, and completion drift 
         id: 'task-a', organizationId: 'org-a', clientId: 'client-a', title: 'Review',
         basecampTodoId: '77', basecampProjectId: '202', lastSyncedAt: null,
         parentTaskId: null, basecampParentTodoId: null, status: 'in_progress', statusHistory: [],
-        due_date: '2026-12-07', description: 'Review', custom_fields: { kept: true },
+        due_date: '2026-12-07', description: 'Review', custom_fields: { kept: true }, assigneeIds: [],
     };
     const remote = { due_on: null, description: '<p>Review</p>', completed: true };
     assert.deepEqual(planBasecampTodoBackfill(task, remote, {}), {

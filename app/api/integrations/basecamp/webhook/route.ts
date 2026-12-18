@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import { membersByBasecampPersonId } from '@/lib/supabase/timesheet-imports';
 import {
     getBasecampTodo,
     isBasecampConfigured,
@@ -17,9 +18,9 @@ export const dynamic = 'force-dynamic';
  * Treat the payload as an untrusted notification, then verify the canonical
  * linked recording through the authenticated Basecamp API before changing state.
  *
- * Linked to-dos sync completion, schedule, and description, with reopen
+ * Linked to-dos sync assignees, completion, schedule, and description, with reopen
  * support for non-plan tasks. Linked steps use the parent's checklist for
- * title, date, and completion. Comment creation and edits sync plain text
+ * assignees, title, date, and completion. Comment creation and edits sync plain text
  * to the verified linked to-do.
  *
  * Hours are logged in SEO Ops and pushed outbound. The webhook skips
@@ -127,5 +128,6 @@ export const POST = createBasecampWebhookPost({
             return Boolean(data);
         },
     },
+    resolveAssignees: membersByBasecampPersonId,
     syncTodoFields: (...args) => createTodoSyncWriter(createAdminClient())(...args),
 });

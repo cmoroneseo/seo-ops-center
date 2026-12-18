@@ -4,11 +4,12 @@ import { stepsForTodo, type BasecampTodoStep } from './todo-steps';
 import type { BasecampTodoFields, BasecampTodoStepFields, LinkedTodoTask } from './todo-sync';
 
 type ReadFailure = { ok: false; status: number };
-type RecordingState = { id: string | number; completed: boolean };
+type RecordingState = { id: string | number; completed: boolean; assignees?: Array<{ id: number | string }> };
+export type TodoRecording = RecordingState & Partial<BasecampTodoFields>;
 
 export type ReadTodo = (
     projectId: string, todoId: string,
-) => Promise<{ ok: true; todo: RecordingState & Partial<BasecampTodoFields> } | ReadFailure>;
+) => Promise<{ ok: true; todo: TodoRecording } | ReadFailure>;
 export type ReadSteps = (
     projectId: string, parentTodoId: string,
 ) => Promise<{ ok: true; steps: BasecampTodoStep[] } | ReadFailure>;
@@ -44,7 +45,8 @@ export async function readLinkedBasecampRecording(
             const step = result.ok && stepsForTodo(result.steps, parentId).find(item => String(item.id) === task.basecampTodoId);
             if (step) {
                 const recording: RecordingState & BasecampTodoStepFields = {
-                    kind: 'step', id: step.id, title: step.title, due_on: step.due_on, completed: step.completed,
+                    kind: 'step', id: step.id, title: step.title, due_on: step.due_on,
+                    completed: step.completed, assignees: step.assignees,
                 };
                 return { ok: true, recording } as const;
             }
@@ -61,6 +63,6 @@ export async function readLinkedBasecampRecording(
     if (String(result.todo?.id) !== task.basecampTodoId || typeof result.todo.completed !== 'boolean') {
         return { ok: false, status: 502 } as const;
     }
-    const { id, completed, due_on, description } = result.todo;
-    return { ok: true, recording: { id, completed, due_on, description } } as const;
+    const { id, completed, due_on, description, assignees } = result.todo;
+    return { ok: true, recording: { id, completed, due_on, description, assignees } } as const;
 }
