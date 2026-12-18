@@ -123,7 +123,7 @@ export function createStaffDetail(dependencies = {
       account_manager_id?: string;
     } | null;
     const botActor = await admin.from('approval_bot_actors').select('user_id').eq('user_id', actor).maybeSingle();
-    const canSend = r.item_type !== 'mockup' && canSendApproval(role, actor, client?.account_manager_id, !!botActor.error || !!botActor.data);
+    const canSend = canSendApproval(role, actor, client?.account_manager_id, !!botActor.error || !!botActor.data);
     const latest = new Map<string, StaffReview>();
     for (const { item_id, ...entry } of staffReviews.history) {
       const { decision, note, tags, reviewer_id, reviewer_name, created_at, version_id } = entry;
@@ -185,7 +185,7 @@ export function createStaffDetail(dependencies = {
       } | null)?.name ?? null,
       canSend,
       canWrite: canWriteApproval(role) && (r.item_type !== 'mockup' || !botActor.error && !botActor.data),
-      sendReason: canSend || r.item_type === 'mockup' ? null : sendPermissionReason,
+      sendReason: canSend ? null : sendPermissionReason,
       actorId: actor
     });
   };

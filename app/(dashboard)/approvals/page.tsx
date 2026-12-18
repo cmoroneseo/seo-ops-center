@@ -182,7 +182,7 @@ function Approvals() {
             {data?.counts[g]}
           </span>
           <p className="text-sm text-muted-foreground">
-            {g === 'ready_to_send' ? "Internal drafts. The client can’t see these until someone presses Send." : g === 'waiting' ? 'Link shared. No response yet.' : g === 'changes_requested' ? 'The client asked for changes. Post a new version or reply.' : g === 'internal_review' ? 'Design mockups for staff review.' : 'Signed off on the version the client saw.'}
+            {g === 'ready_to_send' ? "Internal drafts. The client can’t see these until someone presses Send." : g === 'waiting' ? 'Link shared. No response yet.' : g === 'changes_requested' ? 'The client asked for changes. Post a new version or reply.' : g === 'internal_review' ? 'Design mockups that have not been shared yet.' : 'Signed off on the version the client saw.'}
           </p>
         </header>
         <div className="hidden grid-cols-[3fr_1fr_1fr_1fr_2fr_1fr_24px] gap-3 border-b px-4 py-3 text-xs uppercase text-muted-foreground lg:grid">
@@ -213,7 +213,7 @@ function Approvals() {
           </span>
           <span className="text-sm text-muted-foreground">Created {Math.max(0, Math.floor((Date.now() - Date.parse(r.createdAt)) / 86400000))}d ago</span>
           <div className="col-span-2 lg:col-span-1">
-            {r.itemType === 'mockup' ? <span className="text-sm text-muted-foreground">Staff only</span> : <LinkStatus row={r} />}
+            <LinkStatus row={r} />
           </div>
           <Owner row={r} />
           <ChevronRight size={18} className="absolute right-4 top-5 lg:static" />

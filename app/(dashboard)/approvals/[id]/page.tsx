@@ -105,7 +105,7 @@ function RequestReview({ id }: { id: string }) {
     </div>
   </div>;
 
-  if (data.request.item_type === 'mockup') return <MockupReview data={data} refresh={load} saveReview={saveReview} />;
+  if (data.request.item_type === 'mockup') return <MockupReview data={data} refresh={load} saveReview={saveReview} act={act} shareUrl={url} busy={action !== null} />;
 
   const draft = data.request.stage === 'draft';
   return <StaffReviewView data={data} act={act} saveReview={saveReview} refresh={load}

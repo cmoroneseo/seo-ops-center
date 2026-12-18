@@ -100,7 +100,7 @@ export function createSubmit(dependencies: { createAdminClient: typeof createAdm
                 ...(body.itemType === 'page' || comments.length ? { comments } : {}),
                 verifiedReservationIds: verified,
             };
-            const { data, error } = await admin.rpc(body.itemType === 'page' ? 'submit_approval' : 'submit_gbp_approval', {
+            const { data, error } = await admin.rpc(body.itemType === 'page' || body.itemType === 'mockup' ? 'submit_approval' : 'submit_gbp_approval', {
                 p_token_hash: hashToken(token),
                 p_payload: payload,
                 p_ip_hash: clientIpHash(request),

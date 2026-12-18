@@ -18,6 +18,10 @@ test('request groups use draft first, then any changes, then all approved', () =
   assert.equal(approvalGroup('sent', [{
     status: 'pending'
   }]), 'waiting');
+  assert.equal(approvalGroup('draft', [{ status: 'pending' }], 'mockup'), 'internal_review');
+  assert.equal(approvalGroup('sent', [{ status: 'pending' }], 'mockup'), 'waiting');
+  assert.equal(approvalGroup('sent', [{ status: 'approved' }], 'mockup'), 'approved');
+  assert.equal(approvalGroup('sent', [{ status: 'changes_requested' }], 'mockup'), 'changes_requested');
 });
 test('link states include exact three-day boundary, expiration and revocation precedence', () => {
   assert.equal(linkState(null, now), 'none');

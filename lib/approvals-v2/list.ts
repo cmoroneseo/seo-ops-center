@@ -30,7 +30,7 @@ export interface ApprovalRow {
 export function approvalGroup(stage: string, items: {
   status: string;
 }[], itemType?: string): Group {
-  if (itemType === 'mockup') return 'internal_review';
+  if (itemType === 'mockup' && stage !== 'sent') return 'internal_review';
   if (stage === 'draft') return 'ready_to_send';
   if (items.some(item => item.status === 'changes_requested')) return 'changes_requested';
   return items.length && items.every(item => item.status === 'approved') ? 'approved' : 'waiting';
