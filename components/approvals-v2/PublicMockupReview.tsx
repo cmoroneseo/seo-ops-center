@@ -116,6 +116,7 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
     mockupPageId: question.mockupPageId,
     addressed: question.addressed === true,
     visibility: 'visibility' in question && question.visibility === 'dismissed' ? 'dismissed' : 'client',
+    answer: question.answer ?? null,
   })));
   const progress = mockupReviewProgress({
     pageCount: pages.length,

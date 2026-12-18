@@ -65,6 +65,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .marker.resolved { background: #5c6570; }
 .marker.pending { background: #1c1c1c; pointer-events: none; }
 .marker.question { background: #104CFA; z-index: 2; }
+.marker.question.faq-question { z-index: 3; }
 .marker.question:hover, .marker.question[aria-pressed=true] { background: #0b3ad4; }
 .marker.question:focus-visible { outline: 2px solid #104CFA; }
 html:not(.client-light) .marker.question { background: #2057EC; }
@@ -120,6 +121,14 @@ html.client-light textarea { background: #fff; color: #1A1A1A; border-color: rgb
 #thread-detail blockquote.question-quote, #composer blockquote.question-quote { border-inline-start-color: #104CFA; background: light-dark(#e7eeff, #1a2748); }
 .actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .primary { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+.question-prompt { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
+.question-prompt p { flex: 1 1 12rem; margin: 5px 0; }
+.question-prompt textarea { flex: 1 1 100%; }
+button.quiet { border-color: transparent; background: transparent; color: var(--muted); font-weight: 550; padding: 2px 6px; }
+button.quiet:hover { background: var(--tint); color: var(--accent); border-color: transparent; }
+button.save-prompt { background: #104CFA; color: #fff; border-color: #104CFA; }
+html:not(.client-light) button.save-prompt { background: #2057EC; border-color: #2057EC; }
+.question-edit-error { flex: 1 1 100%; margin: 0; color: light-dark(#942627, #ffc4c9); font-size: 13px; }
 #comment-error { margin: 8px 10px 0; padding: 7px; border-radius: 6px; background: light-dark(#ffeded, #3a2229); color: light-dark(#942627, #ffc4c9); }
 #selection-help { margin: 0; color: var(--ink); }
 @media (max-width: 720px), (pointer: coarse) {
