@@ -17,9 +17,12 @@ export async function brandAccess(id: string | null) {
     const design = ownerDesignExperience(process.env, boot.session, (await cookies()).get(OWNER_DESIGN_COOKIE)?.value);
     if (!owner || design.experience?.organizationId !== owner.organizationId) return null;
     const db = await createUserSupabaseClient();
-    const { data } = await db.from('clients').select('id,domain').eq('organization_id',owner.organizationId).eq('id',id).maybeSingle();
+    const { data } = await db.from('clients').select('id,domain,name').eq('organization_id',owner.organizationId).eq('id',id).maybeSingle();
     if (!data) return null;
-    return { domain: data.domain, scope: { organization_id: owner.organizationId, client_id: data.id, owner_id: owner.userId } };
+    const reviewPilot = data.name.trim().toLowerCase() === 'total comfort' &&
+        (await db.from('clients').select('id').eq('organization_id', owner.organizationId)
+            .ilike('name', 'Total Comfort').maybeSingle()).data?.id === data.id;
+    return { reviewPilot, domain: data.domain, scope: { organization_id: owner.organizationId, client_id: data.id, owner_id: owner.userId } };
 }
 
 export async function readBrandProfile(scope: Record<string,string>) {
