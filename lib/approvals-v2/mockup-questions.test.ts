@@ -4,7 +4,7 @@ import test from 'node:test';
 import { hashToken } from '@/lib/approvals/token';
 import { createDraft, send } from '../test-support/approval-database';
 import { currentItem, migration156, migration157, mockupDatabase, mockupPayload } from './mockup-test-support';
-import { clientQuestionsFromRpc, createMockupQuestionCuration, createPublicMockupQuestions, viewerQuestionsFromRpc } from './mockup-questions';
+import { clientQuestionsFromRpc, createMockupQuestionCuration, createMockupQuestionPatch, createPublicMockupQuestionPatch, createPublicMockupQuestions, normalizeMockupQuestionPrompt, viewerQuestionsFromRpc } from './mockup-questions';
 import { call, hash, member, now, org, owner, viewer } from './test-database';
 
 const migration184 = readFileSync(new URL('../../migrations/184_approval_mockup_client_links.sql', import.meta.url), 'utf8');
@@ -150,6 +150,9 @@ test('question routes refuse a blank answer and never describe a hidden question
   }), context);
   assert.equal((await post({ questionId, kind: 'answer', body: '   ' })).status, 400);
   assert.equal(calls.length, 0);
+  assert.equal((await post({ action: 'edit', questionId, prompt: 'Reword this' })).status, 403);
+  assert.equal((await createPublicMockupQuestionPatch()()).status, 403);
+  assert.equal(calls.length, 0);
   const hidden = await post({ questionId, kind: 'remove' });
   assert.equal(hidden.status, 404);
   const hiddenBody = await hidden.json();
@@ -211,6 +214,102 @@ test('question routes refuse a blank answer and never describe a hidden question
   assert.equal((await viewerRoute(new Request('https://agency.test/questions', {
     method: 'POST', body: JSON.stringify({ action: 'add', prompt: 'Nope' }),
   }), { params: Promise.resolve({ id: questionId }) })).status, 403);
+});
+
+test('staff prompt edits trim wording, reject blanks, and stay off the client link', async () => {
+  assert.equal(normalizeMockupQuestionPrompt('  When are you open?  '), 'When are you open?');
+  assert.equal(normalizeMockupQuestionPrompt('   '), null);
+  assert.equal(normalizeMockupQuestionPrompt('x'.repeat(501)), null);
+  assert.equal(normalizeMockupQuestionPrompt(12), null);
+
+  const staffCalls: { name: string; args: Record<string, unknown> }[] = [];
+  const staff = createMockupQuestionPatch({
+    agencyActor: async () => owner,
+    createAdminClient: () => ({
+      from(table: string) {
+        const rows = table === 'organization_members' ? [{ organization_id: org, role: 'member', user_id: owner }]
+          : table === 'approval_requests' ? [{ id: questionId, organization_id: org, item_type: 'mockup', archived_at: null }]
+            : [];
+        let candidates = rows.map(row => ({ ...row }));
+        const query = {
+          select: () => query,
+          eq: (column: string, value: unknown) => {
+            candidates = candidates.filter(row => row[column as keyof typeof row] === value);
+            if (table === 'organization_members') return Promise.resolve({ data: candidates });
+            return query;
+          },
+          in: (column: string, values: unknown[]) => {
+            candidates = candidates.filter(row => values.includes(row[column as keyof typeof row]));
+            return query;
+          },
+          maybeSingle: async () => ({ data: candidates[0] ?? null }),
+        };
+        return query;
+      },
+      rpc: async (name: string, args: Record<string, unknown>) => {
+        staffCalls.push({ name, args });
+        return { data: { ok: true, questionId } };
+      },
+    }) as never,
+  });
+  const saved = await staff(new Request('https://agency.test/questions', {
+    method: 'PATCH', body: JSON.stringify({ questionId, prompt: '  When are you open?  ' }),
+  }), { params: Promise.resolve({ id: questionId }) });
+  assert.equal(saved.status, 200);
+  assert.equal(staffCalls[0].name, 'curate_mockup_question');
+  assert.equal(staffCalls[0].args.p_action, 'edit');
+  assert.equal(staffCalls[0].args.p_prompt, 'When are you open?');
+  assert.equal((await staff(new Request('https://agency.test/questions', {
+    method: 'PATCH', body: JSON.stringify({ questionId, prompt: '   ' }),
+  }), { params: Promise.resolve({ id: questionId }) })).status, 400);
+
+  const outsider = createMockupQuestionPatch({
+    agencyActor: async () => owner,
+    createAdminClient: () => ({
+      from(table: string) {
+        const rows = table === 'organization_members' ? [{ organization_id: org, role: 'member', user_id: owner }] : [];
+        let candidates = rows.map(row => ({ ...row }));
+        const query = {
+          select: () => query,
+          eq: (column: string, value: unknown) => {
+            candidates = candidates.filter(row => row[column as keyof typeof row] === value);
+            if (table === 'organization_members') return Promise.resolve({ data: candidates });
+            return query;
+          },
+          in: () => query,
+          maybeSingle: async () => ({ data: null }),
+        };
+        return query;
+      },
+      rpc: async () => { throw new Error('outsider must not edit'); },
+    }) as never,
+  });
+  assert.equal((await outsider(new Request('https://agency.test/questions', {
+    method: 'PATCH', body: JSON.stringify({ questionId, prompt: 'Nope' }),
+  }), { params: Promise.resolve({ id: questionId }) })).status, 404);
+
+  const viewerPatch = createMockupQuestionPatch({
+    agencyActor: async () => viewer,
+    createAdminClient: () => ({
+      from: () => {
+        const query = {
+          select: () => query,
+          eq: () => Promise.resolve({ data: [{ organization_id: org, role: 'viewer' }] }),
+        };
+        return query;
+      },
+      rpc: async () => { throw new Error('viewer must not write'); },
+    }) as never,
+  });
+  assert.equal((await viewerPatch(new Request('https://agency.test/questions', {
+    method: 'PATCH', body: JSON.stringify({ questionId, prompt: 'Nope' }),
+  }), { params: Promise.resolve({ id: questionId }) })).status, 403);
+  assert.equal((await createMockupQuestionPatch({
+    agencyActor: async () => null,
+    createAdminClient: () => { throw new Error('signed out'); },
+  })(new Request('https://agency.test/questions', {
+    method: 'PATCH', body: JSON.stringify({ questionId, prompt: 'Nope' }),
+  }), { params: Promise.resolve({ id: questionId }) })).status, 401);
 });
 
 test('the viewer payload keeps a blank and replies, and drops staff-only context', () => {

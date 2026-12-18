@@ -124,6 +124,7 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
     const detail = document.getElementById('thread-detail')!;
     assert.match(detail.textContent ?? '', /Question/);
     assert.match(detail.textContent ?? '', /What are your business hours\?|What price should we show\?/);
+    assert.equal([...detail.querySelectorAll('button')].some(button => button.textContent === 'Edit'), false, 'clients cannot edit a posted question');
     const reply = detail.querySelector('textarea');
     assert.ok(reply);
     assert.equal(document.activeElement, reply);
@@ -166,12 +167,16 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
     await settle();
     assert.equal(writes.at(-1)?.body.kind, 'remove');
     assert.match(document.getElementById('thread-detail')?.textContent ?? '', /We’ll leave this out/);
+    assert.equal(document.getElementById('question-open-count')?.textContent, '1');
+    assert.equal(document.querySelector(`.highlight-fragment.question[data-question="${questionId}"]`), null);
     const undo = [...document.getElementById('thread-detail')!.querySelectorAll('button')].find(button => button.textContent === 'Undo');
     undo!.click();
     await settle();
     await settle();
     assert.equal(writes.at(-1)?.body.kind, 'clear');
     assert.doesNotMatch(document.getElementById('thread-detail')?.textContent ?? '', /We’ll leave this out/);
+    assert.equal(document.getElementById('question-open-count')?.textContent, '2');
+    assert.ok(document.querySelector(`.highlight-fragment.question[data-question="${questionId}"]`), 'Undo restores the cobalt highlight');
     document.querySelector<HTMLButtonElement>(`[data-question="${questionId}"]`)!.click();
     assert.equal(document.getElementById('thread-list')?.hidden, true);
     assert.match(document.getElementById('thread-detail')?.textContent ?? '', /Back to list/);
@@ -179,6 +184,105 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
     document.querySelector<HTMLButtonElement>('#thread-detail .heading button')!.click();
     assert.equal(document.getElementById('thread-list')?.hidden, false);
     assert.equal(document.querySelector('.highlight-fragment.question[data-question="d6dfdebf-c2b1-4585-935f-8e58df301fb0"]'), null);
+    assert.deepEqual(errors, []);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('staff can reword a posted question and undo Not needed without losing the thread', async () => {
+  const questions = [
+    question(questionId, 'What are your business hours? The top bar shows [HOURS].', null, 'page'),
+    question(priceId, 'What price should we show for [$XX per employee per month]?', null, 'page'),
+  ];
+  const writes: { method: string; body: Record<string, unknown> }[] = [];
+  let stored = questions.map(item => ({ ...item, replies: [...item.replies], source: 'custom', visibility: 'client' }));
+  const posted: unknown[] = [];
+  const dom = new JSDOM(renderMockupViewer({
+    html, nonce: 'test',
+    review: {
+      requestId: 'request', versionId: 'version', canWrite: true, pageId: 'page',
+      questionsUrl: '/api/approval-requests/request/questions',
+      pages: [{ id: 'page', title: 'Overview' }],
+    },
+  }), {
+    runScripts: 'dangerously',
+    url: 'https://agency.test/approvals/request',
+    beforeParse(window) {
+      window.ResizeObserver = class { observe() {} disconnect() {} } as unknown as typeof ResizeObserver;
+      Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', { get: () => 800 });
+      Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get: () => 600 });
+      window.HTMLElement.prototype.scrollIntoView = () => {};
+      window.Element.prototype.getBoundingClientRect = () => ({
+        left: 0, top: 0, right: 900, bottom: 700, width: 900, height: 700, x: 0, y: 0, toJSON() { return {}; },
+      });
+      window.Range.prototype.getClientRects = () => [{
+        left: 30, top: 40, right: 140, bottom: 62, width: 110, height: 22, x: 30, y: 40, toJSON() { return {}; },
+      }] as unknown as DOMRectList;
+      Object.defineProperty(window, 'parent', { value: { postMessage(data: unknown) { posted.push(data); } } });
+      window.fetch = (async (_target: string, init?: RequestInit) => {
+        if (init?.body) {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          writes.push({ method: String(init.method ?? 'GET'), body });
+          stored = stored.map(item => {
+            if (item.id !== body.questionId) return item;
+            if (init.method === 'PATCH' || body.action === 'edit') return { ...item, prompt: String(body.prompt) };
+            if (body.action === 'remove') return { ...item, answer: { kind: 'remove', body: null }, addressed: false };
+            if (body.action === 'clear') return { ...item, answer: null, addressed: false };
+            return item;
+          });
+          return Response.json({ ok: true, questionId: body.questionId, prompt: body.prompt });
+        }
+        return Response.json({ questions: stored, comments: [] });
+      }) as typeof fetch;
+    },
+  });
+  const errors: string[] = [];
+  dom.window.addEventListener('error', event => errors.push(event.message));
+  try {
+    const document = dom.window.document;
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    await settle();
+    await settle();
+    document.querySelector<HTMLButtonElement>(`[data-question="${questionId}"]`)!.click();
+    const detail = document.getElementById('thread-detail')!;
+    const edit = [...detail.querySelectorAll('button')].find(button => button.textContent === 'Edit');
+    assert.ok(edit, 'staff see Edit on a posted question');
+    assert.ok([...detail.querySelectorAll('button')].some(button => button.textContent === 'Not needed'));
+    edit!.click();
+    const wording = detail.querySelector<HTMLTextAreaElement>('textarea[aria-label="Question wording"]')!;
+    assert.equal(wording.value, 'What are your business hours? The top bar shows [HOURS].');
+    const save = [...detail.querySelectorAll('button')].find(button => button.textContent === 'Save')!;
+    assert.equal(save.disabled, true);
+    wording.value = 'When is the office open? The top bar shows [HOURS].';
+    wording.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    assert.equal(save.disabled, false);
+    wording.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
+    await settle();
+    await settle();
+    assert.equal(writes.at(-1)?.method, 'PATCH');
+    assert.equal(writes.at(-1)?.body.prompt, 'When is the office open? The top bar shows [HOURS].');
+    assert.match(document.getElementById('thread-detail')?.textContent ?? '', /When is the office open/);
+    assert.match(document.querySelector(`#thread-list [data-question="${questionId}"]`)?.textContent ?? '', /When is the office open/);
+
+    const notNeeded = [...document.getElementById('thread-detail')!.querySelectorAll('button')].find(button => button.textContent === 'Not needed');
+    notNeeded!.click();
+    await settle();
+    await settle();
+    assert.equal(writes.at(-1)?.body.action, 'remove');
+    assert.match(document.getElementById('thread-detail')?.textContent ?? '', /We’ll leave this out/);
+    assert.ok([...document.getElementById('thread-detail')!.querySelectorAll('button')].some(button => button.textContent === 'Undo'));
+    assert.equal(document.querySelector(`.highlight-fragment.question[data-question="${questionId}"]`), null);
+    assert.equal(document.getElementById('question-open-count')?.textContent, '1');
+    const undo = [...document.getElementById('thread-detail')!.querySelectorAll('button')].find(button => button.textContent === 'Undo');
+    undo!.click();
+    await settle();
+    await settle();
+    assert.equal(writes.at(-1)?.body.action, 'clear');
+    assert.doesNotMatch(document.getElementById('thread-detail')?.textContent ?? '', /We’ll leave this out/);
+    assert.equal(document.getElementById('question-open-count')?.textContent, '2');
+    assert.ok(document.querySelector(`.highlight-fragment.question[data-question="${questionId}"]`));
+    assert.ok(posted.some(message => message && typeof message === 'object' && (message as { type?: string }).type === 'question-state'));
     assert.deepEqual(errors, []);
   } finally {
     dom.window.close();

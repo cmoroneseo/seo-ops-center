@@ -22,14 +22,23 @@ export function selectComment(comment: { id: string; resolved_at: string | null;
 };
 export function otherViewport(comment: { mockup_viewport?: MockupViewport | null }, viewport: MockupViewport): MockupViewport | null;
 export function viewportLabel(viewport: MockupViewport): 'Desktop' | 'Mobile';
-export function questionNeedsAttention(question: { visibility?: string; addressed?: boolean } | null | undefined): boolean;
+export function questionNeedsAttention(question: { visibility?: string; addressed?: boolean; answer?: { kind?: string } | null } | null | undefined): boolean;
 export function questionVisibleOnPage(
   question: { mockupPageId?: string | null; visibility?: string } | null | undefined,
   pageId: string | null | undefined,
   currentText?: string,
   packetTexts?: Record<string, string> | null,
 ): boolean;
+export function enclosingFaq(node: Element | null | undefined, root?: Element | null): {
+  item: Element; header: Element; trigger: Element | null; panel: Element; kind: string; collapsed: boolean;
+} | null;
+export function highlightClipInfo(
+  node: Element | null | undefined,
+  rect: { left: number; top: number; right: number; bottom: number; width?: number; height?: number } | null | undefined,
+  root?: Element | null,
+  read?: (node: Element) => { style?: Record<string, string>; rect?: { left: number; top: number; right: number; bottom: number; width: number; height: number } },
+): { clipped: boolean; faq: ReturnType<typeof enclosingFaq> };
 export function openPageQuestionCounts(
   pages: readonly { id: string }[],
-  questions: readonly { mockupPageId?: string | null; visibility?: string; addressed?: boolean }[],
+  questions: readonly { mockupPageId?: string | null; visibility?: string; addressed?: boolean; answer?: { kind?: string } | null }[],
 ): Record<string, number>;

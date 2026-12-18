@@ -24,6 +24,14 @@ test('review progress counts visited pages and finished questions', () => {
   assert.equal(done.summary, 'All 3 pages viewed · All 4 questions answered — ready to approve');
 });
 
+test('Not needed finishes a question and Undo puts it back on the review', () => {
+  const open = [{ answer: null, addressed: false }];
+  assert.equal(mockupReviewProgress({ pageCount: 1, visitedCount: 1, questions: open }).summary, '0 of 1 questions answered');
+  const removed = [{ answer: { kind: 'remove' as const, body: null }, addressed: false }];
+  assert.equal(mockupReviewProgress({ pageCount: 1, visitedCount: 1, questions: removed }).summary, 'All 1 questions answered — ready to approve');
+  assert.equal(mockupReviewProgress({ pageCount: 1, visitedCount: 1, questions: open }).answeredCount, 0);
+});
+
 test('single-page and question-free reviews keep a short summary', () => {
   assert.equal(
     mockupReviewProgress({

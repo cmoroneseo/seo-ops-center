@@ -51,6 +51,7 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy, e
     mockupPageId: question.mockupPageId,
     addressed: 'addressed' in question ? question.addressed === true : !!('addressedAt' in question && question.addressedAt),
     visibility: 'visibility' in question ? question.visibility : 'client',
+    answer: 'answer' in question ? question.answer : null,
   })));
   const canReview = canWrite && !!version && version.id === latest?.id && !data.staffReviewUnavailable;
   const review = version?.id === latest?.id ? item?.staffReview
