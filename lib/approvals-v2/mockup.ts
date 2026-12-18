@@ -58,8 +58,20 @@ export function mockupPageHtml(payload: Pick<MockupPayload, 'htmlKey' | 'pages'>
   return pages.find(page => page.id === pageId) ?? null;
 }
 
+const trailingMockupLabel = /(?:\s*[-–—|:]\s*|\s+)(?:design\s+)?mockups?\s*$/i;
+const onlyMockupLabel = /^(?:design\s+)?mockups?$/i;
+
+/** Drop a trailing internal label such as "mockup" or "design mockup". */
 export function mockupPageTitle(value: string) {
-  const cleaned = value.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+  let cleaned = value.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (onlyMockupLabel.test(cleaned)) cleaned = '';
+  else {
+    for (let pass = 0; pass < 3 && trailingMockupLabel.test(cleaned); pass += 1) {
+      cleaned = cleaned.replace(trailingMockupLabel, '').trim();
+    }
+    cleaned = cleaned.replace(/[\s\-–—|:]+$/g, '').trim();
+  }
+  cleaned = cleaned.replace(/\s+/g, ' ').trim().slice(0, 120);
   return cleaned || 'Page';
 }
 

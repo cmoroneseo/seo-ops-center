@@ -46,16 +46,16 @@ export function renderMockupViewer({ html, desktopPng, mobilePng, nonce, review 
     ? `<a class="asset-link" id="${mode}-open" href="${escape(path)}" rel="noopener noreferrer" target="_blank"${mode !== initial ? ' hidden' : ''}>Open PNG</a>`
     : '';
   const frame = html === null ? '' : `<div id="scaled">
-    <iframe id="mockup" title="Design mockup" srcdoc="${escape(buildMockupSrcdoc(html))}" sandbox="" referrerpolicy="no-referrer" tabindex="-1"></iframe>
+    <iframe id="mockup" title="Page design" srcdoc="${escape(buildMockupSrcdoc(html))}" sandbox="" referrerpolicy="no-referrer" tabindex="-1"></iframe>
     <div id="measurement" inert aria-hidden="true"></div>
     <div id="hit-layer" hidden></div><div id="markers"></div><div id="preview-tip" role="tooltip" hidden></div>
   </div>`;
   const controls = review?.canWrite && html !== null ? `<div class="group" role="group" aria-label="Annotation tools">
-    <button id="pin-tool" type="button" aria-pressed="false" aria-keyshortcuts="C" title="Click anywhere on the mockup to pin a comment (C)">Comment <kbd aria-hidden="true">C</kbd></button>
-    <button id="text-tool" type="button" aria-pressed="false" title="Select text on the mockup to comment on it">Highlight text</button>
+    <button id="pin-tool" type="button" aria-pressed="false" aria-keyshortcuts="C" title="Click anywhere on the page to place a pin (C)">Comment <kbd aria-hidden="true">C</kbd></button>
+    <button id="text-tool" type="button" aria-pressed="false" title="Select text on the page to comment on it">Highlight text</button>
     <button id="text-done" type="button" hidden disabled>Comment on selection</button>
     </div><p id="selection-help" role="status" hidden></p>` : '';
-  const comments = !review ? '' : `<aside id="comments" aria-label="Mockup comments">
+  const comments = !review ? '' : `<aside id="comments" aria-label="Comments">
     <div class="comments-head"><div class="heading"><h2>Comments <span id="comment-count" class="chip" hidden></span></h2>
     ${review.canWrite ? '<button id="general-tool" type="button">' + (review.client ? 'Add a note' : 'Add general') + '</button>' : ''}</div>
     <div class="filters"><select id="status-filter" aria-label="Comment status"><option value="open">Open</option><option value="resolved">Resolved</option></select>
@@ -69,9 +69,10 @@ export function renderMockupViewer({ html, desktopPng, mobilePng, nonce, review 
     <div id="thread-list"></div></aside>`;
   const config = JSON.stringify({ initial, png: html === null, review }).replace(/</g, '\\u003c');
 
+  const theme = review?.client ? ' class="client-light"' : '';
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mockup preview</title><style>${css}</style></head><body><header>
+<html lang="en"${theme}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design preview</title><style>${css}</style></head><body><header>
 <div class="group" role="group" aria-label="Viewport">
 <button id="desktop" type="button" aria-pressed="${initial === 'desktop'}">Desktop <span>1440</span></button>
 <button id="mobile" type="button" aria-pressed="${initial === 'mobile'}">Mobile <span>390</span></button></div>

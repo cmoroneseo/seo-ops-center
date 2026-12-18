@@ -1,6 +1,6 @@
 import { load } from 'cheerio';
 import { unzipSync } from 'fflate';
-import { maxMockupBytes } from './mockup';
+import { maxMockupBytes, mockupPageTitle } from './mockup';
 
 const maxZipBytes = 40 * 1024 * 1024;
 
@@ -162,7 +162,8 @@ export function flattenClaudeDesignBundle(files: Map<string, Uint8Array>) {
   if (new TextEncoder().encode(html).byteLength > maxMockupBytes) {
     throw new ClaudeBundleError('This page is larger than 20 MB after images and fonts are included.');
   }
-  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1]?.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Design';
+  const extracted = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] ?? '';
+  const title = extracted.trim() ? mockupPageTitle(extracted) : 'Design';
   return { html, title };
 }
 

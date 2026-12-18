@@ -10,6 +10,7 @@ import { uuid } from './list';
 import { imagePaths } from './page-body';
 import { sanitizeDoc } from './page-doc';
 import type { PublicMockupView } from '@/components/approvals-v2/PublicMockupReview';
+import { mockupPageTitle } from './mockup';
 import type { PagePayload } from './registry';
 import type { OutlineSection } from './page-body';
 export interface PublicPageItem {
@@ -78,7 +79,12 @@ export async function loadApprovalReviewForToken(token: string,
         version: {
           id: item.version.id,
           versionNo: item.version.versionNo,
-          payload: { pages: item.version.payload?.pages ?? [] },
+          payload: {
+            pages: (item.version.payload?.pages ?? []).map(page => ({
+              id: page.id,
+              title: mockupPageTitle(page.title),
+            })),
+          },
         },
         decision: item.decision ?? null,
       })),

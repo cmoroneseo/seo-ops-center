@@ -84,7 +84,7 @@ export function createPublicMockupComments(deps = { createAdminClient }) {
         const rows = await found.admin.from('approval_comments')
           .select('id,parent_id,created_at,author_kind,author_name,body,anchor_kind,resolved_at,mockup_viewport,mockup_x_pct,mockup_y_pct,mockup_selector,quote,quote_prefix,quote_suffix,range_start,range_end,mockup_page_id')
           .eq('request_id', found.request.id).eq('item_id', found.item.id).eq('version_id', found.version.id)
-          .eq('author_kind', 'client').order('created_at');
+          .eq('author_kind', 'client').is('deleted_at', null).order('created_at');
         if (rows.error) return fail(503, 'Comments could not be loaded.');
         const multi = !!found.payload.pages?.length;
         const roots = new Set((rows.data ?? []).filter(row => !row.parent_id && commentOnPage(row.mockup_page_id, pageId, multi)).map(row => row.id));

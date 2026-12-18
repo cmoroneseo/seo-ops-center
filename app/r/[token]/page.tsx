@@ -13,8 +13,13 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
     return { title, robots: { index: false, follow: false } };
 }
 
-export default async function ReviewPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function ReviewPage({ params, searchParams }: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ page?: string | string[] }>;
+}) {
     const { token } = await params;
+    const requested = (await searchParams).page;
+    const initialPageId = Array.isArray(requested) ? requested[0] : requested;
     let view: Awaited<ReturnType<typeof loadApprovalReview>> = null;
     try {
         view = await loadApprovalReview(token);
@@ -24,7 +29,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ token: 
     if (!view || 'code' in view) {
         return <PublicReview mode="missing" posts={[]} questions={[]} />;
     }
-    if ('itemType' in view && view.itemType === 'mockup') return <PublicMockupReview token={token} view={view} />;
+    if ('itemType' in view && view.itemType === 'mockup') return <PublicMockupReview token={token} view={view} initialPageId={initialPageId} />;
     if ('itemType' in view) return <PublicPageReview token={token} view={view} />;
     const posts: ReviewPost[] = view.posts.map(post => ({
         itemId: post.id,
