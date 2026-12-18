@@ -7,6 +7,7 @@ import { applyCommentSuggestion } from './apply-comment';
 import { rowAnchor } from './comment-row';
 import { mockupRequest } from './mockup-routes';
 import { isMockupKey, mockupBucket, mockupPageHtml, mockupPageId, mockupPayloadSchema, validMockupHtmlDownload } from './mockup';
+import { mockupPageComments, mockupVersionRef } from './mockup-pages';
 import { mockupCommentAnchor, mockupCommentRow } from './mockup-comment-anchors';
 import { visibleComments } from './comment-visibility';
 import type { MockupPayload } from './mockup';
@@ -33,24 +34,37 @@ export function createStaffCommentList(dependencies = { agencyActor, createAdmin
     ]);
     if (bot.error || bot.data) return json({ error: 'Forbidden' }, 403);
     if (version.error || !version.data) return json({ error: 'Mockup version not found.' }, 404);
-    const comments: { id: string; parent_id: string | null; author_kind: string; author_user_id: string | null; deleted_at: string | null; mockup_page_id?: string | null }[] = [];
-    const fields = 'id,parent_id,created_at,author_kind,author_user_id,author_name,body,anchor_kind,resolved_at,deleted_at,mockup_viewport,mockup_x_pct,mockup_y_pct,mockup_selector,quote,quote_prefix,quote_suffix,range_start,range_end,mockup_page_id';
+    const comments: { id: string; parent_id: string | null; author_kind: string; author_user_id: string | null; deleted_at: string | null; version_id: string; mockup_page_id?: string | null }[] = [];
+    const fields = 'id,parent_id,created_at,author_kind,author_user_id,author_name,body,anchor_kind,resolved_at,deleted_at,mockup_viewport,mockup_x_pct,mockup_y_pct,mockup_selector,quote,quote_prefix,quote_suffix,range_start,range_end,mockup_page_id,version_id';
     const page = new URL(request.url).searchParams.get('page');
-    const payload = mockupPayloadSchema.safeParse((await admin.from('approval_item_versions').select('payload')
-      .eq('id', versionId).eq('request_id', id).maybeSingle()).data?.payload);
+    if (page !== null && !mockupPageId.test(page)) return json({ error: 'Mockup version not found.' }, 404);
     for (let offset = 0; ; offset += 500) {
-      const result = await admin.from('approval_comments').select(fields).eq('organization_id', target.organization_id)
-        .eq('request_id', id).eq('item_id', version.data.item_id).eq('version_id', versionId)
-        .order('created_at').order('id').range(offset, offset + 499);
+      let query = admin.from('approval_comments').select(fields).eq('organization_id', target.organization_id)
+        .eq('request_id', id).eq('item_id', version.data.item_id);
+      if (!page) query = query.eq('version_id', versionId);
+      const result = await query.order('created_at').order('id').range(offset, offset + 499);
       if (result.error) return json({ error: 'Comments could not be loaded.' }, 503);
       comments.push(...result.data);
-      if (result.data.length < 500) {
-        const visible = visibleComments(comments, actor);
-        if (!page) return json({ comments: visible });
-        const roots = new Set(visible.filter(comment => !comment.parent_id && commentOnPage(comment, page, payload.success ? payload.data : null)).map(comment => comment.id));
-        return json({ comments: visible.filter(comment => roots.has(comment.parent_id ?? comment.id)) });
-      }
+      if (result.data.length < 500) break;
     }
+    const visible = visibleComments(comments, actor);
+    if (!page) return json({ comments: visible });
+    const history: { id: string; version_no: number; payload: unknown }[] = [];
+    for (let offset = 0; ; offset += 500) {
+      const result = await admin.from('approval_item_versions').select('id,version_no,payload')
+        .eq('request_id', id).eq('organization_id', target.organization_id).eq('item_id', version.data.item_id)
+        .order('version_no').order('id').range(offset, offset + 499);
+      if (result.error) return json({ error: 'Comments could not be loaded.' }, 503);
+      history.push(...result.data);
+      if (result.data.length < 500) break;
+    }
+    const versions = history.flatMap(row => {
+      const ref = mockupVersionRef(row.id, Number(row.version_no), row.payload);
+      return ref ? [ref] : [];
+    });
+    const selected = versions.find(entry => entry.id === versionId);
+    if (!selected) return json({ comments: visible.filter(comment => comment.version_id === versionId && commentOnPage(comment, page, null)) });
+    return json({ comments: mockupPageComments(visible, versions, selected, page) });
   };
 }
 

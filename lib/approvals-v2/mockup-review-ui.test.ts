@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MockupPageBar } from '../../components/approvals-v2/MockupPageBar.tsx';
 import { PublicMockupReview, type PublicMockupView } from '../../components/approvals-v2/PublicMockupReview.tsx';
 import { MockupPageSwitcher } from '../../components/approvals-v2/MockupPageSwitcher.tsx';
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
-import { loadVisitedPages, nextMockupPageId, rememberVisitedPage } from './mockup-pages';
+import { loadVisitedPages, nextMockupPageId, rememberVisitedPage } from './mockup-frame';
 
 const pages = [{ id: 'page', title: 'Overview' }, { id: 'page-2', title: 'Details' }, { id: 'page-3', title: 'Contact' }];
 
@@ -52,4 +53,19 @@ test('visited tabs show a quiet check and the last page has no Next page button'
   }));
   assert.doesNotMatch(single, /Next page/);
   assert.doesNotMatch(single, /role="tablist"/);
+
+  const bar = renderToStaticMarkup(createElement(MockupPageBar, {
+    pages, pageId: 'page-2', onSelect: () => {}, canManage: true,
+    target: { requestId: 'a6dfdebf-c2b1-4585-935f-8e58df301fb0', itemId: 'dc75ce96-1769-4ee5-a16e-bf1d4a5c32a6', expectedVersionId: 'fca1a44a-5e1b-43df-8868-6a98808962d2' },
+    onSaved: async () => {},
+  }));
+  assert.match(bar, /Rename/);
+  assert.match(bar, /Add page/);
+  assert.match(bar, /Remove/);
+  assert.match(bar, /Move earlier/);
+  assert.match(bar, /Move later/);
+  const readOnly = renderToStaticMarkup(createElement(MockupPageBar, {
+    pages: [pages[0]], pageId: 'page', onSelect: () => {}, canManage: false, onSaved: async () => {},
+  }));
+  assert.doesNotMatch(readOnly, /Rename|Add page|Remove/);
 });

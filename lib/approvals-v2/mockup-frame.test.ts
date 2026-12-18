@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { planMockupFrames, retainFrameCache } from './mockup-pages';
+import { planMockupFrames, retainFrameCache } from './mockup-frame';
 
 const pages = ['page', 'page-2', 'page-3', 'page-4', 'page-5'];
 

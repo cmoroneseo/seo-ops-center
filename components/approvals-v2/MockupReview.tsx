@@ -6,7 +6,7 @@ import { useApprovalBack } from './useApprovalBack';
 import { ArrowUpRight, Check, ChevronLeft, ClipboardList, Copy, PanelsTopLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { mockupPages, mockupPayloadSchema } from '@/lib/approvals-v2/mockup';
-import { MockupPageSwitcher } from './MockupPageSwitcher';
+import { MockupPageBar } from './MockupPageBar';
 import { MockupStage } from './MockupStage';
 import { ReviewDialog } from './StaffReviewDialogs';
 import { MockupUploadButton } from './MockupUploadButton';
@@ -130,7 +130,10 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy }:
         </aside>
         <section className="ar-card -order-1 overflow-hidden min-[1081px]:order-none" aria-label="Design preview">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-            {pages.length > 1 ? <MockupPageSwitcher pages={pages} pageId={activePage?.id ?? pages[0].id} onSelect={setPageId} />
+            {pages.length > 0 ? <MockupPageBar pages={pages} pageId={activePage?.id ?? pages[0].id} onSelect={setPageId}
+              canManage={!!canWrite && !!item && !!latest && version?.id === latest.id}
+              target={item && latest ? { requestId: request.id, itemId: item.id, expectedVersionId: latest.id } : undefined}
+              onSaved={async () => { setSelectedId(null); await refresh(); }} />
               : <h2 className="flex items-center gap-2 text-sm font-semibold"><PanelsTopLeft size={16} />Design</h2>}
             <div className="flex flex-wrap gap-2">
               {docUrl && <Button size="sm" variant="ghost" asChild><a href={docUrl} target="_blank" rel="noopener noreferrer">Spec document<ArrowUpRight size={14} /></a></Button>}

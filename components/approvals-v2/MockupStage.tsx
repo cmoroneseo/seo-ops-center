@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { planMockupFrames, retainFrameCache } from '@/lib/approvals-v2/mockup-pages';
+import { planMockupFrames, retainFrameCache } from '@/lib/approvals-v2/mockup-frame';
 
 export function MockupStage({ pageIds, pageId, src, title, className = '' }: {
   pageIds: readonly string[];

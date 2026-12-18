@@ -4,6 +4,7 @@ import { PUBLIC_REVIEW_HEADERS } from '@/lib/gbp-approvals/public-view';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { mockupCommentAnchor, mockupCommentRow } from './mockup-comment-anchors';
 import { isMockupKey, mockupBucket, mockupPageHtml, mockupPageId, mockupPayloadSchema, validMockupHtmlDownload } from './mockup';
+import { mockupPageComments, mockupVersionRef } from './mockup-pages';
 import { mockupViewerCsp, renderMockupViewer } from './mockup-viewer';
 import { json, sqlStatus } from './staff';
 
@@ -22,7 +23,7 @@ async function activeMockup(admin: Admin, token: string) {
   const item = await admin.from('approval_items').select('id, released_version_id')
     .eq('request_id', request.data.id).eq('item_type', 'mockup').maybeSingle();
   if (item.error || !item.data?.released_version_id) return null;
-  const version = await admin.from('approval_item_versions').select('id, payload')
+  const version = await admin.from('approval_item_versions').select('id, version_no, payload')
     .eq('id', item.data.released_version_id).eq('request_id', request.data.id).maybeSingle();
   const payload = mockupPayloadSchema.safeParse(version.data?.payload);
   if (version.error || !version.data || !payload.success) return null;
@@ -66,11 +67,6 @@ export function createPublicMockupViewer(deps = { createAdminClient }) {
   };
 }
 
-function commentOnPage(pageId: string | null, requested: string, multi: boolean) {
-  if (multi) return pageId === requested;
-  return !pageId && requested === 'page';
-}
-
 export function createPublicMockupComments(deps = { createAdminClient }) {
   return async function route(request: Request, context: { params: Promise<{ token: string }> }) {
     const { token } = await context.params;
@@ -81,14 +77,23 @@ export function createPublicMockupComments(deps = { createAdminClient }) {
       const pageId = new URL(request.url).searchParams.get('page');
       if (request.method === 'GET') {
         if (!pageId || !mockupPageId.test(pageId) || !mockupPageHtml(found.payload, pageId)) return fail(404, 'Page not found.');
-        const rows = await found.admin.from('approval_comments')
-          .select('id,parent_id,created_at,author_kind,author_name,body,anchor_kind,resolved_at,mockup_viewport,mockup_x_pct,mockup_y_pct,mockup_selector,quote,quote_prefix,quote_suffix,range_start,range_end,mockup_page_id')
-          .eq('request_id', found.request.id).eq('item_id', found.item.id).eq('version_id', found.version.id)
-          .eq('author_kind', 'client').is('deleted_at', null).order('created_at');
-        if (rows.error) return fail(503, 'Comments could not be loaded.');
-        const multi = !!found.payload.pages?.length;
-        const roots = new Set((rows.data ?? []).filter(row => !row.parent_id && commentOnPage(row.mockup_page_id, pageId, multi)).map(row => row.id));
-        return json({ comments: (rows.data ?? []).filter(row => roots.has(row.parent_id ?? row.id)) });
+        const [rows, history] = await Promise.all([
+          found.admin.from('approval_comments')
+            .select('id,parent_id,created_at,author_kind,author_name,body,anchor_kind,resolved_at,mockup_viewport,mockup_x_pct,mockup_y_pct,mockup_selector,quote,quote_prefix,quote_suffix,range_start,range_end,mockup_page_id,version_id')
+            .eq('request_id', found.request.id).eq('item_id', found.item.id)
+            .eq('author_kind', 'client').is('deleted_at', null).order('created_at'),
+          found.admin.from('approval_item_versions').select('id,version_no,payload')
+            .eq('request_id', found.request.id).eq('item_id', found.item.id),
+        ]);
+        if (rows.error || history.error) return fail(503, 'Comments could not be loaded.');
+        const versions = (history.data ?? []).flatMap(row => {
+          const ref = mockupVersionRef(String(row.id), Number(row.version_no), row.payload);
+          return ref ? [ref] : [];
+        });
+        const versionNo = Number(found.version.version_no);
+        const selected = mockupVersionRef(found.version.id, versionNo, found.payload)
+          ?? { id: found.version.id, versionNo: Number.isInteger(versionNo) ? versionNo : 0, payload: found.payload };
+        return json({ comments: mockupPageComments(rows.data ?? [], versions, selected, pageId) });
       }
       const input = await request.json().catch(() => null);
       if (input?.versionId !== found.version.id || typeof input.body !== 'string' || !input.body.trim() || input.body.length > 4000 || input.body.includes('\0')) {
