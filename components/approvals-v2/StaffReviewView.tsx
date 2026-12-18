@@ -9,6 +9,7 @@ import {
   Eye, Lock, MessageSquare, MoreHorizontal, Pencil, Send,
 } from 'lucide-react';
 import { monthDay } from '@/components/gbp-approvals/sample';
+import { approvalLinkIsLive, archiveApprovalCopy } from '@/lib/approvals-v2/archive-copy';
 import { typeLabel } from '@/lib/approvals-v2/list';
 import { displaySchedule, internalApprovalLine, publishStatusLabel } from '@/lib/approvals-v2/publishing-display';
 import { versionPhotoPaths } from '@/lib/gbp-approvals/photos';
@@ -133,7 +134,7 @@ export function StaffReviewView({ data, initialSelection, initialMobileScreen = 
   const [selection, setSelection] = useState(initialSelection ?? nextUnreviewed(data.items, '')?.id ?? data.items[0]?.id);
   const [screen, setScreen] = useState(initialMobileScreen);
   const [completion, setCompletion] = useState(draft && !initialSelection && !!data.items.length && !nextUnreviewed(data.items, ''));
-  const [dialog, setDialog] = useState<'shortcuts' | 'request' | 'edit' | 'returnToDraft' | null>(null);
+  const [dialog, setDialog] = useState<'shortcuts' | 'request' | 'edit' | 'returnToDraft' | 'archive' | null>(null);
   const [singleKeysOff, setSingleKeysOff] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [mobileMenuSlot, setMobileMenuSlot] = useState<HTMLElement | null>(null);
@@ -533,8 +534,11 @@ export function StaffReviewView({ data, initialSelection, initialMobileScreen = 
     <p role="presentation">Owner: {data.owner?.full_name ?? data.botName ?? 'Unassigned'}</p>
     {editable && <button role="menuitem" disabled={busy} onClick={() => void act('owner', { ownerId: 'me' })}>Take ownership</button>}
     {data.request.stage === 'sent' && editable && <button role="menuitem" disabled={busy} onClick={event => openDialog('returnToDraft', event.currentTarget.closest('.ar-menu')?.querySelector('button') ?? undefined)}>Move back to draft</button>}
-    {data.canWrite && <button role="menuitem" disabled={busy} onClick={() => void act(data.request.archived_at ? 'unarchive' : 'archive')}>
-      {data.request.archived_at ? 'Unarchive' : 'Archive'}{draft ? ' draft' : ''}
+    {data.canWrite && <button role="menuitem" disabled={busy} onClick={() => {
+      if (data.request.archived_at) void act('unarchive');
+      else setDialog('archive');
+    }}>
+      {data.request.archived_at ? 'Restore' : 'Archive'}
     </button>}
     <button role="menuitem" onClick={event => openDialog('shortcuts', event.currentTarget.closest('.ar-menu')?.querySelector('button') ?? undefined)}>Keyboard shortcuts</button>
   </ReviewMenu>;
@@ -721,6 +725,16 @@ export function StaffReviewView({ data, initialSelection, initialMobileScreen = 
     {dialog === 'request' && <ReviewDialog title="Edit request details" onClose={closeDialog}>
       {error && <p role="alert" className="ar-error">{error}</p>}
       <RequestEditForm data={data} busy={busy} act={act} onClose={closeDialog} />
+    </ReviewDialog>}
+    {dialog === 'archive' && <ReviewDialog title="Archive this approval" onClose={closeDialog}
+      description={archiveApprovalCopy(approvalLinkIsLive(data.link?.state))}>
+      {error && <p role="alert" className="ar-error">{error}</p>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <button className="ar-button" type="button" onClick={closeDialog}>Cancel</button>
+        <button className="ar-button" type="button" disabled={busy} onClick={async () => {
+          if (await act('archive')) closeDialog();
+        }}>Archive</button>
+      </div>
     </ReviewDialog>}
     {dialog === 'returnToDraft' && <ReviewDialog title="Move back to draft?" onClose={closeDialog}
       description="Active client review links will stop working immediately. Existing items, versions and feedback are kept. When you resend, any item you changed goes back to pending for the client. The client will receive no notification.">

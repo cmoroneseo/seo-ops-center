@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { loadVisitedPages, nextMockupPageId, rememberVisitedPage } from '@/lib/approvals-v2/mockup-frame';
+import type { PublicMockupQuestion } from '@/lib/approvals-v2/mockup-questions';
+
+export type { PublicMockupQuestion };
+import { ClientQuestions } from './ClientQuestions';
 import { MockupPageSwitcher } from './MockupPageSwitcher';
 import { MockupStage } from './MockupStage';
 
@@ -19,14 +23,16 @@ export interface PublicMockupView {
     version: { id: string; versionNo: number; payload: { pages?: { id: string; title: string }[] } };
     decision?: { decision: string; comment: string | null } | null;
   }[];
+  questions?: PublicMockupQuestion[];
 }
 
 const field = 'h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-base text-[#1A1A1A] outline-none transition-colors focus:border-[#104CFA]';
 
-export function PublicMockupReview({ token, view, initialPageId }: {
+export function PublicMockupReview({ token, view, initialPageId, questions = view.questions ?? [] }: {
   token: string;
   view: PublicMockupView;
   initialPageId?: string;
+  questions?: PublicMockupQuestion[];
 }) {
   const item = view.items[0];
   const pages = item?.version.payload.pages?.length ? item.version.payload.pages : [{ id: 'page', title: 'Design' }];
@@ -84,6 +90,15 @@ export function PublicMockupReview({ token, view, initialPageId }: {
     setVisited(current => rememberVisitedPage(current, id, pageIds));
   }
 
+  async function saveQuestion(questionId: string, kind: 'answer' | 'remove', body?: string) {
+    const response = await fetch(`/api/public/approvals/${encodeURIComponent(token)}/questions`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questionId, kind, body }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error ?? 'That answer could not be saved.');
+  }
+
   async function submit(decision: 'approved' | 'changes_requested') {
     const respondentName = name.trim();
     if (!respondentName) { setError('Enter your name.'); return; }
@@ -118,6 +133,8 @@ export function PublicMockupReview({ token, view, initialPageId }: {
         </div>
         <MockupPageSwitcher pages={pages} pageId={pageId} onSelect={choose} visited={visited} />
       </header>
+      {questions.length > 0 && <ClientQuestions questions={questions} pages={pages} locked={item.status === 'approved'}
+        onJump={choose} onSave={saveQuestion} />}
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_1px_1px_rgba(0,0,0,0.04),0_16px_40px_rgba(0,0,0,0.06)]">
         <MockupStage pageIds={pages.map(page => page.id)} pageId={pageId} src={viewer} title={pageTitle} className="h-full" />
       </div>

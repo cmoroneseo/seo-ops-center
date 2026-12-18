@@ -14,6 +14,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { versionPhotoPaths } from '@/lib/gbp-approvals/photos';
 import type { ReviewDecision } from '@/lib/internal-review/model';
 import { signApprovalPhoto } from '@/lib/gbp-approvals/live';
+import { loadStaffMockupQuestions } from './mockup-questions';
 async function loadStaffReviews(admin: ReturnType<typeof createAdminClient>, orgId: string, requestId: string) {
   const history: (StaffReview & { id: number; item_id: string })[] = [];
   const pageSize = 500;
@@ -75,7 +76,7 @@ export function createStaffDetail(dependencies = {
     }, 404);
     const r = result.data;
     if (r.clients) r.clients.logo_url = safeClientLogoUrl(r.clients.logo_url);
-    const [items, versions, responses, questions, events, link, comments, uploads, feedback, staffReviews] = await Promise.all([
+    const [items, versions, responses, questions, events, link, comments, uploads, feedback, staffReviews, mockupQuestions] = await Promise.all([
       admin.from('approval_items').select('*').eq('request_id', id).order('position'),
       admin.from('approval_item_versions').select('*').eq('request_id', id)
         .order('version_no', { ascending: false }),
@@ -93,6 +94,7 @@ export function createStaffDetail(dependencies = {
         .select('id,item_id,version_id,reviewer_name,decision,comment,photo_position')
         .eq('organization_id', r.organization_id).eq('request_id', id).order('created_at').order('id') : null,
       loadStaffReviews(admin, r.organization_id, id),
+      r.item_type === 'mockup' ? loadStaffMockupQuestions(admin, id) : Promise.resolve(null),
     ]);
     if ([items, versions, responses, questions, events, link, comments, uploads].some(v => v.error)) return json({
       error: 'Approvals could not be loaded.'
@@ -168,6 +170,7 @@ export function createStaffDetail(dependencies = {
       versions: versions.data,
       responses: responses.data,
       questions: questions.data,
+      ...(mockupQuestions ? { mockupQuestions: mockupQuestions.questions, mockupQuestionsUnavailable: mockupQuestions.unavailable } : {}),
       events: events.data,
       photos,
       link: link.data ? {

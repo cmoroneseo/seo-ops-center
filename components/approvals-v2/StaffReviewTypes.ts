@@ -4,6 +4,7 @@ import type { ItemPublishingFields } from '@/lib/approvals-v2/publishing-display
 import type { PagePayload } from '@/lib/approvals-v2/registry';
 import type { ReviewStatus, StaffDecision, StaffReview, StaffReviewTag } from '@/lib/approvals-v2/staff-review';
 import type { StaffInternalFeedback } from '@/lib/internal-review/model';
+import type { MockupStaffQuestion } from '@/lib/approvals-v2/mockup-questions';
 import type { AgencyComment } from './AgencyComments';
 
 export interface ReviewVersion {
@@ -67,6 +68,8 @@ export interface StaffReviewData {
   staffReviewHistory?: (StaffReview & { id: number; item_id: string })[];
   versions: ReviewVersion[];
   questions: { id: string; prompt: string }[];
+  mockupQuestions?: MockupStaffQuestion[];
+  mockupQuestionsUnavailable?: boolean;
   events: { id: string; kind: string; created_at: string }[];
   photos: Record<string, string | null>;
   link: { state: string; expiresAt: string; openedAt: string | null; revokedAt: string | null } | null;

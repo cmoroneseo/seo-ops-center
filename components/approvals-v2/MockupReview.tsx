@@ -5,25 +5,30 @@ import Link from 'next/link';
 import { useApprovalBack } from './useApprovalBack';
 import { ArrowUpRight, Check, ChevronLeft, ClipboardList, Copy, PanelsTopLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { approvalLinkIsLive, archiveApprovalCopy } from '@/lib/approvals-v2/archive-copy';
 import { mockupPages, mockupPayloadSchema } from '@/lib/approvals-v2/mockup';
 import { MockupPageBar } from './MockupPageBar';
+import { MockupQuestions } from './MockupQuestions';
 import { MockupStage } from './MockupStage';
 import { ReviewDialog } from './StaffReviewDialogs';
 import { MockupUploadButton } from './MockupUploadButton';
 import type { SaveStaffReview, StaffReviewData } from './StaffReviewTypes';
 
-export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy }: {
+export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy, error, notice }: {
   data: StaffReviewData;
   refresh: () => Promise<void>;
   saveReview: SaveStaffReview;
   act?: (path: string) => Promise<boolean | undefined>;
   shareUrl?: string;
   busy?: boolean;
+  error?: string;
+  notice?: string;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pageId, setPageId] = useState('page');
   const [copied, setCopied] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewError, setReviewError] = useState('');
   const back = useApprovalBack(data.request.client_id);
@@ -38,6 +43,8 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy }:
   const docUrl = parsed.success ? parsed.data.docUrl : undefined;
   const latestPayload = mockupPayloadSchema.safeParse(latest?.payload);
   const canWrite = data.canWrite && !request.archived_at;
+  const liveLink = approvalLinkIsLive(data.link?.state);
+  const questions = data.mockupQuestions ?? [];
   const canReview = canWrite && !!version && version.id === latest?.id && !data.staffReviewUnavailable;
   const review = version?.id === latest?.id ? item?.staffReview
     : data.staffReviewHistory?.find(entry => entry.item_id === item?.id && entry.version_id === version?.id);
@@ -65,6 +72,7 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy }:
       <header className="ar-page-header flex-wrap">
         <div>
           <h1>{request.title}</h1>
+          {(error || notice) && <p role={error ? 'alert' : 'status'} className={error ? 'ar-error mt-2' : 'mt-2 text-sm text-muted-foreground'}>{error || notice}</p>}
           <div className="mt-2 flex flex-wrap gap-2">
             <span className="inline-flex items-center rounded-full bg-black/[0.05] px-2.5 py-1 text-xs font-medium">{shared ? 'Shared' : 'Not shared'}</span>
             {request.clients && <Link className="rounded-full border px-2.5 py-1 text-xs font-semibold hover:underline" href={`/workspace/${request.client_id}`}>{request.clients.name}</Link>}
@@ -110,7 +118,23 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy }:
               {newer && request.stage === 'sent' && <Button size="sm" variant="outline" disabled={busy} onClick={() => void act('release')}>Show this version</Button>}
             </div>}
             {!data.canSend && data.sendReason && <p className="text-xs text-muted-foreground">{data.sendReason}</p>}
+            {questions.some(question => question.visibility === 'client' && !question.addressedAt) && <p className="text-sm text-muted-foreground">The client will see open questions on this link.</p>}
+            {data.canWrite && <div className="border-t pt-3">
+              {request.archived_at
+                ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void act?.('unarchive')}>Restore</Button>
+                : <Button size="sm" variant="ghost" disabled={busy} onClick={() => setArchiveOpen(true)}>Archive</Button>}
+            </div>}
           </section>
+          <MockupQuestions questions={questions} pages={(latestPayload.success ? mockupPages(latestPayload.data) : pages).map(page => ({ id: page.id, title: page.title }))}
+            canWrite={canWrite} unavailable={data.mockupQuestionsUnavailable}
+            onChange={async body => {
+              const response = await fetch(`/api/approval-requests/${request.id}/questions`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+              });
+              const result = await response.json().catch(() => ({}));
+              if (!response.ok) throw new Error(result.error ?? 'That question could not be saved.');
+              await refresh();
+            }} />
           <section className="ar-card space-y-3 p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">Staff decision</h2>
@@ -147,6 +171,12 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy }:
         </section>
       </div>
     </div>
+    {archiveOpen && <ReviewDialog title="Archive this approval" description={archiveApprovalCopy(liveLink)} onClose={() => { if (!busy) setArchiveOpen(false); }}>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="outline" onClick={() => setArchiveOpen(false)}>Cancel</Button>
+        <Button type="button" disabled={busy} onClick={() => { setArchiveOpen(false); void act?.('archive'); }}>Archive</Button>
+      </div>
+    </ReviewDialog>}
     {noteOpen && <ReviewDialog title="Request changes" description="Add a note for the team reviewing this version." onClose={() => { if (!reviewBusy) setNoteOpen(false); }}>
       <form className="ar-form" onSubmit={event => {
         event.preventDefault();

@@ -4,6 +4,7 @@ import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MockupPageBar } from '../../components/approvals-v2/MockupPageBar.tsx';
 import { PublicMockupReview, type PublicMockupView } from '../../components/approvals-v2/PublicMockupReview.tsx';
+import { MockupQuestions } from '../../components/approvals-v2/MockupQuestions.tsx';
 import { MockupPageSwitcher } from '../../components/approvals-v2/MockupPageSwitcher.tsx';
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
@@ -68,4 +69,39 @@ test('visited tabs show a quiet check and the last page has no Next page button'
     pages: [pages[0]], pageId: 'page', onSelect: () => {}, canManage: false, onSaved: async () => {},
   }));
   assert.doesNotMatch(readOnly, /Rename|Add page|Remove/);
+});
+
+test('client questions stay plain language and staff can see an answer beside a hidden item', () => {
+  const review = renderToStaticMarkup(createElement(PublicMockupReview, {
+    token: 'review-token',
+    view: view(),
+    questions: [{ id: 'question', prompt: 'What are your business hours?', mockupPageId: 'page', answer: null }],
+  }));
+  assert.match(review, /Questions for you/);
+  assert.match(review, /What are your business hours\?/);
+  assert.match(review, /On Overview/);
+  assert.match(review, /Remove this \/ not needed/);
+  assert.doesNotMatch(review, /\[HOURS\]|dismissed|secret snippet/);
+
+  const staff = renderToStaticMarkup(createElement(MockupQuestions, {
+    questions: [
+      {
+        id: 'shown', mockupPageId: 'page', placeholder: '[HOURS]', context: 'Open [HOURS] daily',
+        prompt: 'What are your business hours?', visibility: 'client', source: 'detected', addressedAt: null, position: 1,
+        answer: { kind: 'answer', body: 'Weekdays, nine to five' },
+      },
+      {
+        id: 'hidden', mockupPageId: null, placeholder: null, context: null,
+        prompt: 'Ignore this internal note', visibility: 'dismissed', source: 'custom', addressedAt: null, position: 2,
+        answer: null,
+      },
+    ],
+    pages, canWrite: true, onChange: async () => {},
+  }));
+  assert.match(staff, /Questions for the client/);
+  assert.match(staff, /Weekdays, nine to five/);
+  assert.match(staff, /Mark addressed/);
+  assert.match(staff, /Hidden from the client/);
+  assert.match(staff, /Ignore this internal note/);
+  assert.match(staff, /Add a question/);
 });

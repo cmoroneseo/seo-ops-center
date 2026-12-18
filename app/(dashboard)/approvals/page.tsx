@@ -36,7 +36,8 @@ function Approvals() {
     router = useRouter();
   const [data, setData] = useState<Data | null>(null),
     [error, setError] = useState(''),
-    [filtersOpen, setFiltersOpen] = useState(false);
+    [filtersOpen, setFiltersOpen] = useState(false),
+    [reload, setReload] = useState(0);
   const query = params.toString();
   useEffect(() => {
     const c = new AbortController();
@@ -53,7 +54,21 @@ function Approvals() {
       if (!c.signal.aborted) setError(e.message);
     });
     return () => c.abort();
-  }, [query]);
+  }, [query, reload]);
+  async function restore(event: { preventDefault: () => void; stopPropagation: () => void }, id: string) {
+    event.preventDefault();
+    event.stopPropagation();
+    setError('');
+    const response = await fetch(`/api/approval-requests/${id}/unarchive`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setError(body.error ?? 'Could not restore this approval.');
+      return;
+    }
+    setReload(value => value + 1);
+  }
   function filter(key: string, value: string) {
     const next = new URLSearchParams(query);
     next.delete('cursor');
@@ -190,11 +205,11 @@ function Approvals() {
             {v}
           </span>)}
         </div>
-        {rows.map(r => <Link
+        {rows.map(r => <div
           key={r.id}
-          href={`/approvals/${r.id}`}
-          className="focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-blue-600 relative grid grid-cols-[auto_1fr_auto] gap-2 border-b p-4 last:border-0 hover:bg-muted/30 lg:grid-cols-[3fr_1fr_1fr_1fr_2fr_1fr_24px] lg:items-center lg:gap-3">
-          <div className="col-span-3 min-w-0 pr-6 lg:col-span-1 lg:pr-0">
+          className="relative grid grid-cols-[auto_1fr_auto] gap-2 border-b p-4 last:border-0 hover:bg-muted/30 lg:grid-cols-[3fr_1fr_1fr_1fr_2fr_1fr_24px] lg:items-center lg:gap-3">
+          <Link href={`/approvals/${r.id}`} aria-label={r.title} className="absolute inset-0 z-0 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-blue-600" />
+          <div className="pointer-events-none relative z-10 col-span-3 min-w-0 pr-6 lg:col-span-1 lg:pr-0">
             <strong className="block break-words">
               {r.title}
             </strong>
@@ -202,22 +217,23 @@ function Approvals() {
               {r.client.name}
               {r.archivedAt ? ' · Archived' : ''}
             </span>
+            {r.archivedAt && <button type="button" className="pointer-events-auto mt-2 inline-flex min-h-8 items-center rounded-full border bg-card px-3 text-xs font-medium hover:bg-background" onClick={event => void restore(event, r.id)}>Restore</button>}
           </div>
-          <div>
+          <div className="pointer-events-none">
             <TypeChip row={r} />
           </div>
-          <span className="text-sm">
+          <span className="pointer-events-none text-sm">
             {r.itemCount}
             {' '}
             {r.itemCount === 1 ? 'item' : 'items'}
           </span>
-          <span className="text-sm text-muted-foreground">Created {Math.max(0, Math.floor((Date.now() - Date.parse(r.createdAt)) / 86400000))}d ago</span>
-          <div className="col-span-2 lg:col-span-1">
+          <span className="pointer-events-none text-sm text-muted-foreground">Created {Math.max(0, Math.floor((Date.now() - Date.parse(r.createdAt)) / 86400000))}d ago</span>
+          <div className="pointer-events-none col-span-2 lg:col-span-1">
             <LinkStatus row={r} />
           </div>
-          <Owner row={r} />
-          <ChevronRight size={18} className="absolute right-4 top-5 lg:static" />
-        </Link>)}
+          <div className="pointer-events-none"><Owner row={r} /></div>
+          <ChevronRight size={18} className="pointer-events-none absolute right-4 top-5 lg:static" />
+        </div>)}
       </section>;
     })}
     {data?.nextCursor && <button className={control} onClick={() => {
