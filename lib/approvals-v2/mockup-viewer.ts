@@ -19,7 +19,7 @@ export function mockupViewerCsp(nonce: string) {
 export function buildMockupSrcdoc(source: string) {
   const { rootAttributes, bodyAttributes, styles, body } = sanitizeMockup(source);
   // The layout reference stays fixed when the document iframe grows to its full height.
-  return `<!doctype html><html${rootAttributes}><head><meta http-equiv="Content-Security-Policy" content="${mockupSrcdocCsp}"><style id="viewport-units">
+  return `<!doctype html><html${rootAttributes}><head><meta http-equiv="Content-Security-Policy" content="${mockupSrcdocCsp}"><meta charset="utf-8"><style id="viewport-units">
   html{scrollbar-width:none;--approval-mockup-vw:14.4px;--approval-mockup-vh:9px;--approval-mockup-vmin:9px;--approval-mockup-vmax:14.4px}
   @media(max-width:600px){html{--approval-mockup-vw:3.9px;--approval-mockup-vh:8.44px;--approval-mockup-vmin:3.9px;--approval-mockup-vmax:8.44px}}
   </style>${styles}</head><body${bodyAttributes}>${body}</body></html>`;
@@ -36,7 +36,7 @@ export function renderMockupViewer({ html, desktopPng, mobilePng, nonce, review 
   desktopPng?: string;
   mobilePng?: string;
   nonce: string;
-  review?: { requestId: string; versionId: string; canWrite: boolean };
+  review?: { requestId?: string; versionId: string; canWrite: boolean; endpoint?: string; pageId?: string; client?: boolean };
 }) {
   const initial = html === null && !desktopPng && mobilePng ? 'mobile' : 'desktop';
   const screen = (mode: 'desktop' | 'mobile', path?: string) => path
@@ -57,7 +57,7 @@ export function renderMockupViewer({ html, desktopPng, mobilePng, nonce, review 
     </div><p id="selection-help" role="status" hidden></p>` : '';
   const comments = !review ? '' : `<aside id="comments" aria-label="Mockup comments">
     <div class="comments-head"><div class="heading"><h2>Comments <span id="comment-count" class="chip" hidden></span></h2>
-    ${review.canWrite ? '<button id="general-tool" type="button">Add general</button>' : ''}</div>
+    ${review.canWrite ? '<button id="general-tool" type="button">' + (review.client ? 'Add a note' : 'Add general') + '</button>' : ''}</div>
     <div class="filters"><select id="status-filter" aria-label="Comment status"><option value="open">Open</option><option value="resolved">Resolved</option></select>
     <select id="kind-filter" aria-label="Comment type"><option value="all">All types</option><option value="pin">Pins</option><option value="highlight">Highlights</option><option value="page">General</option></select></div></div>
     <p id="comment-error" role="alert" hidden></p>

@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { mockupRequest } from './mockup-routes';
 import { staffContext } from './staff';
 import { uuid } from './list';
-import { isMockupKey, mockupBucket, mockupPayloadSchema, validMockupFile, validMockupHtmlDownload } from './mockup';
+import { isMockupKey, mockupBucket, mockupPageHtml, mockupPageId, mockupPayloadSchema, validMockupFile, validMockupHtmlDownload } from './mockup';
 import { canWriteApproval } from './permissions';
 import { mockupViewerCsp, renderMockupViewer } from './mockup-viewer';
 
@@ -34,7 +34,9 @@ export function createMockupViewer(deps = { agencyActor, createAdminClient }) {
     const url = new URL(request.url);
     const versionId = url.searchParams.get('version');
     const asset = url.searchParams.get('asset');
-    if (versionId !== null && !uuid.test(versionId) || asset !== null && !['desktop', 'mobile'].includes(asset)) {
+    const pageId = url.searchParams.get('page');
+    if (versionId !== null && !uuid.test(versionId) || asset !== null && !['desktop', 'mobile'].includes(asset)
+      || pageId !== null && !mockupPageId.test(pageId)) {
       return fail(404, 'Mockup version not found.');
     }
 
@@ -48,7 +50,10 @@ export function createMockupViewer(deps = { agencyActor, createAdminClient }) {
     if (version.error || !version.data || !parsed.success) return fail(404, 'Mockup version not found.');
 
     const selectedVersionId = version.data.id;
-    const { htmlKey, desktopPngKey, mobilePngKey } = parsed.data;
+    const page = mockupPageHtml(parsed.data, pageId);
+    if (!page) return fail(404, 'Page not found.');
+    const { desktopPngKey, mobilePngKey } = parsed.data;
+    const htmlKey = page.htmlKey;
     const storage = ctx.admin.storage.from(mockupBucket);
     if (asset) {
       const slot = asset === 'desktop' ? 'desktopPngKey' : 'mobilePngKey';
@@ -71,7 +76,7 @@ export function createMockupViewer(deps = { agencyActor, createAdminClient }) {
       ? `/approvals/${id}/mockup?version=${selectedVersionId}&asset=${mode}` : undefined;
     return new Response(renderMockupViewer({
       html, nonce,
-      review: { requestId: id, versionId: selectedVersionId,
+      review: { requestId: id, versionId: selectedVersionId, pageId: page.id,
         canWrite: !target.archived_at && canWriteApproval(ctx.members.find(member => member.organization_id === org)?.role) },
       desktopPng: pngPath('desktop', desktopPngKey), mobilePng: pngPath('mobile', mobilePngKey),
     }), { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } });
