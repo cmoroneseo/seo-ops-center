@@ -28,6 +28,7 @@ import { stats as clientStats, compareChange } from './useSearch';
 import { stats, useSearch } from './usePortfolio';
 import type { ClientProject, Task } from '@/lib/types';
 import { getTasksByClient } from '@/lib/supabase/tasks';
+import { PageLaunchComparison, luxuriousPilot } from './PageLaunchComparison';
 import { ActiveSeoTests } from './ActiveSeoTests';
 import { ClientNav } from './ClientNav';
 import { WorkspaceSections, sections } from './WorkspaceSections';
@@ -394,6 +395,8 @@ export function SearchView({
                                         </article>
                                     ))
                                 )}
+                                {client && panel === 'search' && luxuriousPilot(client.domain, client.clientName) &&
+                                    <PageLaunchComparison key={client.id} clientId={client.id} userId={userId ?? ''} />}
                                 {id && panel === 'search' && <ActiveSeoTests key={id} clientId={id} />}
                                 <div className={id ? 'split' : 'split overviewSplit'}>
                                     {!id ? (
