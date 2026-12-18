@@ -12,10 +12,10 @@ const fail = (status: number) => new Response(null, {status});
 export async function GET(req: Request) {
     const auth = await brandAccess(new URL(req.url).searchParams.get('client'));
     if (!auth) return fail(404);
-    if (preview) return Response.json({ preview, entries: [], revision: 0 });
+    if (preview) return Response.json({ preview, reviewPilot: auth.reviewPilot, entries: [], revision: 0 });
     const { data, error } = await readBrandProfile(auth.scope);
     if (error) return fail(503);
-    return Response.json(data ?? { entries: [], revision: 0 }, {headers:{'Cache-Control':'private, no-store'}});
+    return Response.json({...(data ?? { entries: [], revision: 0 }), reviewPilot: auth.reviewPilot}, {headers:{'Cache-Control':'private, no-store'}});
 }
 
 export async function POST(req: Request) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { ReviewTopics } from './ReviewTopics';
 import { useEffect, useState } from 'react';
 import { applyChange, guidance, proposal, suggestions, type Change, type Entry } from '@/lib/dashboard/brand-intelligence';
 
@@ -7,7 +8,7 @@ const field = 'block w-full rounded-lg border bg-background p-2 text-sm';
 const action = 'rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50';
 const button = action + ' border hover:bg-muted';
 const today = () => new Date().toISOString().slice(0,10);
-type Profile = { entries: Entry[]; revision: number; preview?: boolean };
+type Profile = { entries: Entry[]; revision: number; preview?: boolean; reviewPilot?: boolean };
 
 export function BrandIntelligence({client, onChange}: {client:string; onChange:(lines:string[])=>void}) {
     const url = '/api/brand-intelligence?client=' + encodeURIComponent(client);
@@ -56,7 +57,7 @@ export function BrandIntelligence({client, onChange}: {client:string; onChange:(
                     setLabel('');
                     return;
                 }
-                next = data;
+                next = {...data, reviewPilot: profile.reviewPilot};
             }
             setProfile(next);
             onChange(guidance(next.entries));
@@ -76,6 +77,7 @@ export function BrandIntelligence({client, onChange}: {client:string; onChange:(
             <div className="flex flex-wrap gap-2">{(['Fact','Voice','Customer insight'] as const).map(tab=>
                 <button key={tab} aria-pressed={tab===kind} className={button+' aria-pressed:bg-primary aria-pressed:text-primary-foreground'}
                     onClick={()=>{setKind(tab); setText(''); setValue(''); setLabel(''); setSource(''); setPermission(false);}}>{tab}</button>)}</div>
+            {feedback && profile.reviewPilot && <ReviewTopics key={client} client={client}/>}
             {!feedback && <button className={button} onClick={()=>submit({action:'website'})}>Read client homepage</button>}
             {feedback && <label className="block"><input type="checkbox" checked={permission} onChange={e=>setPermission(e.target.checked)}/> I have permission to use this customer feedback, with names removed.</label>}
             <label className="block">Source name or URL<input className={field} value={source} maxLength={350} onChange={e=>setSource(e.target.value)}/></label>
