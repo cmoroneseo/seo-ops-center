@@ -3,7 +3,8 @@ import { hashToken } from '@/lib/approvals/token';
 import { agencyActor } from '@/lib/gbp-approvals/agency-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { uuid } from './list';
-import { mockupPageId } from './mockup';
+import { mockupPageId, mockupPayloadSchema } from './mockup';
+import { placeholderPages, recordMockupPlaceholders } from './mockup-placeholders';
 import { canWriteApproval } from './permissions';
 import { json, sqlStatus, staffContext } from './staff';
 
@@ -17,17 +18,18 @@ export interface PublicMockupQuestion {
 const id = z.string().regex(uuid);
 const prompt = z.string().trim().min(1).max(500);
 const curateBody = z.discriminatedUnion('action', [
-  z.object({ action: z.enum(['include', 'dismiss', 'address', 'reopen']), questionId: id }).strict(),
+  z.object({ action: z.enum(['include', 'dismiss', 'address', 'reopen', 'clear']), questionId: id }).strict(),
   z.object({ action: z.literal('edit'), questionId: id, prompt }).strict(),
   z.object({
     action: z.literal('add'),
     prompt,
     mockupPageId: z.string().regex(mockupPageId).nullable().optional(),
   }).strict(),
+  z.object({ action: z.literal('scan') }).strict(),
 ]);
 const answerBody = z.object({
   questionId: id,
-  kind: z.enum(['answer', 'remove']),
+  kind: z.enum(['answer', 'remove', 'clear']),
   body: z.string().max(2000).optional(),
 }).strict();
 
@@ -116,6 +118,104 @@ export async function loadStaffMockupQuestions(admin: ReturnType<typeof createAd
 }
 
 const dependencies = { agencyActor, createAdminClient };
+type Admin = ReturnType<typeof createAdminClient>;
+
+function publicMessage(code: string | undefined, fallback: string) {
+  if (code === 'finalized') return messages.finalized;
+  if (code === 'expired') return messages.expired;
+  if (code === 'revoked') return messages.revoked;
+  if (code === 'rate_limited') return messages.rate_limited;
+  return fallback;
+}
+
+/** Drop the saved answer. The question stays. Token checks stay on the existing list and review reads. */
+async function clearPublicAnswer(admin: Admin, token: string, questionId: string) {
+  const fail = (status: number, message: string) => json({ error: message }, status);
+  const nowIso = new Date().toISOString();
+  const tokenHash = hashToken(token);
+  const listed = await admin.rpc('list_mockup_client_questions', { p_token_hash: tokenHash, p_now: nowIso });
+  const list = listed.data as { ok?: boolean; code?: string } | null;
+  if (listed.error || !list || list.ok === false) {
+    const code = list?.code ?? 'not_found';
+    return fail(listed.error ? 503 : statusFor(code), publicMessage(code, 'That question is not on this review.'));
+  }
+  if (!clientQuestionsFromRpc(listed.data).some(question => question.id === questionId)) {
+    return fail(404, 'That question is not on this review.');
+  }
+  const view = await admin.rpc('get_approval_by_token', { p_token_hash: tokenHash, p_now: nowIso });
+  const review = view.data as { ok?: boolean; code?: string; state?: string; items?: { status?: string }[] } | null;
+  if (view.error || !review || review.ok === false || review.state !== 'active') {
+    const code = review?.code ?? (review?.state === 'expired' ? 'expired' : review?.state === 'revoked' ? 'revoked' : 'not_found');
+    return fail(view.error ? 503 : statusFor(code), publicMessage(code, 'That question is not on this review.'));
+  }
+  if (review.items?.[0]?.status === 'approved') return fail(409, messages.finalized);
+  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const hits = await admin.from('approval_public_hits')
+    .select('token_hash', { count: 'exact', head: true })
+    .eq('token_hash', tokenHash)
+    .eq('action', 'question')
+    .gt('created_at', since);
+  if (hits.error) return fail(503, 'That answer could not be cleared.');
+  if ((hits.count ?? 0) >= 60) return fail(429, messages.rate_limited);
+  const link = await admin.from('approval_links').select('request_id').eq('token_hash', tokenHash).maybeSingle();
+  const requestId = link.data?.request_id;
+  if (link.error || typeof requestId !== 'string') return fail(404, 'That question is not on this review.');
+  const stamped = await admin.from('approval_public_hits').insert({
+    token_hash: tokenHash, action: 'question', created_at: nowIso,
+  });
+  if (stamped.error) return fail(503, 'That answer could not be cleared.');
+  const removed = await admin.from('mockup_client_question_answers')
+    .delete()
+    .eq('question_id', questionId)
+    .eq('request_id', requestId);
+  if (removed.error) return fail(503, 'That answer could not be cleared.');
+  const reopened = await admin.from('mockup_client_questions')
+    .update({ addressed_at: null, addressed_by: null, updated_at: nowIso })
+    .eq('id', questionId)
+    .eq('request_id', requestId);
+  if (reopened.error) return fail(503, 'That answer could not be cleared.');
+  return json({ ok: true, kind: 'clear', body: null });
+}
+
+async function clearStaffAnswer(admin: Admin, requestId: string, questionId: string) {
+  const row = await admin.from('mockup_client_questions')
+    .select('id')
+    .eq('id', questionId)
+    .eq('request_id', requestId)
+    .maybeSingle();
+  if (row.error) return json({ error: 'That answer could not be cleared.' }, 503);
+  if (!row.data) return json({ error: messages.not_found }, 404);
+  const removed = await admin.from('mockup_client_question_answers')
+    .delete()
+    .eq('question_id', questionId)
+    .eq('request_id', requestId);
+  if (removed.error) return json({ error: 'That answer could not be cleared.' }, 503);
+  const reopened = await admin.from('mockup_client_questions')
+    .update({ addressed_at: null, addressed_by: null, updated_at: new Date().toISOString() })
+    .eq('id', questionId)
+    .eq('request_id', requestId);
+  if (reopened.error) return json({ error: 'That answer could not be cleared.' }, 503);
+  return json({ ok: true });
+}
+
+async function scanStaffPages(admin: Admin, actor: string, requestId: string) {
+  const item = await admin.from('approval_items')
+    .select('current_version_id')
+    .eq('request_id', requestId)
+    .eq('item_type', 'mockup')
+    .maybeSingle();
+  if (item.error || !item.data?.current_version_id) return json({ error: 'Pages could not be scanned.' }, item.error ? 503 : 404);
+  const version = await admin.from('approval_item_versions')
+    .select('payload')
+    .eq('id', item.data.current_version_id)
+    .maybeSingle();
+  const payload = mockupPayloadSchema.safeParse(version.data?.payload);
+  if (version.error || !payload.success) return json({ error: 'Pages could not be scanned.' }, version.error ? 503 : 400);
+  const saved = await recordMockupPlaceholders(admin, actor, requestId, placeholderPages(payload.data));
+  const result = saved && typeof saved === 'object' ? saved as { ok?: boolean; inserted?: number } : null;
+  if (!result || result.ok === false) return json({ error: 'Pages could not be scanned.' }, 503);
+  return json({ ok: true, inserted: Number(result.inserted ?? 0) });
+}
 
 export function createMockupQuestionCuration(deps = dependencies) {
   return async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -134,6 +234,8 @@ export function createMockupQuestionCuration(deps = dependencies) {
     if (match.error || !match.data || match.data.item_type !== 'mockup') return json({ error: 'Mockup not found.' }, 404);
     if (match.data.archived_at) return json({ error: messages.archived }, 409);
     const input = parsed.data;
+    if (input.action === 'clear') return clearStaffAnswer(ctx.admin, requestId, input.questionId);
+    if (input.action === 'scan') return scanStaffPages(ctx.admin, ctx.actor, requestId);
     const saved = await ctx.admin.rpc('curate_mockup_question', {
       p_actor: ctx.actor,
       p_request_id: requestId,
@@ -162,6 +264,7 @@ export function createPublicMockupQuestions(deps = dependencies) {
     if (parsed.data.kind === 'answer' && !parsed.data.body?.trim()) return fail(400, 'Enter an answer, or say this is not needed.');
     try {
       const admin = deps.createAdminClient();
+      if (parsed.data.kind === 'clear') return clearPublicAnswer(admin, token, parsed.data.questionId);
       const saved = await admin.rpc('answer_mockup_client_question', {
         p_token_hash: hashToken(token),
         p_question_id: parsed.data.questionId,

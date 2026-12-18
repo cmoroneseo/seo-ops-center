@@ -86,6 +86,11 @@ test('placeholder questions stay private until staff include them, and answers s
   const updated = await call(db, 'select answer_mockup_client_question($1,$2,$3,$4,$5) result', [token, hours.id, 'answer', 'Weekdays, eight to four', now]);
   assert.equal(updated.body, 'Weekdays, eight to four');
   assert.equal((await db.query('select count(*)::int as n from mockup_client_question_answers where question_id=$1', [hours.id])).rows[0].n, 1);
+  await db.query('delete from mockup_client_question_answers where question_id=$1', [hours.id]);
+  const cleared = await call(db, 'select list_mockup_client_questions($1,$2) result', [token, now]);
+  const clearedHours = cleared.questions.find((question: { prompt: string }) => question.prompt === 'When are you open?');
+  assert.equal(clearedHours.answerKind, null);
+  assert.equal((await call(db, 'select answer_mockup_client_question($1,$2,$3,$4,$5) result', [token, hours.id, 'answer', 'Weekdays, nine to five', now])).ok, true);
   const removed = await call(db, 'select answer_mockup_client_question($1,$2,$3,null,$4) result', [token, added.questionId, 'remove', now]);
   assert.deepEqual({ kind: removed.kind, body: removed.body }, { kind: 'remove', body: null });
   assert.equal((await call(db, 'select answer_mockup_client_question($1,$2,$3,$4,$5) result', [token, hidden.id, 'answer', 'Should fail', now])).code, 'not_found');
@@ -209,4 +214,147 @@ test('question routes refuse a blank answer and never describe a hidden question
   assert.equal((await viewerRoute(new Request('https://agency.test/questions', {
     method: 'POST', body: JSON.stringify({ action: 'add', prompt: 'Nope' }),
   }), { params: Promise.resolve({ id: questionId }) })).status, 403);
+  assert.equal((await viewerRoute(new Request('https://agency.test/questions', {
+    method: 'POST', body: JSON.stringify({ action: 'clear', questionId }),
+  }), { params: Promise.resolve({ id: questionId }) })).status, 403);
+});
+
+test('clearing an answer deletes that row only after the review token checks out', async () => {
+  const token = 'review-token-with-enough-length';
+  const requestId = '11111111-1111-4111-8111-111111111111';
+  const ops: string[] = [];
+  let questions = [{
+    id: questionId, prompt: 'What are your hours?', mockupPageId: 'page', answerKind: 'answer', answerBody: 'Nine to five',
+  }];
+  let review: { ok?: boolean; code?: string; state?: string; items?: { status?: string }[] } = {
+    ok: true, state: 'active', items: [{ status: 'pending' }],
+  };
+  let hits = 0;
+  const route = createPublicMockupQuestions({
+    agencyActor: async () => null,
+    createAdminClient: () => ({
+      rpc: async (name: string) => {
+        ops.push(`rpc:${name}`);
+        if (name === 'list_mockup_client_questions') return { data: { ok: true, questions } };
+        if (name === 'get_approval_by_token') return { data: review };
+        return { data: { ok: false, code: 'not_found' } };
+      },
+      from(table: string) {
+        const query = {
+          select: () => query,
+          eq: (column: string, value: unknown) => { ops.push(`${table}.eq:${column}=${value}`); return query; },
+          gt: () => query,
+          delete: () => { ops.push(`${table}.delete`); return query; },
+          update: (values: unknown) => { ops.push(`${table}.update:${JSON.stringify(values)}`); return query; },
+          insert: () => { ops.push(`${table}.insert`); return Promise.resolve({ error: null }); },
+          maybeSingle: async () => ({ data: table === 'approval_links' ? { request_id: requestId } : null }),
+          then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+            Promise.resolve({ error: null, count: hits }).then(resolve, reject),
+        };
+        return query;
+      },
+    }) as never,
+  });
+  const context = { params: Promise.resolve({ token }) };
+  const post = (body: unknown) => route(new Request('https://review.test/questions', {
+    method: 'POST', body: JSON.stringify(body),
+  }), context);
+
+  const cleared = await post({ questionId, kind: 'clear' });
+  assert.equal(cleared.status, 200);
+  assert.deepEqual(await cleared.json(), { ok: true, kind: 'clear', body: null });
+  assert.equal(ops.includes('rpc:answer_mockup_client_question'), false);
+  assert.ok(ops.includes('mockup_client_question_answers.delete'));
+  assert.ok(ops.includes(`mockup_client_question_answers.eq:question_id=${questionId}`));
+  assert.ok(ops.includes(`mockup_client_question_answers.eq:request_id=${requestId}`));
+  assert.ok(ops.some(entry => entry.startsWith('mockup_client_questions.update') && entry.includes('"addressed_at":null')));
+
+  ops.length = 0;
+  questions = [];
+  const missing = await post({ questionId, kind: 'clear' });
+  assert.equal(missing.status, 404);
+  assert.match((await missing.json()).error, /not on this review/);
+  assert.equal(ops.some(entry => entry.endsWith('.delete')), false);
+
+  ops.length = 0;
+  questions = [{ id: questionId, prompt: 'What are your hours?', mockupPageId: 'page', answerKind: 'answer', answerBody: 'Nine to five' }];
+  review = { ok: true, state: 'active', items: [{ status: 'approved' }] };
+  const finished = await post({ questionId, kind: 'clear' });
+  assert.equal(finished.status, 409);
+  assert.match((await finished.json()).error, /already finished/);
+  assert.equal(ops.some(entry => entry.endsWith('.delete')), false);
+
+  ops.length = 0;
+  review = { ok: true, state: 'active', items: [{ status: 'pending' }] };
+  hits = 60;
+  const limited = await post({ questionId, kind: 'clear' });
+  assert.equal(limited.status, 429);
+  assert.equal(ops.some(entry => entry.endsWith('.delete')), false);
+
+  ops.length = 0;
+  hits = 0;
+  review = { ok: false, code: 'expired' };
+  const expired = await post({ questionId, kind: 'clear' });
+  assert.equal(expired.status, 400);
+  assert.match((await expired.json()).error, /expired/);
+  assert.equal(ops.some(entry => entry.endsWith('.delete')), false);
+});
+
+test('staff can clear an answer and scan stored pages without duplicating a blank', async () => {
+  const ops: string[] = [];
+  const html = '<p>Open [HOURS] today and mention [HOURS] again.</p>';
+  const htmlKey = `${org}/${org}/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab.html`;
+  const route = createMockupQuestionCuration({
+    agencyActor: async () => owner,
+    createAdminClient: () => ({
+      storage: {
+        from: () => ({
+          download: async () => ({ data: { type: 'text/html', size: html.length, text: async () => html }, error: null }),
+        }),
+      },
+      from(table: string) {
+        const query = {
+          select: () => query,
+          eq: () => table === 'organization_members'
+            ? Promise.resolve({ data: [{ organization_id: org, role: 'member', user_id: owner }] })
+            : query,
+          in: () => query,
+          maybeSingle: async () => {
+            if (table === 'approval_requests') return { data: { id: questionId, organization_id: org, item_type: 'mockup', archived_at: null } };
+            if (table === 'mockup_client_questions') return { data: { id: questionId } };
+            if (table === 'approval_items') return { data: { current_version_id: questionId } };
+            if (table === 'approval_item_versions') return { data: { payload: { htmlKey, pages: [{ id: 'page', title: 'Overview', htmlKey }] } } };
+            return { data: null };
+          },
+          delete: () => { ops.push(`${table}.delete`); return query; },
+          update: (values: unknown) => { ops.push(`${table}.update:${JSON.stringify(values)}`); return query; },
+          then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+            Promise.resolve({ error: null }).then(resolve, reject),
+        };
+        return query;
+      },
+      rpc: async (name: string, args: Record<string, unknown>) => {
+        ops.push(`rpc:${name}:${JSON.stringify(args.p_findings ?? null)}`);
+        return { data: { ok: true, inserted: 1, questionId } };
+      },
+    }) as never,
+  });
+  const context = { params: Promise.resolve({ id: questionId }) };
+  const post = (body: unknown) => route(new Request('https://agency.test/questions', {
+    method: 'POST', body: JSON.stringify(body),
+  }), context);
+
+  const cleared = await post({ action: 'clear', questionId });
+  assert.equal(cleared.status, 200);
+  assert.ok(ops.includes('mockup_client_question_answers.delete'));
+  assert.ok(ops.some(entry => entry.startsWith('mockup_client_questions.update')));
+  assert.equal(ops.some(entry => entry.startsWith('rpc:')), false);
+
+  const scanned = await post({ action: 'scan' });
+  assert.equal(scanned.status, 200);
+  assert.deepEqual(await scanned.json(), { ok: true, inserted: 1 });
+  const findings = ops.find(entry => entry.startsWith('rpc:sync_mockup_placeholders:'));
+  assert.ok(findings);
+  const parsed = JSON.parse(findings.slice('rpc:sync_mockup_placeholders:'.length)) as { placeholder: string }[];
+  assert.deepEqual(parsed.map(item => item.placeholder), ['[HOURS]']);
 });
