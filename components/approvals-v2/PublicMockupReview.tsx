@@ -6,7 +6,6 @@ import { loadVisitedPages, nextMockupPageId, rememberVisitedPage } from '@/lib/a
 import type { PublicMockupQuestion } from '@/lib/approvals-v2/mockup-questions';
 
 export type { PublicMockupQuestion };
-import { ClientQuestions } from './ClientQuestions';
 import { MockupPageSwitcher } from './MockupPageSwitcher';
 import { MockupReviewTour } from './MockupReviewTour';
 import { MockupStage } from './MockupStage';
@@ -50,6 +49,8 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
   const [done, setDone] = useState(item?.status === 'approved' || item?.status === 'changes_requested' ? item.status : '');
   const key = useRef(typeof crypto !== 'undefined' ? crypto.randomUUID() : 'review');
   const [tourOpen, setTourOpen] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
+  const [focusQuestion, setFocusQuestion] = useState<string | null>(null);
   const tourDismissed = useRef(false);
   const tourSteps = useMemo(
     () => buildMockupReviewTourSteps({ pageCount: pages.length, questionCount: questions.length }),
@@ -57,11 +58,11 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
   );
 
   useEffect(() => {
-    if (tourDismissed.current) return;
+    if (!previewReady || tourDismissed.current) return;
     const status = item?.status === 'pending' || item?.status === 'approved' || item?.status === 'changes_requested' ? item.status : '';
     if (!shouldAutoStartMockupTour({ state: view.state, status, seen: readTourSeen(browserLocalStorage(), token) })) return;
     setTourOpen(true);
-  }, [item?.status, token, view.state]);
+  }, [item?.status, previewReady, token, view.state]);
 
   function dismissTour() {
     tourDismissed.current = true;
@@ -101,7 +102,10 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
     </main>;
   }
 
-  const viewer = (id: string) => `/api/public/approvals/${encodeURIComponent(token)}/mockup?page=${encodeURIComponent(id)}`;
+  const viewer = (id: string) => {
+    const base = `/api/public/approvals/${encodeURIComponent(token)}/mockup?page=${encodeURIComponent(id)}`;
+    return focusQuestion && id === pageId ? `${base}&focus=${encodeURIComponent(focusQuestion)}` : base;
+  };
   const pageTitle = pages.find(page => page.id === pageId)?.title ?? 'Design';
   const nextId = nextMockupPageId(pageIds, pageId);
 
@@ -109,15 +113,6 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
     if (id === pageId || !pageIds.includes(id)) return;
     setPageId(id);
     setVisited(current => rememberVisitedPage(current, id, pageIds));
-  }
-
-  async function saveQuestion(questionId: string, kind: 'answer' | 'remove', body?: string) {
-    const response = await fetch(`/api/public/approvals/${encodeURIComponent(token)}/questions`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ questionId, kind, body }),
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error ?? 'That answer could not be saved.');
   }
 
   async function submit(decision: 'approved' | 'changes_requested') {
@@ -157,10 +152,10 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
         </div>
         <MockupPageSwitcher pages={pages} pageId={pageId} onSelect={choose} visited={visited} anchor="pages" />
       </header>
-      {questions.length > 0 && <ClientQuestions questions={questions} pages={pages} locked={item.status === 'approved'}
-        onJump={choose} onSave={saveQuestion} />}
       <div data-tour="annotate" className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_1px_1px_rgba(0,0,0,0.04),0_16px_40px_rgba(0,0,0,0.06)]">
-        <MockupStage pageIds={pages.map(page => page.id)} pageId={pageId} src={viewer} title={pageTitle} className="h-full" />
+        <MockupStage pageIds={pages.map(page => page.id)} pageId={pageId} src={viewer} title={pageTitle} className="h-full"
+          onReady={() => setPreviewReady(true)}
+          onOpenPage={(nextPage, questionId) => { setFocusQuestion(questionId); choose(nextPage); }} />
       </div>
     </div>
     <div data-tour="decision" inert={tourOpen || undefined} className="fixed inset-x-0 bottom-0 border-t border-black/[0.08] bg-[#F6F6F3]/95 px-4 py-2.5 backdrop-blur sm:px-8 sm:py-3.5">

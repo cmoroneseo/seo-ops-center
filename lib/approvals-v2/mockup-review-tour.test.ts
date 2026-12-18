@@ -92,7 +92,7 @@ test('the tour auto-starts once, only for an open review, and storage failures s
 
   const storage = memoryStorage();
   const token = 'review-token';
-  assert.equal(mockupReviewTourStorageKey(token), 'mockup-review-tour:v1:review-token');
+  assert.equal(mockupReviewTourStorageKey(token), 'mockup-review-tour:v2:review-token');
   assert.equal(readTourSeen(storage, token), false);
   writeTourSeen(storage, token);
   assert.equal(readTourSeen(storage, token), true);
@@ -241,6 +241,12 @@ async function settle(root: Root, node: React.ReactNode) {
   await act(async () => { root.render(node); });
 }
 
+async function readyPreview() {
+  await act(async () => {
+    document.querySelectorAll('iframe').forEach(frame => frame.dispatchEvent(new window.Event('load')));
+  });
+}
+
 function press(key: string, extras: KeyboardEventInit = {}) {
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extras }));
 }
@@ -255,7 +261,9 @@ test('first visit opens the tour, dismiss remembers it, and How to review plays 
       questions: [{ id: 'question', prompt: 'What are your hours?', mockupPageId: 'page', answer: null }],
     }));
     const tour = () => document.querySelector('[data-testid="mockup-review-tour"]');
-    assert.ok(tour(), 'tour opens on the first visit');
+    assert.equal(tour(), null, 'the tour waits until the page preview has loaded');
+    await readyPreview();
+    assert.ok(tour(), 'tour opens once the preview is on screen');
     assert.match(tour()!.textContent ?? '', /1 of 4/);
     assert.match(tour()!.textContent ?? '', /Switch between pages/);
     assert.equal(document.activeElement?.textContent?.includes('Switch between pages'), true);
@@ -313,6 +321,8 @@ test('a single page with no questions skips those steps, and a closed link never
     };
     await settle(mounted.root, createElement(PublicMockupReview, { token: 'one-page', view: single }));
     const tour = () => document.querySelector('[data-testid="mockup-review-tour"]');
+    assert.equal(tour(), null);
+    await readyPreview();
     assert.match(tour()!.textContent ?? '', /1 of 2/);
     assert.doesNotMatch(tour()!.textContent ?? '', /Switch between pages|Questions for you/);
     assert.match(tour()!.textContent ?? '', /Comment and highlight/);
@@ -326,6 +336,7 @@ test('a single page with no questions skips those steps, and a closed link never
     assert.match(document.body.textContent ?? '', /This link has expired/);
 
     await settle(mounted.root, createElement(PublicMockupReview, { token: 'approved-link', view: view('approved') }));
+    await readyPreview();
     assert.equal(document.querySelector('[data-testid="mockup-review-tour"]'), null, 'an approved review does not auto-open');
     const replay = [...document.querySelectorAll('button')].find(button => button.textContent === 'How to review');
     await act(async () => { replay!.click(); });

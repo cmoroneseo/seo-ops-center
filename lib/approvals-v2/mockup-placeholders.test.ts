@@ -15,6 +15,11 @@ const page = `<!doctype html><html><head>
   <p class="note">Founded in [YEAR]. Welcome to [BUSINESS NAME].</p>
   <p style="color:red">[click here] for the ordinary sentence.</p>
   <p>See item [12] and the class [data-theme].</p>
+  <p>Plans are [$XX per employee per month] after setup.</p>
+  <p>Setup is [$X,XXX one time, or included] for the first office.</p>
+  <p>We handle [Payroll runs, filings, employee pay questions] each month.</p>
+  <p>Read [the guide](https://example.com/guide) and [1] more note.</p>
+  <p>Open [See pricing] when you are ready.</p>
   <!-- [PHONE] -->
 </body></html>`;
 
@@ -31,6 +36,9 @@ test('placeholder questions use plain language and skip code, css, and duplicate
     '[$X,XXX to $X,XXX per month]',
     '[YEAR]',
     '[BUSINESS NAME]',
+    '[$XX per employee per month]',
+    '[$X,XXX one time, or included]',
+    '[Payroll runs, filings, employee pay questions]',
     '[MAP]',
   ]);
   assert.equal(found.filter(item => item.placeholder === '[RESPONSE TIME]').length, 1);
@@ -40,7 +48,11 @@ test('placeholder questions use plain language and skip code, css, and duplicate
   assert.equal(found[2].prompt, 'Please confirm: month-to-month after the trial');
   assert.match(found[3].prompt, /What price should we show/);
   assert.match(found.find(item => item.placeholder === '[YEAR]')?.context ?? '', /Founded in \[YEAR\]/);
-  assert.deepEqual(found.map(item => item.placeholder).filter(item => ['[click here]', '[12]', '[PHONE]', '[data-theme]'].includes(item)), []);
+  assert.deepEqual(found.map(item => item.placeholder).filter(item => [
+    '[click here]', '[12]', '[PHONE]', '[data-theme]', '[the guide]', '[1]', '[See pricing]',
+  ].includes(item)), []);
+  assert.equal(found.find(item => item.placeholder === '[$XX per employee per month]')?.prompt, 'What price should we show for [$XX per employee per month]?');
+  assert.match(found.find(item => item.placeholder === '[Payroll runs, filings, employee pay questions]')?.prompt ?? '', /What should we put for/);
 });
 
 test('the same placeholder on two pages stays attached to each page', () => {

@@ -1,6 +1,6 @@
 /** First-visit client tour for a public mockup review. Pure and storage-safe. */
 
-export const MOCKUP_REVIEW_TOUR_VERSION = 1;
+export const MOCKUP_REVIEW_TOUR_VERSION = 2;
 
 export type TourStepId = 'pages' | 'annotate' | 'questions' | 'decision';
 
@@ -82,7 +82,7 @@ export function buildMockupReviewTourSteps(input: { pageCount: number; questionC
     steps.push({
       id: 'questions',
       title: 'Questions for you',
-      body: 'Our team flagged a few quick blanks or questions to answer right here.',
+      body: 'Blue highlights and question marks on the page are questions from our team. Open one in the panel on the right to reply.',
     });
   }
   steps.push({
@@ -132,6 +132,18 @@ export function previewToolbarFallback(frame: Rect): Rect {
   };
 }
 
+export function readReviewRailRect(frame: HTMLElement): Rect | null {
+  const iframe = frame.querySelector('iframe:not([aria-hidden="true"])') ?? frame.querySelector('iframe');
+  if (!iframe || iframe.tagName !== 'IFRAME') return null;
+  let doc: Document | null = null;
+  try { doc = (iframe as HTMLIFrameElement).contentDocument; } catch { return null; }
+  const rail = doc?.getElementById('comments');
+  if (!rail || typeof rail.getBoundingClientRect !== 'function') return null;
+  const box = rail.getBoundingClientRect();
+  if (box.width < 8 || box.height < 8) return null;
+  return shiftRect(toRect(iframe.getBoundingClientRect()), toRect(box));
+}
+
 export function readAnnotationToolsRect(frame: HTMLElement): Rect | null {
   const iframe = frame.querySelector('iframe:not([aria-hidden="true"])') ?? frame.querySelector('iframe');
   if (!iframe || iframe.tagName !== 'IFRAME') return null;
@@ -164,6 +176,11 @@ export function resolveTourTargetRect(
   viewport: { width: number; height: number },
 ): Rect | null {
   const box = toRect(node.getBoundingClientRect());
+  if (stepId === 'questions') {
+    const rail = readReviewRailRect(node);
+    const raw = rail ?? (box.height > 0 && box.width > 0 ? box : null);
+    return raw ? clampRectToViewport(capSpotlight(raw, viewport.height), viewport) : null;
+  }
   if (stepId === 'annotate') {
     const tools = readAnnotationToolsRect(node);
     const raw = tools ?? (box.height > 0 && box.width > 0 ? previewToolbarFallback(box) : null);

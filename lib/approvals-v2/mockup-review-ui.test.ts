@@ -77,10 +77,9 @@ test('client questions stay plain language and staff can see an answer beside a 
     view: view(),
     questions: [{ id: 'question', prompt: 'What are your business hours?', mockupPageId: 'page', answer: null }],
   }));
-  assert.match(review, /Questions for you/);
-  assert.match(review, /What are your business hours\?/);
-  assert.match(review, /On Overview/);
-  assert.match(review, /Remove this \/ not needed/);
+  assert.doesNotMatch(review, /Questions for you/);
+  assert.doesNotMatch(review, /What are your business hours/);
+  assert.match(review, /data-tour="annotate"/);
   assert.doesNotMatch(review, /\[HOURS\]|dismissed|secret snippet/);
 
   const staff = renderToStaticMarkup(createElement(MockupQuestions, {

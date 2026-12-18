@@ -4,11 +4,12 @@ import test from 'node:test';
 import { hashToken } from '@/lib/approvals/token';
 import { createDraft, send } from '../test-support/approval-database';
 import { currentItem, migration156, migration157, mockupDatabase, mockupPayload } from './mockup-test-support';
-import { clientQuestionsFromRpc, createMockupQuestionCuration, createPublicMockupQuestions } from './mockup-questions';
+import { clientQuestionsFromRpc, createMockupQuestionCuration, createPublicMockupQuestions, viewerQuestionsFromRpc } from './mockup-questions';
 import { call, hash, member, now, org, owner, viewer } from './test-database';
 
 const migration184 = readFileSync(new URL('../../migrations/184_approval_mockup_client_links.sql', import.meta.url), 'utf8');
 const migration185 = readFileSync(new URL('../../migrations/185_mockup_archive_questions.sql', import.meta.url), 'utf8');
+const migration186 = readFileSync(new URL('../../migrations/186_mockup_question_threads.sql', import.meta.url), 'utf8');
 const questionId = 'a6dfdebf-c2b1-4585-935f-8e58df301fb0';
 
 test('archiving revokes a live link and restoring does not turn that link back on', async t => {
@@ -209,4 +210,80 @@ test('question routes refuse a blank answer and never describe a hidden question
   assert.equal((await viewerRoute(new Request('https://agency.test/questions', {
     method: 'POST', body: JSON.stringify({ action: 'add', prompt: 'Nope' }),
   }), { params: Promise.resolve({ id: questionId }) })).status, 403);
+});
+
+test('the viewer payload keeps a blank and replies, and drops staff-only context', () => {
+  const shown = viewerQuestionsFromRpc({
+    questions: [{
+      id: questionId, prompt: 'What are your business hours?', mockupPageId: null, answerKind: 'answer', answerBody: 'Nine to five',
+      blank: '[HOURS]', context: 'secret snippet', placeholder: '[HOURS]', addressed: false,
+      replies: [{ id: 'b6dfdebf-c2b1-4585-935f-8e58df301fb0', role: 'staff', body: 'Weekdays only.', at: '2026-12-02T00:00:00Z' }],
+    }],
+  });
+  assert.equal(shown[0].blank, '[HOURS]');
+  assert.equal(shown[0].mockupPageId, null);
+  assert.deepEqual(shown[0].replies.map(reply => reply.body), ['Weekdays only.']);
+  assert.equal(JSON.stringify(shown).includes('secret snippet'), false);
+  assert.equal(JSON.stringify(shown).includes('placeholder'), false);
+});
+
+test('threads keep the original answer, undo a removal, and place a pin', async t => {
+  const db = await mockupDatabase(t);
+  await db.exec(migration156);
+  await db.exec(migration157);
+  await db.exec(migration184);
+  await db.exec(migration185);
+  await db.exec(migration186);
+  assert.ok(readFileSync(new URL('../../schema.sql', import.meta.url), 'utf8').includes('create table if not exists public.mockup_client_question_replies'));
+  const requestId = await createDraft(db, { itemType: 'mockup', items: [{ position: 1, payload: mockupPayload() }] });
+  const added = await call(db, 'select curate_mockup_question($1,$2,$3,null,$4,null,$5) result', [owner, requestId, 'add', 'What are your business hours?', now]);
+  assert.equal(added.ok, true);
+  const token = hash('thread-link');
+  assert.equal((await send(db, requestId, token)).ok, true);
+  const answer = await call(db, 'select answer_mockup_client_question($1,$2,$3,$4,$5) result', [token, added.questionId, 'answer', 'Nine to five', now]);
+  assert.equal(answer.ok, true);
+  const follow = await call(db, 'select reply_mockup_client_question($1,null,$2,$3,$4) result', [token, added.questionId, 'Does Saturday count?', now]);
+  assert.equal(follow.ok, true, JSON.stringify(follow));
+  const later = new Date(Date.parse(now) + 60_000).toISOString();
+  const staff = await call(db, 'select reply_mockup_client_question(null,$1,$2,$3,$4) result', [owner, added.questionId, 'Weekdays only.', later]);
+  assert.equal(staff.role, 'staff');
+  assert.equal((await call(db, 'select reply_mockup_client_question(null,$1,$2,$3,$4) result', [viewer, added.questionId, 'Nope', now])).code, 'forbidden');
+  const listed = await call(db, 'select list_mockup_client_questions($1,$2) result', [token, now]);
+  const question = listed.questions.find((row: { id: string }) => row.id === added.questionId);
+  assert.equal(question.answerBody, 'Nine to five');
+  assert.deepEqual(question.replies.map((reply: { role: string; body: string }) => [reply.role, reply.body]), [
+    ['client', 'Does Saturday count?'],
+    ['staff', 'Weekdays only.'],
+  ]);
+  assert.equal((await db.query('select count(*)::int as n from mockup_client_question_answers where question_id=$1', [added.questionId])).rows[0].n, 1);
+  assert.doesNotMatch(JSON.stringify(listed), /secret snippet|dismissed|"placeholder"|"context"/);
+
+  const removed = await call(db, 'select answer_mockup_client_question($1,$2,$3,null,$4) result', [token, added.questionId, 'remove', now]);
+  assert.equal(removed.kind, 'remove');
+  const cleared = await call(db, 'select answer_mockup_client_question($1,$2,$3,null,$4) result', [token, added.questionId, 'clear', now]);
+  assert.equal(cleared.kind, 'clear');
+  const restored = await call(db, 'select list_mockup_client_questions($1,$2) result', [token, now]);
+  assert.equal(restored.questions.find((row: { id: string }) => row.id === added.questionId).answerKind, null);
+  assert.equal((await db.query('select count(*)::int as n from mockup_client_question_answers where question_id=$1', [added.questionId])).rows[0].n, 0);
+  assert.equal(restored.questions.find((row: { id: string }) => row.id === added.questionId).replies.length, 2);
+
+  const pin = await call(db, 'select place_mockup_client_question($1,$2,$3,$4,$5::jsonb,$6) result', [
+    owner, requestId, 'Is this the right spot?', 'page', JSON.stringify({ kind: 'pin', viewport: 'desktop', xPct: 12.5, yPct: 40 }), now,
+  ]);
+  assert.equal(pin.ok, true, JSON.stringify(pin));
+  const placed = (await db.query<{ anchor_kind: string; pin_x_pct: string }>(
+    'select anchor_kind, pin_x_pct::text from mockup_client_questions where id=$1', [pin.questionId],
+  )).rows[0];
+  assert.equal(placed.anchor_kind, 'pin');
+  assert.equal(Number(placed.pin_x_pct), 12.5);
+
+  await db.exec('set role anon');
+  await assert.rejects(db.query('select public.reply_mockup_client_question($1,null,$2,$3,$4)', [token, added.questionId, 'Nope', now]), /permission denied/i);
+  await db.exec('reset role');
+  await db.exec('set role authenticated');
+  await assert.rejects(db.query(
+    `insert into public.mockup_client_question_replies(organization_id,request_id,question_id,author_role,body) values($1,$2,$3,'client','Leak')`,
+    [org, requestId, added.questionId],
+  ), /permission denied/i);
+  await db.exec('reset role');
 });

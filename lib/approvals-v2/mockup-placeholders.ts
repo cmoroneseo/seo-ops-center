@@ -39,16 +39,34 @@ export function canonicalPlaceholder(inner: string) {
   const text = inner.replace(/\s+/g, ' ').trim();
   const confirm = /^confirm\s*:\s*(.*)$/i.exec(text);
   if (confirm) return `[CONFIRM: ${confirm[1].trim()}]`;
-  if (text.includes('$')) return `[${text}]`;
+  // Mixed-case blanks and prices stay as written so a highlight can find them on the page.
+  if (text.includes('$') || text !== text.toUpperCase()) return `[${text}]`;
   return `[${text.toUpperCase()}]`;
+}
+
+function isCssTokenOrIndex(text: string) {
+  if (/^\d+$/.test(text)) return true;
+  if (/^[.#]/.test(text)) return true;
+  return /^[a-z][\w:-]*$/.test(text);
+}
+
+/** Mixed-case blanks are prices, or phrases long enough that they are not a link label. */
+function isMixedBlank(text: string) {
+  if (!/[A-Za-z]/.test(text) || text === text.toLowerCase()) return false;
+  if (text.includes('$')) return true;
+  const words = text.split(' ').filter(Boolean);
+  if (/[,;]/.test(text)) return words.length >= 2 && words.some(word => /[A-Za-z]/.test(word));
+  return words.length >= 4;
 }
 
 function isPlaceholder(raw: string) {
   const text = raw.replace(/\s+/g, ' ').trim();
   if (text.length < 2 || text.length > 160) return false;
   if (/[<>{}=\\`]/.test(text)) return false;
+  if (isCssTokenOrIndex(text)) return false;
   if (/^confirm\s*:/i.test(text)) return /[A-Za-z]/.test(text.replace(/^confirm\s*:/i, ''));
-  if (text.includes('$') && /x/i.test(text)) return true;
+  if (text.includes('$') && /[A-Za-z]/.test(text)) return true;
+  if (isMixedBlank(text)) return true;
   if (text !== text.toUpperCase() || !/[A-Z]/.test(text)) return false;
   return /^[A-Z0-9][A-Z0-9 $,'’./:+&?-]*$/.test(text);
 }
@@ -86,10 +104,11 @@ export function scanPlaceholderHtml(html: string, mockupPageId: string): Placeho
   for (const match of text.matchAll(bracket)) {
     const inner = match[1] ?? '';
     if (!isPlaceholder(inner)) continue;
+    const start = match.index ?? 0;
+    if (text[start + match[0].length] === '(') continue;
     const placeholder = canonicalPlaceholder(inner);
     if (placeholder.length > 162 || seen.has(placeholder) || findings.length >= 40) continue;
     seen.add(placeholder);
-    const start = match.index ?? 0;
     findings.push({
       placeholder,
       prompt: questionForPlaceholder(placeholder).slice(0, 500),

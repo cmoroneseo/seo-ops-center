@@ -31,14 +31,16 @@ function useTargetRect(stepId: TourStepId | null) {
     let stopped = false;
     const measure = () => {
       if (stopped) return;
-      const node = document.querySelector(`[data-tour="${stepId}"]`);
+      const node = document.querySelector(`[data-tour="${stepId}"]`)
+        ?? (stepId === 'questions' ? document.querySelector('[data-tour="annotate"]') : null);
       const next = node instanceof HTMLElement
         ? resolveTourTargetRect(stepId, node, { width: window.innerWidth, height: window.innerHeight })
         : null;
       setRect(current => sameRect(current, next) ? current : next);
     };
     measure();
-    const node = document.querySelector(`[data-tour="${stepId}"]`);
+    const node = document.querySelector(`[data-tour="${stepId}"]`)
+      ?? (stepId === 'questions' ? document.querySelector('[data-tour="annotate"]') : null);
     const observer = typeof ResizeObserver === 'undefined' || !(node instanceof HTMLElement)
       ? null
       : new ResizeObserver(measure);

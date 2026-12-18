@@ -36,7 +36,10 @@ export function renderMockupViewer({ html, desktopPng, mobilePng, nonce, review 
   desktopPng?: string;
   mobilePng?: string;
   nonce: string;
-  review?: { requestId?: string; versionId: string; canWrite: boolean; endpoint?: string; pageId?: string; client?: boolean };
+  review?: {
+    requestId?: string; versionId: string; canWrite: boolean; endpoint?: string; pageId?: string; client?: boolean;
+    questionsUrl?: string; pages?: { id: string; title: string }[]; focus?: string; locked?: boolean;
+  };
 }) {
   const initial = html === null && !desktopPng && mobilePng ? 'mobile' : 'desktop';
   const screen = (mode: 'desktop' | 'mobile', path?: string) => path
@@ -54,10 +57,11 @@ export function renderMockupViewer({ html, desktopPng, mobilePng, nonce, review 
     <button id="pin-tool" type="button" aria-pressed="false" aria-keyshortcuts="C" title="Click anywhere on the page to place a pin (C)">Comment <kbd aria-hidden="true">C</kbd></button>
     <button id="text-tool" type="button" aria-pressed="false" title="Select text on the page to comment on it">Highlight text</button>
     <button id="text-done" type="button" hidden disabled>Comment on selection</button>
-    </div><p id="selection-help" role="status" hidden></p>` : '';
-  const comments = !review ? '' : `<aside id="comments" aria-label="Comments">
-    <div class="comments-head"><div class="heading"><h2>Comments <span id="comment-count" class="chip" hidden></span></h2>
+    </div>${review.questionsUrl && !review.client ? `<div class="group" role="group" aria-label="What you are adding"><button id="kind-note" type="button" aria-pressed="true">Note</button><button id="kind-question" type="button" aria-pressed="false">Question</button></div>` : ''}<p id="selection-help" role="status" hidden></p>` : '';
+  const comments = !review ? '' : `<aside id="comments" aria-label="Review">
+    <div class="comments-head"><div class="heading"><h2>Review <span id="comment-count" class="chip" hidden></span></h2>
     ${review.canWrite ? '<button id="general-tool" type="button">' + (review.client ? 'Add a note' : 'Add general') + '</button>' : ''}</div>
+    <div class="lane" role="group" aria-label="Show"><button id="lane-all" type="button" aria-pressed="true">All</button><button id="lane-questions" type="button" aria-pressed="false">Questions <span id="question-open-count"></span></button><button id="lane-feedback" type="button" aria-pressed="false">Feedback</button></div>
     <div class="filters"><select id="status-filter" aria-label="Comment status"><option value="open">Open</option><option value="resolved">Resolved</option></select>
     <select id="kind-filter" aria-label="Comment type"><option value="all">All types</option><option value="pin">Pins</option><option value="highlight">Highlights</option><option value="page">General</option></select></div></div>
     <p id="comment-error" role="alert" hidden></p>

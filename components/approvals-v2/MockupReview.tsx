@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { approvalLinkIsLive, archiveApprovalCopy } from '@/lib/approvals-v2/archive-copy';
 import { mockupPages, mockupPayloadSchema } from '@/lib/approvals-v2/mockup';
 import { MockupPageBar } from './MockupPageBar';
-import { MockupQuestions } from './MockupQuestions';
 import { MockupStage } from './MockupStage';
 import { ReviewDialog } from './StaffReviewDialogs';
 import { MockupUploadButton } from './MockupUploadButton';
@@ -26,6 +25,7 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy, e
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pageId, setPageId] = useState('page');
+  const [focusQuestion, setFocusQuestion] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -125,16 +125,6 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy, e
                 : <Button size="sm" variant="ghost" disabled={busy} onClick={() => setArchiveOpen(true)}>Archive</Button>}
             </div>}
           </section>
-          <MockupQuestions questions={questions} pages={(latestPayload.success ? mockupPages(latestPayload.data) : pages).map(page => ({ id: page.id, title: page.title }))}
-            canWrite={canWrite} unavailable={data.mockupQuestionsUnavailable}
-            onChange={async body => {
-              const response = await fetch(`/api/approval-requests/${request.id}/questions`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-              });
-              const result = await response.json().catch(() => ({}));
-              if (!response.ok) throw new Error(result.error ?? 'That question could not be saved.');
-              await refresh();
-            }} />
           <section className="ar-card space-y-3 p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">Staff decision</h2>
@@ -165,7 +155,11 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy, e
             </div>
           </div>
           {version && activePage ? <MockupStage key={version.id} pageIds={pages.map(page => page.id)} pageId={activePage.id}
-            src={id => `/approvals/${request.id}/mockup?version=${version.id}&page=${id}`} title={activePage.title}
+            src={id => {
+              const base = `/approvals/${request.id}/mockup?version=${version.id}&page=${id}`;
+              return focusQuestion && id === activePage.id ? `${base}&focus=${encodeURIComponent(focusQuestion)}` : base;
+            }} title={activePage.title}
+            onOpenPage={(nextPage, questionId) => { setFocusQuestion(questionId); setPageId(nextPage); }}
             className="h-[76dvh] min-h-[480px]" />
             : <p className="p-6 text-sm text-muted-foreground">No version is available.</p>}
         </section>

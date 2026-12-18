@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { hashToken } from '@/lib/approvals/token';
 import { agencyActor } from '@/lib/gbp-approvals/agency-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { mockupCommentAnchor, mockupCommentRow } from './mockup-comment-anchors';
 import { uuid } from './list';
-import { mockupPageId } from './mockup';
+import { isMockupKey, mockupBucket, mockupPageHtml, mockupPageId, mockupPayloadSchema, validMockupHtmlDownload } from './mockup';
 import { canWriteApproval } from './permissions';
 import { json, sqlStatus, staffContext } from './staff';
 
@@ -12,6 +13,31 @@ export interface PublicMockupQuestion {
   prompt: string;
   mockupPageId: string | null;
   answer: { kind: 'answer' | 'remove'; body: string | null } | null;
+}
+
+export interface MockupQuestionReply {
+  id: string;
+  role: 'client' | 'staff';
+  body: string;
+  at: string;
+}
+
+/** Shape the mockup viewer renders. A saved answer stays the first client message. */
+export interface ViewerMockupQuestion extends PublicMockupQuestion {
+  blank: string | null;
+  anchorKind: 'highlight' | 'pin' | null;
+  quote: string | null;
+  rangeStart: number | null;
+  rangeEnd: number | null;
+  quotePrefix: string | null;
+  quoteSuffix: string | null;
+  pinViewport: 'desktop' | 'mobile' | null;
+  pinX: number | null;
+  pinY: number | null;
+  pinSelector: string | null;
+  addressed: boolean;
+  visibility: 'client' | 'dismissed';
+  replies: MockupQuestionReply[];
 }
 
 const id = z.string().regex(uuid);
@@ -24,10 +50,21 @@ const curateBody = z.discriminatedUnion('action', [
     prompt,
     mockupPageId: z.string().regex(mockupPageId).nullable().optional(),
   }).strict(),
+  z.object({
+    action: z.literal('place'),
+    prompt,
+    mockupPageId: z.string().regex(mockupPageId).nullable().optional(),
+    anchor: mockupCommentAnchor.optional(),
+  }).strict(),
+  z.object({
+    action: z.literal('reply'),
+    questionId: id,
+    body: z.string().trim().min(1).max(2000),
+  }).strict(),
 ]);
 const answerBody = z.object({
   questionId: id,
-  kind: z.enum(['answer', 'remove']),
+  kind: z.enum(['answer', 'remove', 'clear', 'reply']),
   body: z.string().max(2000).optional(),
 }).strict();
 
@@ -69,6 +106,56 @@ export function clientQuestionsFromRpc(value: unknown): PublicMockupQuestion[] {
   });
 }
 
+const blankPattern = /^\[[^\[\]]{1,160}\]$/;
+
+function finite(value: unknown) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+function repliesFrom(value: unknown): MockupQuestionReply[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap(row => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    if (typeof item.id !== 'string' || !uuid.test(item.id)) return [];
+    if (item.role !== 'client' && item.role !== 'staff') return [];
+    if (typeof item.body !== 'string' || !item.body.trim() || item.body.length > 2000) return [];
+    return [{ id: item.id, role: item.role, body: item.body.trim(), at: typeof item.at === 'string' ? item.at : '' }];
+  });
+}
+
+/** Rich questions for the viewer. Staff-only fields such as context are left out. */
+export function viewerQuestionsFromRpc(value: unknown): ViewerMockupQuestion[] {
+  const rows = value && typeof value === 'object' && Array.isArray((value as { questions?: unknown }).questions)
+    ? (value as { questions: unknown[] }).questions
+    : [];
+  return rows.flatMap(row => {
+    const base = clientQuestionsFromRpc({ questions: [row] })[0];
+    if (!base || !row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const anchorKind = item.anchorKind === 'highlight' || item.anchorKind === 'pin' ? item.anchorKind : null;
+    return [{
+      ...base,
+      blank: typeof item.blank === 'string' && blankPattern.test(item.blank) ? item.blank : null,
+      anchorKind,
+      quote: anchorKind === 'highlight' && typeof item.quote === 'string' ? item.quote.slice(0, 1000) : null,
+      rangeStart: finite(item.rangeStart),
+      rangeEnd: finite(item.rangeEnd),
+      quotePrefix: typeof item.quotePrefix === 'string' ? item.quotePrefix.slice(0, 80) : null,
+      quoteSuffix: typeof item.quoteSuffix === 'string' ? item.quoteSuffix.slice(0, 80) : null,
+      pinViewport: item.pinViewport === 'desktop' || item.pinViewport === 'mobile' ? item.pinViewport : null,
+      pinX: finite(item.pinX),
+      pinY: finite(item.pinY),
+      pinSelector: typeof item.pinSelector === 'string' ? item.pinSelector.slice(0, 240) : null,
+      addressed: item.addressed === true,
+      visibility: 'client' as const,
+      replies: repliesFrom(item.replies),
+    }];
+  });
+}
+
 export interface MockupStaffQuestion {
   id: string;
   mockupPageId: string | null;
@@ -80,11 +167,45 @@ export interface MockupStaffQuestion {
   addressedAt: string | null;
   position: number;
   answer: { kind: 'answer' | 'remove'; body: string | null } | null;
+  anchorKind?: 'highlight' | 'pin' | null;
+  quote?: string | null;
+  rangeStart?: number | null;
+  rangeEnd?: number | null;
+  quotePrefix?: string | null;
+  quoteSuffix?: string | null;
+  pinViewport?: 'desktop' | 'mobile' | null;
+  pinX?: number | null;
+  pinY?: number | null;
+  pinSelector?: string | null;
+  replies?: MockupQuestionReply[];
+}
+
+export function staffQuestionForViewer(question: MockupStaffQuestion): ViewerMockupQuestion {
+  return {
+    id: question.id,
+    prompt: question.prompt,
+    mockupPageId: question.mockupPageId,
+    answer: question.answer,
+    blank: question.placeholder && blankPattern.test(question.placeholder) ? question.placeholder : null,
+    anchorKind: question.anchorKind ?? null,
+    quote: question.quote ?? null,
+    rangeStart: question.rangeStart ?? null,
+    rangeEnd: question.rangeEnd ?? null,
+    quotePrefix: question.quotePrefix ?? null,
+    quoteSuffix: question.quoteSuffix ?? null,
+    pinViewport: question.pinViewport ?? null,
+    pinX: question.pinX ?? null,
+    pinY: question.pinY ?? null,
+    pinSelector: question.pinSelector ?? null,
+    addressed: !!question.addressedAt,
+    visibility: question.visibility,
+    replies: question.replies ?? [],
+  };
 }
 
 export async function loadStaffMockupQuestions(admin: ReturnType<typeof createAdminClient>, requestId: string) {
   const questions = await admin.from('mockup_client_questions')
-    .select('id,mockup_page_id,placeholder,context,prompt,visibility,source,addressed_at,position')
+    .select('id,mockup_page_id,placeholder,context,prompt,visibility,source,addressed_at,position,anchor_kind,anchor_quote,anchor_start,anchor_end,anchor_prefix,anchor_suffix,pin_viewport,pin_x_pct,pin_y_pct,pin_selector')
     .eq('request_id', requestId)
     .order('position');
   if (questions.error) return { questions: [] as MockupStaffQuestion[], unavailable: true };
@@ -92,11 +213,24 @@ export async function loadStaffMockupQuestions(admin: ReturnType<typeof createAd
     .select('question_id,kind,body')
     .eq('request_id', requestId);
   if (answers.error) return { questions: [] as MockupStaffQuestion[], unavailable: true };
+  const replies = await admin.from('mockup_client_question_replies')
+    .select('id,question_id,author_role,body,created_at')
+    .eq('request_id', requestId)
+    .order('created_at');
+  if (replies.error) return { questions: [] as MockupStaffQuestion[], unavailable: true };
   const byId = new Map((answers.data ?? []).map(row => [row.question_id, row]));
+  const repliesByQuestion = new Map<string, MockupQuestionReply[]>();
+  for (const reply of replies.data ?? []) {
+    if (reply.author_role !== 'client' && reply.author_role !== 'staff') continue;
+    const list = repliesByQuestion.get(reply.question_id) ?? [];
+    list.push({ id: reply.id, role: reply.author_role, body: reply.body, at: reply.created_at });
+    repliesByQuestion.set(reply.question_id, list);
+  }
   return {
     unavailable: false,
     questions: (questions.data ?? []).map(row => {
       const answer = byId.get(row.id);
+      const anchorKind = row.anchor_kind === 'highlight' || row.anchor_kind === 'pin' ? row.anchor_kind : null;
       return {
         id: row.id,
         mockupPageId: row.mockup_page_id,
@@ -110,12 +244,67 @@ export async function loadStaffMockupQuestions(admin: ReturnType<typeof createAd
         answer: answer?.kind === 'answer' || answer?.kind === 'remove'
           ? { kind: answer.kind, body: answer.body }
           : null,
+        anchorKind,
+        quote: anchorKind === 'highlight' ? row.anchor_quote : null,
+        rangeStart: finite(row.anchor_start),
+        rangeEnd: finite(row.anchor_end),
+        quotePrefix: row.anchor_prefix,
+        quoteSuffix: row.anchor_suffix,
+        pinViewport: row.pin_viewport === 'desktop' || row.pin_viewport === 'mobile' ? row.pin_viewport : null,
+        pinX: finite(row.pin_x_pct),
+        pinY: finite(row.pin_y_pct),
+        pinSelector: row.pin_selector,
+        replies: repliesByQuestion.get(row.id) ?? [],
       };
     }),
   };
 }
 
 const dependencies = { agencyActor, createAdminClient };
+
+class QuestionInputError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+async function currentPageSource(admin: ReturnType<typeof createAdminClient>, requestId: string, pageId: string) {
+  const item = await admin.from('approval_items')
+    .select('current_version_id,organization_id')
+    .eq('request_id', requestId).eq('item_type', 'mockup').maybeSingle();
+  if (item.error || !item.data?.current_version_id || !item.data.organization_id) return null;
+  const version = await admin.from('approval_item_versions')
+    .select('payload').eq('id', item.data.current_version_id).eq('request_id', requestId).maybeSingle();
+  const payload = mockupPayloadSchema.safeParse(version.data?.payload);
+  if (version.error || !payload.success) return null;
+  const page = mockupPageHtml(payload.data, pageId);
+  if (!page || !isMockupKey(page.htmlKey, item.data.organization_id, 'html')) return null;
+  const download = await admin.storage.from(mockupBucket).download(page.htmlKey);
+  if (download.error || !validMockupHtmlDownload(download.data)) return null;
+  return download.data.text();
+}
+
+async function placedAnchor(
+  admin: ReturnType<typeof createAdminClient>,
+  requestId: string,
+  input: { mockupPageId?: string | null; anchor?: z.infer<typeof mockupCommentAnchor> },
+) {
+  if (!input.anchor) return null;
+  if (!input.mockupPageId) throw new QuestionInputError(messages.invalid_request, 400);
+  if (input.anchor.kind === 'pin') {
+    return {
+      kind: 'pin', viewport: input.anchor.viewport, xPct: input.anchor.xPct, yPct: input.anchor.yPct,
+      selector: input.anchor.selector ?? null,
+    };
+  }
+  const source = await currentPageSource(admin, requestId, input.mockupPageId);
+  const row = source ? mockupCommentRow(input.anchor, source) : null;
+  if (!row || !('quote' in row) || !row.quote) throw new QuestionInputError('That text is not on this page.', 409);
+  return {
+    kind: 'highlight', quote: row.quote, start: row.range_start, end: row.range_end,
+    prefix: row.quote_prefix, suffix: row.quote_suffix,
+  };
+}
 
 export function createMockupQuestionCuration(deps = dependencies) {
   return async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -134,15 +323,33 @@ export function createMockupQuestionCuration(deps = dependencies) {
     if (match.error || !match.data || match.data.item_type !== 'mockup') return json({ error: 'Mockup not found.' }, 404);
     if (match.data.archived_at) return json({ error: messages.archived }, 409);
     const input = parsed.data;
-    const saved = await ctx.admin.rpc('curate_mockup_question', {
-      p_actor: ctx.actor,
-      p_request_id: requestId,
-      p_action: input.action,
-      p_question_id: 'questionId' in input ? input.questionId : null,
-      p_prompt: 'prompt' in input ? input.prompt : null,
-      p_page_id: input.action === 'add' ? input.mockupPageId ?? null : null,
-      p_now: new Date().toISOString(),
-    });
+    const now = new Date().toISOString();
+    let saved: { data: unknown; error: { message?: string } | null };
+    try {
+      if (input.action === 'reply') {
+        saved = await ctx.admin.rpc('reply_mockup_client_question', {
+          p_token_hash: null, p_actor: ctx.actor, p_question_id: input.questionId, p_body: input.body, p_now: now,
+        });
+      } else if (input.action === 'place') {
+        saved = await ctx.admin.rpc('place_mockup_client_question', {
+          p_actor: ctx.actor, p_request_id: requestId, p_prompt: input.prompt,
+          p_page_id: input.mockupPageId ?? null, p_anchor: await placedAnchor(ctx.admin, requestId, input), p_now: now,
+        });
+      } else {
+        saved = await ctx.admin.rpc('curate_mockup_question', {
+          p_actor: ctx.actor,
+          p_request_id: requestId,
+          p_action: input.action,
+          p_question_id: 'questionId' in input ? input.questionId : null,
+          p_prompt: 'prompt' in input ? input.prompt : null,
+          p_page_id: input.action === 'add' ? input.mockupPageId ?? null : null,
+          p_now: now,
+        });
+      }
+    } catch (cause) {
+      if (cause instanceof QuestionInputError) return json({ error: cause.message }, cause.status);
+      return json({ error: 'That question could not be saved.' }, 503);
+    }
     const value = saved.data as { ok?: boolean; code?: string; questionId?: string } | null;
     if (saved.error || !value || value.ok === false) {
       const code = value?.code ?? 'invalid_request';
@@ -159,16 +366,24 @@ export function createPublicMockupQuestions(deps = dependencies) {
     if (token.length < 20 || token.length > 500) return fail(404, 'This review link is no longer available.');
     const parsed = answerBody.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return fail(400, 'Enter an answer, or say this is not needed.');
-    if (parsed.data.kind === 'answer' && !parsed.data.body?.trim()) return fail(400, 'Enter an answer, or say this is not needed.');
+    if ((parsed.data.kind === 'answer' || parsed.data.kind === 'reply') && !parsed.data.body?.trim()) {
+      return fail(400, 'Enter an answer, or say this is not needed.');
+    }
     try {
       const admin = deps.createAdminClient();
-      const saved = await admin.rpc('answer_mockup_client_question', {
-        p_token_hash: hashToken(token),
-        p_question_id: parsed.data.questionId,
-        p_kind: parsed.data.kind,
-        p_body: parsed.data.kind === 'answer' ? parsed.data.body?.trim() ?? null : null,
-        p_now: new Date().toISOString(),
-      });
+      const now = new Date().toISOString();
+      const saved = parsed.data.kind === 'reply'
+        ? await admin.rpc('reply_mockup_client_question', {
+          p_token_hash: hashToken(token), p_actor: null, p_question_id: parsed.data.questionId,
+          p_body: parsed.data.body?.trim() ?? '', p_now: now,
+        })
+        : await admin.rpc('answer_mockup_client_question', {
+          p_token_hash: hashToken(token),
+          p_question_id: parsed.data.questionId,
+          p_kind: parsed.data.kind,
+          p_body: parsed.data.kind === 'answer' ? parsed.data.body?.trim() ?? null : null,
+          p_now: now,
+        });
       const value = saved.data as { ok?: boolean; code?: string; kind?: string; body?: string | null } | null;
       if (saved.error || !value || value.ok === false) {
         const code = value?.code ?? 'not_found';
@@ -183,6 +398,45 @@ export function createPublicMockupQuestions(deps = dependencies) {
       return json({ ok: true, kind: value.kind, body: value.body ?? null });
     } catch {
       return fail(404, 'This review link is no longer available.');
+    }
+  };
+}
+
+export function createStaffMockupQuestionList(deps = dependencies) {
+  return async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+    const ctx = await staffContext(request, deps);
+    if (!ctx) return json({ error: 'Unauthorized' }, 401);
+    if (ctx.unavailable) return json({ error: 'Memberships unavailable.' }, 503);
+    const { id: requestId } = await context.params;
+    if (!uuid.test(requestId)) return json({ error: 'Invalid request ID.' }, 400);
+    const orgs = ctx.members.map(member => member.organization_id);
+    if (!orgs.length) return json({ error: messages.forbidden }, 403);
+    const match = await ctx.admin.from('approval_requests')
+      .select('id,item_type').eq('id', requestId).in('organization_id', orgs).maybeSingle();
+    if (match.error || !match.data || match.data.item_type !== 'mockup') return json({ error: 'Mockup not found.' }, 404);
+    const loaded = await loadStaffMockupQuestions(ctx.admin, requestId);
+    if (loaded.unavailable) return json({ error: 'Questions could not be loaded.' }, 503);
+    return json({ questions: loaded.questions.map(staffQuestionForViewer) });
+  };
+}
+
+export function createPublicMockupQuestionList(deps = dependencies) {
+  return async function GET(_request: Request, context: { params: Promise<{ token: string }> }) {
+    const { token } = await context.params;
+    if (token.length < 20 || token.length > 500) return json({ error: 'This review link is no longer available.' }, 404);
+    try {
+      const admin = deps.createAdminClient();
+      const listed = await admin.rpc('list_mockup_client_questions', {
+        p_token_hash: hashToken(token),
+        p_now: new Date().toISOString(),
+      });
+      const value = listed.data as { ok?: boolean; questions?: unknown } | null;
+      if (listed.error || !value || value.ok === false) {
+        return json({ error: 'Questions could not be loaded.' }, listed.error ? 503 : 404);
+      }
+      return json({ questions: viewerQuestionsFromRpc(value) });
+    } catch {
+      return json({ error: 'This review link is no longer available.' }, 404);
     }
   };
 }

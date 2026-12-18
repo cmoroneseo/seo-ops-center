@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { planMockupFrames, retainFrameCache } from '@/lib/approvals-v2/mockup-frame';
 
-export function MockupStage({ pageIds, pageId, src, title, className = '' }: {
+export function MockupStage({ pageIds, pageId, src, title, className = '', onReady, onOpenPage }: {
   pageIds: readonly string[];
   pageId: string;
   src: (id: string) => string;
   title: string;
   className?: string;
+  onReady?: () => void;
+  onOpenPage?: (pageId: string, questionId: string | null) => void;
 }) {
   const plan = planMockupFrames(pageIds, pageId);
   const mountKey = plan.mount.join('\n');
@@ -20,6 +22,20 @@ export function MockupStage({ pageIds, pageId, src, title, className = '' }: {
   }, [mountKey]);
   const live = retainFrameCache(ready, plan.mount);
   const visibleReady = !!live[plan.active];
+  useEffect(() => {
+    if (visibleReady) onReady?.();
+  }, [onReady, visibleReady]);
+  useEffect(() => {
+    if (!onOpenPage) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { source?: string; type?: string; pageId?: unknown; questionId?: unknown } | null;
+      if (!data || data.source !== 'seo-ops-mockup' || data.type !== 'open-question' || typeof data.pageId !== 'string') return;
+      onOpenPage(data.pageId, typeof data.questionId === 'string' ? data.questionId : null);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [onOpenPage]);
   return <div className={`relative bg-white ${className}`} aria-busy={!visibleReady}>
     <p className="sr-only" role="status">{visibleReady ? '' : 'Loading the page'}</p>
     {!visibleReady && <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-black/[0.06]" aria-hidden>
