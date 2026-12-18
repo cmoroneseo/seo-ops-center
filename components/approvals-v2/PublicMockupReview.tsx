@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
+import { loadVisitedPages, nextMockupPageId, rememberVisitedPage } from '@/lib/approvals-v2/mockup-frame';
 import { MockupPageSwitcher } from './MockupPageSwitcher';
+import { MockupStage } from './MockupStage';
 
 export interface PublicMockupView {
   itemType: 'mockup';
@@ -29,9 +31,9 @@ export function PublicMockupReview({ token, view, initialPageId }: {
   const item = view.items[0];
   const pages = item?.version.payload.pages?.length ? item.version.payload.pages : [{ id: 'page', title: 'Design' }];
   const start = pages.some(page => page.id === initialPageId) ? initialPageId! : pages[0]?.id ?? 'page';
+  const pageIds = pages.map(page => page.id);
   const [pageId, setPageId] = useState(start);
-  const [previousId, setPreviousId] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
+  const [visited, setVisited] = useState<string[]>([start]);
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [asking, setAsking] = useState(false);
@@ -40,6 +42,21 @@ export function PublicMockupReview({ token, view, initialPageId }: {
   const [done, setDone] = useState(item?.status === 'approved' || item?.status === 'changes_requested' ? item.status : '');
   const key = useRef(typeof crypto !== 'undefined' ? crypto.randomUUID() : 'review');
 
+  const seenKey = `mockup-review-seen:${token}`;
+  const pageKey = pageIds.join('|');
+  const skipSave = useRef(true);
+  useEffect(() => {
+    if (view.state !== 'active') return;
+    let stored: string | null = null;
+    try { stored = sessionStorage.getItem(seenKey); } catch { stored = null; }
+    setVisited(loadVisitedPages(stored, pageKey.split('|'), start));
+  }, [pageKey, seenKey, start, view.state]);
+  useEffect(() => {
+    if (skipSave.current) { skipSave.current = false; return; }
+    if (view.state !== 'active') return;
+    try { sessionStorage.setItem(seenKey, JSON.stringify(visited)); } catch { /* Private browsing can block storage. */ }
+  }, [seenKey, visited, view.state]);
+
   useEffect(() => {
     if (view.state !== 'active') return;
     const url = new URL(window.location.href);
@@ -47,13 +64,6 @@ export function PublicMockupReview({ token, view, initialPageId }: {
     url.searchParams.set('page', pageId);
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }, [pageId, view.state]);
-
-  useEffect(() => {
-    if (!ready || !previousId) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer = window.setTimeout(() => setPreviousId(null), reduce ? 0 : 320);
-    return () => window.clearTimeout(timer);
-  }, [ready, previousId]);
 
   if (view.state !== 'active' || !item) {
     return <main className="grid min-h-dvh place-items-center bg-[#F6F6F3] px-6 text-[#1A1A1A]">
@@ -66,12 +76,12 @@ export function PublicMockupReview({ token, view, initialPageId }: {
 
   const viewer = (id: string) => `/api/public/approvals/${encodeURIComponent(token)}/mockup?page=${encodeURIComponent(id)}`;
   const pageTitle = pages.find(page => page.id === pageId)?.title ?? 'Design';
+  const nextId = nextMockupPageId(pageIds, pageId);
 
   function choose(id: string) {
-    if (id === pageId) return;
-    setPreviousId(ready ? pageId : previousId);
-    setReady(false);
+    if (id === pageId || !pageIds.includes(id)) return;
     setPageId(id);
+    setVisited(current => rememberVisitedPage(current, id, pageIds));
   }
 
   async function submit(decision: 'approved' | 'changes_requested') {
@@ -106,21 +116,19 @@ export function PublicMockupReview({ token, view, initialPageId }: {
           <p className="text-sm text-[#3F3F3A]">{view.clientName}</p>
           <h1 className="mt-0.5 text-balance text-xl font-semibold tracking-tight sm:mt-1 sm:text-[1.75rem]">{view.title}</h1>
         </div>
-        <MockupPageSwitcher pages={pages} pageId={pageId} onSelect={choose} />
+        <MockupPageSwitcher pages={pages} pageId={pageId} onSelect={choose} visited={visited} />
       </header>
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_1px_1px_rgba(0,0,0,0.04),0_16px_40px_rgba(0,0,0,0.06)]" aria-busy={!ready}>
-        <p className="sr-only" role="status">{ready ? '' : 'Loading the page'}</p>
-        {!ready && <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-black/[0.06]" aria-hidden>
-          <div className="h-full w-1/3 animate-pulse bg-[#104CFA]" />
-        </div>}
-        {previousId && previousId !== pageId && <iframe key={previousId} src={viewer(previousId)} title="" aria-hidden tabIndex={-1}
-          className="absolute inset-0 h-full w-full border-0 bg-white" />}
-        <iframe key={pageId} src={viewer(pageId)} title={pageTitle} onLoad={() => setReady(true)}
-          className={`absolute inset-0 h-full w-full border-0 bg-white transition-opacity duration-300 ease-out motion-reduce:transition-none ${ready ? 'opacity-100' : 'pointer-events-none opacity-0'}`} />
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_1px_1px_rgba(0,0,0,0.04),0_16px_40px_rgba(0,0,0,0.06)]">
+        <MockupStage pageIds={pages.map(page => page.id)} pageId={pageId} src={viewer} title={pageTitle} className="h-full" />
       </div>
     </div>
     <div className="fixed inset-x-0 bottom-0 border-t border-black/[0.08] bg-[#F6F6F3]/95 px-4 py-2.5 backdrop-blur sm:px-8 sm:py-3.5">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-2.5">
+        {nextId && <div className="flex justify-end">
+          <button type="button" onClick={() => choose(nextId)} className="inline-flex h-10 items-center gap-1 rounded-full px-3 text-sm font-medium text-[#104CFA] hover:bg-[#104CFA]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#104CFA]">
+            Next page<ChevronRight size={16} aria-hidden />
+          </button>
+        </div>}
         {done ? <p className="flex items-center gap-2 text-base font-medium"><Check size={18} aria-hidden />{done === 'approved' ? 'Approved. Thank you.' : 'Changes requested. The team has your note.'}</p> : <>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <label className="flex min-w-0 flex-1 items-center gap-3 text-sm font-medium">

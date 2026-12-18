@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { sanitizeMockupCss } from './mockup-css';
-import { sanitizeMockup } from './mockup-sanitize';
+import { sanitizeMockup, sanitizeSvgDataUrl } from './mockup-sanitize';
 import { buildMockupSrcdoc, mockupSrcdocCsp, mockupViewerCsp } from './mockup-viewer';
 
 // Markers are unique strings that must never survive sanitization.
@@ -134,6 +134,28 @@ test('selectors that reach the shadow host or cross shadow boundaries are droppe
   assert.doesNotMatch(sanitized, /host|slotted|part|fixed|2147483647/i, sanitized);
   assert.match(sanitized, /color: ?blue/);
   assert.equal(sanitizeMockupCss('color:red}:host{position:fixed', true), '');
+});
+
+test('svg image data and inline handlers cannot leave a script surface in srcdoc', () => {
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script><rect width="1" height="1"/></svg>').toString('base64');
+  const cleaned = sanitizeSvgDataUrl(`data:image/svg+xml;base64,${svg}`);
+  assert.doesNotMatch(Buffer.from(cleaned.split(',')[1], 'base64').toString('utf8'), /onload|<script|alert\(1\)/i);
+  const benign = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>').toString('base64');
+  assert.equal(sanitizeSvgDataUrl(benign), benign);
+  const htmlUrl = sanitizeSvgDataUrl('data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"><image href="data:text/html,<script>alert(1)</script>"/></svg>'));
+  assert.doesNotMatch(Buffer.from(htmlUrl.split(',')[1] ?? '', 'base64').toString('utf8'), /text\/html|<script|alert\(1\)/i);
+  const markup = buildMockupSrcdoc(`<!doctype html><html><body>
+    <img alt="Mark" src="data:image/svg+xml;base64,${svg}">
+    <p>Click onclick="save" stays as copy</p>
+    <div onclick="alert(1)"><noscript><script>alert(1)</script></noscript>Kept</div>
+  </body></html>`);
+  const doc = new JSDOM(markup).window.document;
+  assert.equal(doc.querySelectorAll('script,noscript').length, 0);
+  for (const element of doc.querySelectorAll('*')) {
+    for (const attribute of element.attributes) assert.doesNotMatch(attribute.name, /^on/i);
+  }
+  assert.match(markup, /Click onclick=&quot;save&quot; stays as copy/);
+  assert.match(markup, />Kept</);
 });
 
 test('visible preview iframe policy is pinned: tokenless sandbox and locked CSPs', () => {
