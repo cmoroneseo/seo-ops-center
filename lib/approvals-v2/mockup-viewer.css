@@ -48,9 +48,11 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 #pane { scroll-behavior: auto; overflow: auto; overscroll-behavior: contain; padding: 18px; background: var(--canvas); scrollbar-gutter: stable; }
 #scaled { position: relative; margin-inline: auto; width: min(100%, 1440px); height: 100%; background: #fff; box-shadow: var(--shadow); isolation: isolate; overflow: clip; }
 #mockup, #measurement { position: absolute; inset: 0 auto auto 0; transform-origin: top left; }
+/* The frame stays opaque and click-inert. Disclosures are mirrored in from the measurement tree. */
 #mockup { width: 1440px; height: 100%; display: block; border: 0; background: #fff; pointer-events: none; }
 #measurement { contain: layout paint style; color-scheme: light; color: #000; background: #fff; visibility: hidden; pointer-events: none; overflow: clip; font: 16px/normal 'Times New Roman', serif; }
 #measurement.selecting { visibility: visible; pointer-events: auto; }
+#measurement.revealing:not(.selecting) { visibility: visible; pointer-events: none; }
 #hit-layer, #markers { position: absolute; inset: 0; }
 #hit-layer { cursor: crosshair; }
 #markers { pointer-events: none; }
