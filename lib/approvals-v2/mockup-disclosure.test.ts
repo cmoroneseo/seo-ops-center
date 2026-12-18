@@ -112,7 +112,9 @@ test('staff browse mode toggles FAQ disclosures, resizes, and keeps pin, highlig
     assert.equal(srcdoc(), stable);
     assert.equal(dom.window.location.href, location);
     assert.equal(frame().getAttribute('src'), null);
-    assert.equal(srcdoc()!.includes('example.com'), false);
+    const priced = new JSDOM(srcdoc()!).window.document.querySelector('a');
+    assert.equal(priced?.textContent, 'Pricing');
+    assert.equal(priced?.hasAttribute('href'), false);
     assert.match(srcdoc()!, /Footer/);
 
     doc.getElementById('mobile')!.click();
@@ -201,7 +203,9 @@ test('client browse mode toggles the same disclosures inside the light review sh
     assert.equal(details('included').open, false);
     assert.equal(frame().style.height, '1500px');
     assert.match(frame().getAttribute('srcdoc')!, /form-action 'none'/);
-    assert.equal(frame().getAttribute('srcdoc')!.includes('example.com'), false);
+    const priced = new JSDOM(frame().getAttribute('srcdoc')!).window.document.querySelector('a');
+    assert.equal(priced?.textContent, 'Pricing');
+    assert.equal(priced?.hasAttribute('href'), false);
   } finally {
     dom.window.close();
   }
