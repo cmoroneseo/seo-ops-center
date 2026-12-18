@@ -6,9 +6,15 @@ import { uuid } from './list';
 import { applyCommentSuggestion } from './apply-comment';
 import { rowAnchor } from './comment-row';
 import { mockupRequest } from './mockup-routes';
-import { isMockupKey, mockupBucket, mockupPayloadSchema, validMockupHtmlDownload } from './mockup';
+import { isMockupKey, mockupBucket, mockupPageHtml, mockupPageId, mockupPayloadSchema, validMockupHtmlDownload } from './mockup';
 import { mockupCommentAnchor, mockupCommentRow } from './mockup-comment-anchors';
 import { visibleComments } from './comment-visibility';
+import type { MockupPayload } from './mockup';
+
+function commentOnPage(comment: { mockup_page_id?: string | null }, page: string, payload: MockupPayload | null) {
+  if (payload?.pages?.length) return comment.mockup_page_id === page;
+  return !comment.mockup_page_id && (page === 'page' || !page);
+}
 
 export function createStaffCommentList(dependencies = { agencyActor, createAdminClient }) {
   return async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
@@ -27,15 +33,23 @@ export function createStaffCommentList(dependencies = { agencyActor, createAdmin
     ]);
     if (bot.error || bot.data) return json({ error: 'Forbidden' }, 403);
     if (version.error || !version.data) return json({ error: 'Mockup version not found.' }, 404);
-    const comments: { id: string; parent_id: string | null; author_kind: string; author_user_id: string | null; deleted_at: string | null }[] = [];
-    const fields = 'id,parent_id,created_at,author_kind,author_user_id,author_name,body,anchor_kind,resolved_at,deleted_at,mockup_viewport,mockup_x_pct,mockup_y_pct,mockup_selector,quote,quote_prefix,quote_suffix,range_start,range_end';
+    const comments: { id: string; parent_id: string | null; author_kind: string; author_user_id: string | null; deleted_at: string | null; mockup_page_id?: string | null }[] = [];
+    const fields = 'id,parent_id,created_at,author_kind,author_user_id,author_name,body,anchor_kind,resolved_at,deleted_at,mockup_viewport,mockup_x_pct,mockup_y_pct,mockup_selector,quote,quote_prefix,quote_suffix,range_start,range_end,mockup_page_id';
+    const page = new URL(request.url).searchParams.get('page');
+    const payload = mockupPayloadSchema.safeParse((await admin.from('approval_item_versions').select('payload')
+      .eq('id', versionId).eq('request_id', id).maybeSingle()).data?.payload);
     for (let offset = 0; ; offset += 500) {
       const result = await admin.from('approval_comments').select(fields).eq('organization_id', target.organization_id)
         .eq('request_id', id).eq('item_id', version.data.item_id).eq('version_id', versionId)
-        .eq('author_kind', 'staff').order('created_at').order('id').range(offset, offset + 499);
+        .order('created_at').order('id').range(offset, offset + 499);
       if (result.error) return json({ error: 'Comments could not be loaded.' }, 503);
       comments.push(...result.data);
-      if (result.data.length < 500) return json({ comments: visibleComments(comments, actor) });
+      if (result.data.length < 500) {
+        const visible = visibleComments(comments, actor);
+        if (!page) return json({ comments: visible });
+        const roots = new Set(visible.filter(comment => !comment.parent_id && commentOnPage(comment, page, payload.success ? payload.data : null)).map(comment => comment.id));
+        return json({ comments: visible.filter(comment => roots.has(comment.parent_id ?? comment.id)) });
+      }
     }
   };
 }
@@ -56,6 +70,8 @@ export function createStaffComment(dependencies = { agencyActor, createAdminClie
     }
     const anchor = input.anchor === undefined ? undefined : mockupCommentAnchor.safeParse(input.anchor);
     if (anchor && !anchor.success) return json({ error: 'Invalid mockup anchor.' }, 400);
+    const pageId = input.pageId === undefined || input.pageId === null ? null : input.pageId;
+    if (pageId !== null && (typeof pageId !== 'string' || !mockupPageId.test(pageId))) return json({ error: 'Invalid mockup anchor.' }, 400);
     const { admin, actor } = ctx;
     const [version, profile, bot] = await Promise.all([
       admin.from('approval_item_versions').select('item_id,payload').eq('id', input.versionId)
@@ -65,13 +81,20 @@ export function createStaffComment(dependencies = { agencyActor, createAdminClie
     ]);
     if (bot.error || bot.data) return json({ error: 'Forbidden' }, 403);
     if (!version.data || version.error) return json({ error: 'Mockup version not found.' }, 404);
+    const parsedPayload = mockupPayloadSchema.safeParse(version.data.payload);
+    const page = parsedPayload.success ? mockupPageHtml(parsedPayload.data, typeof pageId === 'string' ? pageId : null) : null;
+    const multi = !!parsedPayload.success && !!parsedPayload.data.pages?.length;
+    if (!parsedPayload.success || (multi ? !page : pageId !== null && pageId !== 'page')) {
+      return json({ error: 'Invalid mockup anchor.' }, 400);
+    }
+    const storedPageId = parsedPayload.success && parsedPayload.data.pages?.length ? page?.id ?? null : null;
     let source: string | undefined;
     if (anchor?.data.kind === 'highlight') {
-      const payload = mockupPayloadSchema.safeParse(version.data.payload);
-      if (!payload.success || !isMockupKey(payload.data.htmlKey, target.organization_id, 'html')) {
+      const htmlKey = page?.htmlKey ?? (parsedPayload.success ? parsedPayload.data.htmlKey : '');
+      if (!parsedPayload.success || !isMockupKey(htmlKey, target.organization_id, 'html')) {
         return json({ error: 'Mockup HTML is unavailable.' }, 409);
       }
-      const { data, error } = await admin.storage.from(mockupBucket).download(payload.data.htmlKey);
+      const { data, error } = await admin.storage.from(mockupBucket).download(htmlKey);
       if (error || !data || !validMockupHtmlDownload(data)) {
         return json({ error: 'Mockup HTML is unavailable.' }, 409);
       }
@@ -82,7 +105,7 @@ export function createStaffComment(dependencies = { agencyActor, createAdminClie
     const added = await admin.from('approval_comments').insert({
       organization_id: target.organization_id, request_id: id, item_id: version.data.item_id, version_id: input.versionId,
       author_kind: 'staff', author_user_id: actor, author_name: profile.data?.full_name?.trim().slice(0, 120) || 'Staff reviewer',
-      ...row, body: input.body.trim(),
+      ...row, mockup_page_id: storedPageId, body: input.body.trim(),
     }).select('id').single();
     return added.error ? json({ error: 'Comment could not be saved.' }, 400) : json({ ok: true, id: added.data.id }, 201);
   });

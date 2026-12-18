@@ -7,7 +7,7 @@ import { createCommentAction, createStaffComment, createStaffCommentList } from 
 import { createMockupViewer } from './mockup-viewer-route';
 import { createMockupUpload } from './mockup-routes';
 import { buildMockupSrcdoc, mockupSrcdocCsp, renderMockupViewer } from './mockup-viewer';
-import { maxMockupBytes, type MockupPayload } from './mockup';
+import { maxMockupBytes, mockupPayloadFromUploads, type MockupPayload } from './mockup';
 import { client, member, org, otherOrg, owner, task } from './test-database';
 
 const id = 'a6dfdebf-c2b1-4585-935f-8e58df301fb0';
@@ -132,6 +132,39 @@ test('reserve and complete an HTML-only mockup through the existing create RPC',
   assert.deepEqual(rpc.args.p_items, [{ position: 1, payload: { htmlKey: upload.objectKey } }]);
   await request(complete);
   assert.deepEqual(fake.calls[0], fake.calls[1]);
+});
+
+test('several pages reserve together and the viewer opens the selected page', async () => {
+  const fake = fakeAdmin();
+  const handler = createMockupUpload(fake.deps);
+  const target = { clientId: client, taskId: task, title: 'Three pages' };
+  const request = (body: object) => handler(new Request(url, { method: 'POST', body: JSON.stringify(body) }));
+  const reserved = await request({
+    action: 'reserve', target,
+    files: { pages: [
+      { name: 'overview.html', mime: 'text/html', size: 100, title: 'Overview' },
+      { name: 'details.html', mime: 'text/html', size: 120, title: 'Details' },
+    ] },
+  });
+  assert.equal(reserved.status, 200);
+  const { uploads } = await reserved.json();
+  assert.equal(uploads.length, 2);
+  assert.deepEqual(uploads.map((upload: { index: number }) => upload.index), [0, 1]);
+  for (const upload of uploads) fake.stored.set(upload.objectKey, { contentType: 'text/html', size: 100 });
+  const payload = mockupPayloadFromUploads(uploads.map((upload: { objectKey: string; title: string }) => ({
+    htmlKey: upload.objectKey, title: upload.title,
+  })));
+  assert.equal((await request({ action: 'complete', target, payload })).status, 200);
+  assert.equal(fake.calls[0].args.p_items[0].payload.pages[1].title, 'Details');
+  assert.equal(fake.calls[0].args.p_items[0].payload.htmlKey, uploads[0].objectKey);
+
+  fake.setPayload(payload);
+  fake.downloads.length = 0;
+  const viewer = await createMockupViewer(fake.deps)(new Request(`${url}?page=page-2`), context);
+  assert.equal(viewer.status, 200);
+  assert.deepEqual(fake.downloads, [uploads[1].objectKey]);
+  const document = new JSDOM(await viewer.text()).window.document;
+  assert.equal(document.querySelector('iframe')?.getAttribute('sandbox'), '');
 });
 
 test('mockup upload validates both signed reservations and stored files and rejects non-writers', async () => {
@@ -565,11 +598,11 @@ test('authors delete only their own mockup comments and replies; the thread list
   assert.equal(deletes().length, 2);
 
   // The row for "mine" is now deleted with no replies: gone. The deleted root
-  // with a live reply becomes a content-free placeholder. Client rows never list here.
+  // with a live reply becomes a content-free placeholder. Client comments stay visible.
   fake.comments[0].deleted_at = '2026-11-30T20:06:00Z';
   const listed = (await (await createStaffCommentList(fake.deps)(new Request(url + '?version=' + versionId), context)).json()).comments;
   assert.deepEqual(listed.map((c: { id: string; mine: boolean; deleted: boolean }) => [c.id, c.mine, c.deleted]),
-    [[theirs, false, false], [myReply, true, false], [deletedRoot, false, true], [liveReply, false, false]]);
+    [[theirs, false, false], [clientRow, false, false], [myReply, true, false], [deletedRoot, false, true], [liveReply, false, false]]);
   assert.doesNotMatch(JSON.stringify(listed), /Secret|"Mine"|deleted_at|author_user_id/);
 });
 

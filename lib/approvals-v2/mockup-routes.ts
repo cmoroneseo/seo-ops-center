@@ -5,7 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { staffContext, json, sqlStatus } from './staff';
 import { canWriteApproval } from './permissions';
 import { uuid } from './list';
-import { isMockupKey, mockupFileKeys, mockupFiles, mockupPayloadSchema, validMockupFile } from './mockup';
+import { isMockupKey, mockupFileKeys, mockupFiles, mockupPageTitle, mockupPayloadSchema, validMockupFile } from './mockup';
 import { mockupStorage, newMockupObjectKey, signMockupUpload, verifyMockupUpload } from './mockup-storage';
 
 const id = z.string().regex(uuid);
@@ -14,10 +14,14 @@ const target = z.union([
   z.object({ requestId: id, itemId: id, expectedVersionId: id }).strict(),
 ]);
 const file = z.object({ name: z.string().min(1).max(255), mime: z.string(), size: z.number() }).strict();
+const pageFile = file.extend({ title: z.string().trim().min(1).max(120) }).strict();
 const upload = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('reserve'), target,
-    files: z.object({ htmlKey: file, desktopPngKey: file.optional(), mobilePngKey: file.optional() }).strict(),
+    files: z.union([
+      z.object({ htmlKey: file, desktopPngKey: file.optional(), mobilePngKey: file.optional() }).strict(),
+      z.object({ pages: z.array(pageFile).min(1).max(8) }).strict(),
+    ]),
   }).strict(),
   z.object({
     action: z.literal('complete'), target, payload: mockupPayloadSchema,
@@ -72,15 +76,30 @@ export function createMockupUpload(deps = dependencies) {
 
     const storage = mockupStorage(ctx.admin);
     if (input.action === 'reserve') {
+      const uploadId = randomUUID();
+      const files = input.files;
+      if ('pages' in files) {
+        if (files.pages.some(details => !validMockupFile('htmlKey', details.mime, details.size, details.name))) {
+          return json({ error: 'Each page must be an HTML file of 20 MB or smaller.' }, 400);
+        }
+        const uploads = await Promise.all(files.pages.map(async (details, index) => {
+          const objectKey = newMockupObjectKey(orgId, uploadId, 'htmlKey');
+          return {
+            slot: 'htmlKey' as const, index, title: mockupPageTitle(details.title), objectKey,
+            signedUrl: await signMockupUpload(storage, objectKey),
+          };
+        }));
+        if (uploads.some(entry => !entry.signedUrl)) return json({ error: 'Upload could not be reserved.' }, 503);
+        return json({ uploads });
+      }
       for (const slot of mockupFileKeys) {
-        const details = input.files[slot];
+        const details = files[slot];
         if (details && !validMockupFile(slot, details.mime, details.size, details.name)) {
           return json({ error: `${mockupFiles[slot].label} must use the expected format and be 20 MB or smaller.` }, 400);
         }
       }
-      const uploadId = randomUUID();
       const signed = await Promise.all(mockupFileKeys.map(async slot => {
-        if (!input.files[slot]) return null;
+        if (!files[slot]) return null;
         const objectKey = newMockupObjectKey(orgId, uploadId, slot);
         return { slot, objectKey, signedUrl: await signMockupUpload(storage, objectKey) };
       }));
@@ -89,7 +108,11 @@ export function createMockupUpload(deps = dependencies) {
     }
 
     const { payload } = input;
-    const keys = mockupFileKeys.flatMap(slot => payload[slot] ? [{ slot, key: payload[slot] }] : []);
+    const htmlKeys = [...new Set([payload.htmlKey, ...(payload.pages ?? []).map(page => page.htmlKey)])];
+    const keys = [
+      ...htmlKeys.map(key => ({ slot: 'htmlKey' as const, key })),
+      ...mockupFileKeys.filter(slot => slot !== 'htmlKey').flatMap(slot => payload[slot] ? [{ slot, key: payload[slot] }] : []),
+    ];
     if (keys.some(({ slot, key }) => !isMockupKey(key, orgId, mockupFiles[slot].extension))) {
       return json({ error: 'Upload is outside this organization.' }, 400);
     }

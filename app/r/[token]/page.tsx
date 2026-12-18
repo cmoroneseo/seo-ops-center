@@ -1,3 +1,4 @@
+import { PublicMockupReview } from '@/components/approvals-v2/PublicMockupReview';
 import { PublicPageReview } from '@/components/approvals-v2/PublicPageReview';
 import { loadApprovalReview } from '@/lib/approvals-v2/public';
 import type { Metadata } from 'next';
@@ -8,7 +9,8 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
     const view = await loadApprovalReview((await params).token).catch(() => null);
-    return { title: view && 'itemType' in view ? 'Review your page' : 'Review your Google posts', robots: { index: false, follow: false } };
+    const title = view && 'itemType' in view ? view.itemType === 'mockup' ? 'Review these pages' : 'Review your page' : 'Review your Google posts';
+    return { title, robots: { index: false, follow: false } };
 }
 
 export default async function ReviewPage({ params }: { params: Promise<{ token: string }> }) {
@@ -22,6 +24,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ token: 
     if (!view || 'code' in view) {
         return <PublicReview mode="missing" posts={[]} questions={[]} />;
     }
+    if ('itemType' in view && view.itemType === 'mockup') return <PublicMockupReview token={token} view={view} />;
     if ('itemType' in view) return <PublicPageReview token={token} view={view} />;
     const posts: ReviewPost[] = view.posts.map(post => ({
         itemId: post.id,

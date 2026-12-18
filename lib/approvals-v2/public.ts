@@ -9,6 +9,7 @@ import { PUBLIC_REVIEW_HEADERS, projectPublicReview, publicReviewMediaPaths, pub
 import { uuid } from './list';
 import { imagePaths } from './page-body';
 import { sanitizeDoc } from './page-doc';
+import type { PublicMockupView } from '@/components/approvals-v2/PublicMockupReview';
 import type { PagePayload } from './registry';
 import type { OutlineSection } from './page-body';
 export interface PublicPageItem {
@@ -62,6 +63,27 @@ export async function loadApprovalReviewForToken(token: string,
     p_now: new Date().toISOString()
   });
   if (error || !data || data.ok === false) return null;
+  if (data.itemType === 'mockup') {
+    const items = Array.isArray(data.items) ? data.items : [];
+    return {
+      itemType: 'mockup',
+      state: data.state,
+      clientName: data.clientName,
+      title: data.title,
+      expiresAt: data.expiresAt ?? null,
+      items: items.map((item: PublicMockupView['items'][number]) => ({
+        id: item.id,
+        status: item.status,
+        locked: item.locked,
+        version: {
+          id: item.version.id,
+          versionNo: item.version.versionNo,
+          payload: { pages: item.version.payload?.pages ?? [] },
+        },
+        decision: item.decision ?? null,
+      })),
+    } satisfies PublicMockupView;
+  }
   if (data.itemType === 'page') {
     const link = await admin.from('approval_links').select('request_id').eq('token_hash', hashToken(token)).maybeSingle();
     if (link.error || !link.data) return null;

@@ -7,13 +7,14 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { useOrganization } from '@/components/providers/organization-provider';
 import { getClients } from '@/lib/supabase/clients';
 import { getTasksByClient } from '@/lib/supabase/tasks';
+import { ClaudeBundleError, flattenClaudeZip } from '@/lib/approvals-v2/claude-bundle';
 import { canWriteApproval } from '@/lib/approvals-v2/permissions';
-import { mockupDocUrl, mockupFileKeys, mockupFiles, validMockupFile, type MockupFileKey, type MockupPayload } from '@/lib/approvals-v2/mockup';
+import { mockupDocUrl, mockupFileKeys, mockupFiles, mockupPayloadFromUploads, titleFromFilename, validMockupFile, type MockupFileKey, type MockupPayload } from '@/lib/approvals-v2/mockup';
 
 type VersionTarget = { requestId: string; itemId: string; expectedVersionId: string };
 type UploadTarget = VersionTarget | { clientId: string; taskId: string; title: string };
 type Completion = { action: 'complete'; target: UploadTarget; payload: MockupPayload };
-type Reserved = { slot: MockupFileKey; objectKey: string; signedUrl: string };
+type Reserved = { slot: MockupFileKey; objectKey: string; signedUrl: string; index?: number; title?: string };
 
 const endpoint = '/api/approval-requests/mockups';
 const post = (body: unknown) => fetch(endpoint, {
@@ -74,33 +75,77 @@ export function MockupUploadButton({ task, version, onUploaded, docUrl }: {
         };
         const spec = String(form.get('docUrl') ?? '').trim();
         if (spec && !mockupDocUrl.safeParse(spec).success) throw new Error('Enter a valid HTTPS spec link.');
-        const files: Partial<Record<MockupFileKey, File>> = {};
-        for (const slot of mockupFileKeys) {
-          const file = form.get(slot);
-          if (!(file instanceof File) || !file.name) continue;
-          if (!validMockupFile(slot, file.type, file.size, file.name)) {
-            throw new Error(`${mockupFiles[slot].label} must use the expected format and be 20 MB or smaller.`);
+        const chosen = form.getAll('pages').filter((entry): entry is File => entry instanceof File && !!entry.name);
+        if (!chosen.length) throw new Error('Choose an HTML file or a Claude Design export.');
+        if (chosen.length > 8) throw new Error('Add up to 8 pages.');
+        setBusy('Preparing pages…');
+        const pages = await Promise.all(chosen.map(async file => {
+          const zip = file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
+          if (zip) {
+            if (file.size > 40 * 1024 * 1024) throw new Error('Each export must be 40 MB or smaller.');
+            try {
+              const flat = flattenClaudeZip(new Uint8Array(await file.arrayBuffer()));
+              const html = new File([flat.html], 'page.html', { type: 'text/html' });
+              if (!validMockupFile('htmlKey', html.type, html.size, html.name)) {
+                throw new Error(`${file.name} is larger than 20 MB after images and fonts are included.`);
+              }
+              return { file: html, title: flat.title || titleFromFilename(file.name) };
+            } catch (cause) {
+              if (cause instanceof ClaudeBundleError) throw new Error(cause.message);
+              throw cause;
+            }
           }
-          files[slot] = file;
-        }
-        if (!files.htmlKey) throw new Error('Choose an HTML file.');
-        const metadata = Object.fromEntries(mockupFileKeys.flatMap(slot => {
-          const file = files[slot];
-          return file ? [[slot, { name: file.name, mime: file.type, size: file.size }]] : [];
+          const mime = file.type || 'text/html';
+          if (!file.name.toLowerCase().endsWith('.html') || !validMockupFile('htmlKey', mime, file.size, file.name.toLowerCase().endsWith('.html') ? file.name : `${file.name}.html`)) {
+            throw new Error('Each page must be an HTML file or a Claude Design .zip export, 20 MB or smaller.');
+          }
+          return { file, title: titleFromFilename(file.name) };
         }));
+        const screenshots: Partial<Record<MockupFileKey, File>> = {};
+        if (pages.length === 1 && !chosen[0].name.toLowerCase().endsWith('.zip')) {
+          for (const slot of mockupFileKeys) {
+            if (slot === 'htmlKey') continue;
+            const file = form.get(slot);
+            if (!(file instanceof File) || !file.name) continue;
+            if (!validMockupFile(slot, file.type, file.size, file.name)) {
+              throw new Error(`${mockupFiles[slot].label} must use the expected format and be 20 MB or smaller.`);
+            }
+            screenshots[slot] = file;
+          }
+        }
+        const metadata = pages.length > 1 || chosen.some(file => file.name.toLowerCase().endsWith('.zip'))
+          ? { pages: pages.map(page => ({ name: 'page.html', mime: 'text/html', size: page.file.size, title: page.title })) }
+          : {
+            htmlKey: { name: pages[0].file.name.toLowerCase().endsWith('.html') ? pages[0].file.name : 'page.html', mime: 'text/html', size: pages[0].file.size },
+            ...Object.fromEntries(mockupFileKeys.flatMap(slot => {
+              const file = screenshots[slot];
+              return file ? [[slot, { name: file.name, mime: file.type, size: file.size }]] : [];
+            })),
+          };
         const reserved = await post({ action: 'reserve', target: selection, files: metadata });
         const result = await reserved.json();
         if (!reserved.ok) throw new Error(result.error);
         setBusy('Uploading files…');
-        const keys = await Promise.all((result.uploads as Reserved[]).map(async ({ slot, objectKey, signedUrl }) => {
-          const file = files[slot]!;
-          const sent = await fetch(signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
-          if (!sent.ok) throw new Error(`${mockupFiles[slot].label} could not be uploaded.`);
-          return [slot, objectKey] as const;
+        const uploads = result.uploads as Reserved[];
+        const uploaded = await Promise.all(uploads.map(async entry => {
+          const file = entry.slot === 'htmlKey'
+            ? pages[entry.index ?? 0].file
+            : screenshots[entry.slot];
+          if (!file) throw new Error('HTML upload could not be confirmed.');
+          const sent = await fetch(entry.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type || 'text/html' }, body: file });
+          if (!sent.ok) throw new Error(entry.slot === 'htmlKey' ? 'A page could not be uploaded.' : `${mockupFiles[entry.slot].label} could not be uploaded.`);
+          return entry;
         }));
-        const paths = Object.fromEntries(keys);
-        if (!paths.htmlKey) throw new Error('HTML upload could not be confirmed.');
-        completion = { action: 'complete', target: selection, payload: { ...paths, htmlKey: paths.htmlKey, docUrl: spec || null } };
+        const htmlUploads = uploaded.filter(entry => entry.slot === 'htmlKey').sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+        if (!htmlUploads.length) throw new Error('HTML upload could not be confirmed.');
+        const payload: MockupPayload = pages.length > 1
+          ? mockupPayloadFromUploads(htmlUploads.map((entry, index) => ({ htmlKey: entry.objectKey, title: pages[index].title })), spec || null)
+          : {
+            htmlKey: htmlUploads[0].objectKey,
+            ...Object.fromEntries(uploaded.filter(entry => entry.slot !== 'htmlKey').map(entry => [entry.slot, entry.objectKey])),
+            docUrl: spec || null,
+          };
+        completion = { action: 'complete', target: selection, payload };
         setPending(completion);
       }
       if (!completion) return;
@@ -137,7 +182,7 @@ export function MockupUploadButton({ task, version, onUploaded, docUrl }: {
     <DialogTrigger asChild><Button variant="outline" size={version ? 'sm' : 'default'}><Icon size={16} />{label}</Button></DialogTrigger>
     <DialogContent className="max-h-[90dvh] overflow-y-auto">
       <DialogTitle>{label}</DialogTitle>
-      <DialogDescription>Upload self-contained HTML. Staff can review it at desktop and mobile widths.</DialogDescription>
+      <DialogDescription>Add one or more HTML files, or a Claude Design export. Several pages share one client link.</DialogDescription>
       {pending ? <div className="space-y-3">
         <p className="text-sm">Files uploaded. Finish saving this mockup.</p>
         <Button disabled={!!busy} onClick={() => void save()}>{busy || 'Retry save'}</Button>
@@ -163,10 +208,18 @@ export function MockupUploadButton({ task, version, onUploaded, docUrl }: {
             </div>}
             <label className="block text-sm font-medium">Title<input className={field} name="title" maxLength={200} required /></label>
           </>}
-          {mockupFileKeys.map(slot => <label key={slot} className="block text-sm font-medium">
-            {mockupFiles[slot].label}{slot !== 'htmlKey' && <span className="font-normal text-muted-foreground"> (optional)</span>}
-            <input className={field} type="file" name={slot} accept={`.${mockupFiles[slot].extension},${mockupFiles[slot].mime}`} required={slot === 'htmlKey'} />
-          </label>)}
+          <label className="block text-sm font-medium">Pages
+            <input className={field} type="file" name="pages" accept=".html,.zip,text/html,application/zip" multiple required />
+          </label>
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted-foreground">Screenshots, optional</summary>
+            <div className="mt-3 space-y-3">
+              {mockupFileKeys.filter(slot => slot !== 'htmlKey').map(slot => <label key={slot} className="block font-medium">
+                {mockupFiles[slot].label}
+                <input className={field} type="file" name={slot} accept={`.${mockupFiles[slot].extension},${mockupFiles[slot].mime}`} />
+              </label>)}
+            </div>
+          </details>
           <label className="block text-sm font-medium">Spec link <span className="font-normal text-muted-foreground">(optional)</span>
             <input className={field} name="docUrl" type="url" placeholder="https://docs.google.com/…" defaultValue={docUrl ?? ''} maxLength={2048} />
           </label>

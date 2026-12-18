@@ -3,19 +3,25 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useApprovalBack } from './useApprovalBack';
-import { ArrowUpRight, Check, ChevronLeft, ClipboardList, LockKeyhole, PanelsTopLeft } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronLeft, ClipboardList, Copy, PanelsTopLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { mockupPayloadSchema } from '@/lib/approvals-v2/mockup';
+import { mockupPages, mockupPayloadSchema } from '@/lib/approvals-v2/mockup';
+import { MockupPageSwitcher } from './MockupPageSwitcher';
 import { ReviewDialog } from './StaffReviewDialogs';
 import { MockupUploadButton } from './MockupUploadButton';
 import type { SaveStaffReview, StaffReviewData } from './StaffReviewTypes';
 
-export function MockupReview({ data, refresh, saveReview }: {
+export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy }: {
   data: StaffReviewData;
   refresh: () => Promise<void>;
   saveReview: SaveStaffReview;
+  act?: (path: string) => Promise<boolean | undefined>;
+  shareUrl?: string;
+  busy?: boolean;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pageId, setPageId] = useState('page');
+  const [copied, setCopied] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewError, setReviewError] = useState('');
@@ -26,13 +32,17 @@ export function MockupReview({ data, refresh, saveReview }: {
   const versions = data.versions.filter(version => version.item_id === item?.id);
   const version = versions.find(entry => entry.id === selectedId) ?? latest;
   const parsed = mockupPayloadSchema.safeParse(version?.payload);
+  const pages = parsed.success ? mockupPages(parsed.data) : [];
+  const activePage = pages.find(page => page.id === pageId) ?? pages[0];
   const docUrl = parsed.success ? parsed.data.docUrl : undefined;
   const latestPayload = mockupPayloadSchema.safeParse(latest?.payload);
   const canWrite = data.canWrite && !request.archived_at;
   const canReview = canWrite && !!version && version.id === latest?.id && !data.staffReviewUnavailable;
   const review = version?.id === latest?.id ? item?.staffReview
     : data.staffReviewHistory?.find(entry => entry.item_id === item?.id && entry.version_id === version?.id);
-  const viewerUrl = version ? `/approvals/${request.id}/mockup?version=${version.id}` : null;
+  const viewerUrl = version && activePage ? `/approvals/${request.id}/mockup?version=${version.id}&page=${activePage.id}` : null;
+  const shared = !!data.link && !data.link.revokedAt;
+  const newer = item?.released_version_id && item.current_version_id !== item.released_version_id;
 
   async function decide(decision: 'approved' | 'changes_requested', note?: string) {
     if (!item || !version || !canReview) return;
@@ -55,7 +65,7 @@ export function MockupReview({ data, refresh, saveReview }: {
         <div>
           <h1>{request.title}</h1>
           <div className="mt-2 flex flex-wrap gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold"><LockKeyhole size={12} />Staff only</span>
+            <span className="inline-flex items-center rounded-full bg-black/[0.05] px-2.5 py-1 text-xs font-medium">{shared ? 'Shared' : 'Not shared'}</span>
             {request.clients && <Link className="rounded-full border px-2.5 py-1 text-xs font-semibold hover:underline" href={`/workspace/${request.client_id}`}>{request.clients.name}</Link>}
             {request.task_id && <Link className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold hover:underline" href={`/tasks?task=${request.task_id}`}>
               <ClipboardList size={13} />{request.task?.title ?? 'Linked task'}
@@ -87,6 +97,20 @@ export function MockupReview({ data, refresh, saveReview }: {
             </ul>}
           </section>
           <section className="ar-card space-y-3 p-4">
+            <h2 className="text-sm font-semibold">Client link</h2>
+            <p className="text-sm text-muted-foreground">One link for every page. Nothing is emailed.</p>
+            {shareUrl && <input aria-label="Review link" className="w-full rounded-lg border bg-background px-2 py-1.5 text-sm" readOnly value={shareUrl} onFocus={event => event.target.select()} />}
+            {data.link?.expiresAt && shared && <p className="text-xs text-muted-foreground">Expires {new Date(data.link.expiresAt).toLocaleDateString()}</p>}
+            {canWrite && act && <div className="flex flex-wrap gap-2">
+              {!shared && <Button size="sm" disabled={busy || !data.canSend} onClick={() => void act(request.stage === 'draft' ? 'send' : 'link/issue')}>Create client link</Button>}
+              {shared && shareUrl && <Button size="sm" variant="outline" onClick={() => void navigator.clipboard.writeText(shareUrl).then(() => setCopied(true)).catch(() => setCopied(false))}><Copy size={14} />{copied ? 'Copied' : 'Copy'}</Button>}
+              {shared && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('link/extend')}>Extend</Button>}
+              {shared && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('link/revoke')}>Revoke</Button>}
+              {newer && request.stage === 'sent' && <Button size="sm" variant="outline" disabled={busy} onClick={() => void act('release')}>Show this version</Button>}
+            </div>}
+            {!data.canSend && data.sendReason && <p className="text-xs text-muted-foreground">{data.sendReason}</p>}
+          </section>
+          <section className="ar-card space-y-3 p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">Staff decision</h2>
               <span className="rounded-full border px-2 py-0.5 text-xs font-medium">{review?.decision === 'approved' ? 'Approved' : review?.decision === 'changes_requested' ? 'Changes requested' : 'Pending'}</span>
@@ -104,8 +128,9 @@ export function MockupReview({ data, refresh, saveReview }: {
           </section>
         </aside>
         <section className="ar-card -order-1 overflow-hidden min-[1081px]:order-none" aria-label="Design preview">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-            <h2 className="flex items-center gap-2 text-sm font-semibold"><PanelsTopLeft size={16} />Design preview</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+            {pages.length > 1 ? <MockupPageSwitcher pages={pages} pageId={activePage?.id ?? pages[0].id} onSelect={setPageId} />
+              : <h2 className="flex items-center gap-2 text-sm font-semibold"><PanelsTopLeft size={16} />Design</h2>}
             <div className="flex flex-wrap gap-2">
               {docUrl && <Button size="sm" variant="ghost" asChild><a href={docUrl} target="_blank" rel="noopener noreferrer">Spec document<ArrowUpRight size={14} /></a></Button>}
               {viewerUrl && <Button size="sm" variant="ghost" asChild><a href={viewerUrl} target="_blank" rel="noopener noreferrer">Open viewer<ArrowUpRight size={14} /></a></Button>}
