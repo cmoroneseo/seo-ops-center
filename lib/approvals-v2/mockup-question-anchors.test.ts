@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findQuoteRanges, questionAnchors, questionMessages, questionNeedsAttention } from './mockup-anchors.mjs';
+import { findQuoteRanges, openPageQuestionCounts, questionAnchors, questionMessages, questionNeedsAttention, questionVisibleOnPage } from './mockup-anchors.mjs';
 
 const hours = {
   id: 'hours',
@@ -189,4 +189,32 @@ test('an existing answer is the first message and later replies follow it', () =
   assert.equal(questionNeedsAttention(hours), true);
   assert.equal(questionNeedsAttention({ ...hours, addressed: true }), false);
   assert.equal(questionNeedsAttention({ ...hours, visibility: 'dismissed' }), false);
+});
+
+test('the sidebar keeps this page’s questions and only the packet-wide ones that belong here', () => {
+  const pages = {
+    page: 'Open [HOURS] daily. Typical reply is [RESPONSE TIME].',
+    payroll: 'Payroll starts at [$XX per employee per month].',
+    locations: 'Find us at [MAP].',
+  };
+  const hoursQ = { ...hours, mockupPageId: null, blank: '[HOURS]', prompt: 'What are your hours? [HOURS]' };
+  const reply = { ...hours, id: 'reply', mockupPageId: null, blank: '[RESPONSE TIME]', prompt: 'How fast? [RESPONSE TIME]' };
+  const map = { ...hours, id: 'map', mockupPageId: null, blank: '[MAP]', prompt: 'Where is the map? [MAP]' };
+  const missing = { ...hours, id: 'missing', mockupPageId: null, blank: '[PARKING]', prompt: 'Where is parking? [PARKING]' };
+  const general = { ...hours, id: 'general', mockupPageId: null, blank: null, prompt: 'Anything else we should know?' };
+  const payrollOnly = { ...hours, id: 'payroll', mockupPageId: 'payroll', blank: '[$XX per employee per month]', prompt: 'What price?' };
+
+  assert.equal(questionVisibleOnPage(hoursQ, 'page', pages.page, pages), true);
+  assert.equal(questionVisibleOnPage(reply, 'page', pages.page, pages), true);
+  assert.equal(questionVisibleOnPage(map, 'page', pages.page, pages), false);
+  assert.equal(questionVisibleOnPage(map, 'locations', pages.locations, pages), true);
+  assert.equal(questionVisibleOnPage(missing, 'page', pages.page, pages), true);
+  assert.equal(questionVisibleOnPage(general, 'payroll', pages.payroll, pages), true);
+  assert.equal(questionVisibleOnPage(payrollOnly, 'page', pages.page, pages), false);
+  assert.equal(questionVisibleOnPage(payrollOnly, 'payroll', pages.payroll, pages), true);
+
+  assert.deepEqual(openPageQuestionCounts(
+    [{ id: 'page' }, { id: 'payroll' }, { id: 'locations' }],
+    [hoursQ, reply, map, missing, general, payrollOnly, { ...payrollOnly, id: 'done', addressed: true }],
+  ), { page: 0, payroll: 1, locations: 0 });
 });

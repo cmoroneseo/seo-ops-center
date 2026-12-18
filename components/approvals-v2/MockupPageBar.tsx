@@ -42,13 +42,14 @@ async function preparePageFile(file: File) {
   return { bytes: await file.arrayBuffer(), title: titleFromFilename(file.name), size: file.size };
 }
 
-export function MockupPageBar({ pages, pageId, onSelect, canManage, target, onSaved }: {
+export function MockupPageBar({ pages, pageId, onSelect, canManage, target, onSaved, questionCounts }: {
   pages: Page[];
   pageId: string;
   onSelect: (id: string) => void;
   canManage: boolean;
   target?: Target;
   onSaved: () => Promise<void>;
+  questionCounts?: Record<string, number>;
 }) {
   const signature = pages.map(page => `${page.id}\t${page.title}`).join('\n');
   const pagesRef = useRef(pages);
@@ -138,7 +139,7 @@ export function MockupPageBar({ pages, pageId, onSelect, canManage, target, onSa
   if (!active) return null;
   return <div className="flex min-w-0 flex-1 flex-col gap-2">
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {local.length > 1 ? <MockupPageSwitcher pages={local} pageId={active.id} onSelect={onSelect} />
+      {local.length > 1 ? <MockupPageSwitcher pages={local} pageId={active.id} onSelect={onSelect} questionCounts={questionCounts} />
         : <h2 className="text-sm font-semibold">{active.title}</h2>}
       {canManage && local.length > 1 && <div className="flex items-center gap-1">
         <button type="button" aria-label="Move earlier" disabled={!!busy || index <= 0} onClick={() => void move(-1)}

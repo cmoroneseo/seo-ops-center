@@ -38,7 +38,8 @@ export function renderMockupViewer({ html, desktopPng, mobilePng, nonce, review 
   nonce: string;
   review?: {
     requestId?: string; versionId: string; canWrite: boolean; endpoint?: string; pageId?: string; client?: boolean;
-    questionsUrl?: string; pages?: { id: string; title: string }[]; focus?: string; locked?: boolean;
+    questionsUrl?: string; pages?: { id: string; title: string }[]; pageTexts?: Record<string, string>;
+    focus?: string; locked?: boolean;
   };
 }) {
   const initial = html === null && !desktopPng && mobilePng ? 'mobile' : 'desktop';

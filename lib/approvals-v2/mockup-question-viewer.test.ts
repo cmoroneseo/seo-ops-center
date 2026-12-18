@@ -36,6 +36,7 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
     question(questionId, 'What are your business hours? The top bar shows [HOURS].', null, 'page'),
     question(priceId, 'What price should we show for [$XX per employee per month] and [$X,XXX one time, or included]?', null, null),
     question('d6dfdebf-c2b1-4585-935f-8e58df301fb0', 'Where should the map go?', '[MAP]', 'page-2'),
+    question('e6dfdebf-c2b1-4585-935f-8e58df301fb0', 'Where should the map go? [MAP]', '[MAP]', null),
   ];
   const writes: { url: string; body: Record<string, unknown> }[] = [];
   let stored = questions.map(item => ({ ...item, replies: [...item.replies] }));
@@ -46,6 +47,10 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
       endpoint: '/api/public/approvals/token/mockup/comments',
       questionsUrl: '/api/public/approvals/token/questions',
       pages: [{ id: 'page', title: 'Overview' }, { id: 'page-2', title: 'Details' }],
+      pageTexts: {
+        page: 'Open [HOURS] on weekdays. The plan is [$XX per employee per month]. Setup is [$X,XXX one time, or included].',
+        'page-2': 'Find the office at [MAP].',
+      },
     },
   }), {
     runScripts: 'dangerously',
@@ -102,8 +107,10 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
     assert.ok(highlights.length >= 3, 'quoted blanks are highlighted');
     const priceMarks = highlights.filter(node => node.dataset.question === priceId);
     assert.ok(priceMarks.length >= 2, 'one custom question highlights each blank it quotes');
-    assert.equal(document.getElementById('comment-count')?.textContent, '4', 'Review counts questions and feedback');
-    assert.equal(document.getElementById('question-open-count')?.textContent, '3');
+    assert.equal(document.getElementById('comment-count')?.textContent, '3', 'Review counts this page’s questions and feedback');
+    assert.equal(document.getElementById('question-open-count')?.textContent, '2');
+    assert.equal(document.querySelector('[data-question="d6dfdebf-c2b1-4585-935f-8e58df301fb0"]'), null, 'another page’s question stays off this sidebar');
+    assert.equal(document.querySelector('[data-question="e6dfdebf-c2b1-4585-935f-8e58df301fb0"]'), null, 'a packet-wide blank stays on the page that contains it');
     assert.equal(document.querySelector('.marker.question')?.textContent, '?');
     const feedback = document.querySelector<HTMLElement>('.marker:not(.question)');
     assert.ok(feedback, 'client feedback keeps its own pin');
@@ -131,8 +138,8 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
     document.getElementById('lane-feedback')!.click();
     assert.equal(document.querySelector(`[data-question="${questionId}"]`), null);
     assert.ok(document.querySelector('[data-thread="pin-1"]'));
-    assert.equal(document.getElementById('comment-count')?.textContent, '4');
-    assert.equal(document.getElementById('question-open-count')?.textContent, '3');
+    assert.equal(document.getElementById('comment-count')?.textContent, '3');
+    assert.equal(document.getElementById('question-open-count')?.textContent, '2');
     document.getElementById('lane-all')!.click();
 
     const hours = document.querySelector<HTMLButtonElement>(`[data-question="${questionId}"]`)!;
@@ -165,12 +172,12 @@ test('team questions highlight in cobalt and live in the same sidebar as feedbac
     await settle();
     assert.equal(writes.at(-1)?.body.kind, 'clear');
     assert.doesNotMatch(document.getElementById('thread-detail')?.textContent ?? '', /We’ll leave this out/);
-    const messages: unknown[] = [];
-    dom.window.parent.postMessage = (data: unknown) => { messages.push(data); };
-    document.querySelector<HTMLButtonElement>('[data-question="d6dfdebf-c2b1-4585-935f-8e58df301fb0"]')!.click();
-    assert.equal(JSON.stringify(messages), JSON.stringify([{
-      source: 'seo-ops-mockup', type: 'open-question', pageId: 'page-2', questionId: 'd6dfdebf-c2b1-4585-935f-8e58df301fb0',
-    }]));
+    document.querySelector<HTMLButtonElement>(`[data-question="${questionId}"]`)!.click();
+    assert.equal(document.getElementById('thread-list')?.hidden, true);
+    assert.match(document.getElementById('thread-detail')?.textContent ?? '', /Back to list/);
+    assert.ok(document.getElementById('thread-detail')?.querySelector('textarea'));
+    [...document.getElementById('thread-detail')!.querySelectorAll('button')].find(button => button.textContent === 'Back to list')!.click();
+    assert.equal(document.getElementById('thread-list')?.hidden, false);
     assert.equal(document.querySelector('.highlight-fragment.question[data-question="d6dfdebf-c2b1-4585-935f-8e58df301fb0"]'), null);
     assert.deepEqual(errors, []);
   } finally {

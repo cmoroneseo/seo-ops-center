@@ -126,6 +126,7 @@ test('the client payload keeps only the question, the page, and the answer', () 
   });
   assert.deepEqual(shown, [{
     id: questionId, prompt: 'What are your business hours?', mockupPageId: 'page', answer: { kind: 'answer', body: 'Nine to five' },
+    addressed: false,
   }]);
   assert.equal(JSON.stringify(shown).includes('secret snippet'), false);
   assert.equal(JSON.stringify(shown).includes('[HOURS]'), false);

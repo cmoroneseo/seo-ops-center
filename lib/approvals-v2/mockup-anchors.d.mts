@@ -22,3 +22,14 @@ export function selectComment(comment: { id: string; resolved_at: string | null;
 };
 export function otherViewport(comment: { mockup_viewport?: MockupViewport | null }, viewport: MockupViewport): MockupViewport | null;
 export function viewportLabel(viewport: MockupViewport): 'Desktop' | 'Mobile';
+export function questionNeedsAttention(question: { visibility?: string; addressed?: boolean } | null | undefined): boolean;
+export function questionVisibleOnPage(
+  question: { mockupPageId?: string | null; visibility?: string } | null | undefined,
+  pageId: string | null | undefined,
+  currentText?: string,
+  packetTexts?: Record<string, string> | null,
+): boolean;
+export function openPageQuestionCounts(
+  pages: readonly { id: string }[],
+  questions: readonly { mockupPageId?: string | null; visibility?: string; addressed?: boolean }[],
+): Record<string, number>;
