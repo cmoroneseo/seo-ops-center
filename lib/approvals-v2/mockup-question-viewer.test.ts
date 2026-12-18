@@ -288,3 +288,101 @@ test('staff can reword a posted question and undo Not needed without losing the 
     dom.window.close();
   }
 });
+
+test('a later collapsed FAQ occurrence still gets a header badge when the first blank is visible', async () => {
+  const faqHtml = `<!doctype html><html><body>
+    <table><tr><td>Plan</td><td>[$X,XXX to $X,XXX]</td></tr></table>
+    <details id="cost">
+      <summary>What does the setup include?</summary>
+      <p>Setup is [$X,XXX to $X,XXX], billed once. The same range is [$X,XXX to $X,XXX] after tax.</p>
+    </details>
+    <details id="start">
+      <summary>When does work start?</summary>
+      <p>Kickoff is the following Monday.</p>
+    </details>
+  </body></html>`;
+  const rangeId = 'f6dfdebf-c2b1-4585-935f-8e58df301fb0';
+  const questions = [
+    question(rangeId, 'What price should we show for [$X,XXX to $X,XXX]?', null, 'page'),
+  ];
+  const aim: { node: Element | null } = { node: null };
+  let copy: ShadowRoot | undefined;
+  const stored = questions.map(item => ({ ...item, replies: [...item.replies] }));
+  const dom = new JSDOM(renderMockupViewer({
+    html: faqHtml, nonce: 'test',
+    review: {
+      requestId: 'request', versionId: 'version', canWrite: true, client: true, pageId: 'page',
+      endpoint: '/api/public/approvals/token/mockup/comments',
+      questionsUrl: '/api/public/approvals/token/questions',
+      pages: [{ id: 'page', title: 'Overview' }],
+    },
+  }), {
+    runScripts: 'dangerously',
+    url: 'https://review.test/r/token',
+    beforeParse(window) {
+      const attach = window.HTMLElement.prototype.attachShadow;
+      window.HTMLElement.prototype.attachShadow = function (options: ShadowRootInit) {
+        const root = attach.call(this, options);
+        copy = root;
+        root.elementsFromPoint = () => aim.node ? [aim.node] : [];
+        return root;
+      };
+      window.ResizeObserver = class { observe() {} disconnect() {} } as unknown as typeof ResizeObserver;
+      Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', { get: () => 800 });
+      Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get: () => 600 });
+      window.HTMLElement.prototype.scrollIntoView = () => {};
+      window.Element.prototype.getBoundingClientRect = () => ({
+        left: 0, top: 0, right: 900, bottom: 700, width: 900, height: 700, x: 0, y: 0, toJSON() { return {}; },
+      });
+      window.Range.prototype.getClientRects = () => [{
+        left: 30, top: 40, right: 140, bottom: 62, width: 110, height: 22, x: 30, y: 40, toJSON() { return {}; },
+      }] as unknown as DOMRectList;
+      window.fetch = (async (target: string) => {
+        const url = String(target);
+        if (url.includes('/questions')) return Response.json({ questions: stored });
+        return Response.json({ comments: [] });
+      }) as typeof fetch;
+    },
+  });
+  const errors: string[] = [];
+  dom.window.addEventListener('error', event => errors.push(event.message));
+  try {
+    const document = dom.window.document;
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    await settle();
+    await settle();
+    const details = (id: string) => copy!.querySelector<HTMLDetailsElement>('#' + id)!;
+    const clickSummary = (id: string) => {
+      aim.node = details(id).querySelector('summary');
+      document.getElementById('scaled')!.dispatchEvent(new dom.window.MouseEvent('click', {
+        bubbles: true, cancelable: true, clientX: 48, clientY: 96,
+      }));
+    };
+    const faqBadges = () => [...document.querySelectorAll<HTMLElement>('.marker.question.faq-question')];
+    const highlights = () => [...document.querySelectorAll<HTMLElement>(`.highlight-fragment.question[data-question="${rangeId}"]`)];
+
+    assert.equal(details('cost').open, false);
+    assert.equal(highlights().length, 1, 'only the visible pricing-table blank is highlighted while the FAQ is collapsed');
+    assert.equal(faqBadges().length, 1, 'the collapsed FAQ header still gets one ? badge for later occurrences');
+    assert.equal(faqBadges()[0].dataset.question, rangeId);
+    assert.equal(faqBadges()[0].textContent, '?');
+
+    faqBadges()[0].click();
+    await settle();
+    assert.equal(details('cost').open, true, 'the FAQ badge expands the collapsed answer');
+    assert.equal(highlights().length, 3, 'expanding paints the blanks inside the FAQ answer');
+    assert.equal(faqBadges().length, 0, 'the header badge leaves once the FAQ answer is visible');
+    assert.match(document.getElementById('thread-detail')?.textContent ?? '', /What price should we show/);
+    assert.equal(document.getElementById('thread-list')?.hidden, true);
+
+    clickSummary('cost');
+    await settle();
+    assert.equal(details('cost').open, false);
+    assert.equal(highlights().length, 1, 're-collapsing hides the inner FAQ highlights');
+    assert.equal(faqBadges().length, 1, 're-collapsing restores the ? badge on the FAQ header');
+    assert.equal(faqBadges()[0].dataset.question, rangeId);
+    assert.deepEqual(errors, []);
+  } finally {
+    dom.window.close();
+  }
+});
