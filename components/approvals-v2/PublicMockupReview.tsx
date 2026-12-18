@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { loadVisitedPages, nextMockupPageId, rememberVisitedPage } from '@/lib/approvals-v2/mockup-frame';
 import type { PublicMockupQuestion } from '@/lib/approvals-v2/mockup-questions';
@@ -10,7 +10,7 @@ import { ClientQuestions } from './ClientQuestions';
 import { MockupPageSwitcher } from './MockupPageSwitcher';
 import { MockupReviewTour } from './MockupReviewTour';
 import { MockupStage } from './MockupStage';
-import { browserLocalStorage, buildMockupReviewTourSteps, readTourSeen, shouldAutoStartMockupTour, writeTourSeen } from './mockup-review-tour';
+import { browserLocalStorage, buildMockupReviewTourSteps, openTourAfterPress, readTourSeen, shouldAutoStartMockupTour, writeTourSeen } from './mockup-review-tour';
 
 export interface PublicMockupView {
   itemType: 'mockup';
@@ -56,11 +56,13 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
     [pages.length, questions.length],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (tourDismissed.current) return;
     const status = item?.status === 'pending' || item?.status === 'approved' || item?.status === 'changes_requested' ? item.status : '';
     if (!shouldAutoStartMockupTour({ state: view.state, status, seen: readTourSeen(browserLocalStorage(), token) })) return;
-    setTourOpen(true);
+    return openTourAfterPress(document, () => {
+      if (!tourDismissed.current) setTourOpen(true);
+    });
   }, [item?.status, token, view.state]);
 
   function dismissTour() {
@@ -111,7 +113,7 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
     setVisited(current => rememberVisitedPage(current, id, pageIds));
   }
 
-  async function saveQuestion(questionId: string, kind: 'answer' | 'remove', body?: string) {
+  async function saveQuestion(questionId: string, kind: 'answer' | 'remove' | 'clear', body?: string) {
     const response = await fetch(`/api/public/approvals/${encodeURIComponent(token)}/questions`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ questionId, kind, body }),

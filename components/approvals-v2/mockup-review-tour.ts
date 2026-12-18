@@ -144,6 +144,45 @@ export function readAnnotationToolsRect(frame: HTMLElement): Rect | null {
   return shiftRect(toRect(iframe.getBoundingClientRect()), toRect(box));
 }
 
+/**
+ * Open immediately when nothing is being pressed. If a press is already down
+ * (hydration landed mid-click), wait until that gesture finishes so the tour
+ * does not cover the control the person clicked.
+ */
+export function openTourAfterPress(doc: Document, open: () => void) {
+  let cancelled = false;
+  let started = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const remove = () => {
+    doc.removeEventListener('pointerup', finish, true);
+    doc.removeEventListener('pointercancel', finish, true);
+    doc.removeEventListener('mouseup', finish, true);
+  };
+  const finish = () => {
+    if (cancelled || started) return;
+    started = true;
+    remove();
+    timer = setTimeout(() => {
+      if (!cancelled) open();
+    }, 0);
+  };
+  // :active on html/body matches any press, and some test DOMs mark body active at rest.
+  // Only a real control should hold the tour back.
+  const pressed = doc.querySelector('button:active, a:active, input:active, textarea:active, select:active, summary:active, [role="button"]:active, [role="tab"]:active');
+  if (!pressed) {
+    open();
+    return () => { cancelled = true; };
+  }
+  doc.addEventListener('pointerup', finish, true);
+  doc.addEventListener('pointercancel', finish, true);
+  doc.addEventListener('mouseup', finish, true);
+  return () => {
+    cancelled = true;
+    if (timer !== undefined) clearTimeout(timer);
+    remove();
+  };
+}
+
 /** Keep a tall target's spotlight on its top, so the card still fits on a phone. */
 export function capSpotlight(rect: Rect, viewportHeight: number): Rect {
   const maxHeight = Math.max(48, viewportHeight * 0.42);
@@ -168,6 +207,13 @@ export function resolveTourTargetRect(
     const tools = readAnnotationToolsRect(node);
     const raw = tools ?? (box.height > 0 && box.width > 0 ? previewToolbarFallback(box) : null);
     return raw ? clampRectToViewport(raw, viewport) : null;
+  }
+  if (stepId === 'questions') {
+    const marked = node.hasAttribute('data-questions-bar') ? node : node.querySelector('[data-questions-bar]');
+    const questionsBox = marked && marked !== node ? toRect(marked.getBoundingClientRect()) : box;
+    if (questionsBox.width <= 0 || questionsBox.height <= 0) return null;
+    const framed = marked ? questionsBox : capSpotlight(questionsBox, viewport.height);
+    return clampRectToViewport(framed, viewport);
   }
   if (box.width <= 0 || box.height <= 0) return null;
   return clampRectToViewport(capSpotlight(box, viewport.height), viewport);

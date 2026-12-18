@@ -4,6 +4,7 @@ import React, { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 import { PublicMockupReview, type PublicMockupView } from '../../components/approvals-v2/PublicMockupReview.tsx';
+import { MockupQuestions } from '../../components/approvals-v2/MockupQuestions.tsx';
 import { MockupReviewTour } from '../../components/approvals-v2/MockupReviewTour.tsx';
 import {
   buildMockupReviewTourSteps,
@@ -11,6 +12,7 @@ import {
   cardFitsViewport,
   mockupReviewTourStorageKey,
   moveTourStep,
+  openTourAfterPress,
   placeTourCard,
   previewToolbarFallback,
   readAnnotationToolsRect,
@@ -122,6 +124,8 @@ test('the card stays inside desktop and phone viewports, including above the dec
     { name: 'phone tabs', viewport: [390, 844], target: { top: 96, left: 16, width: 358, height: 40 }, placement: 'below' },
     { name: 'phone decision', viewport: [390, 844], target: { top: 730, left: 0, width: 390, height: 110 }, placement: 'above' },
     { name: 'phone questions', viewport: [390, 844], target: { top: 150, left: 16, width: 358, height: 360 }, placement: 'below' },
+    { name: 'desktop questions bar', viewport: [1440, 900], target: { top: 148, left: 32, width: 900, height: 48 }, placement: 'below' },
+    { name: 'phone questions bar', viewport: [390, 844], target: { top: 180, left: 16, width: 358, height: 52 }, placement: 'below' },
   ];
   for (const scene of scenes) {
     const [viewportWidth, viewportHeight] = scene.viewport;
@@ -183,6 +187,78 @@ test('annotation tools inside the preview frame are the comment spotlight', () =
   assert.deepEqual(resolveTourTargetRect('annotate', frame, { width: 1440, height: 900 }), {
     top: 160, left: 32, width: 900, height: 52,
   });
+  dom.window.close();
+});
+
+test('the questions spotlight frames the compact bar, not a tall list', () => {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/r/review-token' });
+  const { document } = dom.window;
+  const section = document.createElement('section');
+  const bar = document.createElement('button');
+  bar.setAttribute('data-questions-bar', '');
+  bar.textContent = 'Questions for you 11 to answer';
+  const list = document.createElement('div');
+  list.textContent = 'A tall list of questions that should stay outside the spotlight.';
+  section.append(bar, list);
+  document.body.append(section);
+  setRect(section, { top: 148, left: 32, width: 900, height: 640 });
+  setRect(bar, { top: 148, left: 32, width: 900, height: 48 });
+  section.setAttribute('data-tour', 'questions');
+  assert.deepEqual(resolveTourTargetRect('questions', section, { width: 1440, height: 900 }), {
+    top: 148, left: 32, width: 900, height: 48,
+  });
+  bar.removeAttribute('data-questions-bar');
+  const capped = resolveTourTargetRect('questions', section, { width: 390, height: 844 });
+  assert.ok(capped);
+  assert.ok(capped.height < 400, 'a tall list is capped to its top instead of cutting through the middle');
+  setRect(bar, { top: 180, left: 16, width: 358, height: 52 });
+  bar.setAttribute('data-questions-bar', '');
+  const phone = resolveTourTargetRect('questions', bar, { width: 390, height: 844 });
+  assert.deepEqual(phone, { top: 180, left: 16, width: 358, height: 52 });
+  const placed = placeTourCard({
+    target: phone!,
+    viewportWidth: 390,
+    viewportHeight: 844,
+    cardWidth: tourCardWidth(390),
+    cardHeight: 220,
+    floor: 730,
+  });
+  assert.equal(cardFitsViewport(placed, 390, 844, 220), true);
+  const desktop = placeTourCard({
+    target: { top: 148, left: 32, width: 900, height: 48 },
+    viewportWidth: 1440,
+    viewportHeight: 900,
+    cardWidth: tourCardWidth(1440),
+    cardHeight: 220,
+    floor: 790,
+  });
+  assert.equal(cardFitsViewport(desktop, 1440, 900, 220), true);
+  dom.window.close();
+});
+
+test('openTourAfterPress runs on mount and lets an in-progress click finish first', async () => {
+  const dom = new JSDOM('<!doctype html><button id="go">Go</button>', { url: 'http://localhost/r/review-token' });
+  const doc = dom.window.document;
+  let opened = 0;
+  const stop = openTourAfterPress(doc, () => { opened += 1; });
+  assert.equal(opened, 1);
+  stop();
+
+  const button = doc.getElementById('go')!;
+  const original = doc.querySelector.bind(doc);
+  doc.querySelector = ((selector: string) => selector.includes(':active') ? button : original(selector)) as typeof doc.querySelector;
+  opened = 0;
+  let clicks = 0;
+  button.addEventListener('click', () => { clicks += 1; });
+  const cancel = openTourAfterPress(doc, () => { opened += 1; });
+  assert.equal(opened, 0);
+  button.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  doc.dispatchEvent(new dom.window.Event('pointerup'));
+  assert.equal(clicks, 1);
+  assert.equal(opened, 0);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(opened, 1);
+  cancel();
   dom.window.close();
 });
 
@@ -371,6 +447,149 @@ test('private browsing that blocks storage still opens and closes the tour', asy
     assert.deepEqual(buttons, ['Skip', 'Back', 'Next']);
     await act(async () => { press('Tab', { shiftKey: true }); });
     assert.equal(document.activeElement?.textContent, 'Next');
+  } finally {
+    await act(async () => { mounted.root.unmount(); });
+    mounted.restore();
+    mounted.dom.window.close();
+  }
+});
+
+test('a press already in progress is not covered when the tour opens', async () => {
+  const storage = memoryStorage();
+  const mounted = installDom(storage);
+  const pressed = mounted.dom.window.document.createElement('button');
+  mounted.dom.window.document.body.appendChild(pressed);
+  const original = mounted.dom.window.document.querySelector.bind(mounted.dom.window.document);
+  mounted.dom.window.document.querySelector = ((selector: string) => (
+    selector.includes(':active') ? pressed : original(selector)
+  )) as typeof mounted.dom.window.document.querySelector;
+  try {
+    await settle(mounted.root, createElement(PublicMockupReview, { token: 'fresh-review', view: view() }));
+    assert.equal(document.querySelector('[data-testid="mockup-review-tour"]'), null);
+    const approve = [...document.querySelectorAll('button')].find(button => button.textContent === 'Approve');
+    assert.ok(approve);
+    let clicks = 0;
+    approve.addEventListener('click', () => { clicks += 1; });
+    await act(async () => {
+      approve.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+      document.dispatchEvent(new window.Event('pointerup', { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    assert.equal(clicks, 1);
+    assert.ok(document.querySelector('[data-testid="mockup-review-tour"]'));
+  } finally {
+    await act(async () => { mounted.root.unmount(); });
+    mounted.restore();
+    mounted.dom.window.close();
+  }
+});
+
+test('many questions open in a sheet, jump back to the page, and an answer can be cleared', async () => {
+  const storage = memoryStorage({ 'mockup-review-tour:v1:many-questions': '1' });
+  const mounted = installDom(storage);
+  const questions = Array.from({ length: 11 }, (_, index) => ({
+    id: `question-${index + 1}`,
+    prompt: `Question ${index + 1} about the page copy that needs a real answer from the client`,
+    mockupPageId: index === 3 ? 'page-2' : 'page',
+    answer: index === 0 ? { kind: 'answer' as const, body: 'Weekdays, nine to five' } : null,
+  }));
+  const bodies: { kind?: string; body?: string }[] = [];
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async (_input: unknown, init?: { body?: unknown }) => {
+    bodies.push(JSON.parse(String(init?.body ?? '{}')));
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    await settle(mounted.root, createElement(PublicMockupReview, {
+      token: 'many-questions', view: view(), questions,
+    }));
+    assert.equal(document.querySelector('[data-testid="mockup-review-tour"]'), null);
+    assert.match(document.body.textContent ?? '', /10 to answer/);
+    assert.equal(document.querySelector('[data-testid="client-questions-sheet"]'), null);
+    const bar = document.querySelector<HTMLButtonElement>('[data-questions-bar]');
+    assert.ok(bar);
+    const barHeight = bar.getBoundingClientRect().height;
+    await act(async () => { bar.click(); });
+    const sheet = document.querySelector('[data-testid="client-questions-sheet"]');
+    assert.ok(sheet);
+    assert.equal((sheet.textContent?.match(/Question \d+ about the page copy/g) ?? []).length, 11);
+    assert.doesNotMatch(sheet.innerHTML, /max-h-\[min\(42dvh/);
+    assert.ok(barHeight < 80 || barHeight === 0);
+
+    const details = [...sheet.querySelectorAll('button')].find(button => button.textContent === 'On Details');
+    assert.ok(details);
+    await act(async () => { details.click(); });
+    assert.equal(document.querySelector('[data-testid="client-questions-sheet"]'), null);
+    assert.equal(document.querySelector('[aria-selected="true"]')?.textContent?.includes('Details'), true);
+
+    await act(async () => { bar.click(); });
+    const openSheet = document.querySelector('[data-testid="client-questions-sheet"]');
+    assert.ok(openSheet);
+    assert.match(openSheet.textContent ?? '', /Weekdays, nine to five/);
+    const clear = [...openSheet.querySelectorAll('button')].find(button => button.textContent === 'Clear answer');
+    assert.ok(clear);
+    await act(async () => { clear.click(); });
+    assert.equal(bodies.at(-1)?.kind, 'clear');
+    assert.equal([...document.querySelectorAll('button')].some(button => button.textContent === 'Clear answer'), false);
+
+    const remove = [...document.querySelectorAll('button')].find(button => button.textContent === 'Remove this / not needed');
+    await act(async () => { remove!.click(); });
+    assert.equal(bodies.at(-1)?.kind, 'remove');
+    assert.match(document.body.textContent ?? '', /leave this out/);
+    const undo = [...document.querySelectorAll('button')].find(button => button.textContent === 'Undo');
+    assert.ok(undo);
+    await act(async () => { undo.click(); });
+    assert.equal(bodies.at(-1)?.kind, 'clear');
+    assert.doesNotMatch(document.body.textContent ?? '', /leave this out/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => { mounted.root.unmount(); });
+    mounted.restore();
+    mounted.dom.window.close();
+  }
+});
+
+test('staff can undo a hide and clear a client answer from the questions panel', async () => {
+  const mounted = installDom();
+  const calls: Record<string, unknown>[] = [];
+  const questions = [
+    {
+      id: 'shown', mockupPageId: 'page', placeholder: '[HOURS]', context: 'Open [HOURS] daily',
+      prompt: 'What are your business hours?\nPlease include weekends if they differ.',
+      visibility: 'client' as const, source: 'detected' as const, addressedAt: null, position: 1,
+      answer: { kind: 'answer' as const, body: 'Weekdays, nine to five' },
+    },
+    {
+      id: 'hidden', mockupPageId: null, placeholder: null, context: null,
+      prompt: 'Ignore this internal note', visibility: 'dismissed' as const, source: 'custom' as const,
+      addressedAt: null, position: 2, answer: null,
+    },
+  ];
+  try {
+    await settle(mounted.root, createElement(MockupQuestions, {
+      questions, pages, canWrite: true,
+      onChange: async body => {
+        calls.push(body);
+        return body.action === 'scan' ? { inserted: 0 } : { ok: true };
+      },
+    }));
+    const hide = [...document.querySelectorAll('button')].find(button => button.textContent === 'Hide');
+    await act(async () => { hide!.click(); });
+    assert.match(document.body.textContent ?? '', /Hidden from the client/);
+    const undo = [...document.querySelectorAll('button')].find(button => button.textContent === 'Undo');
+    assert.ok(undo);
+    await act(async () => { undo.click(); });
+    const clear = [...document.querySelectorAll('button')].find(button => button.textContent === 'Clear answer');
+    await act(async () => { clear!.click(); });
+    const scan = [...document.querySelectorAll('button')].find(button => button.textContent === 'Scan pages for blanks');
+    await act(async () => { scan!.click(); });
+    assert.deepEqual(calls.map(call => call.action), ['dismiss', 'include', 'clear', 'scan']);
+    assert.match(document.body.textContent ?? '', /No new blanks found/);
+    assert.match(document.body.textContent ?? '', /Restore/);
+    const wording = document.querySelector('textarea[aria-label="Question wording"]');
+    assert.ok(wording);
+    assert.match(wording.getAttribute('class') ?? '', /\[field-sizing:content\]/);
+    assert.match(wording.getAttribute('class') ?? '', /text-\[#1A1A1A\]/);
   } finally {
     await act(async () => { mounted.root.unmount(); });
     mounted.restore();

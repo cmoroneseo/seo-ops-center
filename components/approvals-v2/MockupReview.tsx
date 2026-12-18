@@ -134,6 +134,7 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy, e
               const result = await response.json().catch(() => ({}));
               if (!response.ok) throw new Error(result.error ?? 'That question could not be saved.');
               await refresh();
+              return result;
             }} />
           <section className="ar-card space-y-3 p-4">
             <div className="flex items-center justify-between gap-2">

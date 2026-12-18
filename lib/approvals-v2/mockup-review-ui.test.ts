@@ -78,10 +78,27 @@ test('client questions stay plain language and staff can see an answer beside a 
     questions: [{ id: 'question', prompt: 'What are your business hours?', mockupPageId: 'page', answer: null }],
   }));
   assert.match(review, /Questions for you/);
-  assert.match(review, /What are your business hours\?/);
-  assert.match(review, /On Overview/);
-  assert.match(review, /Remove this \/ not needed/);
+  assert.match(review, /1 to answer/);
+  assert.match(review, /data-tour="questions"/);
+  assert.match(review, /data-questions-bar/);
+  assert.doesNotMatch(review, /client-questions-sheet/);
   assert.doesNotMatch(review, /\[HOURS\]|dismissed|secret snippet/);
+
+  const many = renderToStaticMarkup(createElement(PublicMockupReview, {
+    token: 'review-token',
+    view: view(),
+    questions: Array.from({ length: 11 }, (_, index) => ({
+      id: `question-${index}`, prompt: `Question ${index + 1}`, mockupPageId: 'page', answer: null,
+    })),
+  }));
+  assert.match(many, /11 to answer/);
+  assert.doesNotMatch(many, /Question 11/);
+  const done = renderToStaticMarkup(createElement(PublicMockupReview, {
+    token: 'review-token',
+    view: view(),
+    questions: [{ id: 'question', prompt: 'What are your business hours?', mockupPageId: 'page', answer: { kind: 'answer', body: 'Nine to five' } }],
+  }));
+  assert.match(done, /All answered/);
 
   const staff = renderToStaticMarkup(createElement(MockupQuestions, {
     questions: [
@@ -100,8 +117,22 @@ test('client questions stay plain language and staff can see an answer beside a 
   }));
   assert.match(staff, /Questions for the client/);
   assert.match(staff, /Weekdays, nine to five/);
+  assert.match(staff, /Client answer/);
+  assert.match(staff, /Clear answer/);
   assert.match(staff, /Mark addressed/);
   assert.match(staff, /Hidden from the client/);
+  assert.match(staff, /Restore/);
   assert.match(staff, /Ignore this internal note/);
   assert.match(staff, /Add a question/);
+  assert.match(staff, /Scan pages for blanks/);
+  const controls = [...staff.matchAll(/<(?:textarea|select)\b[^>]*>/g)].map(match => match[0]);
+  assert.ok(controls.length >= 3);
+  for (const control of controls) {
+    assert.match(control, /bg-white/);
+    assert.match(control, /text-\[#1A1A1A\]/);
+    assert.match(control, /#104CFA/);
+    assert.doesNotMatch(control, /bg-background|text-muted-foreground|text-foreground/);
+  }
+  assert.match(staff, /\[field-sizing:content\]/);
+  assert.match(staff, /bg-\[#F4F7FF\]/);
 });
