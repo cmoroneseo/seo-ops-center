@@ -1,3 +1,4 @@
+import { load } from 'cheerio';
 import { unzipSync } from 'fflate';
 import { maxMockupBytes } from './mockup';
 
@@ -115,6 +116,12 @@ function decode(bytes: Uint8Array) {
   return new TextDecoder().decode(bytes);
 }
 
+function withoutScripts(html: string) {
+  const $ = load(html, { scriptingEnabled: false });
+  $('script, noscript').remove();
+  return $.html();
+}
+
 /**
  * Turn a Claude Design `.zip` (or any folder of relative HTML, images, and fonts)
  * into one HTML document the mockup sanitizer can render with scripts removed.
@@ -135,7 +142,7 @@ export function flattenClaudeDesignBundle(files: Map<string, Uint8Array>) {
     const css = inlineCss(decode(sheet), resolved, stored).replace(/<\/style/gi, '<\\/style');
     return `<style>${css}</style>`;
   });
-  html = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  html = withoutScripts(html);
   html = inlineCss(html, path, stored);
   html = html.replace(/(\s(?:src|href|poster)\s*=\s*)(['"])([^'"]+)\2/gi, (full, prefix: string, quote: string, ref: string) => {
     if (/^(?:data:|#|mailto:|tel:)/i.test(ref)) return full;

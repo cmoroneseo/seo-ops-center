@@ -80,6 +80,14 @@ test('a zip round-trip matches the folder flatten and rejects a broken archive',
   assert.throws(() => flattenClaudeZip(Uint8Array.from([1, 2, 3])), /could not be read/);
 });
 
+test('script blocks are removed even when the closing tag has trailing space', () => {
+  const flat = flattenClaudeDesignBundle(new Map([
+    ['Page.dc.html', new TextEncoder().encode('<html><body><p>Kept</p><script>alert(1)</script ></body></html>')],
+  ]));
+  assert.match(flat.html, /Kept/);
+  assert.doesNotMatch(flat.html, /script|alert/i);
+});
+
 test('missing referenced files are dropped instead of left as relative URLs', () => {
   const flat = flattenClaudeDesignBundle(new Map([
     ['Only.dc.html', new TextEncoder().encode(page().replace('./assets/dot.png', './assets/missing.png'))],
