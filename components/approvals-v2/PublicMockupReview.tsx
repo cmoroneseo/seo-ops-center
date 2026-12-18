@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { loadVisitedPages, nextMockupPageId, rememberVisitedPage } from '@/lib/approvals-v2/mockup-frame';
 import type { PublicMockupQuestion } from '@/lib/approvals-v2/mockup-questions';
@@ -8,7 +8,9 @@ import type { PublicMockupQuestion } from '@/lib/approvals-v2/mockup-questions';
 export type { PublicMockupQuestion };
 import { ClientQuestions } from './ClientQuestions';
 import { MockupPageSwitcher } from './MockupPageSwitcher';
+import { MockupReviewTour } from './MockupReviewTour';
 import { MockupStage } from './MockupStage';
+import { browserLocalStorage, buildMockupReviewTourSteps, readTourSeen, shouldAutoStartMockupTour, writeTourSeen } from './mockup-review-tour';
 
 export interface PublicMockupView {
   itemType: 'mockup';
@@ -47,6 +49,25 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
   const [error, setError] = useState('');
   const [done, setDone] = useState(item?.status === 'approved' || item?.status === 'changes_requested' ? item.status : '');
   const key = useRef(typeof crypto !== 'undefined' ? crypto.randomUUID() : 'review');
+  const [tourOpen, setTourOpen] = useState(false);
+  const tourDismissed = useRef(false);
+  const tourSteps = useMemo(
+    () => buildMockupReviewTourSteps({ pageCount: pages.length, questionCount: questions.length }),
+    [pages.length, questions.length],
+  );
+
+  useEffect(() => {
+    if (tourDismissed.current) return;
+    const status = item?.status === 'pending' || item?.status === 'approved' || item?.status === 'changes_requested' ? item.status : '';
+    if (!shouldAutoStartMockupTour({ state: view.state, status, seen: readTourSeen(browserLocalStorage(), token) })) return;
+    setTourOpen(true);
+  }, [item?.status, token, view.state]);
+
+  function dismissTour() {
+    tourDismissed.current = true;
+    writeTourSeen(browserLocalStorage(), token);
+    setTourOpen(false);
+  }
 
   const seenKey = `mockup-review-seen:${token}`;
   const pageKey = pageIds.join('|');
@@ -125,21 +146,24 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
   }
 
   return <main className="h-dvh overflow-hidden bg-[#F6F6F3] text-[#1A1A1A]">
-    <div className={`mx-auto flex h-full max-w-[1440px] flex-col px-4 pt-4 sm:px-8 sm:pt-8 ${asking ? 'pb-64 sm:pb-52' : 'pb-32 sm:pb-24'}`}>
+    <div inert={tourOpen || undefined} className={`mx-auto flex h-full max-w-[1440px] flex-col px-4 pt-4 sm:px-8 sm:pt-8 ${asking ? 'pb-64 sm:pb-52' : 'pb-32 sm:pb-24'}`}>
       <header className="mb-3 flex shrink-0 flex-col gap-3 sm:mb-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
         <div className="min-w-0">
           <p className="text-sm text-[#3F3F3A]">{view.clientName}</p>
           <h1 className="mt-0.5 text-balance text-xl font-semibold tracking-tight sm:mt-1 sm:text-[1.75rem]">{view.title}</h1>
+          <button type="button" onClick={() => setTourOpen(true)} className="mt-1 inline-flex h-8 items-center rounded-full px-2.5 text-sm font-medium text-[#3F3F3A] hover:bg-black/[0.05] hover:text-[#1A1A1A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#104CFA]">
+            How to review
+          </button>
         </div>
-        <MockupPageSwitcher pages={pages} pageId={pageId} onSelect={choose} visited={visited} />
+        <MockupPageSwitcher pages={pages} pageId={pageId} onSelect={choose} visited={visited} anchor="pages" />
       </header>
       {questions.length > 0 && <ClientQuestions questions={questions} pages={pages} locked={item.status === 'approved'}
         onJump={choose} onSave={saveQuestion} />}
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_1px_1px_rgba(0,0,0,0.04),0_16px_40px_rgba(0,0,0,0.06)]">
+      <div data-tour="annotate" className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_1px_1px_rgba(0,0,0,0.04),0_16px_40px_rgba(0,0,0,0.06)]">
         <MockupStage pageIds={pages.map(page => page.id)} pageId={pageId} src={viewer} title={pageTitle} className="h-full" />
       </div>
     </div>
-    <div className="fixed inset-x-0 bottom-0 border-t border-black/[0.08] bg-[#F6F6F3]/95 px-4 py-2.5 backdrop-blur sm:px-8 sm:py-3.5">
+    <div data-tour="decision" inert={tourOpen || undefined} className="fixed inset-x-0 bottom-0 border-t border-black/[0.08] bg-[#F6F6F3]/95 px-4 py-2.5 backdrop-blur sm:px-8 sm:py-3.5">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-2.5">
         {nextId && <div className="flex justify-end">
           <button type="button" onClick={() => choose(nextId)} className="inline-flex h-10 items-center gap-1 rounded-full px-3 text-sm font-medium text-[#104CFA] hover:bg-[#104CFA]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#104CFA]">
@@ -164,5 +188,6 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       </div>
     </div>
+    <MockupReviewTour open={tourOpen} steps={tourSteps} onClose={dismissTour} />
   </main>;
 }

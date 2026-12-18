@@ -4,11 +4,13 @@ import { useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
 import { mockupPageTitle } from '@/lib/approvals-v2/mockup';
 
-export function MockupPageSwitcher({ pages, pageId, onSelect, visited }: {
+export function MockupPageSwitcher({ pages, pageId, onSelect, visited, anchor }: {
   pages: { id: string; title: string }[];
   pageId: string;
   onSelect: (id: string) => void;
   visited?: readonly string[];
+  /** Marks the tab list as a tour target without changing its layout. */
+  anchor?: string;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -16,7 +18,7 @@ export function MockupPageSwitcher({ pages, pageId, onSelect, visited }: {
       ?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
   }, [pageId]);
   if (pages.length < 2) return null;
-  return <div ref={listRef} role="tablist" aria-label="Pages" aria-orientation="horizontal"
+  return <div ref={listRef} data-tour={anchor} role="tablist" aria-label="Pages" aria-orientation="horizontal"
     className="flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto overscroll-x-contain scroll-smooth rounded-full bg-black/[0.05] p-1 [scrollbar-width:none] sm:max-w-[50%] [&::-webkit-scrollbar]:hidden">
     {pages.map(page => {
       const selected = page.id === pageId;
