@@ -14,8 +14,29 @@ const commonAttrs = new Set(('id class title lang dir hidden inert role tabindex
 const svgAttrs = new Set(('viewbox preserveaspectratio x y x1 x2 y1 y2 cx cy r rx ry d points transform fill fill-opacity fill-rule stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset stroke-miterlimit stroke-opacity opacity clip-rule clip-path mask filter offset stop-color stop-opacity color vector-effect gradientunits gradienttransform spreadmethod patternunits patterncontentunits patterntransform maskunits maskcontentunits clippathunits markerwidth markerheight refx refy orient markerunits marker-start marker-mid marker-end text-anchor dominant-baseline dx dy rotate textlength lengthadjust font-family font-size font-weight letter-spacing filterunits primitiveunits in in2 result stddeviation flood-color flood-opacity mode operator values type slope intercept amplitude exponent tablevalues radius scale xchannelselector ychannelselector basefrequency numoctaves seed stitchtiles').split(' '));
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
+function activeProtocol(value: string) {
+  const protocol = value.trim().toLowerCase();
+  return protocol.startsWith('javascript:') || protocol.startsWith('vbscript:');
+}
+
+/** An SVG image still carries a script, a noscript block, or an inline handler. */
+function svgHasActiveContent(source: string) {
+  const $ = load(source.replace(/\0/g, '\ufffd'), { scriptingEnabled: false });
+  let active = false;
+  $('*').each((_, element) => {
+    if (element.type !== 'tag') return;
+    const name = element.name.toLowerCase();
+    if (name === 'script' || name === 'noscript') active = true;
+    for (const [attr, attrValue] of Object.entries(element.attribs ?? {})) {
+      if (attr.toLowerCase().startsWith('on') || activeProtocol(attrValue)) active = true;
+    }
+  });
+  return active;
+}
+
 /** Drop scripts inside SVG image data so a sandboxed frame never parses an inline handler. */
-export function sanitizeSvgDataUrl(value: string) {
+export function sanitizeSvgDataUrl(value: string, depth = 0) {
+  if (depth > 1) return '';
   const match = /^data:image\/svg\+xml((?:;[a-z0-9=_:+.-]+)*),([\s\S]*)$/i.exec(value.trim());
   if (!match) return value;
   const base64 = /;base64/i.test(match[1]);
@@ -25,16 +46,14 @@ export function sanitizeSvgDataUrl(value: string) {
   } catch {
     return '';
   }
-  if (!/<script\b|<\/script|<noscript\b|\son[a-z0-9:-]+\s*=|(?:javascript|vbscript):/i.test(svg)) return value;
-  const cleaned = svg
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
-    .replace(/\s+on[a-z0-9:-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(?:javascript|vbscript):/gi, '');
-  return `data:image/svg+xml;base64,${Buffer.from(cleaned, 'utf8').toString('base64')}`;
+  if (!svgHasActiveContent(svg)) return value;
+  const cleaned = sanitizeMockup(svg, depth + 1);
+  const markup = cleaned.styles + cleaned.body;
+  if (!markup) return '';
+  return `data:image/svg+xml;base64,${Buffer.from(markup, 'utf8').toString('base64')}`;
 }
 
-function safeAttributes(element: Element) {
+function safeAttributes(element: Element, depth: number) {
   const svg = element.namespace === svgNamespace;
   return Object.entries(element.attribs).flatMap(([name, value]) => {
     const key = name.toLowerCase();
@@ -48,7 +67,7 @@ function safeAttributes(element: Element) {
       || key === 'href' && svg && tag === 'image') {
       if (!isMockupMediaData(value)) return [];
       if (/^data:image\/svg\+xml/i.test(value.trim())) {
-        safe = sanitizeSvgDataUrl(value);
+        safe = sanitizeSvgDataUrl(value, depth);
         if (!safe || !isMockupMediaData(safe)) return [];
       }
     } else if (key === 'href' && svg && ['use', 'textPath', 'linearGradient', 'radialGradient', 'pattern'].includes(tag)) {
@@ -66,7 +85,7 @@ function safeAttributes(element: Element) {
   }).join('');
 }
 
-export function sanitizeMockup(source: string) {
+export function sanitizeMockup(source: string, depth = 0) {
   // Cheerio uses the HTML5 tree builder. The serialized body is the input to
   // both the sandbox and the shadow copy, so browser tree repairs agree.
   const $ = load(source.replace(/\0/g, '\ufffd'), { scriptingEnabled: false });
@@ -96,7 +115,7 @@ export function sanitizeMockup(source: string) {
         serialize(node.children, depth + 1);
         continue;
       }
-      markup.push('<' + tag + safeAttributes(node) + '>');
+      markup.push('<' + tag + safeAttributes(node, depth) + '>');
       if (!voidTags.has(tag)) {
         serialize(node.children, depth + 1);
         markup.push('</' + tag + '>');
@@ -109,20 +128,11 @@ export function sanitizeMockup(source: string) {
   markup.length = 0;
   serialize(body.children, 0);
   return {
-    rootAttributes: scrubHandlerAttributes(safeAttributes(root)),
-    bodyAttributes: scrubHandlerAttributes(safeAttributes(body)),
+    rootAttributes: safeAttributes(root, depth),
+    bodyAttributes: safeAttributes(body, depth),
     styles: styles.join(''),
-    body: scrubHandlerAttributes(markup.join('')),
+    body: markup.join(''),
   };
-}
-
-/** Last pass so a parser quirk cannot leave a handler, script, or noscript in the frame. */
-export function scrubHandlerAttributes(html: string) {
-  return html
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
-    .replace(/<([a-z][\w:-]*)([^<>]*)>/gi, (_full, tag: string, attrs: string) =>
-      `<${tag}${attrs.replace(/\s+on[a-z0-9:-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')}>`);
 }
 
 export function canonicalMockupText(body: string) {
