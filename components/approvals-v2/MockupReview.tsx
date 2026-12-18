@@ -6,9 +6,10 @@ import { useApprovalBack } from './useApprovalBack';
 import { ArrowUpRight, Check, ChevronLeft, ClipboardList, Copy, PanelsTopLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { approvalLinkIsLive, archiveApprovalCopy } from '@/lib/approvals-v2/archive-copy';
+import { openPageQuestionCounts } from '@/lib/approvals-v2/mockup-anchors.mjs';
 import { mockupPages, mockupPayloadSchema } from '@/lib/approvals-v2/mockup';
 import { MockupPageBar } from './MockupPageBar';
-import { MockupStage } from './MockupStage';
+import { MockupStage, type MockupQuestionState } from './MockupStage';
 import { ReviewDialog } from './StaffReviewDialogs';
 import { MockupUploadButton } from './MockupUploadButton';
 import type { SaveStaffReview, StaffReviewData } from './StaffReviewTypes';
@@ -26,6 +27,7 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy, e
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pageId, setPageId] = useState('page');
   const [focusQuestion, setFocusQuestion] = useState<string | null>(null);
+  const [liveQuestions, setLiveQuestions] = useState<MockupQuestionState[] | null>(null);
   const [copied, setCopied] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -45,6 +47,11 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy, e
   const canWrite = data.canWrite && !request.archived_at;
   const liveLink = approvalLinkIsLive(data.link?.state);
   const questions = data.mockupQuestions ?? [];
+  const questionCounts = openPageQuestionCounts(pages, (liveQuestions ?? questions).map(question => ({
+    mockupPageId: question.mockupPageId,
+    addressed: 'addressed' in question ? question.addressed === true : !!('addressedAt' in question && question.addressedAt),
+    visibility: 'visibility' in question ? question.visibility : 'client',
+  })));
   const canReview = canWrite && !!version && version.id === latest?.id && !data.staffReviewUnavailable;
   const review = version?.id === latest?.id ? item?.staffReview
     : data.staffReviewHistory?.find(entry => entry.item_id === item?.id && entry.version_id === version?.id);
@@ -147,6 +154,7 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy, e
             {pages.length > 0 ? <MockupPageBar pages={pages} pageId={activePage?.id ?? pages[0].id} onSelect={setPageId}
               canManage={!!canWrite && !!item && !!latest && version?.id === latest.id}
               target={item && latest ? { requestId: request.id, itemId: item.id, expectedVersionId: latest.id } : undefined}
+              questionCounts={questionCounts}
               onSaved={async () => { setSelectedId(null); await refresh(); }} />
               : <h2 className="flex items-center gap-2 text-sm font-semibold"><PanelsTopLeft size={16} />Design</h2>}
             <div className="flex flex-wrap gap-2">
@@ -160,6 +168,7 @@ export function MockupReview({ data, refresh, saveReview, act, shareUrl, busy, e
               return focusQuestion && id === activePage.id ? `${base}&focus=${encodeURIComponent(focusQuestion)}` : base;
             }} title={activePage.title}
             onOpenPage={(nextPage, questionId) => { setFocusQuestion(questionId); setPageId(nextPage); }}
+            onQuestions={setLiveQuestions}
             className="h-[76dvh] min-h-[480px]" />
             : <p className="p-6 text-sm text-muted-foreground">No version is available.</p>}
         </section>

@@ -5,6 +5,7 @@ import { mockupRequest } from './mockup-routes';
 import { staffContext } from './staff';
 import { uuid } from './list';
 import { isMockupKey, mockupBucket, mockupPageHtml, mockupPageId, mockupPages, mockupPayloadSchema, validMockupFile, validMockupHtmlDownload } from './mockup';
+import { loadMockupPageTexts } from './mockup-pages';
 import { canWriteApproval } from './permissions';
 import { mockupViewerCsp, renderMockupViewer } from './mockup-viewer';
 
@@ -73,6 +74,10 @@ export function createMockupViewer(deps = { agencyActor, createAdminClient }) {
     const download = await storage.download(htmlKey);
     const html = !download.error && validMockupHtmlDownload(download.data)
       ? await download.data.text() : null;
+    const pageTexts = await loadMockupPageTexts(parsed.data, org, { id: page.id, html }, async key => {
+      const file = await storage.download(key);
+      return !file.error && validMockupHtmlDownload(file.data) ? file.data.text() : null;
+    });
     const pngPath = (mode: string, key?: string | null) => key && isMockupKey(key, org, 'png')
       ? `/approvals/${id}/mockup?version=${selectedVersionId}&asset=${mode}` : undefined;
     return new Response(renderMockupViewer({
@@ -81,6 +86,7 @@ export function createMockupViewer(deps = { agencyActor, createAdminClient }) {
         canWrite: !target.archived_at && canWriteApproval(ctx.members.find(member => member.organization_id === org)?.role),
         questionsUrl: `/api/approval-requests/${id}/questions`,
         pages: mockupPages(parsed.data).map(entry => ({ id: entry.id, title: entry.title })),
+        pageTexts,
         ...(focus ? { focus } : {}) },
       desktopPng: pngPath('desktop', desktopPngKey), mobilePng: pngPath('mobile', mobilePngKey),
     }), { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } });

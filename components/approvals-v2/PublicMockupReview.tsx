@@ -2,13 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
+import { openPageQuestionCounts } from '@/lib/approvals-v2/mockup-anchors.mjs';
 import { loadVisitedPages, nextMockupPageId, rememberVisitedPage } from '@/lib/approvals-v2/mockup-frame';
 import type { PublicMockupQuestion } from '@/lib/approvals-v2/mockup-questions';
+import { mockupReviewProgress } from '@/lib/approvals-v2/mockup-review-progress';
 
 export type { PublicMockupQuestion };
 import { MockupPageSwitcher } from './MockupPageSwitcher';
 import { MockupReviewTour } from './MockupReviewTour';
-import { MockupStage } from './MockupStage';
+import { MockupStage, type MockupQuestionState } from './MockupStage';
 import { browserLocalStorage, buildMockupReviewTourSteps, readTourSeen, shouldAutoStartMockupTour, writeTourSeen } from './mockup-review-tour';
 
 export interface PublicMockupView {
@@ -51,6 +53,7 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
   const [tourOpen, setTourOpen] = useState(false);
   const [previewReady, setPreviewReady] = useState(false);
   const [focusQuestion, setFocusQuestion] = useState<string | null>(null);
+  const [liveQuestions, setLiveQuestions] = useState<MockupQuestionState[] | null>(null);
   const tourDismissed = useRef(false);
   const tourSteps = useMemo(
     () => buildMockupReviewTourSteps({ pageCount: pages.length, questionCount: questions.length }),
@@ -108,6 +111,17 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
   };
   const pageTitle = pages.find(page => page.id === pageId)?.title ?? 'Design';
   const nextId = nextMockupPageId(pageIds, pageId);
+  const reviewQuestions = liveQuestions ?? questions;
+  const questionCounts = openPageQuestionCounts(pages, reviewQuestions.map(question => ({
+    mockupPageId: question.mockupPageId,
+    addressed: question.addressed === true,
+    visibility: 'visibility' in question && question.visibility === 'dismissed' ? 'dismissed' : 'client',
+  })));
+  const progress = mockupReviewProgress({
+    pageCount: pages.length,
+    visitedCount: visited.length,
+    questions: reviewQuestions,
+  });
 
   function choose(id: string) {
     if (id === pageId || !pageIds.includes(id)) return;
@@ -150,12 +164,29 @@ export function PublicMockupReview({ token, view, initialPageId, questions = vie
             How to review
           </button>
         </div>
-        <MockupPageSwitcher pages={pages} pageId={pageId} onSelect={choose} visited={visited} anchor="pages" />
+        <MockupPageSwitcher pages={pages} pageId={pageId} onSelect={choose} visited={visited} anchor="pages" questionCounts={questionCounts} />
       </header>
+      <div className="mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 sm:mb-3">
+        <div
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress.percent}
+          aria-label={progress.summary}
+          className="h-1.5 min-w-[8rem] flex-1 overflow-hidden rounded-full bg-black/[0.08]"
+        >
+          <div
+            className={`h-full rounded-full transition-[width,background-color] duration-300 ease-out ${progress.complete ? 'bg-emerald-600' : 'bg-[#104CFA]'}`}
+            style={{ width: `${progress.percent}%` }}
+          />
+        </div>
+        <p className={`min-w-0 text-xs sm:text-sm ${progress.complete ? 'font-medium text-emerald-700' : 'text-[#3F3F3A]'}`}>{progress.summary}</p>
+      </div>
       <div data-tour="annotate" className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_1px_1px_rgba(0,0,0,0.04),0_16px_40px_rgba(0,0,0,0.06)]">
         <MockupStage pageIds={pages.map(page => page.id)} pageId={pageId} src={viewer} title={pageTitle} className="h-full"
           onReady={() => setPreviewReady(true)}
-          onOpenPage={(nextPage, questionId) => { setFocusQuestion(questionId); choose(nextPage); }} />
+          onOpenPage={(nextPage, questionId) => { setFocusQuestion(questionId); choose(nextPage); }}
+          onQuestions={setLiveQuestions} />
       </div>
     </div>
     <div data-tour="decision" inert={tourOpen || undefined} className="fixed inset-x-0 bottom-0 border-t border-black/[0.08] bg-[#F6F6F3]/95 px-4 py-2.5 backdrop-blur sm:px-8 sm:py-3.5">

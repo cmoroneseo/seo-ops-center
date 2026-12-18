@@ -4,7 +4,7 @@ import { PUBLIC_REVIEW_HEADERS } from '@/lib/gbp-approvals/public-view';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { mockupCommentAnchor, mockupCommentRow } from './mockup-comment-anchors';
 import { isMockupKey, mockupBucket, mockupPageHtml, mockupPageId, mockupPages, mockupPayloadSchema, validMockupHtmlDownload } from './mockup';
-import { mockupPageComments, mockupVersionRef } from './mockup-pages';
+import { loadMockupPageTexts, mockupPageComments, mockupVersionRef } from './mockup-pages';
 import { uuid } from './list';
 import { mockupViewerCsp, renderMockupViewer } from './mockup-viewer';
 import { json, sqlStatus } from './staff';
@@ -56,8 +56,13 @@ export function createPublicMockupViewer(deps = { createAdminClient }) {
       if (!found) return fail(404, 'This review link is no longer available.');
       const page = mockupPageHtml(found.payload, pageId);
       if (!page || !isMockupKey(page.htmlKey, found.request.organization_id, 'html')) return fail(404, 'Page not found.');
-      const download = await found.admin.storage.from(mockupBucket).download(page.htmlKey);
+      const storage = found.admin.storage.from(mockupBucket);
+      const download = await storage.download(page.htmlKey);
       const html = !download.error && validMockupHtmlDownload(download.data) ? await download.data.text() : null;
+      const pageTexts = await loadMockupPageTexts(found.payload, found.request.organization_id, { id: page.id, html }, async key => {
+        const file = await storage.download(key);
+        return !file.error && validMockupHtmlDownload(file.data) ? file.data.text() : null;
+      });
       return new Response(renderMockupViewer({
         html, nonce,
         review: {
@@ -68,6 +73,7 @@ export function createPublicMockupViewer(deps = { createAdminClient }) {
           endpoint: `/api/public/approvals/${encodeURIComponent(token)}/mockup/comments`,
           questionsUrl: `/api/public/approvals/${encodeURIComponent(token)}/questions`,
           pages: mockupPages(found.payload).map(entry => ({ id: entry.id, title: entry.title })),
+          pageTexts,
           ...(focus ? { focus } : {}),
           locked: found.item.status === 'approved',
         },

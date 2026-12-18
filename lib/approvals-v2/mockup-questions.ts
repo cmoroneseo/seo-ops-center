@@ -13,6 +13,7 @@ export interface PublicMockupQuestion {
   prompt: string;
   mockupPageId: string | null;
   answer: { kind: 'answer' | 'remove'; body: string | null } | null;
+  addressed?: boolean;
 }
 
 export interface MockupQuestionReply {
@@ -102,6 +103,7 @@ export function clientQuestionsFromRpc(value: unknown): PublicMockupQuestion[] {
       prompt: item.prompt.trim(),
       mockupPageId: page,
       answer: kind ? { kind, body: kind === 'answer' && typeof item.answerBody === 'string' ? item.answerBody : null } : null,
+      addressed: item.addressed === true,
     }];
   });
 }

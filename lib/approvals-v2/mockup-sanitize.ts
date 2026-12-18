@@ -143,3 +143,8 @@ export function canonicalMockupText(body: string) {
     node => 'children' in node ? node.children : [],
     node => node.type === 'text' ? node.data : null).text;
 }
+
+/** Visible page text, matching the viewer index after sanitizing. */
+export function mockupHtmlText(source: string) {
+  return canonicalMockupText(sanitizeMockup(source).body);
+}

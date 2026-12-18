@@ -92,6 +92,7 @@ html:not(.client-light) .kind-question { background: #2057EC; color: #fff; }
 html:not(.client-light) .thread-card.question { border-inline-start-color: #2057EC; }
 .thread-card.hidden-question { opacity: 0.72; }
 .heading { justify-content: space-between; margin-bottom: 7px; }
+#thread-detail .heading button { font-size: 12px; padding: 4px 8px; }
 .filters select { min-width: 0; }
 #thread-list { display: grid; gap: 7px; padding: 10px; }
 .thread-card { width: 100%; text-align: left; display: grid; gap: 4px; padding: 9px; overflow-wrap: anywhere; }

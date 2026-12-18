@@ -183,7 +183,7 @@ test('several pages reserve together and the viewer opens the selected page', as
   fake.downloads.length = 0;
   const viewer = await createMockupViewer(fake.deps)(new Request(`${url}?page=page-2`), context);
   assert.equal(viewer.status, 200);
-  assert.deepEqual(fake.downloads, [uploads[1].objectKey]);
+  assert.deepEqual([...fake.downloads].sort(), [uploads[0].objectKey, uploads[1].objectKey].sort());
   const document = new JSDOM(await viewer.text()).window.document;
   assert.equal(document.querySelector('iframe')?.getAttribute('sandbox'), '');
 });

@@ -3,7 +3,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { planMockupFrames, retainFrameCache } from '@/lib/approvals-v2/mockup-frame';
 
-export function MockupStage({ pageIds, pageId, src, title, className = '', onReady, onOpenPage }: {
+export interface MockupQuestionState {
+  id: string;
+  mockupPageId: string | null;
+  addressed?: boolean;
+  visibility?: string;
+  answer?: { kind: 'answer' | 'remove'; body: string | null } | null;
+}
+
+export function MockupStage({ pageIds, pageId, src, title, className = '', onReady, onOpenPage, onQuestions }: {
   pageIds: readonly string[];
   pageId: string;
   src: (id: string) => string;
@@ -11,6 +19,7 @@ export function MockupStage({ pageIds, pageId, src, title, className = '', onRea
   className?: string;
   onReady?: () => void;
   onOpenPage?: (pageId: string, questionId: string | null) => void;
+  onQuestions?: (questions: MockupQuestionState[]) => void;
 }) {
   const plan = planMockupFrames(pageIds, pageId);
   const mountKey = plan.mount.join('\n');
@@ -26,16 +35,35 @@ export function MockupStage({ pageIds, pageId, src, title, className = '', onRea
     if (visibleReady) onReady?.();
   }, [onReady, visibleReady]);
   useEffect(() => {
-    if (!onOpenPage) return;
+    if (!onOpenPage && !onQuestions) return;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
-      const data = event.data as { source?: string; type?: string; pageId?: unknown; questionId?: unknown } | null;
-      if (!data || data.source !== 'seo-ops-mockup' || data.type !== 'open-question' || typeof data.pageId !== 'string') return;
-      onOpenPage(data.pageId, typeof data.questionId === 'string' ? data.questionId : null);
+      const data = event.data as {
+        source?: string; type?: string; pageId?: unknown; questionId?: unknown; questions?: unknown;
+      } | null;
+      if (!data || data.source !== 'seo-ops-mockup') return;
+      if (data.type === 'open-question' && typeof data.pageId === 'string') {
+        onOpenPage?.(data.pageId, typeof data.questionId === 'string' ? data.questionId : null);
+        return;
+      }
+      if (data.type === 'question-state' && Array.isArray(data.questions)) {
+        onQuestions?.(data.questions.flatMap(row => {
+          if (!row || typeof row !== 'object') return [];
+          const item = row as MockupQuestionState;
+          if (typeof item.id !== 'string') return [];
+          return [{
+            id: item.id,
+            mockupPageId: typeof item.mockupPageId === 'string' ? item.mockupPageId : null,
+            addressed: item.addressed === true,
+            visibility: item.visibility === 'dismissed' ? 'dismissed' : 'client',
+            answer: item.answer?.kind === 'answer' || item.answer?.kind === 'remove' ? item.answer : null,
+          }];
+        }));
+      }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [onOpenPage]);
+  }, [onOpenPage, onQuestions]);
   return <div className={`relative bg-white ${className}`} aria-busy={!visibleReady}>
     <p className="sr-only" role="status">{visibleReady ? '' : 'Loading the page'}</p>
     {!visibleReady && <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-black/[0.06]" aria-hidden>

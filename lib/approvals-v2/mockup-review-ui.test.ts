@@ -35,12 +35,20 @@ test('visited tabs show a quiet check and the last page has no Next page button'
   }));
   assert.match(tabs, /Overview/);
   assert.match(tabs, /visited/);
+  const badged = renderToStaticMarkup(createElement(MockupPageSwitcher, {
+    pages, pageId: 'page', onSelect: () => {},
+    questionCounts: { page: 0, 'page-2': 4, 'page-3': 1 },
+  }));
+  assert.match(badged, /aria-label="Details, 4 open questions"/);
+  assert.match(badged, /aria-label="Contact, 1 open question"/);
+  assert.doesNotMatch(badged, /Overview, 0 open/);
   assert.equal((tabs.match(/, visited/g) ?? []).length, 2);
   assert.match(tabs, /aria-selected="true"/);
 
   const first = renderToStaticMarkup(createElement(PublicMockupReview, { token: 'review-token', view: view() }));
   assert.match(first, /Next page/);
-  assert.doesNotMatch(first, /1 of 3|progress/i);
+  assert.match(first, /role="progressbar"/);
+  assert.match(first, /1 of 3 pages viewed/);
 
   const last = renderToStaticMarkup(createElement(PublicMockupReview, {
     token: 'review-token', view: view(), initialPageId: 'page-3',
@@ -80,6 +88,8 @@ test('client questions stay plain language and staff can see an answer beside a 
   assert.doesNotMatch(review, /Questions for you/);
   assert.doesNotMatch(review, /What are your business hours/);
   assert.match(review, /data-tour="annotate"/);
+  assert.match(review, /1 of 3 pages viewed · 0 of 1 questions answered/);
+  assert.match(review, /aria-label="Overview, 1 open question"/);
   assert.doesNotMatch(review, /\[HOURS\]|dismissed|secret snippet/);
 
   const staff = renderToStaticMarkup(createElement(MockupQuestions, {

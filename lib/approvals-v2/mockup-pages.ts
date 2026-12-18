@@ -1,4 +1,5 @@
-import { mockupPageHtml, mockupPageTitle, mockupPayloadSchema, type MockupPage, type MockupPayload } from './mockup';
+import { isMockupKey, mockupPageHtml, mockupPageTitle, mockupPages, mockupPayloadSchema, type MockupPage, type MockupPayload } from './mockup';
+import { mockupHtmlText } from './mockup-sanitize';
 
 export function explicitMockupPageTitle(value: string) {
   const trimmed = value.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -118,4 +119,24 @@ export function mockupVersionRef(id: string, versionNo: number, payload: unknown
   const parsed = mockupPayloadSchema.safeParse(payload);
   if (!parsed.success || !Number.isInteger(versionNo)) return null;
   return { id, versionNo, payload: parsed.data };
+}
+
+/** Indexed text for every page in a multi-page packet, used to place packet-wide questions. */
+export async function loadMockupPageTexts(
+  payload: Pick<MockupPayload, 'htmlKey' | 'pages'>,
+  org: string,
+  current: { id: string; html: string | null },
+  download: (key: string) => Promise<string | null>,
+) {
+  const pages = mockupPages(payload);
+  const texts: Record<string, string> = {};
+  if (current.html) texts[current.id] = mockupHtmlText(current.html);
+  if (pages.length < 2) return texts;
+  await Promise.all(pages.map(async page => {
+    if (page.id === current.id) return;
+    if (!isMockupKey(page.htmlKey, org, 'html')) return;
+    const html = await download(page.htmlKey);
+    if (html) texts[page.id] = mockupHtmlText(html);
+  }));
+  return texts;
 }
