@@ -256,3 +256,25 @@ test('a missing client domain is shown without crashing the inventory', async t 
     await act(async()=>{root.render(createElement(TrackedPages,{clientId:'no-domain'}));});
     assert.match(container.textContent??'',/Client domain needed/);
 });
+
+test('each tracked row shows its automatic checkpoint and explains the verdict independently of calendar totals', async t => {
+    const verdicts = [
+        { verdict: 'Win', checkpoint: 60, reason: 'Daily clicks doubled.' },
+        { verdict: 'Needs CTR fix', checkpoint: 14, reason: 'CTR 1% vs 5% expected at average position 5.0.' },
+        { verdict: 'Flat', checkpoint: 30, reason: 'Daily clicks stayed at 4.' },
+        { verdict: 'Too early', checkpoint: null, reason: 'Waiting for 14 days.' },
+    ];
+    const tracked = verdicts.map((_, i) => ({ ...heating, page_key: heating.page_key + i }));
+    const container = await renderPages(t, { tracked, canEdit: false, results: {
+        connected: true, byId: {}, verdicts: Object.fromEntries(tracked.map((page, i) => [page.page_key, verdicts[i]])),
+    } });
+    const calendar = container.querySelector<HTMLSelectElement>('select[aria-label="Calendar window"]')!;
+    await act(async () => {
+        calendar.value = '7';
+        calendar.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+    const rows = Array.from(container.querySelectorAll('tbody tr'));
+    assert.deepEqual(rows.map(row => row.querySelector('[title]')?.textContent),
+        ['Win · 60d', 'Needs CTR fix · 14d', 'Flat · 30d', 'Too early']);
+    for (const [i, row] of rows.entries()) assert.ok(row.querySelector('[title]')?.getAttribute('title')?.includes(verdicts[i].reason));
+});

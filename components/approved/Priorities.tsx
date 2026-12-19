@@ -1,5 +1,6 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { TrackedPagePriority } from '@/lib/search-reporting/tracked-pages-verdict';
 import { linkedWork, priorityTags } from '@/lib/dashboard/workflow';
 import { searchComparisonGap } from '@/lib/dashboard/sources';
 import { useRouter } from 'next/navigation';
@@ -26,6 +27,7 @@ const signals = [
     ['impressions', 'Impressions'],
     ['position', 'Average position'],
 ] as const;
+const filters = [...signals, ['tracked-pages', 'Tracked pages'] as const];
 const states = ['Suggested', 'Saved', 'Open tasks', 'Completed'];
 export function Priorities({
     clients,
@@ -58,7 +60,7 @@ export function Priorities({
     });
     const [chosenTab, tab] = useState<number>();
     const [client, filter] = useState(clientId ?? '');
-    const [type, kind] = useState<string>(signals.find(([key]) => key === signal)?.[0] ?? '');
+    const [type, kind] = useState<string>(filters.find(([key]) => key === signal)?.[0] ?? '');
     const [mine, onlyMine] = useState(false);
     const [focus, choose] = useState('');
     const [create, edit] = useState(false);
@@ -66,7 +68,22 @@ export function Priorities({
     const [error, report] = useState('');
     const detail = useRef<HTMLElement>(null);
     const all = [...added, ...tasks];
-    const rows = (model?.cards ?? [])
+    const [tracked, setTracked] = useState<{ org: string; items: TrackedPagePriority[] }>();
+    const loadPages = full && !!model && !!org;
+    useEffect(() => {
+        if (!loadPages) return;
+        const controller = new AbortController();
+        const query = new URLSearchParams({ team: org, ownerPilot: '1', trackedPriorities: '1' });
+        fetch('/api/agency-dashboard?' + query, { cache: 'no-store', signal: controller.signal })
+            .then(response => response.ok ? response.json() : [])
+            .then(items => {
+                if (!controller.signal.aborted && Array.isArray(items)) setTracked({ org, items });
+            })
+            .catch(() => { /* Search declines remain usable if the optional read fails. */ });
+        return () => controller.abort();
+    }, [loadPages, org]);
+
+    const declines = (model?.cards ?? [])
         .flatMap((card) =>
             signals.flatMap(([key, label]) => {
                 const metric = card.metrics[key];
@@ -96,6 +113,7 @@ export function Priorities({
                         tag,
                         label,
                         score,
+                        page: null,
                         card,
                         headline,
                         current: metric.value,
@@ -107,6 +125,20 @@ export function Priorities({
             }),
         )
         .sort((a, b) => b.score - a.score);
+    const cards = new Map(model?.cards.map(card => [card.clientId, card]));
+    const pages = (loadPages && tracked?.org === org ? tracked.items : []).flatMap(page => {
+        const card = cards.get(page?.clientId);
+        if (!card || !page.checkpoint || (page.verdict !== 'Needs CTR fix' && page.verdict !== 'Flat')) return [];
+        const tag = 'priority-page-' + page.pageKey;
+        const id = card.clientId + ':' + tag;
+        const task = linkedWork(all, card.clientId, tag);
+        const state = task ? (task.status === 'done' ? 3 : 2) : saved.includes(id) ? 1 : 0;
+        return [{
+            id, tag, card, page, task, state, key: 'tracked-pages', label: 'Tracked page',
+            headline: page.title + ' · ' + page.verdict + ' · ' + page.checkpoint + 'd',
+        }];
+    }).sort((a, b) => Number(a.page.verdict === 'Flat') - Number(b.page.verdict === 'Flat'));
+    const rows = [...declines, ...pages];
     const filtered = rows.filter((s) => (!client || s.card.clientId === client) && (!type || s.key === type));
     const status =
         chosenTab ?? (signal && type === signal && client === clientId ? filtered[0]?.state : 0) ?? 0;
@@ -146,9 +178,12 @@ export function Priorities({
             </button>
         );
     const base = '/workspace/' + encodeURIComponent(s?.card.clientId ?? '');
-    const title = 'Investigate ' + (s?.label.toLowerCase() ?? '') + ' decline for ' + s?.card.name;
-    const explanation = s
-        ? s.card.name +
+    const title = s?.page
+        ? (s.page.verdict === 'Needs CTR fix' ? 'Improve CTR for ' : 'Review performance of ') + s.page.title
+        : 'Investigate ' + (s?.label.toLowerCase() ?? '') + ' decline for ' + s?.card.name;
+    const explanation = s?.page
+        ? s.page.reason + ' https://' + s.page.pageKey
+        : s ? s.card.name +
           ' recorded ' +
           s.current.toLocaleString() +
           ' for ' +
@@ -222,7 +257,7 @@ export function Priorities({
                                     onChange={(e) => kind(e.target.value)}
                                 >
                                     <option value="">All signals</option>
-                                    {signals.map(([key, label]) => (
+                                    {filters.map(([key, label]) => (
                                         <option key={key} value={key}>
                                             {label}
                                         </option>
@@ -258,7 +293,7 @@ export function Priorities({
                                                         {r.card.name} <i>·</i> {r.label}
                                                     </small>
                                                     <b>{r.headline}</b>
-                                                    <small>{model?.currentLabel}</small>
+                                                    <small>{r.page?.reason ?? model?.currentLabel}</small>
                                                 </span>
                                                 <ChevronRight />
                                             </button>
@@ -268,9 +303,9 @@ export function Priorities({
                                         <summary>How priorities are ranked</summary>
                                         <p>
                                             Search Console declines are ordered by percentage change compared
-                                            with the previous period. Saved suggestions stay on this device.
-                                            Task links follow the client and metric while a decline is
-                                            present.
+                                            with the previous period. Tracked pages follow, with CTR fixes before
+                                            flat results at the latest 14, 30 or 60-day check. Saved suggestions stay on this device.
+                                            Task links follow the client and metric or tracked page.
                                         </p>
                                     </details>
                                 </article>
@@ -306,6 +341,24 @@ export function Priorities({
                                         <div className="decisionTitle">
                                             <h2>{s.headline}</h2>
                                         </div>
+                                        {s.page ? (
+                                            <>
+                                                <p>{s.page.reason}</p>
+                                                <p className="break-all">{s.page.pageKey}</p>
+                                                <div className="decisionStep">
+                                                    <h3>{s.task ? 'Linked task' : 'Recommended next step'}</h3>
+                                                    <b>{s.task?.title ?? title}</b>
+                                                    <p>{s.page.verdict === 'Needs CTR fix'
+                                                        ? 'Review the search result title and description for this page.'
+                                                        : 'Review visibility and ranking trends before choosing the next update.'}</p>
+                                                    <div>
+                                                        <a className="action" href={base + '?source=tracked-pages'}>
+                                                            Open tracked pages <ArrowUpRight />
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </>
+                                        ) : <>
                                         <p>{explanation}</p>
                                         <table aria-label="Supporting data">
                                             <thead>
@@ -360,6 +413,7 @@ export function Priorities({
                                                 </button>
                                             </div>
                                         </div>
+                                        </>}
                                     </div>
                                 </article>
                             </div>
@@ -401,7 +455,7 @@ export function Priorities({
                     defaultTitle={title}
                     defaultDescription={explanation}
                     defaultCategory="strategy"
-                    defaultTags={priorityTags(s.key, model?.buckets.length ?? 28)}
+                    defaultTags={s.page ? [s.tag] : priorityTags(s.key, model?.buckets.length ?? 28)}
                 />
             )}
         </>

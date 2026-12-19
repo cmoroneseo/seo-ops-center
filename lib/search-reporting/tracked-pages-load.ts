@@ -8,6 +8,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { ptToday } from '@/lib/sync/months';
 import { readGrainedFacts } from './fact-read';
 import type { SearchQuery, SearchReportingAdmin } from './load';
+import { checkpointWindow, trackedPageVerdict, type TrackedPageVerdict } from './tracked-pages-verdict';
 import { normalizeResultUrl } from './result-url';
 import {
     historySpan,
@@ -40,6 +41,7 @@ export interface TrackedPagesPayload {
         connected: boolean;
         byId: Record<string, never>;
         daily: Record<string, TrackedDailyRow[]>;
+        verdicts: Record<string, TrackedPageVerdict>;
     };
     canEdit: boolean;
 }
@@ -77,7 +79,7 @@ function dayText(value: unknown): string | null {
     return null;
 }
 
-async function readPages(build: () => SearchQuery): Promise<Record<string, unknown>[]> {
+export async function readPages(build: () => SearchQuery): Promise<Record<string, unknown>[]> {
     const pageSize = 1000;
     const rows: Record<string, unknown>[] = [];
     for (let from = 0; ; from += pageSize) {
@@ -89,8 +91,21 @@ async function readPages(build: () => SearchQuery): Promise<Record<string, unkno
     }
 }
 
-function trackingMode(value: unknown): TrackingMode {
-    return isTrackingMode(value) ? value : 'launch';
+export const TRACKED_COLUMNS = 'page_key,title,page_type,tracking_mode,event_date,launch_date';
+
+export function rowToTrackedPage(row: Record<string, unknown>): TrackedPageRecord[] {
+    const pageKey = text(row.page_key);
+    const title = text(row.title);
+    const pageType = text(row.page_type);
+    if (!pageKey || !title || !pageType) return [];
+    const mode = isTrackingMode(row.tracking_mode) ? row.tracking_mode : 'launch';
+    const launch = dayText(row.launch_date);
+    const event = dayText(row.event_date);
+    return [{
+        page_key: pageKey, title, page_type: pageType, tracking_mode: mode,
+        event_date: mode === 'optimization' ? event ?? launch : launch ?? event,
+        launch_date: launch,
+    }];
 }
 
 export async function loadClientDomainScope(
@@ -171,7 +186,7 @@ export async function loadTrackedPages(
     const scope = await loadClientDomainScope(admin, input.organizationId, input.clientId);
     const [trackedRows, publishedRows, viewRows] = await Promise.all([
         readPages(() => admin.from('client_tracked_pages')
-            .select('page_key,title,page_type,tracking_mode,event_date,launch_date')
+            .select(TRACKED_COLUMNS)
             .eq('client_id', input.clientId)
             .order('title', { ascending: true })),
         readPages(() => admin.from('deliverables')
@@ -186,22 +201,7 @@ export async function loadTrackedPages(
             .order('name', { ascending: true })),
     ]);
 
-    const tracked: TrackedPageRecord[] = trackedRows.flatMap(row => {
-        const pageKey = text(row.page_key);
-        const title = text(row.title);
-        const pageType = text(row.page_type);
-        if (!pageKey || !title || !pageType) return [];
-        return [{
-            page_key: pageKey,
-            title,
-            page_type: pageType,
-            tracking_mode: trackingMode(row.tracking_mode),
-            event_date: trackingMode(row.tracking_mode) === 'optimization'
-                ? (dayText(row.event_date) ?? dayText(row.launch_date))
-                : (dayText(row.launch_date) ?? dayText(row.event_date)),
-            launch_date: dayText(row.launch_date),
-        }];
-    });
+    const tracked = trackedRows.flatMap(rowToTrackedPage);
     const published = publishedRows.flatMap(row => {
         const id = text(row.id);
         const title = text(row.title);
@@ -222,7 +222,7 @@ export async function loadTrackedPages(
         return [{ name, page_keys: keys, page_type: text(row.page_type) }];
     });
 
-    const emptyResults = { connected: scope.connected, byId: {} as Record<string, never>, daily: {} as Record<string, TrackedDailyRow[]> };
+    const emptyResults: TrackedPagesPayload['results'] = { connected: scope.connected, byId: {}, daily: {}, verdicts: {} };
     if (!scope.connected || !scope.property || tracked.length === 0) {
         return {
             domain: scope.domain,
@@ -260,6 +260,26 @@ export async function loadTrackedPages(
         };
     }
 
+    const pages = tracked.filter(page => !scope.domain || pageKeyOnDomain(page.page_key, scope.domain));
+    const results = await readTrackedHistory(admin, dayRows, pages, today);
+    return {
+        domain: scope.domain,
+        domainNeeded: !scope.domain,
+        views,
+        tracked,
+        published,
+        results,
+        canEdit: input.role !== 'viewer',
+    };
+}
+
+/** Read one property's eligible days once for all of its tracked URLs. */
+export async function readTrackedHistory(
+    admin: SearchReportingAdmin,
+    dayRows: Record<string, unknown>[],
+    pages: TrackedPageRecord[],
+    today: string,
+): Promise<TrackedPagesPayload['results']> {
     const days = dayRows.flatMap(row => {
         const id = text(row.id);
         const date = dayText(row.data_date);
@@ -297,25 +317,26 @@ export async function loadTrackedPages(
         }];
     });
 
-    return {
-        domain: scope.domain,
-        domainNeeded: !scope.domain,
-        views,
-        tracked,
-        published,
-        results: {
-            connected: true,
-            byId: {},
-            daily: factRead.failedGrains.includes('page')
-                ? {}
-                : buildTrackedDaily({
-                    pageKeys: tracked.map(page => page.page_key).filter(key => !scope.domain || pageKeyOnDomain(key, scope.domain)),
-                    days,
-                    facts,
-                }),
-        },
-        canEdit: input.role !== 'viewer',
-    };
+    const verdicts: Record<string, TrackedPageVerdict> = {};
+    const daily = factRead.failedGrains.includes('page') ? {} : buildTrackedDaily({
+        pageKeys: pages.map(page => page.page_key), days, facts,
+    });
+    const peerDays = new Map(days.filter(day => !day.isIncomplete && !day.pageLimited).map(day => [day.id, day.date]));
+    const organic = facts.flatMap(fact => {
+        const date = peerDays.get(fact.dayId);
+        if (!date || (fact.surface && fact.surface !== 'organic')) return [];
+        const key = normalizeResultUrl(fact.page);
+        return key ? [{ ...fact, key, date }] : [];
+    });
+    for (const page of pages) {
+        const window = checkpointWindow(page.event_date, today);
+        const peers = window ? organic.filter(row => row.key !== page.page_key &&
+            row.date >= window.postStart && row.date <= window.postEnd) : [];
+        verdicts[page.page_key] = trackedPageVerdict({
+            mode: page.tracking_mode, eventDate: page.event_date, today, daily: daily[page.page_key] ?? [], peers,
+        });
+    }
+    return { connected: true, byId: {}, daily, verdicts };
 }
 
 export { normalizeClientDomain };

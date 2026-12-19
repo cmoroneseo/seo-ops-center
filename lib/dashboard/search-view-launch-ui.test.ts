@@ -141,3 +141,61 @@ test('a non-Luxurious client workspace still shows the tracked pages tab', async
     assert.match(container.textContent ?? '', /Tracked pages/);
     assert.equal([...container.querySelectorAll('button')].some(button => button.textContent === 'Tracked pages'), true);
 });
+
+const { Priorities } = require('../../components/approved/Priorities.tsx') as typeof import('../../components/approved/Priorities.tsx');
+import { exampleDashboard } from '../agency-dashboard/fixture';
+
+function prioritiesTree(full = true) {
+    const model = exampleDashboard();
+    const router = { push() {} } as unknown as AppRouterInstance;
+    return createElement(AppRouterContext.Provider, { value: router },
+        createElement(Priorities, {
+            full, model, org: organization.id, userId: 'user', tasks: [],
+            clients: model.cards.map(card => ({ ...client(), id: card.clientId, clientName: card.name })),
+        }));
+}
+
+test('Priorities shows actionable tracked pages with the right client link and keeps wins and sparse pages out', async t => {
+    const { container, root } = mount(t);
+    const calls: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+        calls.push(String(input));
+        return Response.json(['Needs CTR fix', 'Flat', 'Win', 'Too early'].map((verdict, i) => ({
+            clientId: 'quiet', pageKey: 'quietstudio.example/' + i, title: 'Tracked URL ' + i,
+            verdict, checkpoint: i ? 30 : 14, reason: i ? 'No clear lift after the edit.' : 'CTR below expected at position 4.',
+        })));
+    });
+    await act(async () => root.render(prioritiesTree(false)));
+    assert.equal(calls.length, 0);
+    await act(async () => root.render(prioritiesTree()));
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /team=org-1/);
+    const filter = container.querySelector<HTMLSelectElement>('[aria-label="Filter priorities by type"]')!;
+    await act(async () => {
+        filter.value = 'tracked-pages';
+        filter.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+    const items = Array.from(container.querySelectorAll<HTMLButtonElement>('.decisionScroll button'));
+    assert.equal(items.length, 2);
+    assert.match(items[0].textContent!, /Tracked URL 0/);
+    assert.match(items[0].textContent!, /Needs CTR fix · 14d/);
+    assert.match(items[1].textContent!, /Flat · 30d/);
+    assert.doesNotMatch(container.textContent!, /Tracked URL [23]/);
+    assert.match(container.textContent!, /CTR below expected at position 4/);
+    assert.equal(container.querySelector('.decisionStep a')?.getAttribute('href'), '/workspace/quiet?source=tracked-pages');
+    assert.ok(container.textContent?.includes('Create task'));
+    globalThis.matchMedia = (() => ({ matches: false })) as typeof matchMedia;
+    await act(async () => items[1].click());
+    assert.match(container.querySelector('.decisionDetail')!.textContent!, /No clear lift after the edit/);
+    await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent === 'Save for later')!.click());
+    assert.match(container.querySelector('.decisionScroll')!.textContent!, /Tracked URL 1/);
+    assert.doesNotMatch(container.querySelector('.decisionScroll')!.textContent!, /Tracked URL 0/);
+});
+
+test('tracked page failures leave the existing search priorities usable', async t => {
+    const { container, root } = mount(t);
+    t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
+    await act(async () => root.render(prioritiesTree()));
+    assert.match(container.textContent!, /Organic clicks fell/);
+    assert.ok(container.querySelector('table[aria-label="Supporting data"]'));
+});

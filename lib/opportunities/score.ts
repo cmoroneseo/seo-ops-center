@@ -255,13 +255,8 @@ function scoreFor(
     return Math.max(0, Math.min(100, PRIORITY[action] + demandPoints(input.impressions) + proximity + thin + overlap));
 }
 
-function buildCurve(
-    rows: OpportunityCurveRow[],
-    days: HistoryDay[],
-    missingDates: string[],
-    truncated: boolean,
-): Map<number, number> | null {
-    if (truncated || !evidenceIsComplete(days, missingDates, 'query')) return null;
+/** Callers supply eligible observations from one property and exclude incomplete evidence. */
+export function buildCtrCurve(rows: readonly OpportunityCurveRow[]): Map<number, number> | null {
     const dayIds = new Set<string>();
     const buckets = new Map<number, { clicks: number; impressions: number }>();
     for (const row of rows) {
@@ -347,7 +342,7 @@ function indexPageRollups(rows: PageCandidate[]): Map<string, PageCandidate> {
 export function scoreOpportunities(input: ScoreOpportunitiesInput): ScoredOpportunity[] {
     const queryReady = evidenceIsComplete(input.days, input.missingDates, 'query');
     const pageReady = input.expandedEvidenceAvailable && evidenceIsComplete(input.days, input.missingDates, 'page');
-    const curve = buildCurve(input.gscRows, input.days, input.missingDates, input.gscRowsTruncated);
+    const curve = queryReady && !input.gscRowsTruncated ? buildCtrCurve(input.gscRows) : null;
     const pageMetrics = pageReady ? indexPageRollups(filterPageCandidates(input.pageRollups)) : new Map<string, PageCandidate>();
     const drafts: Draft[] = [];
     const consumedQueries = new Set<string>();

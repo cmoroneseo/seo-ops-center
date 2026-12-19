@@ -1,6 +1,7 @@
 import { ownerPilotIdentity } from '@/lib/dashboard/owner-pilot';
 import { NextResponse } from 'next/server';
 import { agencyDashboardEnabled } from '@/lib/agency-dashboard/flags';
+import { loadTrackedPagePriorities } from '@/lib/search-reporting/tracked-pages-priorities';
 import { loadAgencyDashboard } from '@/lib/agency-dashboard/load';
 import { isDashboardRange } from '@/lib/agency-dashboard/range';
 import { teamMatchesSession } from '@/lib/agency-dashboard/request';
@@ -25,6 +26,14 @@ export async function GET(request: Request) {
     const pilot = url.searchParams.get('ownerPilot') === '1';
     if (pilot && !ownerPilotIdentity(process.env, session)) {
         return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
+    }
+    if (pilot && url.searchParams.get('trackedPriorities') === '1') {
+        try {
+            const items = await loadTrackedPagePriorities(session.organizationId, new Date());
+            return NextResponse.json(items, { headers: NO_STORE });
+        } catch {
+            return NextResponse.json({ error: 'Tracked pages unavailable.' }, { status: 503, headers: NO_STORE });
+        }
     }
     const result = pilot
         ? await loadAgencyDashboard(session.organizationId, range, url.searchParams.get('period') === 'previous', true)

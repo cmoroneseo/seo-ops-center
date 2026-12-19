@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import type { TrackedPageVerdict } from '@/lib/search-reporting/tracked-pages-verdict';
 import { normalizeResultUrl } from '@/lib/search-reporting/result-url';
 import {
     CALENDAR_WINDOWS,
@@ -28,12 +29,28 @@ type Inventory = {
     views:{name:string;page_keys:string[];page_type:string|null}[];
     tracked:Page[];
     published:Deliverable[];
-    results:{connected:boolean; byId:Record<string, unknown>; daily?:Record<string, TrackedDailyRow[]>};
+    results:{connected:boolean; byId:Record<string, unknown>; daily?:Record<string, TrackedDailyRow[]>; verdicts?:Record<string, TrackedPageVerdict>};
     canEdit:boolean;
 };
 const colors = ['var(--ops-link)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)'];
 const number = (value:number|null) => value == null ? '—' : value.toLocaleString();
 type Point = {x:string|number; [key:string]:string|number|null};
+
+const verdictStyles = {
+    'Win': 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+    'Needs CTR fix': 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+    'Flat': 'bg-slate-500/10 text-slate-700 dark:text-slate-300',
+    'Too early': 'bg-muted text-muted-foreground',
+};
+
+function VerdictPill({ result }: { result?: TrackedPageVerdict }) {
+    const { verdict, checkpoint, reason } = result ?? {
+        verdict: 'Too early', checkpoint: null, reason: 'Waiting for Search Console history.',
+    };
+    const label = verdict + (checkpoint ? ' · ' + checkpoint + 'd' : '');
+    return <span className={'inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium ' + verdictStyles[verdict]}
+        title={label + ' — ' + reason} aria-label={label + ' — ' + reason}>{label}</span>;
+}
 
 function Chart({points, lines, dayZero}: {points:Point[]; lines:string[]; dayZero?:boolean}) {
     if (!points.some(p => lines.some((_, i) => typeof p['y'+i] === 'number'))) return <p>Waiting for Search Console data.</p>;
@@ -240,7 +257,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
         {naming && <form onSubmit={e=>{e.preventDefault();void update({action:'save',name:viewName,keys:selected,type});}}>
             <label>Team view name <input value={viewName} maxLength={80} onChange={e=>setViewName(e.target.value)}/></label>
             <button className="action" disabled={!viewName.trim()||busy}>Save {selected.length ? 'selected pages' : 'page type filter'}</button></form>}
-        <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Select','Page','Type','Mode','Date','Clicks','Impressions','Trend',''].map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead>
+        <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Select','Page','Type','Mode','Date','Verdict','Clicks','Impressions','Trend',''].map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead>
             <tbody>{filtered.slice(visibleOffset,visibleOffset+20).map(r=><tr key={r.page_key} className="border-t"><td className="p-2 text-center align-middle"><input type="checkbox" className="mx-auto block h-4 w-4 shrink-0 rounded-sm border p-0 accent-[var(--brand)]" aria-label={'Compare '+r.title}
                 checked={selected.includes(r.page_key)} disabled={selected.length>=4 && !selected.includes(r.page_key)}
                 onChange={e=>select(e.target.checked?[...selected,r.page_key]:selected.filter(key=>key!==r.page_key))}/></td>
@@ -253,6 +270,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
                     onChange={e=>void update({action:'edit',key:r.page_key,trackingMode:e.target.value,eventDate:r.eventDate})}>
                     <option value="launch">Launch</option><option value="optimization">Before vs after</option></select> : (r.mode==='optimization'?'Before vs after':'Launch')}</td>
                 <td className="p-2 align-middle">{editing===r.page_key ? <span className="inline-flex flex-wrap items-center gap-1"><input ref={dateInput} type="date" aria-label={'Launch date for '+r.title} className="h-8 w-auto px-2" defaultValue={r.eventDate??''}/><button type="button" className="action" disabled={busy} onClick={()=>{const launchDate=dateInput.current?.value??''; if(/^\d{4}-\d{2}-\d{2}$/.test(launchDate)) void update({action:'set_date',key:r.page_key,launchDate});}}>Save</button><button type="button" className="action" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button>{r.customDate && <button type="button" className="action" disabled={busy} onClick={()=>void update({action:'set_date',key:r.page_key,launchDate:null})}>Clear</button>}</span> : data.canEdit ? <button type="button" className="text-left" onClick={()=>setEditing(r.page_key)}>{r.eventDate??'Set date'}</button> : (r.eventDate??'Launch date needed')}</td>
+                <td className="p-2"><VerdictPill result={data.results.verdicts?.[r.page_key]}/></td>
                 <td>{number(r.clicks)}</td><td>{number(r.impressions)}</td><td>{(() => {
                     if (r.clicks == null) return '—';
                     const priorStart = new Date(Date.parse(today+'T12:00:00Z') - (2*windowDays-1)*86400000).toISOString().slice(0,10);
