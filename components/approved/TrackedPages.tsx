@@ -1,26 +1,57 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { normalizeResultUrl } from '@/lib/search-reporting/result-url';
-import type { UrlResultsPayload } from '@/lib/search-reporting/url-results-load';
+import {
+    CALENDAR_WINDOWS,
+    MEASUREMENT_WINDOWS,
+    PAGE_TYPES,
+    beforeAfterWindows,
+    comparisonOffsets,
+    coverageLabel,
+    eachDate,
+    launchWindow,
+    metricLift,
+    pageKeyOnDomain,
+    positionChange,
+    windowTotals,
+    type TrackedDailyRow,
+    type TrackingMode,
+} from '@/lib/search-reporting/tracked-pages';
 
-type Page = { page_key:string; title:string; page_type:string };
-type Deliverable = { id:string; title:string; published_url:string; delivered_on:string|null };
-type Inventory = { views:{name:string;page_keys:string[];page_type:string|null}[]; tracked:Page[]; published:Deliverable[]; results:UrlResultsPayload; canEdit:boolean };
+type Page = { page_key:string; title:string; page_type:string; tracking_mode?:TrackingMode; event_date?:string|null };
+type Deliverable = { id:string; title:string; published_url:string; delivered_on:string|null; subtype?:string|null };
+type Inventory = {
+    domain:string|null;
+    domainNeeded?:boolean;
+    views:{name:string;page_keys:string[];page_type:string|null}[];
+    tracked:Page[];
+    published:Deliverable[];
+    results:{connected:boolean; byId:Record<string, unknown>; daily?:Record<string, TrackedDailyRow[]>};
+    canEdit:boolean;
+};
 const colors = ['var(--ops-link)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)'];
-const dayMs = 86400000;
-const iso = (time:number) => new Date(time).toISOString().slice(0,10);
 const number = (value:number|null) => value == null ? '—' : value.toLocaleString();
 type Point = {x:string|number; [key:string]:string|number|null};
 
-function Chart({points, lines}: {points:Point[]; lines:string[]}) {
+function Chart({points, lines, dayZero}: {points:Point[]; lines:string[]; dayZero?:boolean}) {
     if (!points.some(p => lines.some((_, i) => typeof p['y'+i] === 'number'))) return <p>Waiting for Search Console data.</p>;
     return <div className="h-52 w-full min-w-0"><ResponsiveContainer width="100%" height="100%">
         <LineChart data={points}><CartesianGrid vertical={false} stroke="var(--border)" />
             <XAxis dataKey="x" minTickGap={36}/><YAxis allowDecimals={false} width={38}/><Tooltip contentStyle={{background:'var(--card)',color:'var(--foreground)'}}/>
+            {dayZero && <ReferenceLine x={0} stroke="var(--foreground)" strokeDasharray="4 4" label="Day 0"/>}
             {lines.map((name,i) => <Line key={i} name={name} dataKey={'y'+i} stroke={colors[i]} strokeWidth={2} dot={false} isAnimationActive={false}/>)}
         </LineChart></ResponsiveContainer></div>;
+}
+
+function dailyMap(rows:TrackedDailyRow[]|undefined, mode:TrackingMode, eventDate:string|null) {
+    const daily = new Map<string, TrackedDailyRow>();
+    for (const row of rows ?? []) {
+        if (mode === 'launch' && eventDate && row.date < eventDate) continue;
+        daily.set(row.date, row);
+    }
+    return daily;
 }
 
 export function TrackedPages({clientId}:{clientId:string}) {
@@ -41,6 +72,12 @@ export function TrackedPages({clientId}:{clientId:string}) {
     const [viewName,setViewName] = useState('');
     const [naming,setNaming] = useState(false);
     const [sort,setSort] = useState('Clicks');
+    const [manualUrl,setManualUrl] = useState('');
+    const [manualTitle,setManualTitle] = useState('');
+    const [manualType,setManualType] = useState('Other');
+    const [manualMode,setManualMode] = useState<TrackingMode>('optimization');
+    const [manualDate,setManualDate] = useState('');
+    const [drafts,setDrafts] = useState<Record<string,{mode:TrackingMode;date:string}>>({});
     useEffect(() => {
         const controller = new AbortController();
         setError('');
@@ -52,13 +89,14 @@ export function TrackedPages({clientId}:{clientId:string}) {
         }).catch(()=>{if (!controller.signal.aborted) setError('Could not load tracked pages.');});
         return () => controller.abort();
     },[attempt,url]);
-    async function update(body:{action:'add';id:string}|{action:'remove';key:string}|{action:'save';name:string;keys:string[];type:string}) {
+    async function update(body:Record<string, unknown>) {
         setBusy(true);
         try {
             const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error'});
             if (response.status === 409) {setError('A saved view already has that name.');return;}
+            if (response.status === 422) {setError(data?.domainNeeded ? 'Client domain needed' : 'Could not update tracking.');return;}
             if (!response.ok) throw Error();
-            if (body.action === 'save') {setView(body.name.trim());setNaming(false);setViewName('');}
+            if (body.action === 'save') {setView(String(body.name).trim());setNaming(false);setViewName('');}
             if (body.action === 'remove') select(old=>old.filter(key=>key!==body.key));
             retry(n=>n+1);
         } catch {setError('Could not update tracking.');}
@@ -66,46 +104,83 @@ export function TrackedPages({clientId}:{clientId:string}) {
     }
     if (error) return <article role="alert">{error} <button onClick={()=>retry(n=>n+1)}>Try again</button></article>;
     if (!data) return <article role="status">Loading tracked pages…</article>;
-    const today = Date.parse(iso(Date.now()));
-    const days = (length:number,start:number) => Array.from({length},(_,i)=>iso(start+i*dayMs));
-    const period = days(windowDays,today-(windowDays-1)*dayMs);
+    const today = new Date().toISOString().slice(0,10);
+    const period = eachDate(
+        new Date(Date.parse(today+'T12:00:00Z') - (windowDays-1)*86400000).toISOString().slice(0,10),
+        today,
+    );
     const rows = data.tracked.map(page=>{
         const record = data.published.find(d=>normalizeResultUrl(d.published_url)===page.page_key && d.delivered_on);
-        const goLive = record?.delivered_on?.slice(0,10) ?? data.results.pages?.filter(p=>normalizeResultUrl(p.url)===page.page_key)
-            .map(p=>p.goLive).sort()[0];
-        const daily = new Map((data.results.daily?.[page.page_key] ?? []).filter(d=>goLive && d.date>=goLive).map(d=>[d.date,d]));
-        function totals(dates:string[]) {
-            const available = dates.flatMap(date=>daily.get(date) ?? []);
-            return {clicks:available.length ? available.reduce((s,d)=>s+d.clicks,0) : null,
-                impressions:available.length ? available.reduce((s,d)=>s+d.impressions,0) : null,
-                position:available.reduce((s,d)=>s+d.impressions*d.position,0)/(available.reduce((s,d)=>s+d.impressions,0)||NaN)};
-        }
-        return {...page,goLive,daily,totals,...totals(period)};
+        const mode:TrackingMode = page.tracking_mode === 'optimization' ? 'optimization' : 'launch';
+        const eventDate = page.event_date?.slice(0,10) ?? record?.delivered_on?.slice(0,10) ?? null;
+        const daily = dailyMap(data.results.daily?.[page.page_key], mode, eventDate);
+        const totals = windowTotals(daily, period);
+        return {...page, mode, eventDate, daily, totals: (dates:string[]) => windowTotals(daily, dates), ...totals};
     });
     const saved = data.views.find(v=>v.name===view);
     const filtered = rows.filter(r=>(!saved?.page_keys.length || saved.page_keys.includes(r.page_key)) && (type==='All pages'||r.page_type===type) &&
         (r.title+' '+r.page_key).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='Page' ? a.title.localeCompare(b.title) :
-            sort==='Published' ? (b.goLive??'').localeCompare(a.goLive??'') :
+            sort==='Published' ? (b.eventDate??'').localeCompare(a.eventDate??'') :
             (b[sort==='Clicks'?'clicks':'impressions']??-1)-(a[sort==='Clicks'?'clicks':'impressions']??-1));
     const chosen = rows.filter(r=>selected.includes(r.page_key));
-    const candidates = data.published.filter(p=>normalizeResultUrl(p.published_url)?.startsWith('luxurioushvacinc.com/') &&
-        !rows.some(r=>r.page_key===normalizeResultUrl(p.published_url)));
+    const candidates = data.published.filter(p=>{
+        const key = normalizeResultUrl(p.published_url);
+        return !!key && (!data.domain || pageKeyOnDomain(key, data.domain)) &&
+            !rows.some(r=>r.page_key===key);
+    });
+    const comparingBeforeAfter = chosen.some(r=>r.mode==='optimization');
     if (compare) {
+        if (comparingBeforeAfter) {
+            const points = comparisonOffsets(launchDays).map(offsetDay=>{
+                const point:Point={x:offsetDay};
+                chosen.forEach((r,j)=>{
+                    if (!r.eventDate) { point['y'+j]=null; return; }
+                    const date = new Date(Date.parse(r.eventDate+'T12:00:00Z') + offsetDay*86400000).toISOString().slice(0,10);
+                    point['y'+j]=r.daily.get(date)?.clicks ?? null;
+                });
+                return point;
+            });
+            return <article className="space-y-5"><button className="action" onClick={()=>setCompare(false)}>← Tracked pages</button>
+                <h2>Before vs after</h2><label>Measurement window <select value={launchDays} onChange={e=>setLaunchDays(+e.target.value)}>
+                    {MEASUREMENT_WINDOWS.map(n=><option key={n} value={n}>{n} days</option>)}</select></label>
+                <div className="grid gap-3 sm:grid-cols-2">{chosen.map((r,i)=>{
+                    const windows = r.eventDate ? beforeAfterWindows(r.eventDate, launchDays) : null;
+                    const pre = windows ? r.totals(eachDate(windows.preStart, windows.preEnd)) : windowTotals(r.daily, []);
+                    const post = windows ? r.totals(eachDate(windows.postStart, windows.postEnd)) : windowTotals(r.daily, []);
+                    const clicks = metricLift(pre.clicks, post.clicks);
+                    const impressions = metricLift(pre.impressions, post.impressions);
+                    const position = positionChange(pre.position, post.position);
+                    return <section key={r.page_key} className="rounded-xl border bg-card p-4"><small>{r.page_type} · {r.mode}</small>
+                        <h3 style={{color:colors[i]}}>{r.title}</h3><a className="break-all" href={'https://'+r.page_key}>{r.page_key}</a>
+                        <p>{r.eventDate ? 'Edited '+r.eventDate : 'Add the shipped or edit date.'}</p>
+                        <p>Pre-edit {coverageLabel(pre.presentDays, pre.expectedDays)} · Post-edit {coverageLabel(post.presentDays, post.expectedDays)}</p>
+                        <dl className="mt-3 grid grid-cols-3 gap-2">
+                            <div><dt>Clicks</dt><dd className="text-xl font-semibold">{number(pre.clicks)} → {number(post.clicks)}</dd><small>{clicks.label}</small></div>
+                            <div><dt>Impressions</dt><dd className="text-xl font-semibold">{number(pre.impressions)} → {number(post.impressions)}</dd><small>{impressions.label}</small></div>
+                            <div><dt>Avg. position</dt><dd className="text-xl font-semibold">{pre.position==null?'—':pre.position.toFixed(1)} → {post.position==null?'—':post.position.toFixed(1)}</dd><small>{position.label}</small></div>
+                        </dl></section>;
+                })}</div><h3>Organic clicks by day from the edit date</h3><Chart points={points} lines={chosen.map(r=>r.title)} dayZero/>
+                <small>Google Search Console · Day 0 is the edit date and belongs to the post-edit window. Gaps indicate unavailable data.</small></article>;
+        }
         const points = Array.from({length:launchDays},(_,i)=>{
             const point:Point={x:i+1};
-            chosen.forEach((r,j)=>{point['y'+j]=r.goLive ? r.daily.get(iso(Date.parse(r.goLive)+i*dayMs))?.clicks ?? null : null;});
+            chosen.forEach((r,j)=>{
+                point['y'+j]=r.eventDate ? r.daily.get(new Date(Date.parse(r.eventDate+'T12:00:00Z')+i*86400000).toISOString().slice(0,10))?.clicks ?? null : null;
+            });
             return point;
         });
         return <article className="space-y-5"><button className="action" onClick={()=>setCompare(false)}>← Tracked pages</button>
             <h2>Compare pages from launch</h2><label>Measurement window <select value={launchDays} onChange={e=>setLaunchDays(+e.target.value)}>
-                {[30,60,90].map(n=><option key={n} value={n}>First {n} days</option>)}</select></label>
+                {MEASUREMENT_WINDOWS.map(n=><option key={n} value={n}>First {n} days</option>)}</select></label>
             <div className="grid gap-3 sm:grid-cols-2">{chosen.map((r,i)=>{
-                const totals=r.totals(r.goLive ? days(launchDays,Date.parse(r.goLive)) : []);
+                const window = r.eventDate ? launchWindow(r.eventDate, launchDays) : null;
+                const totals=window ? r.totals(eachDate(window.start, window.end)) : windowTotals(r.daily, []);
                 return <section key={r.page_key} className="rounded-xl border bg-card p-4"><small>{r.page_type}</small>
                     <h3 style={{color:colors[i]}}>{r.title}</h3><a className="break-all" href={'https://'+r.page_key}>{r.page_key}</a>
-                    <p>{r.goLive ? 'Published '+r.goLive : 'Add the launch date to the published deliverable.'}</p>
+                    <p>{r.eventDate ? 'Published '+r.eventDate : 'Add the launch date to the published deliverable.'}</p>
+                    {!totals.complete && totals.expectedDays > 0 && <p>{coverageLabel(totals.presentDays, totals.expectedDays)}</p>}
                     <dl className="mt-3 grid grid-cols-3 gap-2">{[['Clicks',number(totals.clicks)],['Impressions',number(totals.impressions)],
-                        ['Avg. position',Number.isFinite(totals.position)?totals.position.toFixed(1):'—']].map(([label,value])=>
+                        ['Avg. position',totals.position!=null?totals.position.toFixed(1):'—']].map(([label,value])=>
                         <div key={label}><dt>{label}</dt><dd className="text-xl font-semibold">{value}</dd></div>)}</dl></section>;
             })}</div><h3>Organic clicks by day since launch</h3><Chart points={points} lines={chosen.map(r=>r.title)}/>
             <small>Google Search Console · Gaps indicate unavailable data.</small></article>;
@@ -113,13 +188,36 @@ export function TrackedPages({clientId}:{clientId:string}) {
     const visibleOffset=Math.min(offset,Math.max(0,Math.floor((filtered.length-1)/20)*20));
     return <article className="space-y-4"><header className="flex flex-wrap items-center justify-between gap-2"><h2>Tracked pages</h2>
         {data.canEdit && <button className="action primary" onClick={()=>setPicker(!picker)} aria-expanded={picker}>Track pages</button>}</header>
-        {picker && <section className="rounded-lg border p-3"><h3>Published deliverables</h3>
-            {candidates.length ? candidates.map(p=><p key={p.id}><button disabled={busy} className="action" onClick={()=>update({action:'add',id:p.id})}>Track {p.title}</button></p>)
-            : <p>No additional published URLs available.</p>}</section>}
+        {data.domainNeeded && <p role="status">Client domain needed</p>}
+        {picker && <section className="rounded-lg border p-3 space-y-4"><h3>Published deliverables</h3>
+            {candidates.length ? candidates.map(p=>{
+                const draft = drafts[p.id] ?? {mode:'launch' as TrackingMode, date:p.delivered_on?.slice(0,10) ?? ''};
+                return <form key={p.id} className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();
+                    void update({action:'add',id:p.id,trackingMode:draft.mode,eventDate:draft.date||undefined});
+                }}>
+                    <span>{p.title}</span>
+                    <label>Mode <select value={draft.mode} onChange={e=>setDrafts(old=>({...old,[p.id]:{...draft,mode:e.target.value as TrackingMode}}))}>
+                        <option value="launch">Launch</option><option value="optimization">Before vs after</option></select></label>
+                    <label>Shipped / edit date <input type="date" value={draft.date} onChange={e=>setDrafts(old=>({...old,[p.id]:{...draft,date:e.target.value}}))}/></label>
+                    <button disabled={busy || data.domainNeeded} className="action">Track {p.title}</button>
+                </form>;
+            }) : <p>No additional published URLs available.</p>}
+            <h3>Existing live URL</h3>
+            <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();
+                void update({action:'add-url',url:manualUrl,title:manualTitle,pageType:manualType,trackingMode:manualMode,eventDate:manualDate});
+            }}>
+                <label>URL <input value={manualUrl} onChange={e=>setManualUrl(e.target.value)} placeholder="https://www.example.com/page"/></label>
+                <label>Title <input value={manualTitle} onChange={e=>setManualTitle(e.target.value)}/></label>
+                <label>Page type <select value={manualType} onChange={e=>setManualType(e.target.value)}>{PAGE_TYPES.map(item=><option key={item}>{item}</option>)}</select></label>
+                <label>Mode <select value={manualMode} onChange={e=>setManualMode(e.target.value as TrackingMode)}>
+                    <option value="optimization">Before vs after</option><option value="launch">Launch</option></select></label>
+                <label>Shipped / edit date <input type="date" value={manualDate} onChange={e=>setManualDate(e.target.value)}/></label>
+                <button disabled={busy || data.domainNeeded} className="action">Track URL</button>
+            </form></section>}
         <div className="flex flex-wrap gap-2">{['All pages',...new Set(rows.map(r=>r.page_type))].map(t=>
             <button className="action" key={t} aria-pressed={t===type} onClick={()=>{setType(t);setOffset(0);}}>{t} · {t==='All pages'?rows.length:rows.filter(r=>r.page_type===t).length}</button>)}</div>
         <div className="flex justify-between"><h3>Organic clicks</h3><select aria-label="Calendar window" value={windowDays} onChange={e=>setWindowDays(+e.target.value)}>
-            {[7,28,90].map(n=><option key={n} value={n}>Last {n} days</option>)}</select></div>
+            {CALENDAR_WINDOWS.map(n=><option key={n} value={n}>Last {n} days</option>)}</select></div>
         {data.results.connected ? <Chart lines={['Organic clicks']} points={period.map(date=>{
             const available=filtered.flatMap(r=>r.daily.get(date)??[]);
             return {x:date.slice(5),y0:available.length?available.reduce((s,d)=>s+d.clicks,0):null};
@@ -134,21 +232,30 @@ export function TrackedPages({clientId}:{clientId:string}) {
         {naming && <form onSubmit={e=>{e.preventDefault();void update({action:'save',name:viewName,keys:selected,type});}}>
             <label>Team view name <input value={viewName} maxLength={80} onChange={e=>setViewName(e.target.value)}/></label>
             <button className="action" disabled={!viewName.trim()||busy}>Save {selected.length ? 'selected pages' : 'page type filter'}</button></form>}
-        <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Select','Page','Type','Published','Clicks','Impressions','Trend',''].map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead>
+        <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Select','Page','Type','Mode','Date','Clicks','Impressions','Trend',''].map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead>
             <tbody>{filtered.slice(visibleOffset,visibleOffset+20).map(r=><tr key={r.page_key} className="border-t"><td><input type="checkbox" aria-label={'Compare '+r.title}
                 checked={selected.includes(r.page_key)} disabled={selected.length>=4 && !selected.includes(r.page_key)}
                 onChange={e=>select(e.target.checked?[...selected,r.page_key]:selected.filter(key=>key!==r.page_key))}/></td>
                 <td className="p-2"><strong>{r.title}</strong><br/><a href={'https://'+r.page_key}>/{r.page_key.split('/').slice(1).join('/')}</a></td>
-                <td>{r.page_type}</td><td>{r.goLive??'Launch date needed'}</td><td>{number(r.clicks)}</td><td>{number(r.impressions)}</td><td>{(() => {
+                <td>{r.page_type}</td>
+                <td>{data.canEdit ? <select aria-label={'Tracking mode for '+r.title} value={r.mode} disabled={busy}
+                    onChange={e=>void update({action:'edit',key:r.page_key,trackingMode:e.target.value,eventDate:r.eventDate})}>
+                    <option value="launch">Launch</option><option value="optimization">Before vs after</option></select> : (r.mode==='optimization'?'Before vs after':'Launch')}</td>
+                <td>{data.canEdit ? <input aria-label={'Event date for '+r.title} type="date" value={r.eventDate??''} disabled={busy}
+                    onChange={e=>void update({action:'edit',key:r.page_key,trackingMode:r.mode,eventDate:e.target.value||null})}/> : (r.eventDate??'Launch date needed')}</td>
+                <td>{number(r.clicks)}</td><td>{number(r.impressions)}</td><td>{(() => {
                     if (r.clicks == null) return '—';
-                    const prior=r.totals(days(windowDays,today-(2*windowDays-1)*dayMs)).clicks;
+                    const priorStart = new Date(Date.parse(today+'T12:00:00Z') - (2*windowDays-1)*86400000).toISOString().slice(0,10);
+                    const priorEnd = new Date(Date.parse(today+'T12:00:00Z') - windowDays*86400000).toISOString().slice(0,10);
+                    const prior=r.totals(eachDate(priorStart, priorEnd)).clicks;
                     if (!prior) return '—';
                     const delta=Math.round(100*(r.clicks-prior)/prior);
                     return (delta>0?'+':'')+delta+'%';
                 })()}</td>
                 <td>{data.canEdit && <button disabled={busy} aria-label={'Stop tracking '+r.title} onClick={()=>update({action:'remove',key:r.page_key})}>Untrack</button>}</td></tr>)}</tbody></table></div>
         {!filtered.length && <p>No matching tracked pages.</p>}
-        <footer className="flex flex-wrap items-center gap-3"><button className="action primary" disabled={chosen.length<2} onClick={()=>setCompare(true)}>Compare pages ({chosen.length})</button>
+        <footer className="flex flex-wrap items-center gap-3"><button className="action primary" disabled={chosen.length<1 || (chosen.length<2 && !comparingBeforeAfter)} onClick={()=>setCompare(true)}>
+            {comparingBeforeAfter ? `Before vs after (${chosen.length})` : `Compare pages (${chosen.length})`}</button>
             {!!selected.length && <button onClick={()=>select([])}>Clear</button>}
             {filtered.length>20 && <><button disabled={!visibleOffset} onClick={()=>setOffset(visibleOffset-20)}>Previous</button>
                 <span>{visibleOffset+1}–{Math.min(visibleOffset+20,filtered.length)} of {filtered.length}</span>
