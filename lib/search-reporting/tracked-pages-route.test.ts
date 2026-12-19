@@ -1,90 +1,252 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTrackedPagesHandler, type TrackedPagesAdmin, type TrackedPagesQuery } from './tracked-pages-route';
+import test from 'node:test';
+
+import type { SearchQuery } from './load';
+import { createTrackedPagesHandler, type TrackedPagesDb } from './tracked-pages-route';
+import { loadTrackedPages } from './tracked-pages-load';
 
 const org = '11111111-1111-4111-8111-111111111111';
 const client = '44444444-4444-4444-8444-444444444444';
-const pageKey = 'example-hvac.test/services/heating';
 
-type Row = Record<string, unknown>;
-
-function handler(options: { role?: string; tracked?: Row[] } = {}) {
-    const tracked = options.tracked ?? [{ page_key: pageKey, title: 'Heating', page_type: 'Service page', launch_date: null }];
-    const updates: Row[] = [];
-    const db: TrackedPagesAdmin = {
-        from(table: string) {
-            const filters: Record<string, unknown> = {};
-            let pending: Row | null = null;
-            const api = {
-                select() { return api; },
-                eq(column: string, value: unknown) { filters[column] = value; return api; },
-                order() { return api; },
-                not() { return api; },
-                insert() { return Promise.resolve({ data: null, error: null }); },
-                upsert() { return Promise.resolve({ data: null, error: null }); },
-                update(values: unknown) { pending = values as Row; return api; },
-                delete() { return api; },
-                async maybeSingle() {
-                    if (table === 'clients') return { data: { domain: 'https://www.luxurioushvacinc.com/' }, error: null };
-                    if (table === 'client_tracked_pages' && pending) {
-                        const row = tracked.find(item => item.page_key === filters.page_key && filters.client_id === client);
-                        if (!row) return { data: null, error: null };
-                        Object.assign(row, pending);
-                        updates.push({ ...pending, page_key: filters.page_key });
-                        return { data: { page_key: row.page_key }, error: null };
-                    }
-                    return { data: null, error: null };
-                },
-                then(resolve: (value: { data: unknown; error: null }) => unknown) {
-                    const data = table === 'client_tracked_pages' ? tracked
-                        : table === 'deliverables' ? []
-                        : table === 'client_tracked_page_views' ? []
-                        : [];
-                    return Promise.resolve({ data, error: null }).then(resolve);
-                },
-            };
-            return api as unknown as TrackedPagesQuery;
-        },
+function queryResult(data: unknown, error: { message?: string; code?: string } | null = null) {
+    const api: SearchQuery & PromiseLike<{ error: { message?: string; code?: string } | null }> = {
+        eq() { return api; },
+        gte() { return api; },
+        lte() { return api; },
+        in() { return api; },
+        order() { return api; },
+        async range() { return { data: Array.isArray(data) ? data : [], error }; },
+        async maybeSingle() { return { data, error }; },
+        then(resolve, reject) { return Promise.resolve({ error }).then(resolve, reject); },
     };
-    const api = createTrackedPagesHandler({
-        authorize: async () => ({ ok: true, organizationId: org, clientId: client, role: options.role ?? 'member' }),
-        db: () => db,
-        loadResults: async () => ({ connected: true, byId: {}, pages: [] }),
-        now: () => new Date('2026-12-19T18:00:00.000Z'),
-    });
-    return { api, tracked, updates };
+    return api;
 }
 
-function post(body: unknown) {
+function adminFor(options: {
+    domain?: string | null;
+    siteUrl?: string | null;
+    tracked?: Record<string, unknown>[];
+    published?: Record<string, unknown>[];
+    days?: Record<string, unknown>[];
+    facts?: Record<string, unknown>[];
+    deliverable?: Record<string, unknown> | null;
+    writes?: Record<string, unknown>[];
+}): TrackedPagesDb {
+    return {
+        from(table: string) {
+            const writes = options.writes ?? [];
+            return {
+                select() {
+                    if (table === 'clients') return queryResult({ domain: options.domain ?? null });
+                    if (table === 'client_integrations') return queryResult(options.siteUrl ? { site_url: options.siteUrl } : null);
+                    if (table === 'client_tracked_pages') return queryResult(options.tracked ?? []);
+                    if (table === 'deliverables') return queryResult(options.deliverable ?? options.published ?? []);
+                    if (table === 'client_tracked_page_views') return queryResult([]);
+                    if (table === 'gsc_history_days') return queryResult(options.days ?? []);
+                    if (table === 'gsc_history_facts') return queryResult(options.facts ?? []);
+                    return queryResult([]);
+                },
+                insert(values: unknown) {
+                    writes.push({ table, op: 'insert', values });
+                    return Promise.resolve({ error: null });
+                },
+                upsert(values: unknown) {
+                    writes.push({ table, op: 'upsert', values });
+                    return Promise.resolve({ error: null });
+                },
+                update(values: unknown) {
+                    writes.push({ table, op: 'update', values });
+                    return queryResult(null);
+                },
+                delete() {
+                    writes.push({ table, op: 'delete' });
+                    return queryResult(null);
+                },
+            };
+        },
+    };
+}
+
+function handler(admin: TrackedPagesDb, role = 'member') {
+    return createTrackedPagesHandler({
+        authorize: async () => ({ ok: true, organizationId: org, clientId: client, role }),
+        load: input => loadTrackedPages(input, admin),
+        admin: () => admin,
+        now: () => new Date('2026-12-19T18:00:00.000Z'),
+    });
+}
+
+function post(body: unknown, origin = 'https://app.test') {
     return new Request('https://app.test/api/search-reporting/tracked-pages?clientId=' + client, {
         method: 'POST',
-        headers: { origin: 'https://app.test', 'Content-Type': 'application/json' },
+        headers: { origin, 'content-type': 'application/json' },
         body: JSON.stringify(body),
     });
 }
 
+test('a non-Luxurious client can load tracked pages and falls back to the GSC property when domain is missing', async () => {
+    const api = handler(adminFor({
+        domain: null,
+        siteUrl: 'https://www.12voltpower.com/',
+        tracked: [{ page_key: '12voltpower.com/inverter-chargers', title: 'Inverter Chargers', page_type: 'Other', tracking_mode: 'optimization', event_date: '2026-11-01' }],
+    }));
+    const response = await api.GET(new Request('https://app.test/api/search-reporting/tracked-pages?clientId=' + client));
+    assert.equal(response.status, 200);
+    const body = await response.json() as { domain: string; domainNeeded: boolean; tracked: { page_key: string }[] };
+    assert.equal(body.domain, '12voltpower.com');
+    assert.equal(body.domainNeeded, false);
+    assert.equal(body.tracked[0]?.page_key, '12voltpower.com/inverter-chargers');
+});
+
+test('missing client domain and GSC property returns a domain-needed state instead of crashing', async () => {
+    const api = handler(adminFor({ domain: null, siteUrl: null, tracked: [] }));
+    const response = await api.GET(new Request('https://app.test/api/search-reporting/tracked-pages?clientId=' + client));
+    assert.equal(response.status, 200);
+    const body = await response.json() as { domainNeeded: boolean; results: { connected: boolean } };
+    assert.equal(body.domainNeeded, true);
+    assert.equal(body.results.connected, false);
+});
+
+test('adding a URL accepts the client host and rejects a cross-domain URL', async () => {
+    const writes: Record<string, unknown>[] = [];
+    const api = handler(adminFor({ domain: 'https://www.12voltpower.com/', writes }));
+    const accepted = await api.POST(post({
+        action: 'add-url',
+        url: 'https://www.12voltpower.com/inverter-chargers/',
+        title: 'Inverter Chargers',
+        pageType: 'Other',
+        trackingMode: 'optimization',
+        eventDate: '2026-11-01',
+    }));
+    assert.equal(accepted.status, 200);
+    const rejected = await api.POST(post({
+        action: 'add-url',
+        url: 'https://luxurioushvacinc.com/our-services/heating',
+        title: 'Heating',
+        pageType: 'Service page',
+        trackingMode: 'launch',
+        eventDate: '2026-11-01',
+    }));
+    assert.equal(rejected.status, 422);
+    const subdomain = await api.POST(post({
+        action: 'add-url',
+        url: 'https://blog.12voltpower.com/inverter-chargers',
+        title: 'Blog',
+        pageType: 'Blog post',
+        trackingMode: 'optimization',
+        eventDate: '2026-11-01',
+    }));
+    assert.equal(subdomain.status, 422);
+    assert.equal(writes.some(write => write.op === 'upsert'), true);
+});
+
+test('adding from a published deliverable stays on the client domain and defaults to launch', async () => {
+    const writes: Record<string, unknown>[] = [];
+    const api = handler(adminFor({
+        domain: '12voltpower.com',
+        writes,
+        deliverable: {
+            title: 'Inverter Chargers',
+            subtype: 'service_page',
+            published_url: 'https://www.12voltpower.com/inverter-chargers/',
+            delivered_on: '2026-11-01T00:00:00.000Z',
+        },
+    }));
+    const accepted = await api.POST(post({ action: 'add', id: 'deliv-1' }));
+    assert.equal(accepted.status, 200);
+    const upsert = writes.find(write => write.op === 'upsert') as { values?: { tracking_mode?: string; event_date?: string; page_key?: string } };
+    assert.equal(upsert?.values?.page_key, '12voltpower.com/inverter-chargers');
+    assert.equal(upsert?.values?.tracking_mode, 'launch');
+    assert.equal(upsert?.values?.event_date, '2026-11-01');
+
+    const foreign = handler(adminFor({
+        domain: '12voltpower.com',
+        deliverable: {
+            title: 'Heating',
+            subtype: 'service_page',
+            published_url: 'https://luxurioushvacinc.com/our-services/heating',
+            delivered_on: '2026-11-01',
+        },
+    }));
+    assert.equal((await foreign.POST(post({ action: 'add', id: 'deliv-2' }))).status, 422);
+});
+
+test('saved views reject page keys from another domain', async () => {
+    const api = handler(adminFor({ domain: '12voltpower.com' }));
+    const response = await api.POST(post({
+        action: 'save',
+        name: 'Chargers',
+        keys: ['luxurioushvacinc.com/our-services/heating'],
+        type: 'All pages',
+    }));
+    assert.equal(response.status, 400);
+});
+
+test('adds are rejected cleanly when the client domain cannot be resolved', async () => {
+    const api = handler(adminFor({ domain: null, siteUrl: null }));
+    const response = await api.POST(post({
+        action: 'add-url',
+        url: 'https://www.12voltpower.com/inverter-chargers/',
+        title: 'Inverter Chargers',
+        pageType: 'Other',
+        trackingMode: 'optimization',
+        eventDate: '2026-11-01',
+    }));
+    assert.equal(response.status, 422);
+    const body = await response.json() as { error: string };
+    assert.equal(body.error, 'Client domain needed');
+});
+
 test('a team member can set, edit, and clear a tracked page launch date', async () => {
-    const { api, tracked, updates } = handler();
-    assert.equal((await api.POST(post({ action: 'set_date', key: pageKey, launchDate: '2026-11-02' }))).status, 200);
-    assert.equal(tracked[0].launch_date, '2026-11-02');
-    assert.equal((await api.POST(post({ action: 'set_date', key: pageKey, launchDate: '2026-11-10' }))).status, 200);
-    assert.equal(tracked[0].launch_date, '2026-11-10');
-    assert.equal((await api.POST(post({ action: 'set_date', key: pageKey, launchDate: null }))).status, 200);
-    assert.equal(tracked[0].launch_date, null);
-    assert.deepEqual(updates.map(row => row.launch_date), ['2026-11-02', '2026-11-10', null]);
+    const writes: Record<string, unknown>[] = [];
+    const api = handler(adminFor({ domain: 'example-hvac.test', writes }));
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: '2026-11-02' }))).status, 200);
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: '2026-11-10' }))).status, 200);
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: null }))).status, 200);
+    assert.deepEqual(writes.filter(write => write.op === 'update').map(write => (write.values as { launch_date?: string | null }).launch_date), ['2026-11-02', '2026-11-10', null]);
 });
 
 test('a viewer cannot set a tracked page launch date', async () => {
-    const { api, tracked } = handler({ role: 'viewer' });
-    const response = await api.POST(post({ action: 'set_date', key: pageKey, launchDate: '2026-11-02' }));
-    assert.equal(response.status, 403);
-    assert.equal(tracked[0].launch_date, null);
+    const api = handler(adminFor({ domain: 'example-hvac.test' }), 'viewer');
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: '2026-11-02' }))).status, 403);
 });
 
 test('an invalid launch date is rejected before the row is updated', async () => {
-    const { api, tracked, updates } = handler();
-    assert.equal((await api.POST(post({ action: 'set_date', key: pageKey, launchDate: '2026-13-40' }))).status, 400);
-    assert.equal((await api.POST(post({ action: 'set_date', key: pageKey, launchDate: 'Nov 2' }))).status, 400);
-    assert.equal(tracked[0].launch_date, null);
-    assert.equal(updates.length, 0);
+    const writes: Record<string, unknown>[] = [];
+    const api = handler(adminFor({ domain: 'example-hvac.test', writes }));
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: '2026-13-40' }))).status, 400);
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: 'Nov 2' }))).status, 400);
+    assert.equal(writes.some(write => write.op === 'update'), false);
+});
+
+test('viewers and foreign origins cannot edit tracked pages', async () => {
+    const viewer = handler(adminFor({ domain: 'example.com' }), 'viewer');
+    assert.equal((await viewer.POST(post({ action: 'remove', key: 'example.com/page' }))).status, 403);
+    const member = handler(adminFor({ domain: 'example.com' }));
+    assert.equal((await member.POST(post({ action: 'remove', key: 'example.com/page' }, 'https://evil.test'))).status, 403);
+});
+
+test('history reads page-grain facts and records imported zero days', async () => {
+    const loaded = await loadTrackedPages({
+        organizationId: org,
+        clientId: client,
+        role: 'member',
+        now: new Date('2026-12-19T18:00:00.000Z'),
+    }, adminFor({
+        domain: 'example.com',
+        siteUrl: 'sc-domain:example.com',
+        tracked: [{ page_key: 'example.com/inverters', title: 'Inverters', page_type: 'Other', tracking_mode: 'optimization', event_date: '2026-12-10' }],
+        days: [
+            { id: 'day-1', data_date: '2026-12-09', is_incomplete: false, page_limited: false },
+            { id: 'day-2', data_date: '2026-12-10', is_incomplete: false, page_limited: false },
+        ],
+        facts: [
+            { day_id: 'day-1', grain: 'page', page: 'https://www.example.com/inverters/', clicks: 2, impressions: 20, position: 5, surface: 'organic' },
+        ],
+    }));
+    assert.equal(loaded.results.connected, true);
+    assert.deepEqual(loaded.results.daily['example.com/inverters'], [
+        { date: '2026-12-09', clicks: 2, impressions: 20, position: 5 },
+        { date: '2026-12-10', clicks: 0, impressions: 0, position: null },
+    ]);
 });

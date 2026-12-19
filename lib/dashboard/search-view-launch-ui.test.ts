@@ -96,7 +96,7 @@ function tree(current: ClientProject) {
 }
 
 function panelCount(container: HTMLElement) {
-    return [...container.querySelectorAll('h2')].filter(heading => heading.textContent === 'Service page performance').length;
+    return [...container.querySelectorAll('h2')].filter(heading => heading.textContent === 'Tracked pages').length;
 }
 
 test('the client search overview renders the service page panel once across re-renders', async t => {
@@ -121,4 +121,23 @@ test('the client search overview renders the service page panel once across re-r
         assert.equal(panelCount(container), 1, 're-render ' + (i + 1) + ' stacked another panel');
     }
     assert.match(container.textContent ?? '', /Active SEO Tests/);
+    assert.match(container.textContent ?? '', /Tracked pages/);
+    assert.match(container.textContent ?? '', /Track page performance/);
+});
+
+test('a non-Luxurious client workspace still shows the tracked pages tab', async t => {
+    const { container, root } = mount(t);
+    t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('availability')) return Response.json({ enabled: false });
+        if (url.includes('/changes')) return Response.json({ items: [] });
+        if (url.includes('url-results')) return Response.json({ connected: true, byId: {}, pages: [] });
+        return Response.json({});
+    });
+
+    const current = client();
+    await act(async () => { root.render(tree(current)); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    assert.match(container.textContent ?? '', /Tracked pages/);
+    assert.equal([...container.querySelectorAll('button')].some(button => button.textContent === 'Tracked pages'), true);
 });

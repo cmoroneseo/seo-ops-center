@@ -1,21 +1,22 @@
 import { requireClientOrgMember } from '@/lib/security/tenant-authz';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { createTrackedPagesHandler, type TrackedPagesAdmin } from '@/lib/search-reporting/tracked-pages-route';
-import { loadUrlResults } from '@/lib/search-reporting/url-results-load';
+import { createTrackedPagesHandler } from '@/lib/search-reporting/tracked-pages-route';
+import { loadTrackedPages } from '@/lib/search-reporting/tracked-pages-load';
+import type { TrackedPagesDb } from '@/lib/search-reporting/tracked-pages-route';
 
 export const dynamic = 'force-dynamic';
 
 const handler = createTrackedPagesHandler({
     authorize: requireClientOrgMember,
-    db: () => createAdminClient() as unknown as TrackedPagesAdmin,
-    loadResults: loadUrlResults,
+    load: loadTrackedPages,
+    admin: () => createAdminClient() as unknown as TrackedPagesDb,
     now: () => new Date(),
 });
 
-export async function GET(req: Request) {
-    return handler.GET(req);
+export async function GET(request: Request) {
+    return handler.GET(request);
 }
 
-export async function POST(req: Request) {
-    return handler.POST(req);
+export async function POST(request: Request) {
+    return handler.POST(request);
 }

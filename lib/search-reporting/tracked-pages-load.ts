@@ -1,0 +1,321 @@
+/**
+ * Load tracked-page inventory and property-wide GSC page history.
+ * Daily metrics come from gsc_history_days + gsc_history_facts (page grain),
+ * not gsc_live_url_days, so manually added URLs still have history.
+ */
+
+import { createAdminClient } from '@/lib/supabase/admin';
+import { ptToday } from '@/lib/sync/months';
+import { readGrainedFacts } from './fact-read';
+import type { SearchQuery, SearchReportingAdmin } from './load';
+import { normalizeResultUrl } from './result-url';
+import {
+    historySpan,
+    isIsoDay,
+    isTrackingMode,
+    mergeDailyMetrics,
+    normalizeClientDomain,
+    pageKeyOnDomain,
+    resolveClientDomain,
+    type TrackedDailyRow,
+    type TrackingMode,
+} from './tracked-pages';
+
+export interface TrackedPageRecord {
+    page_key: string;
+    title: string;
+    page_type: string;
+    tracking_mode: TrackingMode;
+    event_date: string | null;
+    launch_date: string | null;
+}
+
+export interface TrackedPagesPayload {
+    domain: string | null;
+    domainNeeded: boolean;
+    views: { name: string; page_keys: string[]; page_type: string | null }[];
+    tracked: TrackedPageRecord[];
+    published: { id: string; title: string; subtype: string | null; published_url: string; delivered_on: string | null }[];
+    results: {
+        connected: boolean;
+        byId: Record<string, never>;
+        daily: Record<string, TrackedDailyRow[]>;
+    };
+    canEdit: boolean;
+}
+
+export interface TrackedPagesLoadInput {
+    organizationId: string;
+    clientId: string;
+    role: string;
+    now: Date;
+}
+
+function text(value: unknown): string | null {
+    return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function integer(value: unknown): number | null {
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return value;
+    if (typeof value === 'string' && /^\d+$/.test(value)) {
+        const parsed = Number(value);
+        return Number.isSafeInteger(parsed) ? parsed : null;
+    }
+    return null;
+}
+
+function positionOf(value: unknown): number | null {
+    const parsed = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : Number.NaN;
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function dayText(value: unknown): string | null {
+    if (typeof value === 'string' && value.length >= 10) {
+        const day = value.slice(0, 10);
+        return isIsoDay(day) ? day : null;
+    }
+    return null;
+}
+
+async function readPages(build: () => SearchQuery): Promise<Record<string, unknown>[]> {
+    const pageSize = 1000;
+    const rows: Record<string, unknown>[] = [];
+    for (let from = 0; ; from += pageSize) {
+        const { data, error } = await build().range(from, from + pageSize - 1);
+        if (error) throw new Error('Unable to read tracked pages');
+        const batch = (data ?? []) as Record<string, unknown>[];
+        rows.push(...batch);
+        if (batch.length < pageSize) return rows;
+    }
+}
+
+function trackingMode(value: unknown): TrackingMode {
+    return isTrackingMode(value) ? value : 'launch';
+}
+
+export async function loadClientDomainScope(
+    admin: SearchReportingAdmin,
+    organizationId: string,
+    clientId: string,
+): Promise<{ domain: string | null; property: string | null; connected: boolean }> {
+    const clientResult = await admin.from('clients')
+        .select('domain')
+        .eq('id', clientId)
+        .eq('organization_id', organizationId)
+        .maybeSingle();
+    if (clientResult.error) throw new Error('Unable to read tracked pages');
+    const client = clientResult.data && typeof clientResult.data === 'object'
+        ? clientResult.data as { domain?: unknown }
+        : null;
+    const integrationResult = await admin.from('client_integrations')
+        .select('site_url:credentials->>site_url')
+        .eq('organization_id', organizationId)
+        .eq('client_id', clientId)
+        .eq('service', 'gsc')
+        .maybeSingle();
+    if (integrationResult.error) throw new Error('Unable to read tracked pages');
+    const integration = integrationResult.data && typeof integrationResult.data === 'object'
+        ? integrationResult.data as { site_url?: unknown }
+        : null;
+    const property = text(integration?.site_url);
+    const domain = resolveClientDomain(text(client?.domain), property);
+    return { domain, property, connected: Boolean(property) };
+}
+
+
+
+export function buildTrackedDaily(input: {
+    pageKeys: readonly string[];
+    days: readonly { id: string; date: string; isIncomplete: boolean; pageLimited: boolean }[];
+    facts: readonly { dayId: string; page: string; clicks: number; impressions: number; position: number; surface: string | null }[];
+}): Record<string, TrackedDailyRow[]> {
+    const wanted = new Set(input.pageKeys);
+    const dayById = new Map(input.days.map(day => [day.id, day]));
+    const metrics = new Map<string, Map<string, { clicks: number; impressions: number; position: number }[]>>();
+    for (const fact of input.facts) {
+        if (fact.surface && fact.surface !== 'organic') continue;
+        const key = normalizeResultUrl(fact.page);
+        if (!key || !wanted.has(key)) continue;
+        const day = dayById.get(fact.dayId);
+        if (!day || day.isIncomplete) continue;
+        const byDate = metrics.get(key) ?? new Map();
+        const list = byDate.get(day.date) ?? [];
+        list.push({ clicks: fact.clicks, impressions: fact.impressions, position: fact.position });
+        byDate.set(day.date, list);
+        metrics.set(key, byDate);
+    }
+
+    const daily: Record<string, TrackedDailyRow[]> = {};
+    for (const key of wanted) {
+        const byDate = metrics.get(key) ?? new Map();
+        const rows: TrackedDailyRow[] = [];
+        for (const day of input.days) {
+            if (day.isIncomplete) continue;
+            const matched = byDate.get(day.date);
+            if (matched?.length) {
+                rows.push({ date: day.date, ...mergeDailyMetrics(matched) });
+                continue;
+            }
+            if (day.pageLimited) continue;
+            rows.push({ date: day.date, clicks: 0, impressions: 0, position: null });
+        }
+        daily[key] = rows;
+    }
+    return daily;
+}
+
+export async function loadTrackedPages(
+    input: TrackedPagesLoadInput,
+    admin: SearchReportingAdmin = createAdminClient() as unknown as SearchReportingAdmin,
+): Promise<TrackedPagesPayload> {
+    const scope = await loadClientDomainScope(admin, input.organizationId, input.clientId);
+    const [trackedRows, publishedRows, viewRows] = await Promise.all([
+        readPages(() => admin.from('client_tracked_pages')
+            .select('page_key,title,page_type,tracking_mode,event_date,launch_date')
+            .eq('client_id', input.clientId)
+            .order('title', { ascending: true })),
+        readPages(() => admin.from('deliverables')
+            .select('id,title,subtype,published_url,delivered_on')
+            .eq('organization_id', input.organizationId)
+            .eq('client_id', input.clientId)
+            .eq('status', 'Published')
+            .order('delivered_on', { ascending: true })),
+        readPages(() => admin.from('client_tracked_page_views')
+            .select('name,page_keys,page_type')
+            .eq('client_id', input.clientId)
+            .order('name', { ascending: true })),
+    ]);
+
+    const tracked: TrackedPageRecord[] = trackedRows.flatMap(row => {
+        const pageKey = text(row.page_key);
+        const title = text(row.title);
+        const pageType = text(row.page_type);
+        if (!pageKey || !title || !pageType) return [];
+        return [{
+            page_key: pageKey,
+            title,
+            page_type: pageType,
+            tracking_mode: trackingMode(row.tracking_mode),
+            event_date: trackingMode(row.tracking_mode) === 'optimization'
+                ? (dayText(row.event_date) ?? dayText(row.launch_date))
+                : (dayText(row.launch_date) ?? dayText(row.event_date)),
+            launch_date: dayText(row.launch_date),
+        }];
+    });
+    const published = publishedRows.flatMap(row => {
+        const id = text(row.id);
+        const title = text(row.title);
+        const url = text(row.published_url);
+        if (!id || !title || !url) return [];
+        return [{
+            id,
+            title,
+            subtype: text(row.subtype),
+            published_url: url,
+            delivered_on: text(row.delivered_on),
+        }];
+    });
+    const views = viewRows.flatMap(row => {
+        const name = text(row.name);
+        if (!name) return [];
+        const keys = Array.isArray(row.page_keys) ? row.page_keys.filter((key): key is string => typeof key === 'string') : [];
+        return [{ name, page_keys: keys, page_type: text(row.page_type) }];
+    });
+
+    const emptyResults = { connected: scope.connected, byId: {} as Record<string, never>, daily: {} as Record<string, TrackedDailyRow[]> };
+    if (!scope.connected || !scope.property || tracked.length === 0) {
+        return {
+            domain: scope.domain,
+            domainNeeded: !scope.domain,
+            views,
+            tracked,
+            published,
+            results: emptyResults,
+            canEdit: input.role !== 'viewer',
+        };
+    }
+
+    const today = ptToday(input.now);
+    const span = historySpan(today, tracked.map(page => page.event_date));
+    let dayRows: Record<string, unknown>[] = [];
+    try {
+        dayRows = await readPages(() => admin.from('gsc_history_days')
+            .select('id, data_date, is_incomplete, page_limited')
+            .eq('organization_id', input.organizationId)
+            .eq('client_id', input.clientId)
+            .eq('property', scope.property)
+            .eq('search_type', 'web')
+            .gte('data_date', span.start)
+            .lte('data_date', span.end)
+            .order('data_date', { ascending: true }));
+    } catch {
+        return {
+            domain: scope.domain,
+            domainNeeded: !scope.domain,
+            views,
+            tracked,
+            published,
+            results: emptyResults,
+            canEdit: input.role !== 'viewer',
+        };
+    }
+
+    const days = dayRows.flatMap(row => {
+        const id = text(row.id);
+        const date = dayText(row.data_date);
+        if (!id || !date) return [];
+        return [{
+            id,
+            date,
+            isIncomplete: row.is_incomplete === true,
+            pageLimited: row.page_limited === true,
+        }];
+    });
+    const completeIds = days.filter(day => !day.isIncomplete).map(day => day.id);
+    const factRead = completeIds.length === 0
+        ? { rows: [] as Record<string, unknown>[], failedGrains: [] as string[] }
+        : await readGrainedFacts(admin, {
+            dayIds: completeIds,
+            grains: ['page'],
+            columns: 'day_id, grain, page, clicks, impressions, position, surface',
+        });
+    const facts = factRead.failedGrains.includes('page') ? [] : factRead.rows.flatMap(row => {
+        if (row.grain !== 'page') return [];
+        const dayId = text(row.day_id);
+        const page = text(row.page);
+        const clicks = integer(row.clicks);
+        const impressions = integer(row.impressions);
+        const position = positionOf(row.position);
+        if (!dayId || !page || clicks == null || impressions == null || position == null) return [];
+        return [{
+            dayId,
+            page,
+            clicks,
+            impressions,
+            position,
+            surface: typeof row.surface === 'string' ? row.surface : null,
+        }];
+    });
+
+    return {
+        domain: scope.domain,
+        domainNeeded: !scope.domain,
+        views,
+        tracked,
+        published,
+        results: {
+            connected: true,
+            byId: {},
+            daily: factRead.failedGrains.includes('page')
+                ? {}
+                : buildTrackedDaily({
+                    pageKeys: tracked.map(page => page.page_key).filter(key => !scope.domain || pageKeyOnDomain(key, scope.domain)),
+                    days,
+                    facts,
+                }),
+        },
+        canEdit: input.role !== 'viewer',
+    };
+}
+
+export { normalizeClientDomain };

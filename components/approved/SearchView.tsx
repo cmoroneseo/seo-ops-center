@@ -29,7 +29,6 @@ import { stats, useSearch } from './usePortfolio';
 import type { ClientProject, Task } from '@/lib/types';
 import { getTasksByClient } from '@/lib/supabase/tasks';
 import { TrackedPages } from './TrackedPages';
-import { luxuriousPilot } from './PageLaunchComparison';
 import { ActiveSeoTests } from './ActiveSeoTests';
 import { ClientNav } from './ClientNav';
 import { WorkspaceSections, sections } from './WorkspaceSections';
@@ -47,7 +46,6 @@ export function SearchView({
     directory = false,
     manage,
     create,
-    showServicePages,
 }: {
     clients: ClientProject[];
     client?: ClientProject;
@@ -112,8 +110,7 @@ export function SearchView({
     const view = id ? Math.max(0, sections.indexOf(query.get('studio') ?? '')) : 0;
     const source = !view && id ? query.get('source') : null;
     const panel = source === 'analytics' || source === 'connections' ? source : 'search';
-    const pilot = client && (showServicePages || luxuriousPilot(client.domain, client.clientName));
-    const tracked = pilot && source === 'tracked-pages';
+    const tracked = !!id && source === 'tracked-pages';
     const trackedHref = base + '?source=tracked-pages';
     function visit(i: number, record?: string) {
         if (i === 14) return router.push(base + '?tab=changes');
@@ -327,7 +324,7 @@ export function SearchView({
                                             {['Search Console', 'Analytics', 'Integrations'][i]}
                                         </button>
                                     ))}
-                                    {pilot && <button aria-pressed={!!tracked} onClick={() => router.push(trackedHref)}>Tracked pages</button>}
+                                    {id && <button aria-pressed={!!tracked} onClick={() => router.push(trackedHref)}>Tracked pages</button>}
                                 </div>
                                 <button onClick={() => router.push(base + '?tab=insights')}>
                                     Search insights <ArrowUpRight />
@@ -402,8 +399,8 @@ export function SearchView({
                                         </article>
                                     ))
                                 )}
-                                {client && panel === 'search' && (showServicePages || luxuriousPilot(client.domain, client.clientName)) &&
-                                    <article key={'launch-' + client.id}><h2>Service page performance</h2><Link className="action" href={trackedHref}>Track page performance</Link></article>}
+                                {client && panel === 'search' &&
+                                    <article key={'launch-' + client.id}><h2>Tracked pages</h2><Link className="action" href={trackedHref}>Track page performance</Link></article>}
                                 {id && panel === 'search' && <ActiveSeoTests key={'tests-' + id} clientId={id} />}
                                 <div className={id ? 'split' : 'split overviewSplit'}>
                                     {!id ? (
