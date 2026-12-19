@@ -31170,12 +31170,13 @@ create table public.client_tracked_pages (
     page_key text not null,
     title text not null,
     page_type text not null,
+    launch_date date,
     primary key (client_id, page_key)
 );
 alter table public.client_tracked_pages enable row level security;
 -- The API authorizes the client and member role before using the service role.
 revoke all on public.client_tracked_pages from public, anon, authenticated;
-grant select, insert, delete on public.client_tracked_pages to service_role;
+grant select, insert, update, delete on public.client_tracked_pages to service_role;
 
 insert into public.client_tracked_pages (client_id, page_key, title, page_type)
 select c.id, 'luxurioushvacinc.com/our-services/' || p.slug, p.title, 'Service page'

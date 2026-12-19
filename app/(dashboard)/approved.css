@@ -4384,6 +4384,39 @@ nav button:nth-child(7) {
 }
 
 :scope{font-family:var(--font-ops,Geist),sans-serif;--brand:var(--ops-link);--actionFill:var(--primary)}
+.trackedPages input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0 auto;
+  display: block;
+  border-radius: 3px;
+  box-shadow: none;
+  accent-color: var(--brand);
+}
+.trackedPages .trackedToolbar input,
+.trackedPages .trackedToolbar select,
+.trackedPages input[type="date"] {
+  width: auto;
+  height: 40px;
+}
+.trackedPages .trackedToolbar input {
+  flex: 1 1 10rem;
+  min-width: 10rem;
+  max-width: 20rem;
+}
+.trackedPages .trackedToolbar select {
+  padding-right: 28px;
+  flex: none;
+}
+.trackedPages .trackedToolbar .action {
+  white-space: nowrap;
+  flex: none;
+}
+.trackedPages input[type="date"] {
+  height: 32px;
+  padding: 0 8px;
+}
 }
 .ops-preview { --side:clamp(196px,15.4vw,245px) }
 .ops-preview .approved.navigation { flex:0 0 var(--side); }
