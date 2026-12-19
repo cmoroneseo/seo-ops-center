@@ -75,6 +75,7 @@ export async function readGrainedFacts(
         grains: readonly string[];
         columns: string;
         maxPages?: number;
+        pagePattern?: string;
     },
 ): Promise<{ rows: Record<string, unknown>[]; failedGrains: string[] }> {
     const dayIds = [...new Set(input.dayIds.filter(id => typeof id === 'string' && id.length > 0))];
@@ -85,12 +86,14 @@ export async function readGrainedFacts(
     const jobs = grains.flatMap(grain => chunkList(dayIds, chunkSizeForGrain(grain)).map(chunk => ({ grain, chunk })));
     const pages = await mapLimit(jobs, READ_CONCURRENCY, async (job) => {
         try {
-            const page = await readFactPages(() => admin.from('gsc_history_facts')
-                .select(input.columns)
-                .in('day_id', job.chunk)
-                .in('grain', [job.grain])
-                .order('day_id', { ascending: true })
-                .order('id', { ascending: true }), maxPages);
+            const page = await readFactPages(() => {
+                let query = admin.from('gsc_history_facts')
+                    .select(input.columns)
+                    .in('day_id', job.chunk)
+                    .in('grain', [job.grain]);
+                if (input.pagePattern && query.ilike) query = query.ilike('page', input.pagePattern);
+                return query.order('day_id', { ascending: true }).order('id', { ascending: true });
+            }, maxPages);
             return page.truncated ? null : page.rows;
         } catch {
             return null;
