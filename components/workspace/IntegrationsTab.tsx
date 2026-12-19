@@ -11,6 +11,7 @@ import { GooglePropertyPicker } from './GooglePropertyPicker';
 import { BasecampImportModal } from './BasecampImportModal';
 import { BasecampPlanListFields } from './BasecampPlanListFields';
 import { ClientSheetSync } from './ClientSheetSync';
+import { WhatConvertsSettings } from './WhatConvertsSettings';
 import { SemrushProjectSettings } from './SemrushProjectSettings';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { cn } from '@/lib/utils';
@@ -980,6 +981,8 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
             </div>
 
             </div>
+
+            <WhatConvertsSettings key={clientId} clientId={clientId} />
 
             {orgId && <div id="semrush-settings" className="scroll-mt-20"><SemrushProjectSettings key={orgId + ":" + clientId} organizationId={orgId} clientId={clientId} /></div>}
 

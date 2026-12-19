@@ -5,7 +5,7 @@ import React, { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 import { TrackedPages } from '../../components/approved/TrackedPages.tsx';
-import { PAGE_TYPES } from './tracked-pages.ts';
+import { eachDate, PAGE_TYPES } from './tracked-pages.ts';
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
@@ -160,10 +160,10 @@ test('Key events follows Clicks and preserves missing and measured zero across c
         },
     } });
     const headers = Array.from(container.querySelectorAll('thead th'));
-    assert.equal(headers.length, 11);
+    assert.equal(headers.length, 13);
     const column = headers.findIndex(th => th.textContent === 'Key events');
     assert.equal(headers[column - 1].textContent, 'Clicks');
-    assert.equal(headers[column + 1].textContent, 'Impressions');
+    assert.equal(headers[column + 3].textContent, 'Impressions');
     assert.match(headers[column].getAttribute('title')!, /GA4.*organic/);
     const values = () => Array.from(container.querySelectorAll<HTMLTableRowElement>('tbody tr'), row => row.cells[column].textContent);
     assert.deepEqual(values(), [(1234).toLocaleString(), '0', '—']);
@@ -379,7 +379,7 @@ test('top queries load on expansion only, cache by window, and compare all query
     assert.equal(toggle.getAttribute('aria-expanded'), 'true');
     assert.match(container.textContent!, /Loading queries/);
     const headerCount = container.querySelectorAll('thead th').length;
-    assert.equal(headerCount, 11);
+    assert.equal(headerCount, container.querySelector<HTMLTableRowElement>('tbody tr')!.cells.length);
     assert.equal(container.querySelector<HTMLTableCellElement>('td[colspan]')?.colSpan, headerCount);
     assert.equal(calls[1].pathname, '/api/search-reporting/tracked-pages/queries');
     assert.deepEqual(Object.fromEntries(calls[1].searchParams), {
@@ -455,4 +455,93 @@ test('untracking requires inline confirmation, and cancel leaves the page tracke
     await act(async () => buttonFor(container, 'Stop tracking Heating').click());
     await act(async () => buttonFor(container, 'Confirm untrack Heating').click());
     assert.deepEqual(posts, [{ action: 'remove', key: heating.page_key }]);
+});
+
+const calendarEnd = '2026-11-14';
+const leadRows = [
+    { date: '2026-10-17', calls: 50, qualifiedCalls: 10, forms: 40, textMessages: 0 },
+    { date: '2026-10-18', calls: 2, qualifiedCalls: 1, forms: 4, textMessages: 1 },
+    { date: '2026-11-01', calls: 3, qualifiedCalls: 2, forms: 1, textMessages: 0 },
+    { date: '2026-11-14', calls: 1, qualifiedCalls: 1, forms: 1, textMessages: 0 },
+    { date: '2026-11-15', calls: 80, qualifiedCalls: 10, forms: 40, textMessages: 0 },
+];
+const whatConverts = {
+    syncStatus: 'ok', coveredDates: eachDate('2026-10-17', '2026-11-15'),
+    daily: { [heating.page_key]: leadRows, 'example-hvac.test/cooling': [] },
+};
+
+function leadCells(container: HTMLElement) {
+    const headers = Array.from(container.querySelectorAll('thead th'));
+    const column = headers.findIndex(th => th.textContent === 'Calls');
+    assert.equal(headers[column - 1].textContent, 'Key events');
+    assert.equal(headers[column + 1].textContent, 'Forms');
+    assert.match(headers[column].title, /WhatConverts.*organic search.*GBP excluded/);
+    return Array.from(container.querySelectorAll<HTMLTableRowElement>('tbody tr'), row =>
+        [row.cells[column].textContent, row.cells[column + 1].textContent, row.cells[column].title]);
+}
+
+async function selectDays(select: HTMLSelectElement, days: string) {
+    await act(async () => {
+        select.value = days;
+        select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+}
+
+test('Calls and Forms follow the calendar with qualified calls and measured zeros', async t => {
+    const tracked = [{ ...heating, tracking_mode: 'optimization' }, { ...heating, title: 'Cooling', page_key: 'example-hvac.test/cooling' }];
+    const container = await renderPages(t, { tracked, calendarEnd, results: { connected: false, byId: {}, whatConverts } });
+    assert.match(container.textContent!, /Through 2026-11-14/);
+    assert.deepEqual(leadCells(container).map(row => row.slice(0, 2)), [['6', '6'], ['0', '0']]);
+    assert.match(leadCells(container)[0][2]!, /60s\+.*4$/);
+    const calendar = container.querySelector<HTMLSelectElement>('[aria-label="Calendar window"]')!;
+    await selectDays(calendar, '7');
+    assert.deepEqual(leadCells(container)[0].slice(0, 2), ['1', '1']);
+    await selectDays(calendar, '30');
+    assert.deepEqual(leadCells(container).map(row => row.slice(0, 2)), [['—', '—'], ['—', '—']]);
+});
+
+for (const syncStatus of ['missing', 'unmapped', 'never_synced', 'invalid_profile_410', 'error', 'unavailable']) {
+    test('Calls and Forms stay blank when WhatConverts is ' + syncStatus, async t => {
+        const container = await renderPages(t, { tracked: [heating], calendarEnd, results: {
+            connected: false, byId: {}, whatConverts: syncStatus === 'missing' ? undefined : { ...whatConverts, syncStatus },
+        } });
+        assert.deepEqual(leadCells(container)[0].slice(0, 2), ['—', '—']);
+        if (syncStatus === 'error') assert.match(container.textContent!, /WhatConverts sync failed/);
+        if (syncStatus === 'invalid_profile_410') assert.match(container.textContent!, /profile invalid or unavailable \(410\)/);
+    });
+}
+
+function leadMetric(container: HTMLElement, name: string) {
+    const dt = Array.from(container.querySelectorAll('dt')).find(node => node.textContent === name)!;
+    const value = dt.parentElement!.querySelector('dd')!;
+    return [value.textContent, dt.parentElement!.querySelector('small')?.textContent, value.title];
+}
+
+test('Before vs after uses exact lead windows, qualification and lift', async t => {
+    const container = await renderPages(t, { calendarEnd,
+        tracked: [{ ...heating, tracking_mode: 'optimization', event_date: '2026-11-01' }],
+        results: { connected: true, byId: {}, whatConverts },
+    });
+    await act(async () => container.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
+    await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent === 'Before vs after (1)')!.click());
+    assert.deepEqual(leadMetric(container, 'Calls').slice(0, 2), ['— → —', '—']);
+    await selectDays(container.querySelector('select')!, '14');
+    assert.deepEqual(leadMetric(container, 'Calls').slice(0, 2), ['2 → 4', '+100%']);
+    assert.deepEqual(leadMetric(container, 'Forms').slice(0, 2), ['4 → 2', '-50%']);
+    assert.match(leadMetric(container, 'Calls')[2]!, /60s\+.*1 → 3$/);
+});
+
+test('Launch includes first and last day leads and excludes pre-launch calls and forms', async t => {
+    const tracked = [heating, { ...heating, title: 'Cooling', page_key: 'example-hvac.test/cooling' }]
+        .map(page => ({ ...page, launch_date: '2026-11-01' }));
+    const container = await renderPages(t, { calendarEnd, tracked, results: { connected: false, byId: {}, whatConverts } });
+    assert.deepEqual(leadCells(container)[0].slice(0, 2), ['4', '2']);
+    for (const box of container.querySelectorAll<HTMLInputElement>('input[type=checkbox]')) await act(async () => box.click());
+    await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent === 'Compare pages (2)')!.click());
+    assert.equal(leadMetric(container, 'Forms')[0], '—');
+    await selectDays(container.querySelector('select')!, '14');
+    assert.equal(leadMetric(container, 'Calls')[0], '4');
+    assert.match(leadMetric(container, 'Calls')[2]!, /60s\+.*3$/);
+    assert.equal(leadMetric(container, 'Forms')[0], '2');
+    assert.equal(leadMetric(container.querySelectorAll('section')[1], 'Calls')[0], '0');
 });

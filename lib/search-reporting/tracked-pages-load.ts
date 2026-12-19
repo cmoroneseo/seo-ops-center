@@ -1,10 +1,14 @@
 /**
- * Load tracked-page inventory, property-wide GSC history and organic GA4 key events.
+ * Load tracked-page inventory, property-wide GSC history and organic GA4 and WhatConverts conversions.
  * Daily metrics come from gsc_history_days + gsc_history_facts (page grain),
  * not gsc_live_url_days, so manually added URLs still have history.
  */
 
 import { createAdminClient } from '@/lib/supabase/admin';
+import { aggregateWhatConvertsLeadsForPages, leadDatePt, type LeadRow, type SyncStatus } from '@/lib/whatconverts/normalize';
+import type { SyncWindow } from '@/lib/whatconverts/client';
+import type { TrackedWhatConverts } from './tracked-pages-whatconverts';
+import { dateOffset } from '@/lib/gsc/history';
 import { ptToday } from '@/lib/sync/months';
 import { buildTrackedQueries } from './tracked-pages-queries';
 import { chunkList, readGrainedFacts } from './fact-read';
@@ -13,6 +17,7 @@ import type { SearchQuery, SearchReportingAdmin } from './load';
 import { checkpointWindow, trackedPageVerdict, type TrackedPageVerdict } from './tracked-pages-verdict';
 import { normalizeResultUrl } from './result-url';
 import {
+    eachDate,
     historySpan,
     isIsoDay,
     isTrackingMode,
@@ -37,6 +42,7 @@ export interface TrackedPageRecord {
 export interface TrackedPagesPayload {
     domain: string | null;
     domainNeeded: boolean;
+    calendarEnd: string;
     views: { name: string; page_keys: string[]; page_type: string | null }[];
     tracked: TrackedPageRecord[];
     published: { id: string; title: string; subtype: string | null; published_url: string; delivered_on: string | null }[];
@@ -45,6 +51,7 @@ export interface TrackedPagesPayload {
         byId: Record<string, never>;
         daily: Record<string, TrackedDailyRow[]>;
         ga4Daily: Record<string, Ga4DailyRow[]>;
+        whatConverts: TrackedWhatConverts;
         verdicts: Record<string, TrackedPageVerdict>;
     };
     canEdit: boolean;
@@ -268,6 +275,64 @@ async function readGa4Daily(
     return buildGa4Daily(pageKeys, rows);
 }
 
+type PageLead = Pick<LeadRow, 'lead_id' | 'profile_id' | 'organization_id' | 'client_id' | 'page_key' |
+    'lead_date_pt' | 'lead_type' | 'is_qualified_call' | 'channel_bucket'>;
+
+async function readWhatConverts(
+    admin: SearchReportingAdmin,
+    { organizationId, clientId }: TrackedPagesLoadInput,
+    pageKeys: string[],
+    span: { start: string; end: string },
+): Promise<TrackedWhatConverts> {
+    const { data, error } = await admin.from('client_whatconverts_profiles')
+        .select('profile_id,sync_status,synced_ranges')
+        .eq('organization_id', organizationId).eq('client_id', clientId).maybeSingle();
+    if (error) throw new Error('Unable to read WhatConverts profile');
+    const profile = data as { profile_id: number; sync_status: SyncStatus; synced_ranges: SyncWindow[] } | null;
+    if (!profile || profile.sync_status !== 'ok') {
+        return { syncStatus: profile?.sync_status ?? 'unmapped', coveredDates: [], daily: {} };
+    }
+
+    const state = { organizationId, clientId, profileId: profile.profile_id,
+        syncStatus: profile.sync_status, syncedRanges: profile.synced_ranges };
+    const byDate = new Map<string, PageLead[]>();
+    for (const keys of chunkList(pageKeys, 40)) {
+        const rows = await readPages(() => admin.from('whatconverts_leads')
+            .select('lead_id,profile_id,organization_id,client_id,page_key,lead_date_pt,lead_type,is_qualified_call,channel_bucket')
+            .eq('organization_id', organizationId).eq('client_id', clientId).eq('profile_id', state.profileId)
+            .eq('channel_bucket', 'organic').in('page_key', keys)
+            .gte('lead_date_pt', span.start).lte('lead_date_pt', span.end).order('lead_id'));
+        for (const row of rows as PageLead[]) {
+            if (row.channel_bucket !== 'organic' || !row.page_key || !keys.includes(row.page_key)) continue;
+            const leads = byDate.get(row.lead_date_pt) ?? [];
+            leads.push(row);
+            byDate.set(row.lead_date_pt, leads);
+        }
+    }
+
+    // Coverage is shared, including days without leads. Let Part 1 resolve both
+    // PT midnight boundaries, and only materialize page counts on days with leads.
+    const daily: TrackedWhatConverts['daily'] = Object.fromEntries(pageKeys.map(key => [key, []]));
+    const coveredDates: string[] = [];
+    for (const range of state.syncedRanges) {
+        const first = leadDatePt(range.startDateIso);
+        const last = leadDatePt(range.endDateIso);
+        for (const date of eachDate(first < span.start ? span.start : first, last > span.end ? span.end : last)) {
+            const leads = byDate.get(date) ?? [];
+            const keys = [...new Set(leads.map(row => row.page_key!))];
+            const windows = { preStart: date, preEnd: date, postStart: date, postEnd: date };
+            const totals = aggregateWhatConvertsLeadsForPages(leads, keys, windows, state);
+            if (!totals.client.post) continue;
+            coveredDates.push(date);
+            for (const key of keys) {
+                const counts = totals.pages[key].post;
+                if (counts) daily[key].push({ date, ...counts });
+            }
+        }
+    }
+    return { syncStatus: 'ok', coveredDates, daily };
+}
+
 export async function loadTrackedPages(
     input: TrackedPagesLoadInput,
     admin: SearchReportingAdmin = createAdminClient() as unknown as SearchReportingAdmin,
@@ -313,28 +378,35 @@ export async function loadTrackedPages(
 
     const pages = tracked.filter(page => !scope.domain || pageKeyOnDomain(page.page_key, scope.domain));
     const today = ptToday(input.now);
-    const span = historySpan(today, tracked.map(page => page.event_date));
+    // The last N complete Pacific days end yesterday. Keep today's history
+    // available for event-based windows and verdicts.
+    const calendarEnd = dateOffset(today, -1);
+    const span = { ...historySpan(calendarEnd, tracked.map(page => page.event_date)), end: today };
     // The UI falls back to the matching published deliverable for undated pages.
-    const ga4Span = historySpan(today, pages.map(page => page.event_date ?? dayText(
+    const conversionSpan = { ...historySpan(calendarEnd, pages.map(page => page.event_date ?? dayText(
         published.find(item => item.delivered_on && normalizeResultUrl(item.published_url) === page.page_key)?.delivered_on,
-    )));
+    ))), end: today };
     const emptyGsc = { connected: scope.connected, byId: {}, daily: {}, verdicts: {} };
-    const [gsc, ga4Daily] = await Promise.all([
+    const pageKeys = pages.map(page => page.page_key);
+    const [gsc, ga4Daily, whatConverts] = await Promise.all([
         scope.property && tracked.length
             ? readHistoryDays(admin, input, scope.property, span).then(
                 days => readTrackedHistory(admin, days, pages, today),
                 () => emptyGsc,
             )
             : emptyGsc,
-        readGa4Daily(admin, input, pages.map(page => page.page_key), ga4Span).catch(() => ({})),
+        readGa4Daily(admin, input, pageKeys, conversionSpan).catch(() => ({})),
+        readWhatConverts(admin, input, pageKeys, conversionSpan).catch((): TrackedWhatConverts =>
+            ({ syncStatus: 'unavailable', coveredDates: [], daily: {} })),
     ]);
     return {
         domain: scope.domain,
         domainNeeded: !scope.domain,
+        calendarEnd,
         views,
         tracked,
         published,
-        results: { ...gsc, ga4Daily },
+        results: { ...gsc, ga4Daily, whatConverts },
         canEdit: input.role !== 'viewer',
     };
 }
@@ -345,7 +417,7 @@ export async function readTrackedHistory(
     dayRows: Record<string, unknown>[],
     pages: TrackedPageRecord[],
     today: string,
-): Promise<Omit<TrackedPagesPayload['results'], 'ga4Daily'>> {
+): Promise<Omit<TrackedPagesPayload['results'], 'ga4Daily' | 'whatConverts'>> {
     const days = dayRows.flatMap(row => {
         const id = text(row.id);
         const date = dayText(row.data_date);
