@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import type { SearchQuery } from './load';
+import { PAGE_TYPES } from './tracked-pages';
 import { createTrackedPagesHandler, type TrackedPagesDb } from './tracked-pages-route';
 import { loadTrackedPages } from './tracked-pages-load';
 
@@ -180,6 +181,93 @@ test('saved views reject page keys from another domain', async () => {
         type: 'All pages',
     }));
     assert.equal(response.status, 400);
+});
+
+test('add-url, saved views, and page type edits accept all eight canonical page types', async () => {
+    const writes: Record<string, unknown>[] = [];
+    const api = handler(adminFor({ domain: '12voltpower.com', writes }));
+    for (const pageType of PAGE_TYPES) {
+        const added = await api.POST(post({
+            action: 'add-url',
+            url: `https://www.12voltpower.com/${pageType.toLowerCase().replaceAll(' ', '-')}`,
+            title: pageType,
+            pageType,
+            trackingMode: 'optimization',
+            eventDate: '2026-11-01',
+        }));
+        assert.equal(added.status, 200, pageType);
+        const saved = await api.POST(post({
+            action: 'save',
+            name: pageType,
+            keys: [],
+            type: pageType,
+        }));
+        assert.equal(saved.status, 200, pageType);
+        const edited = await api.POST(post({
+            action: 'edit',
+            key: '12voltpower.com/inverter-chargers',
+            pageType,
+        }));
+        assert.equal(edited.status, 200, pageType);
+    }
+    const upserts = writes.filter(write => write.op === 'upsert') as { values?: { page_type?: string } }[];
+    const inserts = writes.filter(write => write.op === 'insert') as { values?: { page_type?: string } }[];
+    const updates = writes.filter(write => write.op === 'update') as { values?: { page_type?: string } }[];
+    assert.deepEqual(upserts.map(write => write.values?.page_type), [...PAGE_TYPES]);
+    assert.deepEqual(inserts.map(write => write.values?.page_type), [...PAGE_TYPES]);
+    assert.deepEqual(updates.map(write => write.values?.page_type), [...PAGE_TYPES]);
+    assert.equal((await api.POST(post({ action: 'save', name: 'All', keys: [], type: 'All pages' }))).status, 200);
+    assert.equal((await api.POST(post({ action: 'save', name: 'Bad', keys: [], type: 'Homepage' }))).status, 400);
+});
+
+test('editing page type on an existing row preserves tracking mode and dates', async () => {
+    const writes: Record<string, unknown>[] = [];
+    const api = handler(adminFor({
+        domain: '12voltpower.com',
+        writes,
+        tracked: [{
+            page_key: '12voltpower.com/inverter-chargers',
+            title: 'Inverter Chargers',
+            page_type: 'Other',
+            tracking_mode: 'optimization',
+            event_date: '2026-11-01',
+            launch_date: '2026-10-15',
+        }],
+    }));
+    const response = await api.POST(post({
+        action: 'edit',
+        key: '12voltpower.com/inverter-chargers',
+        pageType: 'Product page',
+    }));
+    assert.equal(response.status, 200);
+    const update = writes.find(write => write.op === 'update') as { values?: Record<string, unknown> };
+    assert.deepEqual(update?.values, { page_type: 'Product page' });
+    assert.equal('tracking_mode' in (update?.values ?? {}), false);
+    assert.equal('event_date' in (update?.values ?? {}), false);
+    assert.equal('launch_date' in (update?.values ?? {}), false);
+});
+
+test('editing page type rejects invalid types and blocks viewers', async () => {
+    const writes: Record<string, unknown>[] = [];
+    const member = handler(adminFor({ domain: '12voltpower.com', writes }));
+    assert.equal((await member.POST(post({
+        action: 'edit',
+        key: '12voltpower.com/inverter-chargers',
+        pageType: 'Homepage',
+    }))).status, 400);
+    assert.equal((await member.POST(post({
+        action: 'edit',
+        key: '12voltpower.com/inverter-chargers',
+        pageType: 'service_page',
+    }))).status, 400);
+    assert.equal(writes.some(write => write.op === 'update'), false);
+    const viewer = handler(adminFor({ domain: '12voltpower.com', writes }), 'viewer');
+    assert.equal((await viewer.POST(post({
+        action: 'edit',
+        key: '12voltpower.com/inverter-chargers',
+        pageType: 'Hub page',
+    }))).status, 403);
+    assert.equal(writes.some(write => write.op === 'update'), false);
 });
 
 test('adds are rejected cleanly when the client domain cannot be resolved', async () => {

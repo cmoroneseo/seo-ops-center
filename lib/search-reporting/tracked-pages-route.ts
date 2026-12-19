@@ -1,6 +1,7 @@
 import { normalizeShipDate } from './proof';
 import type { SearchQuery, SearchReportingAdmin } from './load';
 import {
+    PAGE_TYPES,
     isPageType,
     isTrackingMode,
     normalizeTrackedUrl,
@@ -43,7 +44,8 @@ export interface TrackedPagesRouteDeps {
     now: () => Date;
 }
 
-const PAGE_TYPES: Record<string, string> = { city_page: 'City page', service_page: 'Service page', blog: 'Blog post' };
+const DELIVERABLE_PAGE_TYPES: Record<string, string> = { city_page: 'City page', service_page: 'Service page', blog: 'Blog post' };
+const SAVED_VIEW_TYPES = ['All pages', ...PAGE_TYPES] as const;
 
 function json(body: unknown, status = 200) {
     return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -98,7 +100,7 @@ export function createTrackedPagesHandler(deps: TrackedPagesRouteDeps) {
                 const keys = input.keys;
                 if (!name || name.length > 80 || !Array.isArray(keys) || keys.length > 4 ||
                     !keys.every(key => typeof key === 'string' && pageKeyOnDomain(key, scope.domain)) ||
-                    !['All pages', 'Service page', 'City page', 'Blog post', 'Other'].includes(String(input.type))) {
+                    !(SAVED_VIEW_TYPES as readonly string[]).includes(String(input.type))) {
                     return json({}, 400);
                 }
                 const { error } = await db.from('client_tracked_page_views').insert({
@@ -131,12 +133,20 @@ export function createTrackedPagesHandler(deps: TrackedPagesRouteDeps) {
             if (input.action === 'edit' && typeof input.key === 'string') {
                 if (!scope.domain) return json({ error: 'Client domain needed' }, 422);
                 if (!pageKeyOnDomain(input.key, scope.domain)) return json({}, 422);
-                if (!isTrackingMode(input.trackingMode)) return json({}, 400);
-                const eventDate = eventDateOf(input.eventDate);
-                if (input.eventDate && !eventDate) return json({}, 400);
-                const patch = input.trackingMode === 'launch'
-                    ? { tracking_mode: input.trackingMode, event_date: eventDate, launch_date: eventDate }
-                    : { tracking_mode: input.trackingMode, event_date: eventDate };
+                const patch: Record<string, unknown> = {};
+                if ('pageType' in input) {
+                    if (!isPageType(input.pageType)) return json({}, 400);
+                    patch.page_type = input.pageType;
+                }
+                if ('trackingMode' in input) {
+                    if (!isTrackingMode(input.trackingMode)) return json({}, 400);
+                    const eventDate = eventDateOf(input.eventDate);
+                    if (input.eventDate && !eventDate) return json({}, 400);
+                    patch.tracking_mode = input.trackingMode;
+                    patch.event_date = eventDate;
+                    if (input.trackingMode === 'launch') patch.launch_date = eventDate;
+                }
+                if (!Object.keys(patch).length) return json({}, 400);
                 const { error } = await db.from('client_tracked_pages').update(patch)
                     .eq('client_id', auth.clientId).eq('page_key', input.key);
                 return json({}, error ? 503 : 200);
@@ -187,7 +197,7 @@ export function createTrackedPagesHandler(deps: TrackedPagesRouteDeps) {
                 client_id: auth.clientId,
                 page_key: key,
                 title: row.title,
-                page_type: PAGE_TYPES[typeof row.subtype === 'string' ? row.subtype : ''] ?? 'Other',
+                page_type: DELIVERABLE_PAGE_TYPES[typeof row.subtype === 'string' ? row.subtype : ''] ?? 'Other',
                 tracking_mode: trackingMode,
                 event_date: eventDate,
                 launch_date: trackingMode === 'launch' ? eventDate : null,

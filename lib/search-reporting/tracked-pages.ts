@@ -9,7 +9,16 @@ import { normalizeResultUrl } from '@/lib/search-reporting/result-url';
 export const MEASUREMENT_WINDOWS = [14, 30, 60, 90] as const;
 export const CALENDAR_WINDOWS = [7, 14, 28, 30, 60, 90] as const;
 export const TRACKING_MODES = ['launch', 'optimization'] as const;
-export const PAGE_TYPES = ['Service page', 'City page', 'Blog post', 'Other'] as const;
+export const PAGE_TYPES = [
+    'Service page',
+    'City page',
+    'Category page',
+    'Hub page',
+    'Product page',
+    'Landing page',
+    'Blog post',
+    'Other',
+] as const;
 export const PRE_WINDOW_DAYS = 90;
 
 export type TrackingMode = (typeof TRACKING_MODES)[number];
