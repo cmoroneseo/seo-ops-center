@@ -52,6 +52,10 @@
             "schedule": "0 12 * * *"
         },
         {
+            "path": "/api/cron/whatconverts-sync",
+            "schedule": "30 12 * * *"
+        },
+        {
             "path": "/api/cron/backfill-gsc-history",
             "schedule": "0 0 * * *"
         },
