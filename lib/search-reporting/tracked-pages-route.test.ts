@@ -197,6 +197,28 @@ test('adds are rejected cleanly when the client domain cannot be resolved', asyn
     assert.equal(body.error, 'Client domain needed');
 });
 
+test('a team member can set, edit, and clear a tracked page launch date', async () => {
+    const writes: Record<string, unknown>[] = [];
+    const api = handler(adminFor({ domain: 'example-hvac.test', writes }));
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: '2026-11-02' }))).status, 200);
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: '2026-11-10' }))).status, 200);
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: null }))).status, 200);
+    assert.deepEqual(writes.filter(write => write.op === 'update').map(write => (write.values as { launch_date?: string | null }).launch_date), ['2026-11-02', '2026-11-10', null]);
+});
+
+test('a viewer cannot set a tracked page launch date', async () => {
+    const api = handler(adminFor({ domain: 'example-hvac.test' }), 'viewer');
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: '2026-11-02' }))).status, 403);
+});
+
+test('an invalid launch date is rejected before the row is updated', async () => {
+    const writes: Record<string, unknown>[] = [];
+    const api = handler(adminFor({ domain: 'example-hvac.test', writes }));
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: '2026-13-40' }))).status, 400);
+    assert.equal((await api.POST(post({ action: 'set_date', key: 'example-hvac.test/services/heating', launchDate: 'Nov 2' }))).status, 400);
+    assert.equal(writes.some(write => write.op === 'update'), false);
+});
+
 test('viewers and foreign origins cannot edit tracked pages', async () => {
     const viewer = handler(adminFor({ domain: 'example.com' }), 'viewer');
     assert.equal((await viewer.POST(post({ action: 'remove', key: 'example.com/page' }))).status, 403);

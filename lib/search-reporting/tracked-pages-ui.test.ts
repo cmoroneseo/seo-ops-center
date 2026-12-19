@@ -23,6 +23,11 @@ function mount(t: TestContext) {
     globalThis.document = dom.window.document;
     globalThis.localStorage = dom.window.localStorage;
     globalThis.HTMLElement = dom.window.HTMLElement;
+    globalThis.HTMLInputElement = dom.window.HTMLInputElement;
+    globalThis.Event = dom.window.Event;
+    const elementPrototype = dom.window.HTMLElement.prototype as HTMLElement & { attachEvent?: () => void; detachEvent?: () => void };
+    elementPrototype.attachEvent ??= () => {};
+    elementPrototype.detachEvent ??= () => {};
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -112,6 +117,87 @@ test('before vs after comparison shows pre and post totals with partial coverage
     assert.ok(windowSelect);
     await act(async()=>{ windowSelect!.value = '14'; windowSelect!.dispatchEvent(new window.Event('change', { bubbles: true })); });
     assert.match(container.textContent??'',/of 14 days/);
+});
+
+const heating = { title:'Heating', page_type:'Service page', page_key:'example-hvac.test/services/heating', launch_date:null as string|null };
+
+async function renderPages(t: TestContext, payload: Record<string, unknown>, posts: unknown[] = []) {
+    const {root,container} = mount(t);
+    t.mock.method(globalThis,'fetch',async (_url: RequestInfo|URL, init?:RequestInit)=>{
+        if ((init?.method ?? 'GET') === 'POST') {
+            posts.push(JSON.parse(String(init?.body)));
+            return Response.json({});
+        }
+        return Response.json({domain:'example-hvac.test',views:[],published:[],results:{connected:true,byId:{}}, ...payload});
+    });
+    await act(async()=>{root.render(createElement(TrackedPages,{clientId:'client-1'}));});
+    return container;
+}
+
+test('editors can set, edit, and clear a launch date from the Published column', async t => {
+    const posts: unknown[] = [];
+    const container = await renderPages(t, { tracked:[heating], canEdit:true }, posts);
+    const setDate = Array.from(container.querySelectorAll('button')).find(button=>button.textContent==='Set date');
+    assert.ok(setDate);
+    await act(async()=>setDate.click());
+    const input = container.querySelector<HTMLInputElement>('input[type=date]');
+    assert.ok(input);
+    await act(async()=>{ input.value = '2026-11-02'; });
+    await act(async()=>Array.from(container.querySelectorAll('button')).find(button=>button.textContent==='Save')!.click());
+    assert.deepEqual(posts,[{action:'set_date',key:heating.page_key,launchDate:'2026-11-02'}]);
+});
+
+test('editors can reopen a custom launch date and clear it', async t => {
+    const posts: unknown[] = [];
+    const container = await renderPages(t, {
+        tracked:[{...heating, launch_date:'2026-11-02'}], canEdit:true,
+    }, posts);
+    const dateButton = Array.from(container.querySelectorAll('button')).find(button=>button.textContent==='2026-11-02');
+    assert.ok(dateButton);
+    await act(async()=>dateButton.click());
+    await act(async()=>Array.from(container.querySelectorAll('button')).find(button=>button.textContent==='Clear')!.click());
+    assert.deepEqual(posts,[{action:'set_date',key:heating.page_key,launchDate:null}]);
+});
+
+test('viewers see a read-only launch date and cannot open the date setter', async t => {
+    const container = await renderPages(t, { tracked:[heating], canEdit:false });
+    assert.match(container.textContent??'',/Launch date needed/);
+    assert.equal(Array.from(container.querySelectorAll('button')).some(button=>button.textContent==='Set date'), false);
+    assert.equal(container.querySelector('input[type=date]'), null);
+});
+
+test('a published deliverable date is shown when the tracked page has no custom launch date', async t => {
+    const container = await renderPages(t, {
+        tracked:[heating],
+        published:[{id:'piece',title:'Heating',published_url:'https://www.example-hvac.test/services/heating',delivered_on:'2026-10-08'}],
+        canEdit:true,
+    });
+    assert.match(container.textContent??'',/2026-10-08/);
+    assert.equal(container.textContent?.includes('Set date'), false);
+    assert.equal(container.textContent?.includes('Launch date needed'), false);
+});
+
+test('a saved launch date unlocks Search Console totals', async t => {
+    const today = new Date().toISOString().slice(0,10);
+    const container = await renderPages(t, {
+        tracked:[{...heating, launch_date:'2026-01-01'}],
+        canEdit:true,
+        results:{connected:true,byId:{},daily:{[heating.page_key]:[{date:today,clicks:12,impressions:40,position:4}]}},
+    });
+    assert.match(container.textContent??'',/2026-01-01/);
+    assert.match(container.textContent??'',/12/);
+    assert.match(container.textContent??'',/40/);
+});
+
+test('missing Search Console days stay blank after a launch date is set', async t => {
+    const container = await renderPages(t, {
+        tracked:[{...heating, launch_date:'2026-01-01'}],
+        canEdit:false,
+        results:{connected:true,byId:{},daily:{}},
+    });
+    const cells = Array.from(container.querySelectorAll('td')).map(cell=>cell.textContent);
+    assert.equal(cells.includes('0'), false);
+    assert.equal(cells.filter(text=>text==='—').length >= 2, true);
 });
 
 test('a missing client domain is shown without crashing the inventory', async t => {

@@ -27,6 +27,7 @@ export interface TrackedPageRecord {
     page_type: string;
     tracking_mode: TrackingMode;
     event_date: string | null;
+    launch_date: string | null;
 }
 
 export interface TrackedPagesPayload {
@@ -170,7 +171,7 @@ export async function loadTrackedPages(
     const scope = await loadClientDomainScope(admin, input.organizationId, input.clientId);
     const [trackedRows, publishedRows, viewRows] = await Promise.all([
         readPages(() => admin.from('client_tracked_pages')
-            .select('page_key,title,page_type,tracking_mode,event_date')
+            .select('page_key,title,page_type,tracking_mode,event_date,launch_date')
             .eq('client_id', input.clientId)
             .order('title', { ascending: true })),
         readPages(() => admin.from('deliverables')
@@ -195,7 +196,10 @@ export async function loadTrackedPages(
             title,
             page_type: pageType,
             tracking_mode: trackingMode(row.tracking_mode),
-            event_date: dayText(row.event_date),
+            event_date: trackingMode(row.tracking_mode) === 'optimization'
+                ? (dayText(row.event_date) ?? dayText(row.launch_date))
+                : (dayText(row.launch_date) ?? dayText(row.event_date)),
+            launch_date: dayText(row.launch_date),
         }];
     });
     const published = publishedRows.flatMap(row => {

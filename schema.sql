@@ -31170,12 +31170,13 @@ create table public.client_tracked_pages (
     page_key text not null,
     title text not null,
     page_type text not null,
+    launch_date date,
     primary key (client_id, page_key)
 );
 alter table public.client_tracked_pages enable row level security;
 -- The API authorizes the client and member role before using the service role.
 revoke all on public.client_tracked_pages from public, anon, authenticated;
-grant select, insert, delete on public.client_tracked_pages to service_role;
+grant select, insert, update, delete on public.client_tracked_pages to service_role;
 
 insert into public.client_tracked_pages (client_id, page_key, title, page_type)
 select c.id, 'luxurioushvacinc.com/our-services/' || p.slug, p.title, 'Service page'
@@ -31197,9 +31198,13 @@ insert into public.client_tracked_page_views(client_id,name,page_keys)
 select client_id,'Website launch',array_agg(page_key order by title)
 from public.client_tracked_pages group by client_id on conflict do nothing;
 
--- 188: before/after tracking fields. Apply after 187. Additive only.
+-- 189: before/after tracking fields. Apply after 187 and 188. Idempotent.
 alter table public.client_tracked_pages
-    add column if not exists tracking_mode text not null default 'launch'
+    add column if not exists tracking_mode text not null default 'launch';
+alter table public.client_tracked_pages
+    drop constraint if exists client_tracked_pages_tracking_mode_check;
+alter table public.client_tracked_pages
+    add constraint client_tracked_pages_tracking_mode_check
     check (tracking_mode in ('launch', 'optimization'));
 alter table public.client_tracked_pages
     add column if not exists event_date date;

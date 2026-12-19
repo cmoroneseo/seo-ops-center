@@ -117,16 +117,28 @@ export function createTrackedPagesHandler(deps: TrackedPagesRouteDeps) {
                 return json({}, error ? 503 : 200);
             }
 
+            if (input.action === 'set_date' && typeof input.key === 'string') {
+                if (!scope.domain) return json({ error: 'Client domain needed' }, 422);
+                if (!pageKeyOnDomain(input.key, scope.domain)) return json({}, 422);
+                const launchDate = input.launchDate === null ? null : eventDateOf(input.launchDate);
+                if (!input.key.trim() || (input.launchDate !== null && !launchDate)) return json({}, 400);
+                const { error } = await db.from('client_tracked_pages').update({
+                    launch_date: launchDate,
+                }).eq('client_id', auth.clientId).eq('page_key', input.key);
+                return json({}, error ? 503 : 200);
+            }
+
             if (input.action === 'edit' && typeof input.key === 'string') {
                 if (!scope.domain) return json({ error: 'Client domain needed' }, 422);
                 if (!pageKeyOnDomain(input.key, scope.domain)) return json({}, 422);
                 if (!isTrackingMode(input.trackingMode)) return json({}, 400);
                 const eventDate = eventDateOf(input.eventDate);
                 if (input.eventDate && !eventDate) return json({}, 400);
-                const { error } = await db.from('client_tracked_pages').update({
-                    tracking_mode: input.trackingMode,
-                    event_date: eventDate,
-                }).eq('client_id', auth.clientId).eq('page_key', input.key);
+                const patch = input.trackingMode === 'launch'
+                    ? { tracking_mode: input.trackingMode, event_date: eventDate, launch_date: eventDate }
+                    : { tracking_mode: input.trackingMode, event_date: eventDate };
+                const { error } = await db.from('client_tracked_pages').update(patch)
+                    .eq('client_id', auth.clientId).eq('page_key', input.key);
                 return json({}, error ? 503 : 200);
             }
 
@@ -147,6 +159,7 @@ export function createTrackedPagesHandler(deps: TrackedPagesRouteDeps) {
                     page_type: pageType,
                     tracking_mode: trackingMode,
                     event_date: eventDate,
+                    launch_date: trackingMode === 'launch' ? eventDate : null,
                 }, { onConflict: 'client_id,page_key', ignoreDuplicates: true });
                 return json({}, error ? 503 : 200);
             }
@@ -177,6 +190,7 @@ export function createTrackedPagesHandler(deps: TrackedPagesRouteDeps) {
                 page_type: PAGE_TYPES[typeof row.subtype === 'string' ? row.subtype : ''] ?? 'Other',
                 tracking_mode: trackingMode,
                 event_date: eventDate,
+                launch_date: trackingMode === 'launch' ? eventDate : null,
             }, { onConflict: 'client_id,page_key', ignoreDuplicates: true });
             return json({}, error ? 503 : 200);
         },

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { normalizeResultUrl } from '@/lib/search-reporting/result-url';
 import {
@@ -20,7 +20,7 @@ import {
     type TrackingMode,
 } from '@/lib/search-reporting/tracked-pages';
 
-type Page = { page_key:string; title:string; page_type:string; tracking_mode?:TrackingMode; event_date?:string|null };
+type Page = { page_key:string; title:string; page_type:string; tracking_mode?:TrackingMode; event_date?:string|null; launch_date?:string|null };
 type Deliverable = { id:string; title:string; published_url:string; delivered_on:string|null; subtype?:string|null };
 type Inventory = {
     domain:string|null;
@@ -72,6 +72,8 @@ export function TrackedPages({clientId}:{clientId:string}) {
     const [viewName,setViewName] = useState('');
     const [naming,setNaming] = useState(false);
     const [sort,setSort] = useState('Clicks');
+    const [editing,setEditing] = useState<string|null>(null);
+    const dateInput = useRef<HTMLInputElement>(null);
     const [manualUrl,setManualUrl] = useState('');
     const [manualTitle,setManualTitle] = useState('');
     const [manualType,setManualType] = useState('Other');
@@ -98,12 +100,13 @@ export function TrackedPages({clientId}:{clientId:string}) {
             if (!response.ok) throw Error();
             if (body.action === 'save') {setView(String(body.name).trim());setNaming(false);setViewName('');}
             if (body.action === 'remove') select(old=>old.filter(key=>key!==body.key));
+            if (body.action === 'set_date') setEditing(null);
             retry(n=>n+1);
         } catch {setError('Could not update tracking.');}
         finally {setBusy(false);}
     }
-    if (error) return <article role="alert">{error} <button onClick={()=>retry(n=>n+1)}>Try again</button></article>;
-    if (!data) return <article role="status">Loading tracked pages…</article>;
+    if (error) return <article className="trackedPages" role="alert">{error} <button onClick={()=>retry(n=>n+1)}>Try again</button></article>;
+    if (!data) return <article className="trackedPages" role="status">Loading tracked pages…</article>;
     const today = new Date().toISOString().slice(0,10);
     const period = eachDate(
         new Date(Date.parse(today+'T12:00:00Z') - (windowDays-1)*86400000).toISOString().slice(0,10),
@@ -112,10 +115,13 @@ export function TrackedPages({clientId}:{clientId:string}) {
     const rows = data.tracked.map(page=>{
         const record = data.published.find(d=>normalizeResultUrl(d.published_url)===page.page_key && d.delivered_on);
         const mode:TrackingMode = page.tracking_mode === 'optimization' ? 'optimization' : 'launch';
-        const eventDate = page.event_date?.slice(0,10) ?? record?.delivered_on?.slice(0,10) ?? null;
+        const eventDate = (mode === 'optimization'
+            ? (page.event_date?.slice(0,10) ?? page.launch_date?.slice(0,10))
+            : (page.launch_date?.slice(0,10) ?? page.event_date?.slice(0,10)))
+            ?? record?.delivered_on?.slice(0,10) ?? null;
         const daily = dailyMap(data.results.daily?.[page.page_key], mode, eventDate);
         const totals = windowTotals(daily, period);
-        return {...page, mode, eventDate, daily, totals: (dates:string[]) => windowTotals(daily, dates), ...totals};
+        return {...page, mode, eventDate, customDate:page.launch_date?.slice(0,10) ?? page.event_date?.slice(0,10) ?? null, daily, totals: (dates:string[]) => windowTotals(daily, dates), ...totals};
     });
     const saved = data.views.find(v=>v.name===view);
     const filtered = rows.filter(r=>(!saved?.page_keys.length || saved.page_keys.includes(r.page_key)) && (type==='All pages'||r.page_type===type) &&
@@ -140,7 +146,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
                 });
                 return point;
             });
-            return <article className="space-y-5"><button className="action" onClick={()=>setCompare(false)}>← Tracked pages</button>
+            return <article className="trackedPages space-y-5"><button className="action" onClick={()=>setCompare(false)}>← Tracked pages</button>
                 <h2>Before vs after</h2><label>Measurement window <select value={launchDays} onChange={e=>setLaunchDays(+e.target.value)}>
                     {MEASUREMENT_WINDOWS.map(n=><option key={n} value={n}>{n} days</option>)}</select></label>
                 <div className="grid gap-3 sm:grid-cols-2">{chosen.map((r,i)=>{
@@ -169,7 +175,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
             });
             return point;
         });
-        return <article className="space-y-5"><button className="action" onClick={()=>setCompare(false)}>← Tracked pages</button>
+        return <article className="trackedPages space-y-5"><button className="action" onClick={()=>setCompare(false)}>← Tracked pages</button>
             <h2>Compare pages from launch</h2><label>Measurement window <select value={launchDays} onChange={e=>setLaunchDays(+e.target.value)}>
                 {MEASUREMENT_WINDOWS.map(n=><option key={n} value={n}>First {n} days</option>)}</select></label>
             <div className="grid gap-3 sm:grid-cols-2">{chosen.map((r,i)=>{
@@ -186,7 +192,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
             <small>Google Search Console · Gaps indicate unavailable data.</small></article>;
     }
     const visibleOffset=Math.min(offset,Math.max(0,Math.floor((filtered.length-1)/20)*20));
-    return <article className="space-y-4"><header className="flex flex-wrap items-center justify-between gap-2"><h2>Tracked pages</h2>
+    return <article className="trackedPages space-y-4"><header className="flex flex-wrap items-center justify-between gap-2"><h2>Tracked pages</h2>
         {data.canEdit && <button className="action primary" onClick={()=>setPicker(!picker)} aria-expanded={picker}>Track pages</button>}</header>
         {data.domainNeeded && <p role="status">Client domain needed</p>}
         {picker && <section className="rounded-lg border p-3 space-y-4"><h3>Published deliverables</h3>
@@ -222,18 +228,18 @@ export function TrackedPages({clientId}:{clientId:string}) {
             const available=filtered.flatMap(r=>r.daily.get(date)??[]);
             return {x:date.slice(5),y0:available.length?available.reduce((s,d)=>s+d.clicks,0):null};
         })}/> : <p>Connect Search Console to see performance.</p>}
-        <div className="flex gap-2"><input aria-label="Search pages" placeholder="Search pages" value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}}/>
-            <select aria-label="Saved views" value={view} onChange={e=>{
+        <div className="trackedToolbar flex flex-wrap items-center gap-2"><input className="h-10 w-auto min-w-40 max-w-xs flex-1 px-3" aria-label="Search pages" placeholder="Search pages" value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}}/>
+            <select className="h-10 w-auto shrink-0 whitespace-nowrap py-0 pl-3 pr-8" aria-label="Saved views" value={view} onChange={e=>{
                 const v=data.views.find(item=>item.name===e.target.value);
                 setView(e.target.value);setType(v?.page_type??'All pages');setOffset(0);select([]);setQuery('');
             }}><option value="">Saved views</option>{data.views.map(v=><option key={v.name}>{v.name}</option>)}</select>
-            {data.canEdit && <button className="action" onClick={()=>setNaming(!naming)}>Save view</button>}
-            <select aria-label="Sort by" value={sort} onChange={e=>setSort(e.target.value)}>{['Clicks','Impressions','Page','Published'].map(s=><option key={s}>{s}</option>)}</select></div>
+            {data.canEdit && <button className="action shrink-0 whitespace-nowrap" onClick={()=>setNaming(!naming)}>Save view</button>}
+            <select className="h-10 w-auto shrink-0 whitespace-nowrap py-0 pl-3 pr-8" aria-label="Sort by" value={sort} onChange={e=>setSort(e.target.value)}>{['Clicks','Impressions','Page','Published'].map(s=><option key={s}>{s}</option>)}</select></div>
         {naming && <form onSubmit={e=>{e.preventDefault();void update({action:'save',name:viewName,keys:selected,type});}}>
             <label>Team view name <input value={viewName} maxLength={80} onChange={e=>setViewName(e.target.value)}/></label>
             <button className="action" disabled={!viewName.trim()||busy}>Save {selected.length ? 'selected pages' : 'page type filter'}</button></form>}
         <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Select','Page','Type','Mode','Date','Clicks','Impressions','Trend',''].map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead>
-            <tbody>{filtered.slice(visibleOffset,visibleOffset+20).map(r=><tr key={r.page_key} className="border-t"><td><input type="checkbox" aria-label={'Compare '+r.title}
+            <tbody>{filtered.slice(visibleOffset,visibleOffset+20).map(r=><tr key={r.page_key} className="border-t"><td className="p-2 text-center align-middle"><input type="checkbox" className="mx-auto block h-4 w-4 shrink-0 rounded-sm border p-0 accent-[var(--brand)]" aria-label={'Compare '+r.title}
                 checked={selected.includes(r.page_key)} disabled={selected.length>=4 && !selected.includes(r.page_key)}
                 onChange={e=>select(e.target.checked?[...selected,r.page_key]:selected.filter(key=>key!==r.page_key))}/></td>
                 <td className="p-2"><strong>{r.title}</strong><br/><a href={'https://'+r.page_key}>/{r.page_key.split('/').slice(1).join('/')}</a></td>
@@ -241,8 +247,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
                 <td>{data.canEdit ? <select aria-label={'Tracking mode for '+r.title} value={r.mode} disabled={busy}
                     onChange={e=>void update({action:'edit',key:r.page_key,trackingMode:e.target.value,eventDate:r.eventDate})}>
                     <option value="launch">Launch</option><option value="optimization">Before vs after</option></select> : (r.mode==='optimization'?'Before vs after':'Launch')}</td>
-                <td>{data.canEdit ? <input aria-label={'Event date for '+r.title} type="date" value={r.eventDate??''} disabled={busy}
-                    onChange={e=>void update({action:'edit',key:r.page_key,trackingMode:r.mode,eventDate:e.target.value||null})}/> : (r.eventDate??'Launch date needed')}</td>
+                <td className="p-2 align-middle">{editing===r.page_key ? <span className="inline-flex flex-wrap items-center gap-1"><input ref={dateInput} type="date" aria-label={'Launch date for '+r.title} className="h-8 w-auto px-2" defaultValue={r.eventDate??''}/><button type="button" className="action" disabled={busy} onClick={()=>{const launchDate=dateInput.current?.value??''; if(/^\d{4}-\d{2}-\d{2}$/.test(launchDate)) void update({action:'set_date',key:r.page_key,launchDate});}}>Save</button><button type="button" className="action" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button>{r.customDate && <button type="button" className="action" disabled={busy} onClick={()=>void update({action:'set_date',key:r.page_key,launchDate:null})}>Clear</button>}</span> : data.canEdit ? <button type="button" className="text-left" onClick={()=>setEditing(r.page_key)}>{r.eventDate??'Set date'}</button> : (r.eventDate??'Launch date needed')}</td>
                 <td>{number(r.clicks)}</td><td>{number(r.impressions)}</td><td>{(() => {
                     if (r.clicks == null) return '—';
                     const priorStart = new Date(Date.parse(today+'T12:00:00Z') - (2*windowDays-1)*86400000).toISOString().slice(0,10);
