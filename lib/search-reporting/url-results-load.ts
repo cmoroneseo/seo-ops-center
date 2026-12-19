@@ -12,6 +12,7 @@ import {
 } from './url-results';
 
 export interface UrlResultsPayload {
+    pages?: { id: string; url: string; goLive: string }[];
     connected: boolean;
     byId: Record<string, UrlResultReadout>;
 }
@@ -177,5 +178,5 @@ export async function loadUrlResults(
         });
         if (readout.kind !== 'hidden') byId[subject.id] = readout;
     }
-    return { connected: true, byId };
+    return { connected: true, byId, pages: subjects };
 }
