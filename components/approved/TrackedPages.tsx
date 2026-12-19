@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import type { TrackedQueriesPayload } from '@/lib/search-reporting/tracked-pages-queries';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { normalizeResultUrl } from '@/lib/search-reporting/result-url';
 import {
@@ -54,6 +56,78 @@ function dailyMap(rows:TrackedDailyRow[]|undefined, mode:TrackingMode, eventDate
     return daily;
 }
 
+function UntrackButton({ title, busy, onConfirm }: { title: string; busy: boolean; onConfirm: () => void }) {
+    const [confirming, setConfirming] = useState(false);
+    return <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={busy} aria-label={(confirming ? 'Cancel untrack ' : 'Stop tracking ') + title}
+            onClick={() => setConfirming(!confirming)}>{confirming ? 'Cancel' : 'Untrack'}</button>
+        {confirming && <button type="button" className="action whitespace-nowrap text-destructive" disabled={busy}
+            aria-label={'Confirm untrack ' + title} onClick={() => {
+                setConfirming(false);
+                onConfirm();
+            }}>Confirm untrack</button>}
+    </div>;
+}
+
+const positionText = (value: number | null) => value == null ? '—' : value.toFixed(1);
+const ctrText = (value: number | null) => value == null ? '—' : (100 * value).toFixed(2) + '%';
+
+function QueryMetric({ pre, post, delta, format = number, percentage = false }: {
+    pre: number | null;
+    post: number | null;
+    delta: number | null;
+    format?: (value: number | null) => string;
+    percentage?: boolean;
+}) {
+    return <td className="whitespace-nowrap p-2">
+        {format(pre)} → {format(post)}
+        <small className="block text-muted-foreground">{delta == null ? '—' :
+            (delta > 0 ? '+' : '') + (percentage ? (delta * 100).toFixed(2) + ' pp' : number(delta))}</small>
+    </td>;
+}
+
+function QueryResults({ payload, mode, daily, title }: {
+    payload: TrackedQueriesPayload;
+    mode: TrackingMode;
+    daily: TrackedDailyRow[];
+    title: string;
+}) {
+    const { queries, totals, windows } = payload;
+    // The inventory chart hides pre-launch days. Use the raw history for the prior comparison.
+    const history = new Map(daily.map(row => [row.date, row]));
+    const pre = windowTotals(history, eachDate(windows.preStart, windows.preEnd));
+    const post = windowTotals(history, eachDate(windows.postStart, windows.postEnd));
+    const pageLift = positionChange(pre.position, post.position);
+    const belowPage = (period: 'pre' | 'post', page: typeof pre) =>
+        totals[period].clicks < (page.clicks ?? 0) || totals[period].impressions < (page.impressions ?? 0);
+    return <>
+        <p className="text-muted-foreground">
+            {mode === 'optimization' ? 'Before edit' : 'Prior window'} ({windows.preStart} – {windows.preEnd}) →{' '}
+            {mode === 'optimization' ? 'After edit' : 'From launch'} ({windows.postStart} – {windows.postEnd})
+        </p>
+        <p>Page avg. position <strong>{positionText(pre.position)} → {positionText(post.position)}</strong> · {pageLift.label}</p>
+        {queries.length ? <table className="w-full text-right tabular-nums" aria-label={'Top queries for ' + title}>
+            <thead><tr>
+                <th scope="col" className="p-2 text-left">Query</th>
+                {['Clicks', 'Impressions', 'CTR', 'Avg. position', 'Position lift'].map(label =>
+                    <th scope="col" key={label} className="p-2">{label}</th>)}
+            </tr></thead>
+            <tbody>{queries.map(({ query, pre, post, delta }) => <tr key={query} className="border-t">
+                <th scope="row" className="max-w-xs break-words p-2 text-left font-medium">{query}</th>
+                <QueryMetric pre={pre?.clicks ?? null} post={post?.clicks ?? null} delta={delta.clicks}/>
+                <QueryMetric pre={pre?.impressions ?? null} post={post?.impressions ?? null} delta={delta.impressions}/>
+                <QueryMetric pre={pre?.ctr ?? null} post={post?.ctr ?? null} delta={delta.ctr} format={ctrText} percentage/>
+                <td className="whitespace-nowrap p-2">{positionText(pre?.position ?? null)} → {positionText(post?.position ?? null)}</td>
+                <td className="whitespace-nowrap p-2">{positionChange(pre?.position ?? null, post?.position ?? null).label}</td>
+            </tr>)}</tbody>
+        </table> : <p role="status">No query data yet for this window.</p>}
+        {(belowPage('pre', pre) || belowPage('post', post)) &&
+            <small className="text-muted-foreground">Query totals are lower than page totals. Search Console omits anonymized queries.</small>}
+    </>;
+}
+
+type QueryState = 'loading' | 'error' | TrackedQueriesPayload;
+
 export function TrackedPages({clientId}:{clientId:string}) {
     const url = '/api/search-reporting/tracked-pages?clientId='+encodeURIComponent(clientId);
     const [data,setData] = useState<Inventory>();
@@ -73,6 +147,8 @@ export function TrackedPages({clientId}:{clientId:string}) {
     const [naming,setNaming] = useState(false);
     const [sort,setSort] = useState('Clicks');
     const [editing,setEditing] = useState<string|null>(null);
+    const [panels, setPanels] = useState<Record<string, { open: boolean; days: number }>>({});
+    const [queryCache, setQueryCache] = useState<Record<string, QueryState>>({});
     const dateInput = useRef<HTMLInputElement>(null);
     const [manualUrl,setManualUrl] = useState('');
     const [manualTitle,setManualTitle] = useState('');
@@ -104,6 +180,19 @@ export function TrackedPages({clientId}:{clientId:string}) {
             retry(n=>n+1);
         } catch {setError('Could not update tracking.');}
         finally {setBusy(false);}
+    }
+    async function loadQueries(request: string) {
+        if (queryCache[request] && queryCache[request] !== 'error') return;
+        setQueryCache(cache => ({ ...cache, [request]: 'loading' }));
+        try {
+            const response = await fetch(request, { cache: 'no-store', redirect: 'error' });
+            if (!response.ok) throw Error();
+            const payload: TrackedQueriesPayload = await response.json();
+            if (!Array.isArray(payload.queries) || !payload.windows || !payload.totals) throw Error();
+            setQueryCache(cache => ({ ...cache, [request]: payload }));
+        } catch {
+            setQueryCache(cache => ({ ...cache, [request]: 'error' }));
+        }
     }
     if (error) return <article className="trackedPages" role="alert">{error} <button onClick={()=>retry(n=>n+1)}>Try again</button></article>;
     if (!data) return <article className="trackedPages" role="status">Loading tracked pages…</article>;
@@ -241,10 +330,24 @@ export function TrackedPages({clientId}:{clientId:string}) {
             <label>Team view name <input value={viewName} maxLength={80} onChange={e=>setViewName(e.target.value)}/></label>
             <button className="action" disabled={!viewName.trim()||busy}>Save {selected.length ? 'selected pages' : 'page type filter'}</button></form>}
         <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Select','Page','Type','Mode','Date','Clicks','Impressions','Trend',''].map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead>
-            <tbody>{filtered.slice(visibleOffset,visibleOffset+20).map(r=><tr key={r.page_key} className="border-t"><td className="p-2 text-center align-middle"><input type="checkbox" className="mx-auto block h-4 w-4 shrink-0 rounded-sm border p-0 accent-[var(--brand)]" aria-label={'Compare '+r.title}
+            <tbody>{filtered.slice(visibleOffset,visibleOffset+20).map(r => {
+                const params = new URLSearchParams({ clientId, key: r.page_key, mode: r.mode, date: r.eventDate ?? '' });
+                const panelKey = params.toString();
+                const { open, days } = panels[panelKey] ?? { open: false, days: launchDays };
+                const queryUrl = (window: number) => '/api/search-reporting/tracked-pages/queries?' + panelKey + '&window=' + window;
+                const result = queryCache[queryUrl(days)];
+                function toggleQueries(expand: boolean, window: number) {
+                    setPanels(old => ({ ...old, [panelKey]: { open: expand, days: window } }));
+                    if (expand && r.eventDate && data?.results.connected) void loadQueries(queryUrl(window));
+                }
+                return <Fragment key={panelKey}><tr className="border-t"><td className="p-2 text-center align-middle"><input type="checkbox" className="mx-auto block h-4 w-4 shrink-0 rounded-sm border p-0 accent-[var(--brand)]" aria-label={'Compare '+r.title}
                 checked={selected.includes(r.page_key)} disabled={selected.length>=4 && !selected.includes(r.page_key)}
                 onChange={e=>select(e.target.checked?[...selected,r.page_key]:selected.filter(key=>key!==r.page_key))}/></td>
-                <td className="p-2"><strong>{r.title}</strong><br/><a href={'https://'+r.page_key}>/{r.page_key.split('/').slice(1).join('/')}</a></td>
+                <td className="p-2"><strong>{r.title}</strong><br/><a href={'https://'+r.page_key}>/{r.page_key.split('/').slice(1).join('/')}</a>
+                    <button type="button" className="mt-1 flex items-center gap-1 whitespace-nowrap text-sm text-[var(--ops-link)]"
+                        aria-expanded={open} aria-label={'Top queries for ' + r.title} onClick={() => toggleQueries(!open, days)}>
+                        {open ? <ChevronDown size={14} aria-hidden/> : <ChevronRight size={14} aria-hidden/>}Top queries
+                    </button></td>
                 <td>{data.canEdit ? <select aria-label={'Page type for '+r.title} value={r.page_type} disabled={busy}
                     onChange={e=>void update({action:'edit',key:r.page_key,pageType:e.target.value})}>
                     {!(PAGE_TYPES as readonly string[]).includes(r.page_type) && <option>{r.page_type}</option>}
@@ -262,7 +365,26 @@ export function TrackedPages({clientId}:{clientId:string}) {
                     const delta=Math.round(100*(r.clicks-prior)/prior);
                     return (delta>0?'+':'')+delta+'%';
                 })()}</td>
-                <td>{data.canEdit && <button disabled={busy} aria-label={'Stop tracking '+r.title} onClick={()=>update({action:'remove',key:r.page_key})}>Untrack</button>}</td></tr>)}</tbody></table></div>
+                <td>{data.canEdit && <UntrackButton busy={busy} title={r.title} onConfirm={() => void update({ action: 'remove', key: r.page_key })}/>}</td></tr>
+                {open && <tr><td colSpan={9} className="bg-muted/40 p-4 text-sm">
+                    <section className="space-y-2" aria-label={'Query breakdown for ' + r.title}>
+                        <header className="flex flex-wrap items-center justify-between gap-2">
+                            <h3>Top queries · {r.title}</h3>
+                            <label>Measurement window <select value={days} aria-label={'Query window for ' + r.title}
+                                onChange={event => toggleQueries(true, Number(event.target.value))}>
+                                {MEASUREMENT_WINDOWS.map(n => <option key={n} value={n}>{n} days</option>)}
+                            </select></label>
+                        </header>
+                        {!data.results.connected ? <p>Connect Search Console to see queries.</p>
+                            : !r.eventDate ? <p>Add a {r.mode === 'launch' ? 'launch' : 'shipped or edit'} date to see queries.</p>
+                            : result === 'error' ? <p role="alert">Could not load queries. <button type="button" className="action"
+                                aria-label={'Retry queries for ' + r.title} onClick={() => void loadQueries(queryUrl(days))}>Try again</button></p>
+                            : !result || result === 'loading' ? <p role="status">Loading queries…</p>
+                            : <QueryResults payload={result} mode={r.mode} daily={data.results.daily?.[r.page_key] ?? []} title={r.title}/>}
+                    </section>
+                </td></tr>}
+                </Fragment>;
+            })}</tbody></table></div>
         {!filtered.length && <p>No matching tracked pages.</p>}
         <footer className="flex flex-wrap items-center gap-3"><button className="action primary" disabled={chosen.length<1 || (chosen.length<2 && !comparingBeforeAfter)} onClick={()=>setCompare(true)}>
             {comparingBeforeAfter ? `Before vs after (${chosen.length})` : `Compare pages (${chosen.length})`}</button>

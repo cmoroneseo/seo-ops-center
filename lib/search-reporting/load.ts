@@ -13,6 +13,7 @@ export interface SearchReportingAdmin {
 }
 
 export interface SearchQuery {
+    ilike?(column: string, pattern: string): SearchQuery;
     eq(column: string, value: unknown): SearchQuery;
     gte(column: string, value: unknown): SearchQuery;
     lte(column: string, value: unknown): SearchQuery;

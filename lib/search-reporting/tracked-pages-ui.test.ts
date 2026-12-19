@@ -256,3 +256,116 @@ test('a missing client domain is shown without crashing the inventory', async t 
     await act(async()=>{root.render(createElement(TrackedPages,{clientId:'no-domain'}));});
     assert.match(container.textContent??'',/Client domain needed/);
 });
+
+function buttonFor(container: HTMLElement, name: string) {
+    const button = container.querySelector<HTMLButtonElement>('button[aria-label="' + name + '"]');
+    assert.ok(button, name);
+    return button;
+}
+
+test('top queries load on expansion only, cache by window, and compare all query totals with the same page dates', async t => {
+    const {root, container} = mount(t);
+    const calls: URL[] = [];
+    const daily = [
+        { date: '2026-10-14', clicks: 1, impressions: 10, position: 9 },
+        { date: '2026-10-15', clicks: 6, impressions: 50, position: 4 },
+    ];
+    const inventory = {
+        tracked: [{ ...heating, tracking_mode: 'optimization', event_date: '2026-10-15' }],
+        views: [], published: [], canEdit: false, domain: 'example-hvac.test',
+        results: { connected: true, byId: {}, daily: { [heating.page_key]: daily } },
+    };
+    let resolve!: (response: Response) => void;
+    const pending = new Promise<Response>(done => { resolve = done; });
+    t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL) => {
+        const request = new URL(String(url), 'https://app.test');
+        calls.push(request);
+        if (!request.pathname.endsWith('/queries')) return Response.json(inventory);
+        if (request.searchParams.get('window') === '14') return Response.json({
+            windows: { preStart: '2026-10-01', preEnd: '2026-10-14', postStart: '2026-10-15', postEnd: '2026-10-28' },
+            totals: { pre: daily[0], post: daily[1] }, queries: [],
+        });
+        return pending;
+    });
+    await act(async () => root.render(createElement(TrackedPages, { clientId: 'pilot' })));
+    const toggle = buttonFor(container, 'Top queries for Heating');
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(calls.length, 1);
+    await act(async () => toggle.click());
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.match(container.textContent!, /Loading queries/);
+    assert.equal(calls[1].pathname, '/api/search-reporting/tracked-pages/queries');
+    assert.deepEqual(Object.fromEntries(calls[1].searchParams), {
+        clientId: 'pilot', key: heating.page_key, window: '60', mode: 'optimization', date: '2026-10-15',
+    });
+    await act(async () => toggle.click());
+    await act(async () => toggle.click());
+    assert.equal(calls.length, 2);
+    await act(async () => resolve(Response.json({
+        windows: { preStart: '2026-08-16', preEnd: '2026-10-14', postStart: '2026-10-15', postEnd: '2026-12-13' },
+        totals: { pre: daily[0], post: { clicks: 4, impressions: 20 } },
+        queries: [{ query: 'heat pump', pre: { ...daily[0], ctr: 0.1 }, post: { clicks: 4, impressions: 20, ctr: 0.2, position: 6 },
+            delta: { clicks: 3, impressions: 10, ctr: 0.1, position: 3 } }],
+    })));
+    assert.match(container.textContent!, /heat pump/);
+    assert.match(container.textContent!, /\+3.0 better/);
+    assert.match(container.textContent!, /\+5.0 better/);
+    assert.match(container.textContent!, /anonymized queries/);
+    await act(async () => toggle.click());
+    assert.doesNotMatch(container.textContent!, /heat pump/);
+    await act(async () => toggle.click());
+    assert.equal(calls.length, 2);
+    const select = container.querySelector<HTMLSelectElement>('select[aria-label="Query window for Heating"]')!;
+    for (const days of ['14', '60']) {
+        await act(async () => {
+            select.value = days;
+            select.dispatchEvent(new window.Event('change', { bubbles: true }));
+        });
+        if (days === '14') {
+            assert.match(container.textContent!, /No query data/);
+            assert.doesNotMatch(container.textContent!, /anonymized queries/);
+        }
+    }
+    assert.match(container.textContent!, /heat pump/);
+    assert.equal(calls.length, 3);
+});
+
+test('launch queries can retry a failed read and show a dash for unavailable lift', async t => {
+    const {root, container} = mount(t);
+    let attempts = 0;
+    t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL) => {
+        if (!String(url).includes('/queries?')) return Response.json({
+            tracked: [{ ...heating, launch_date: '2026-10-15' }], views: [], published: [],
+            domain: 'example-hvac.test', results: { connected: true, byId: {} }, canEdit: false,
+        });
+        if (++attempts === 1) return new Response(null, { status: 503 });
+        return Response.json({
+            windows: { preStart: '2026-08-16', preEnd: '2026-10-14', postStart: '2026-10-15', postEnd: '2026-12-13' },
+            totals: { pre: { clicks: 0, impressions: 0 }, post: { clicks: 4, impressions: 20 } },
+            queries: [{ query: 'heat pump', pre: null, post: { clicks: 4, impressions: 20, ctr: 0.2, position: 6 },
+                delta: { clicks: null, impressions: null, ctr: null, position: null } }],
+        });
+    });
+    await act(async () => root.render(createElement(TrackedPages, { clientId: 'pilot' })));
+    await act(async () => buttonFor(container, 'Top queries for Heating').click());
+    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Could not load queries/);
+    await act(async () => buttonFor(container, 'Retry queries for Heating').click());
+    const row = container.querySelector('td table tbody tr')!;
+    assert.match(row.textContent!, /heat pump/);
+    assert.match(row.textContent!, /20(\.0+)?%/);
+    assert.equal(row.lastElementChild?.textContent, '—');
+    assert.equal(attempts, 2);
+});
+
+test('untracking requires inline confirmation, and cancel leaves the page tracked', async t => {
+    const posts: unknown[] = [];
+    const container = await renderPages(t, { tracked: [heating], canEdit: true }, posts);
+    await act(async () => buttonFor(container, 'Stop tracking Heating').click());
+    assert.deepEqual(posts, []);
+    await act(async () => buttonFor(container, 'Cancel untrack Heating').click());
+    assert.deepEqual(posts, []);
+    assert.equal(container.querySelector('[aria-label="Confirm untrack Heating"]'), null);
+    await act(async () => buttonFor(container, 'Stop tracking Heating').click());
+    await act(async () => buttonFor(container, 'Confirm untrack Heating').click());
+    assert.deepEqual(posts, [{ action: 'remove', key: heating.page_key }]);
+});

@@ -6,6 +6,7 @@
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ptToday } from '@/lib/sync/months';
+import { buildTrackedQueries } from './tracked-pages-queries';
 import { readGrainedFacts } from './fact-read';
 import type { SearchQuery, SearchReportingAdmin } from './load';
 import { normalizeResultUrl } from './result-url';
@@ -17,6 +18,7 @@ import {
     normalizeClientDomain,
     pageKeyOnDomain,
     resolveClientDomain,
+    type BeforeAfterWindows,
     type TrackedDailyRow,
     type TrackingMode,
 } from './tracked-pages';
@@ -122,7 +124,63 @@ export async function loadClientDomainScope(
     return { domain, property, connected: Boolean(property) };
 }
 
+function readHistoryDays(
+    admin: SearchReportingAdmin,
+    input: { organizationId: string; clientId: string },
+    property: string,
+    span: { start: string; end: string },
+) {
+    return readPages(() => admin.from('gsc_history_days')
+        .select('id, data_date, is_incomplete, page_limited')
+        .eq('organization_id', input.organizationId)
+        .eq('client_id', input.clientId)
+        .eq('property', property)
+        .eq('search_type', 'web')
+        .gte('data_date', span.start)
+        .lte('data_date', span.end)
+        .order('data_date', { ascending: true }));
+}
 
+export async function loadTrackedPageQueries(admin: SearchReportingAdmin, input: {
+    organizationId: string;
+    clientId: string;
+    property: string | null;
+    key: string;
+    mode: TrackingMode;
+    windows: BeforeAfterWindows;
+}) {
+    const { property, key, mode, windows } = input;
+    if (!property) return buildTrackedQueries(mode, windows, []);
+    const days = await readHistoryDays(admin, input, property, { start: windows.preStart, end: windows.postEnd });
+    const dates = new Map<string, string>();
+    for (const day of days) {
+        const id = text(day.id);
+        const date = dayText(day.data_date);
+        if (id && date && !day.is_incomplete) dates.set(id, date);
+    }
+
+    // Narrow the chunked read before pagination. Recheck exact normalized identity below.
+    const pagePattern = '%' + key.replace(/\/$/, '').replace(/[^a-z0-9./-]+/gi, '%') + '%';
+    const { rows, failedGrains } = await readGrainedFacts(admin, {
+        dayIds: [...dates.keys()],
+        grains: ['query_page'],
+        columns: 'day_id, grain, page, query, clicks, impressions, position, surface',
+        pagePattern,
+    });
+    if (failedGrains.length) throw new Error('Unable to read tracked queries');
+    const facts = rows.flatMap(row => {
+        if (row.grain !== 'query_page' || (row.surface && row.surface !== 'organic')) return [];
+        const date = dates.get(text(row.day_id) ?? '');
+        const query = text(row.query);
+        if (!date || !query || normalizeResultUrl(text(row.page)) !== key) return [];
+        const clicks = integer(row.clicks);
+        const impressions = integer(row.impressions);
+        const position = positionOf(row.position);
+        if (clicks == null || impressions == null || position == null) return [];
+        return [{ date, query, clicks, impressions, position }];
+    });
+    return buildTrackedQueries(mode, windows, facts);
+}
 
 export function buildTrackedDaily(input: {
     pageKeys: readonly string[];
@@ -239,15 +297,7 @@ export async function loadTrackedPages(
     const span = historySpan(today, tracked.map(page => page.event_date));
     let dayRows: Record<string, unknown>[] = [];
     try {
-        dayRows = await readPages(() => admin.from('gsc_history_days')
-            .select('id, data_date, is_incomplete, page_limited')
-            .eq('organization_id', input.organizationId)
-            .eq('client_id', input.clientId)
-            .eq('property', scope.property)
-            .eq('search_type', 'web')
-            .gte('data_date', span.start)
-            .lte('data_date', span.end)
-            .order('data_date', { ascending: true }));
+        dayRows = await readHistoryDays(admin, input, scope.property, span);
     } catch {
         return {
             domain: scope.domain,
