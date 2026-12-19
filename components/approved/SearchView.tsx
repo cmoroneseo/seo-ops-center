@@ -46,6 +46,7 @@ export function SearchView({
     directory = false,
     manage,
     create,
+    showServicePages,
 }: {
     clients: ClientProject[];
     client?: ClientProject;
@@ -53,6 +54,7 @@ export function SearchView({
     directory?: boolean;
     manage?: () => void;
     create?: (draft?: WorkDraft) => void;
+    showServicePages?: boolean;
 }) {
     const { organization } = useOrganization();
     const { userId } = useCurrentMember();
@@ -395,9 +397,9 @@ export function SearchView({
                                         </article>
                                     ))
                                 )}
-                                {client && panel === 'search' && luxuriousPilot(client.domain, client.clientName) &&
-                                    <PageLaunchComparison key={client.id} clientId={client.id} userId={userId ?? ''} />}
-                                {id && panel === 'search' && <ActiveSeoTests key={id} clientId={id} />}
+                                {client && panel === 'search' && (showServicePages || luxuriousPilot(client.domain, client.clientName)) &&
+                                    <PageLaunchComparison key={'launch-' + client.id} clientId={client.id} userId={userId ?? ''} />}
+                                {id && panel === 'search' && <ActiveSeoTests key={'tests-' + id} clientId={id} />}
                                 <div className={id ? 'split' : 'split overviewSplit'}>
                                     {!id ? (
                                         <article>
