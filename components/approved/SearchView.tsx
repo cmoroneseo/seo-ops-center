@@ -28,7 +28,8 @@ import { stats as clientStats, compareChange } from './useSearch';
 import { stats, useSearch } from './usePortfolio';
 import type { ClientProject, Task } from '@/lib/types';
 import { getTasksByClient } from '@/lib/supabase/tasks';
-import { PageLaunchComparison, luxuriousPilot } from './PageLaunchComparison';
+import { TrackedPages } from './TrackedPages';
+import { luxuriousPilot } from './PageLaunchComparison';
 import { ActiveSeoTests } from './ActiveSeoTests';
 import { ClientNav } from './ClientNav';
 import { WorkspaceSections, sections } from './WorkspaceSections';
@@ -111,6 +112,9 @@ export function SearchView({
     const view = id ? Math.max(0, sections.indexOf(query.get('studio') ?? '')) : 0;
     const source = !view && id ? query.get('source') : null;
     const panel = source === 'analytics' || source === 'connections' ? source : 'search';
+    const pilot = client && (showServicePages || luxuriousPilot(client.domain, client.clientName));
+    const tracked = pilot && source === 'tracked-pages';
+    const trackedHref = base + '?source=tracked-pages';
     function visit(i: number, record?: string) {
         if (i === 14) return router.push(base + '?tab=changes');
         if (i === 10) return router.push('/tasks?client=' + encodeURIComponent(id!));
@@ -311,7 +315,7 @@ export function SearchView({
                                     {(['search', 'analytics', 'connections'] as const).map((key, i) => (
                                         <button
                                             key={key}
-                                            aria-pressed={panel === key}
+                                            aria-pressed={!tracked && panel === key}
                                             onClick={() =>
                                                 router.push(
                                                     key === 'search'
@@ -323,6 +327,7 @@ export function SearchView({
                                             {['Search Console', 'Analytics', 'Integrations'][i]}
                                         </button>
                                     ))}
+                                    {pilot && <button aria-pressed={!!tracked} onClick={() => router.push(trackedHref)}>Tracked pages</button>}
                                 </div>
                                 <button onClick={() => router.push(base + '?tab=insights')}>
                                     Search insights <ArrowUpRight />
@@ -337,7 +342,7 @@ export function SearchView({
                                 Search performance unavailable. <button onClick={retry}>Retry</button>
                             </p>
                         )}
-                        {directory ? (
+                        {tracked && id ? <TrackedPages key={id} clientId={id}/> : directory ? (
                             <>
                                 <Link className="action" href="/workspace/activation">Campaign activation</Link>
                                 <Clients
@@ -398,7 +403,7 @@ export function SearchView({
                                     ))
                                 )}
                                 {client && panel === 'search' && (showServicePages || luxuriousPilot(client.domain, client.clientName)) &&
-                                    <PageLaunchComparison key={'launch-' + client.id} clientId={client.id} userId={userId ?? ''} />}
+                                    <article key={'launch-' + client.id}><h2>Service page performance</h2><Link className="action" href={trackedHref}>Track page performance</Link></article>}
                                 {id && panel === 'search' && <ActiveSeoTests key={'tests-' + id} clientId={id} />}
                                 <div className={id ? 'split' : 'split overviewSplit'}>
                                     {!id ? (

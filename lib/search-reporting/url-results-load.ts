@@ -12,6 +12,7 @@ import {
 } from './url-results';
 
 export interface UrlResultsPayload {
+    daily?: Record<string, UrlMetricRow[]>;
     pages?: { id: string; url: string; goLive: string }[];
     connected: boolean;
     byId: Record<string, UrlResultReadout>;
@@ -21,6 +22,7 @@ export interface UrlResultsLoadInput {
     organizationId: string;
     clientId: string;
     now: Date;
+    includeDaily?: boolean;
 }
 
 function text(value: unknown): string | null {
@@ -178,5 +180,5 @@ export async function loadUrlResults(
         });
         if (readout.kind !== 'hidden') byId[subject.id] = readout;
     }
-    return { connected: true, byId, pages: subjects };
+    return { connected: true, byId, pages: subjects, ...(input.includeDaily && {daily: Object.fromEntries(daysByKey)}) };
 }
