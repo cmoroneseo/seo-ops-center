@@ -184,3 +184,114 @@ test('a completed task without a live URL is omitted, and a missing Search Conso
     assert.equal(loaded.byId['live-piece'], undefined);
     assert.equal(JSON.stringify(loaded.byId).includes('"clicks":0'), false);
 });
+
+test('a tracked page launch date starts measurement and overrides the published deliverable date', async () => {
+    const admin: SearchReportingAdmin = {
+        from(table: string) {
+            const api = {
+                select() { return api; },
+                eq() { return api; },
+                gte() { return api; },
+                lte() { return api; },
+                in() { return api; },
+                order() { return api; },
+                async range() {
+                    if (table === 'deliverables') {
+                        return {
+                            data: [{
+                                id: 'piece',
+                                published_url: 'https://www.example-hvac.test/services/heating',
+                                delivered_on: '2026-10-01',
+                                status: 'Published',
+                            }],
+                            error: null,
+                        };
+                    }
+                    if (table === 'client_tracked_pages') {
+                        return {
+                            data: [
+                                { page_key: 'example-hvac.test/services/heating', launch_date: '2026-10-08' },
+                                { page_key: 'example-hvac.test/services/cooling', launch_date: '2026-10-09' },
+                            ],
+                            error: null,
+                        };
+                    }
+                    if (table === 'gsc_live_url_checks') {
+                        return {
+                            data: [
+                                { url_key: 'example-hvac.test/services/heating', coverage_start: '2026-10-01', query_window_start: '2026-10-08', query_window_end: '2026-10-10', has_rows: true },
+                                { url_key: 'example-hvac.test/services/cooling', coverage_start: '2026-10-01', query_window_start: '2026-10-09', query_window_end: '2026-10-10', has_rows: false },
+                            ],
+                            error: null,
+                        };
+                    }
+                    if (table === 'gsc_live_url_days') {
+                        return {
+                            data: [{ url_key: 'example-hvac.test/services/heating', data_date: '2026-10-09', clicks: 6, impressions: 80, position: 5 }],
+                            error: null,
+                        };
+                    }
+                    return { data: [], error: null };
+                },
+                async maybeSingle() {
+                    if (table === 'client_integrations') return { data: { site_url: 'sc-domain:example-hvac.test' }, error: null };
+                    return { data: null, error: null };
+                },
+            };
+            return api;
+        },
+    };
+
+    const loaded = await loadUrlResults({
+        organizationId: org,
+        clientId: client,
+        now: new Date('2026-10-10T18:00:00.000Z'),
+        includeDaily: true,
+    }, admin);
+    assert.equal(loaded.pages?.find(page => page.id === 'piece')?.goLive, '2026-10-08');
+    assert.equal(loaded.pages?.find(page => page.id === 'example-hvac.test/services/cooling')?.goLive, '2026-10-09');
+    assert.equal(loaded.byId.piece?.kind, 'measured');
+    if (loaded.byId.piece?.kind === 'measured') assert.equal(loaded.byId.piece.clicks, 6);
+    assert.equal(loaded.byId['example-hvac.test/services/cooling']?.kind, 'not_indexed');
+    assert.equal(JSON.stringify(loaded.byId).includes('"clicks":0'), false);
+    assert.equal(loaded.daily?.['example-hvac.test/services/heating']?.[0]?.clicks, 6);
+});
+
+test('tracked pages without a launch date do not invent Search Console zeros', async () => {
+    const admin: SearchReportingAdmin = {
+        from(table: string) {
+            const api = {
+                select() { return api; },
+                eq() { return api; },
+                gte() { return api; },
+                lte() { return api; },
+                in() { return api; },
+                order() { return api; },
+                async range() {
+                    if (table === 'client_tracked_pages') {
+                        return { data: [{ page_key: 'example-hvac.test/services/heating', launch_date: null }], error: null };
+                    }
+                    if (table === 'gsc_live_url_days') {
+                        return { data: [{ url_key: 'example-hvac.test/services/heating', data_date: '2026-10-09', clicks: 6, impressions: 80, position: 5 }], error: null };
+                    }
+                    return { data: [], error: null };
+                },
+                async maybeSingle() {
+                    if (table === 'client_integrations') return { data: { site_url: 'sc-domain:example-hvac.test' }, error: null };
+                    return { data: null, error: null };
+                },
+            };
+            return api;
+        },
+    };
+    const loaded = await loadUrlResults({
+        organizationId: org,
+        clientId: client,
+        now: new Date('2026-10-10T18:00:00.000Z'),
+        includeDaily: true,
+    }, admin);
+    assert.deepEqual(loaded.pages, []);
+    assert.equal(loaded.byId['example-hvac.test/services/heating'], undefined);
+    assert.equal(JSON.stringify(loaded).includes('"clicks":0'), false);
+    assert.equal(loaded.daily?.['example-hvac.test/services/heating']?.[0]?.clicks, 6);
+});

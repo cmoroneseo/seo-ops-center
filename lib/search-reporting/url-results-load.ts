@@ -87,21 +87,41 @@ export async function loadUrlResults(
         .eq('organization_id', input.organizationId)
         .eq('client_id', input.clientId)
         .eq('status', 'Published'));
+    const trackedRows = await readPages(() => admin.from('client_tracked_pages')
+        .select('page_key, launch_date')
+        .eq('client_id', input.clientId));
+    const trackedLaunch = new Map<string, string>();
+    for (const row of trackedRows) {
+        const key = text(row.page_key);
+        const launch = dayText(row.launch_date);
+        if (key && launch) trackedLaunch.set(key, launch);
+    }
+    const goLiveFor = (url: string, fallback: string | null) => {
+        const key = normalizeResultUrl(url);
+        return (key && trackedLaunch.get(key)) || fallback;
+    };
     const subjects = [
         ...taskRows.flatMap(row => {
             const id = text(row.id);
             const url = text(row.published_url);
-            const goLive = normalizeShipDate(text(row.completed_at));
+            const goLive = url ? goLiveFor(url, normalizeShipDate(text(row.completed_at))) : null;
             return id && url && goLive && row.status === 'done' ? [{ id, url, goLive }] : [];
         }),
         ...deliverableRows.flatMap(row => {
             const id = text(row.id);
             const url = text(row.published_url);
-            const goLive = normalizeShipDate(text(row.delivered_on));
+            const goLive = url ? goLiveFor(url, normalizeShipDate(text(row.delivered_on))) : null;
             return id && url && goLive && row.status === 'Published' ? [{ id, url, goLive }] : [];
         }),
     ];
-    if (subjects.length === 0) return { connected: true, byId: {} };
+    const seen = new Set(subjects.flatMap(subject => {
+        const key = normalizeResultUrl(subject.url);
+        return key ? [key] : [];
+    }));
+    for (const [key, goLive] of trackedLaunch) {
+        if (!seen.has(key)) subjects.push({ id: key, url: 'https://' + key, goLive });
+    }
+    if (subjects.length === 0 && !input.includeDaily) return { connected: true, byId: {} };
 
     const today = ptToday(input.now);
     const [checks, days, queries] = await Promise.all([
