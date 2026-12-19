@@ -343,6 +343,28 @@ test('history reads page-grain facts and records imported zero days', async () =
     ]);
 });
 
+test('tracked pages compare organic traffic to other pages on the same property, excluding self and GBP', async () => {
+    const days = Array.from({ length: 14 }, (_, i) => ({
+        id: 'day-' + i, data_date: '2026-12-' + String(i + 1).padStart(2, '0'),
+    }));
+    const loaded = await loadTrackedPages({
+        organizationId: org, clientId: client, role: 'viewer', now: new Date('2026-12-15T18:00:00Z'),
+    }, adminFor({
+        domain: 'example.com', siteUrl: 'sc-domain:example.com',
+        tracked: [{ page_key: 'example.com/a', title: 'A', page_type: 'Other', tracking_mode: 'launch', launch_date: '2026-12-01' }],
+        days,
+        facts: days.flatMap(({ id }) => [
+            { day_id: id, grain: 'page', page: 'https://www.example.com/a/', clicks: 40, impressions: 1000, position: 5 },
+            { day_id: id, grain: 'page', page: 'https://example.com/b', clicks: 10, impressions: 100, position: 5 },
+            { day_id: id, grain: 'page', page: 'https://example.com/c', clicks: 0, impressions: 1000, position: 5, surface: 'gbp_link' },
+        ]),
+    }));
+    const result = loaded.results.verdicts['example.com/a'];
+    assert.equal(result.verdict, 'Needs CTR fix');
+    assert.equal(result.checkpoint, 14);
+    assert.match(result.reason, /4%.*10%/);
+});
+
 const key = 'example.com/heating';
 function queryRequest(overrides: Record<string, string> = {}) {
     const params = new URLSearchParams({ clientId: client, key, window: '14', mode: 'optimization', date: '2026-10-15', ...overrides });
