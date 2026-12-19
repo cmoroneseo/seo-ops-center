@@ -2,7 +2,8 @@
 
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { whatConvertsWindowTotal, type TrackedWhatConverts } from '@/lib/search-reporting/tracked-pages-whatconverts';
+import { completeCalendarLeadDates, whatConvertsWindowTotal, type TrackedWhatConverts } from '@/lib/search-reporting/tracked-pages-whatconverts';
+import { ptToday } from '@/lib/sync/months';
 import { ga4WindowTotal, type Ga4DailyRow } from '@/lib/search-reporting/tracked-pages-ga4';
 import type { TrackedQueriesPayload } from '@/lib/search-reporting/tracked-pages-queries';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -30,7 +31,6 @@ type Deliverable = { id:string; title:string; published_url:string; delivered_on
 type Inventory = {
     domain:string|null;
     domainNeeded?:boolean;
-    calendarEnd?:string;
     views:{name:string;page_keys:string[];page_type:string|null}[];
     tracked:Page[];
     published:Deliverable[];
@@ -45,6 +45,13 @@ function metricTitle(label: string) {
 }
 function qualifiedTitle(...values: (number | null)[]) {
     return leadTitle + ' Qualified calls (answered, 60s+) · ' + values.map(number).join(' → ');
+}
+function calendarLeadTitle(dates: string[], qualified: number | null, omittedIncompleteDay: boolean) {
+    const counted = dates.length
+        ? 'Counting ' + dates[0] + ' through ' + dates[dates.length - 1] + '.'
+        : 'No complete covered dates in this calendar window.';
+    const omitted = omittedIncompleteDay ? ' Incomplete Pacific day omitted.' : '';
+    return leadTitle + ' ' + counted + omitted + ' Qualified calls (answered, 60s+) · ' + number(qualified);
 }
 const colors = ['var(--ops-link)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)'];
 const number = (value:number|null) => value == null ? '—' : value.toLocaleString();
@@ -225,9 +232,10 @@ export function TrackedPages({clientId}:{clientId:string}) {
     }
     if (error) return <article className="trackedPages" role="alert">{error} <button onClick={()=>retry(n=>n+1)}>Try again</button></article>;
     if (!data) return <article className="trackedPages" role="status">Loading tracked pages…</article>;
-    const today = data.calendarEnd ?? new Date().toISOString().slice(0,10);
+    const today = new Date().toISOString().slice(0,10);
     const wc = data.results.whatConverts;
     const covered = new Set(wc?.syncStatus === 'ok' ? wc.coveredDates : []);
+    const pacificToday = ptToday(new Date());
     const syncWarning = wc?.syncStatus === 'invalid_profile_410' ? 'WhatConverts profile invalid or unavailable (410)'
         : wc?.syncStatus === 'error' ? 'WhatConverts sync failed' : null;
     const badge = syncWarning && <span role="status" title="Check the WhatConverts mapping in client integrations."
@@ -236,6 +244,8 @@ export function TrackedPages({clientId}:{clientId:string}) {
         new Date(Date.parse(today+'T12:00:00Z') - (windowDays-1)*86400000).toISOString().slice(0,10),
         today,
     );
+    const leadPeriod = completeCalendarLeadDates(period, covered, pacificToday);
+    const omittedIncompleteDay = leadPeriod.length < period.length;
     const rows = data.tracked.map(page=>{
         const record = data.published.find(d=>normalizeResultUrl(d.published_url)===page.page_key && d.delivered_on);
         const mode:TrackingMode = page.tracking_mode === 'optimization' ? 'optimization' : 'launch';
@@ -257,7 +267,9 @@ export function TrackedPages({clientId}:{clientId:string}) {
                 forms: counts?.forms ?? null,
             };
         };
-        return {...page, mode, eventDate, customDate:page.launch_date?.slice(0,10) ?? page.event_date?.slice(0,10) ?? null, daily, totals, ...totals(period)};
+        const calendarLeads = whatConvertsWindowTotal(leads, covered, leadPeriod);
+        return {...page, mode, eventDate, customDate:page.launch_date?.slice(0,10) ?? page.event_date?.slice(0,10) ?? null, daily, totals, ...totals(period),
+            calls: calendarLeads?.calls ?? null, qualifiedCalls: calendarLeads?.qualifiedCalls ?? null, forms: calendarLeads?.forms ?? null};
     });
     const saved = data.views.find(v=>v.name===view);
     const extraTypes = [...new Set(rows.map(r=>r.page_type))].filter(item=>!(PAGE_TYPES as readonly string[]).includes(item));
@@ -365,7 +377,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
             </form></section>}
         <div className="flex flex-wrap gap-2">{chipTypes.map(t=>
             <button className="action" key={t} aria-pressed={t===type} onClick={()=>{setType(t);setOffset(0);}}>{t} · {t==='All pages'?rows.length:rows.filter(r=>r.page_type===t).length}</button>)}</div>
-        <div className="flex justify-between"><div><h3>Organic clicks</h3>{data.calendarEnd && <small className="text-muted-foreground">Through {data.calendarEnd} · Pacific time</small>}</div><select aria-label="Calendar window" value={windowDays} onChange={e=>setWindowDays(+e.target.value)}>
+        <div className="flex justify-between"><h3>Organic clicks</h3><select aria-label="Calendar window" value={windowDays} onChange={e=>setWindowDays(+e.target.value)}>
             {CALENDAR_WINDOWS.map(n=><option key={n} value={n}>Last {n} days</option>)}</select></div>
         {data.results.connected ? <Chart lines={['Organic clicks']} points={period.map(date=>{
             const available=filtered.flatMap(r=>r.daily.get(date)??[]);
@@ -410,7 +422,8 @@ export function TrackedPages({clientId}:{clientId:string}) {
                 <td className="p-2 align-middle">{editing===r.page_key ? <span className="inline-flex flex-wrap items-center gap-1"><input ref={dateInput} type="date" aria-label={'Launch date for '+r.title} className="h-8 w-auto px-2" defaultValue={r.eventDate??''}/><button type="button" className="action" disabled={busy} onClick={()=>{const launchDate=dateInput.current?.value??''; if(/^\d{4}-\d{2}-\d{2}$/.test(launchDate)) void update({action:'set_date',key:r.page_key,launchDate});}}>Save</button><button type="button" className="action" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button>{r.customDate && <button type="button" className="action" disabled={busy} onClick={()=>void update({action:'set_date',key:r.page_key,launchDate:null})}>Clear</button>}</span> : data.canEdit ? <button type="button" className="text-left" onClick={()=>setEditing(r.page_key)}>{r.eventDate??'Set date'}</button> : (r.eventDate??'Launch date needed')}</td>
                 <td className="p-2"><VerdictPill result={data.results.verdicts?.[r.page_key]}/></td>
                 <td>{number(r.clicks)}</td><td>{number(r.keyEvents)}</td>
-                <td title={qualifiedTitle(r.qualifiedCalls)}>{number(r.calls)}</td><td>{number(r.forms)}</td>
+                <td title={calendarLeadTitle(leadPeriod, r.qualifiedCalls, omittedIncompleteDay)}>{number(r.calls)}</td>
+                <td title={calendarLeadTitle(leadPeriod, r.qualifiedCalls, omittedIncompleteDay)}>{number(r.forms)}</td>
                 <td>{number(r.impressions)}</td><td>{(() => {
                     if (r.clicks == null) return '—';
                     const priorStart = new Date(Date.parse(today+'T12:00:00Z') - (2*windowDays-1)*86400000).toISOString().slice(0,10);

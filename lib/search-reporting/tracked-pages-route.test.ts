@@ -556,8 +556,9 @@ test('WhatConverts scopes organic leads, excludes GBP and returns covered page c
     }));
     const response = await api.GET(new Request('https://app.test/api/search-reporting/tracked-pages?clientId=' + client));
     assert.equal(response.status, 200);
-    const { results, calendarEnd } = await response.json() as Awaited<ReturnType<typeof loadTrackedPages>>;
-    assert.equal(calendarEnd, '2026-12-18');
+    const payload = await response.json() as Awaited<ReturnType<typeof loadTrackedPages>>;
+    const { results } = payload;
+    assert.equal('calendarEnd' in payload, false);
     assert.deepEqual(profileFilters, { organization_id: org, client_id: client });
     assert.deepEqual(filters, { ...profileFilters, profile_id: 42, channel_bucket: 'organic',
         page_key: [optimized.page_key, launched.page_key], 'gte.lead_date_pt': '2026-07-17', 'lte.lead_date_pt': '2026-12-19' });
@@ -575,6 +576,18 @@ test('WhatConverts scopes organic leads, excludes GBP and returns covered page c
     const launch = launchWindow(launched.launch_date, 14)!;
     assert.deepEqual(total(launched.page_key, launch.start, launch.end), zero);
     assert.equal(total(optimized.page_key, launch.start, '2026-10-29'), null);
+});
+
+test('a mid-day WhatConverts sync covers yesterday Pacific and leaves today incomplete', async () => {
+    const { results } = await loadTrackedPages(loadInput, adminFor({
+        domain: 'example.com', tracked: [optimized], leadsQuery: () => queryResult([]),
+        profileQuery: () => queryResult({ ...wcProfile, synced_ranges: [
+            { startDateIso: '2026-11-19T18:00:00Z', endDateIso: '2026-12-19T18:00:00Z' },
+        ] }),
+    }));
+    const wc = results.whatConverts;
+    assert.equal(wc.coveredDates.includes('2026-12-18'), true);
+    assert.equal(wc.coveredDates.includes('2026-12-19'), false);
 });
 
 test('WhatConverts rejects partial Pacific days and gaps, even with leads', async () => {

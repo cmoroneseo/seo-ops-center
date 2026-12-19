@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 import { TrackedPages } from '../../components/approved/TrackedPages.tsx';
 import { eachDate, PAGE_TYPES } from './tracked-pages.ts';
+import { ptToday } from '../sync/months.ts';
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
@@ -457,7 +458,9 @@ test('untracking requires inline confirmation, and cancel leaves the page tracke
     assert.deepEqual(posts, [{ action: 'remove', key: heating.page_key }]);
 });
 
-const calendarEnd = '2026-11-14';
+const utcToday = () => new Date().toISOString().slice(0, 10);
+const shiftDay = (day: string, days: number) =>
+    new Date(Date.parse(day + 'T12:00:00Z') + days * 86400000).toISOString().slice(0, 10);
 const leadRows = [
     { date: '2026-10-17', calls: 50, qualifiedCalls: 10, forms: 40, textMessages: 0 },
     { date: '2026-10-18', calls: 2, qualifiedCalls: 1, forms: 4, textMessages: 1 },
@@ -487,22 +490,91 @@ async function selectDays(select: HTMLSelectElement, days: string) {
     });
 }
 
+test('Clicks and Key events keep the main UTC calendar window', async t => {
+    const today = utcToday();
+    const start = shiftDay(today, -27);
+    const before = shiftDay(today, -28);
+    const yesterday = shiftDay(today, -1);
+    const container = await renderPages(t, {
+        calendarEnd: yesterday,
+        tracked: [{ ...heating, tracking_mode: 'optimization', event_date: before }],
+        results: {
+            connected: true, byId: {},
+            daily: { [heating.page_key]: [
+                { date: before, clicks: 100, impressions: 400, position: 8 },
+                { date: start, clicks: 10, impressions: 40, position: 5 },
+                { date: today, clicks: 5, impressions: 20, position: 4 },
+            ] },
+            ga4Daily: { [heating.page_key]: [
+                { date: before, keyEvents: 50 }, { date: start, keyEvents: 3 }, { date: today, keyEvents: 4 },
+            ] },
+        },
+    });
+    const headers = Array.from(container.querySelectorAll('thead th'));
+    const clicks = headers.findIndex(th => th.textContent === 'Clicks');
+    const keyEvents = headers.findIndex(th => th.textContent === 'Key events');
+    const impressions = headers.findIndex(th => th.textContent === 'Impressions');
+    const row = container.querySelector('tbody tr')!;
+    assert.equal(row.cells[clicks].textContent, '15');
+    assert.equal(row.cells[keyEvents].textContent, '7');
+    assert.equal(row.cells[impressions].textContent, '60');
+    assert.doesNotMatch(container.textContent!, /Through /);
+    const trend = row.cells[headers.findIndex(th => th.textContent === 'Trend')].textContent;
+    assert.equal(trend, '-85%');
+});
+
 test('Calls and Forms follow the calendar with qualified calls and measured zeros', async t => {
+    const today = utcToday();
+    const pacific = ptToday(new Date());
+    const start28 = shiftDay(today, -27);
+    const leadRowsToday = [
+        { date: shiftDay(start28, -1), calls: 50, qualifiedCalls: 10, forms: 40, textMessages: 0 },
+        { date: start28, calls: 2, qualifiedCalls: 1, forms: 4, textMessages: 1 },
+        { date: shiftDay(today, -14), calls: 3, qualifiedCalls: 2, forms: 1, textMessages: 0 },
+        { date: shiftDay(pacific, -1), calls: 1, qualifiedCalls: 1, forms: 1, textMessages: 0 },
+        { date: pacific, calls: 80, qualifiedCalls: 10, forms: 40, textMessages: 0 },
+        { date: today, calls: 80, qualifiedCalls: 10, forms: 40, textMessages: 0 },
+    ];
+    const coveredThroughYesterday = eachDate(shiftDay(start28, -1), shiftDay(pacific, -1));
+    const liveConverts = {
+        syncStatus: 'ok', coveredDates: coveredThroughYesterday,
+        daily: { [heating.page_key]: leadRowsToday, 'example-hvac.test/cooling': [] },
+    };
     const tracked = [{ ...heating, tracking_mode: 'optimization' }, { ...heating, title: 'Cooling', page_key: 'example-hvac.test/cooling' }];
-    const container = await renderPages(t, { tracked, calendarEnd, results: { connected: false, byId: {}, whatConverts } });
-    assert.match(container.textContent!, /Through 2026-11-14/);
-    assert.deepEqual(leadCells(container).map(row => row.slice(0, 2)), [['6', '6'], ['0', '0']]);
-    assert.match(leadCells(container)[0][2]!, /60s\+.*4$/);
+    const container = await renderPages(t, { tracked, results: { connected: false, byId: {}, whatConverts: liveConverts } });
+    const expected28 = leadRowsToday.filter(row => row.date >= start28 && row.date < pacific)
+        .reduce((sum, row) => ({ calls: sum.calls + row.calls, forms: sum.forms + row.forms, qualified: sum.qualified + row.qualifiedCalls }),
+            { calls: 0, forms: 0, qualified: 0 });
+    assert.deepEqual(leadCells(container).map(row => row.slice(0, 2)),
+        [[String(expected28.calls), String(expected28.forms)], ['0', '0']]);
+    assert.match(leadCells(container)[0][2]!, new RegExp('Counting ' + start28 + ' through ' + shiftDay(pacific, -1)));
+    assert.match(leadCells(container)[0][2]!, /Incomplete Pacific day omitted/);
+    assert.match(leadCells(container)[0][2]!, /organic search.*GBP excluded/);
+    assert.match(leadCells(container)[0][2]!, new RegExp('60s\\+.*' + expected28.qualified + '$'));
     const calendar = container.querySelector<HTMLSelectElement>('[aria-label="Calendar window"]')!;
     await selectDays(calendar, '7');
-    assert.deepEqual(leadCells(container)[0].slice(0, 2), ['1', '1']);
-    await selectDays(calendar, '30');
+    const start7 = shiftDay(today, -6);
+    const expected7 = leadRowsToday.filter(row => row.date >= start7 && row.date < pacific)
+        .reduce((sum, row) => ({ calls: sum.calls + row.calls, forms: sum.forms + row.forms }), { calls: 0, forms: 0 });
+    assert.deepEqual(leadCells(container)[0].slice(0, 2), [String(expected7.calls), String(expected7.forms)]);
+    await selectDays(calendar, '90');
     assert.deepEqual(leadCells(container).map(row => row.slice(0, 2)), [['—', '—'], ['—', '—']]);
+});
+
+test('calendar Calls and Forms stay blank when yesterday Pacific is uncovered', async t => {
+    const pacific = ptToday(new Date());
+    const container = await renderPages(t, { tracked: [{ ...heating, tracking_mode: 'optimization' }], results: {
+        connected: false, byId: {}, whatConverts: {
+            syncStatus: 'ok', coveredDates: eachDate(shiftDay(pacific, -40), shiftDay(pacific, -2)),
+            daily: { [heating.page_key]: [{ date: shiftDay(pacific, -2), calls: 4, qualifiedCalls: 1, forms: 2, textMessages: 0 }] },
+        },
+    } });
+    assert.deepEqual(leadCells(container)[0].slice(0, 2), ['—', '—']);
 });
 
 for (const syncStatus of ['missing', 'unmapped', 'never_synced', 'invalid_profile_410', 'error', 'unavailable']) {
     test('Calls and Forms stay blank when WhatConverts is ' + syncStatus, async t => {
-        const container = await renderPages(t, { tracked: [heating], calendarEnd, results: {
+        const container = await renderPages(t, { tracked: [heating], results: {
             connected: false, byId: {}, whatConverts: syncStatus === 'missing' ? undefined : { ...whatConverts, syncStatus },
         } });
         assert.deepEqual(leadCells(container)[0].slice(0, 2), ['—', '—']);
@@ -518,7 +590,7 @@ function leadMetric(container: HTMLElement, name: string) {
 }
 
 test('Before vs after uses exact lead windows, qualification and lift', async t => {
-    const container = await renderPages(t, { calendarEnd,
+    const container = await renderPages(t, {
         tracked: [{ ...heating, tracking_mode: 'optimization', event_date: '2026-11-01' }],
         results: { connected: true, byId: {}, whatConverts },
     });
@@ -534,8 +606,8 @@ test('Before vs after uses exact lead windows, qualification and lift', async t 
 test('Launch includes first and last day leads and excludes pre-launch calls and forms', async t => {
     const tracked = [heating, { ...heating, title: 'Cooling', page_key: 'example-hvac.test/cooling' }]
         .map(page => ({ ...page, launch_date: '2026-11-01' }));
-    const container = await renderPages(t, { calendarEnd, tracked, results: { connected: false, byId: {}, whatConverts } });
-    assert.deepEqual(leadCells(container)[0].slice(0, 2), ['4', '2']);
+    const container = await renderPages(t, { tracked, results: { connected: false, byId: {}, whatConverts } });
+    assert.deepEqual(leadCells(container)[0].slice(0, 2), ['—', '—']);
     for (const box of container.querySelectorAll<HTMLInputElement>('input[type=checkbox]')) await act(async () => box.click());
     await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent === 'Compare pages (2)')!.click());
     assert.equal(leadMetric(container, 'Forms')[0], '—');

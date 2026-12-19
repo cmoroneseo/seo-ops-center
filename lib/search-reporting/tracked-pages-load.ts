@@ -8,7 +8,6 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { aggregateWhatConvertsLeadsForPages, leadDatePt, type LeadRow, type SyncStatus } from '@/lib/whatconverts/normalize';
 import type { SyncWindow } from '@/lib/whatconverts/client';
 import type { TrackedWhatConverts } from './tracked-pages-whatconverts';
-import { dateOffset } from '@/lib/gsc/history';
 import { ptToday } from '@/lib/sync/months';
 import { buildTrackedQueries } from './tracked-pages-queries';
 import { chunkList, readGrainedFacts } from './fact-read';
@@ -42,7 +41,6 @@ export interface TrackedPageRecord {
 export interface TrackedPagesPayload {
     domain: string | null;
     domainNeeded: boolean;
-    calendarEnd: string;
     views: { name: string; page_keys: string[]; page_type: string | null }[];
     tracked: TrackedPageRecord[];
     published: { id: string; title: string; subtype: string | null; published_url: string; delivered_on: string | null }[];
@@ -378,14 +376,11 @@ export async function loadTrackedPages(
 
     const pages = tracked.filter(page => !scope.domain || pageKeyOnDomain(page.page_key, scope.domain));
     const today = ptToday(input.now);
-    // The last N complete Pacific days end yesterday. Keep today's history
-    // available for event-based windows and verdicts.
-    const calendarEnd = dateOffset(today, -1);
-    const span = { ...historySpan(calendarEnd, tracked.map(page => page.event_date)), end: today };
+    const span = historySpan(today, tracked.map(page => page.event_date));
     // The UI falls back to the matching published deliverable for undated pages.
-    const conversionSpan = { ...historySpan(calendarEnd, pages.map(page => page.event_date ?? dayText(
+    const conversionSpan = historySpan(today, pages.map(page => page.event_date ?? dayText(
         published.find(item => item.delivered_on && normalizeResultUrl(item.published_url) === page.page_key)?.delivered_on,
-    ))), end: today };
+    )));
     const emptyGsc = { connected: scope.connected, byId: {}, daily: {}, verdicts: {} };
     const pageKeys = pages.map(page => page.page_key);
     const [gsc, ga4Daily, whatConverts] = await Promise.all([
@@ -402,7 +397,6 @@ export async function loadTrackedPages(
     return {
         domain: scope.domain,
         domainNeeded: !scope.domain,
-        calendarEnd,
         views,
         tracked,
         published,

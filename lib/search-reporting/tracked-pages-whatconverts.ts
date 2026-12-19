@@ -31,3 +31,18 @@ export function whatConvertsWindowTotal(
     }
     return total;
 }
+
+/**
+ * Calendar Calls/Forms only. A WhatConverts range ends at the sync instant, so
+ * the current Pacific day cannot be fully covered until that day ends. Drop
+ * trailing uncovered dates on or after Pacific today; leave every other gap.
+ */
+export function completeCalendarLeadDates(
+    dates: readonly string[],
+    covered: ReadonlySet<string>,
+    pacificToday: string,
+): string[] {
+    let end = dates.length;
+    while (end > 0 && dates[end - 1] >= pacificToday && !covered.has(dates[end - 1])) end--;
+    return dates.slice(0, end);
+}
