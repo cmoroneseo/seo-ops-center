@@ -116,6 +116,71 @@ test('a connected client with no stored rows is not indexed, and no property sho
     }, adminFor('sc-domain:example.com'));
     assert.equal(connected.connected, true);
     assert.equal(connected.byId.piece?.kind, 'not_indexed');
+    assert.deepEqual(connected.pages, [{
+        id: 'piece',
+        url: 'https://www.example.com/chino/',
+        goLive: '2026-10-08',
+    }]);
     assert.equal(filters.some(filter => filter.table === 'tasks' && filter.column === 'organization_id' && filter.value === org), true);
     assert.equal(filters.some(filter => filter.column === 'property' && filter.value === 'sc-domain:example.com'), true);
+});
+
+test('a completed task without a live URL is omitted, and a missing Search Console check is not stored as zero', async () => {
+    const admin: SearchReportingAdmin = {
+        from(table: string) {
+            const api = {
+                select() { return api; },
+                eq() { return api; },
+                gte() { return api; },
+                lte() { return api; },
+                in() { return api; },
+                order() { return api; },
+                async range() {
+                    if (table === 'tasks') {
+                        return {
+                            data: [
+                                {
+                                    id: 'draft-finish',
+                                    published_url: null,
+                                    completed_at: '2026-10-08T20:00:00.000Z',
+                                    status: 'done',
+                                },
+                                {
+                                    id: 'live-piece',
+                                    published_url: 'https://www.example.com/services/heating',
+                                    completed_at: '2026-10-09T20:00:00.000Z',
+                                    status: 'done',
+                                },
+                            ],
+                            error: null,
+                        };
+                    }
+                    return { data: [], error: null };
+                },
+                async maybeSingle() {
+                    if (table === 'client_integrations') {
+                        return { data: { site_url: 'sc-domain:example.com' }, error: null };
+                    }
+                    return { data: null, error: null };
+                },
+            };
+            return api;
+        },
+    };
+
+    const loaded = await loadUrlResults({
+        organizationId: org,
+        clientId: client,
+        now: new Date('2026-10-10T18:00:00.000Z'),
+    }, admin);
+    assert.equal(loaded.connected, true);
+    assert.deepEqual(loaded.pages, [{
+        id: 'live-piece',
+        url: 'https://www.example.com/services/heating',
+        goLive: '2026-10-09',
+    }]);
+    assert.equal(loaded.pages?.some(page => page.id === 'draft-finish'), false);
+    assert.equal(loaded.byId['draft-finish'], undefined);
+    assert.equal(loaded.byId['live-piece'], undefined);
+    assert.equal(JSON.stringify(loaded.byId).includes('"clicks":0'), false);
 });
