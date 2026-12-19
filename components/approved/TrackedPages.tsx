@@ -124,6 +124,8 @@ export function TrackedPages({clientId}:{clientId:string}) {
         return {...page, mode, eventDate, customDate:page.launch_date?.slice(0,10) ?? page.event_date?.slice(0,10) ?? null, daily, totals: (dates:string[]) => windowTotals(daily, dates), ...totals};
     });
     const saved = data.views.find(v=>v.name===view);
+    const extraTypes = [...new Set(rows.map(r=>r.page_type))].filter(item=>!(PAGE_TYPES as readonly string[]).includes(item));
+    const chipTypes = ['All pages', ...PAGE_TYPES.filter(item=>rows.some(r=>r.page_type===item) || type===item), ...extraTypes];
     const filtered = rows.filter(r=>(!saved?.page_keys.length || saved.page_keys.includes(r.page_key)) && (type==='All pages'||r.page_type===type) &&
         (r.title+' '+r.page_key).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='Page' ? a.title.localeCompare(b.title) :
             sort==='Published' ? (b.eventDate??'').localeCompare(a.eventDate??'') :
@@ -220,7 +222,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
                 <label>Shipped / edit date <input type="date" value={manualDate} onChange={e=>setManualDate(e.target.value)}/></label>
                 <button disabled={busy || data.domainNeeded} className="action">Track URL</button>
             </form></section>}
-        <div className="flex flex-wrap gap-2">{['All pages',...new Set(rows.map(r=>r.page_type))].map(t=>
+        <div className="flex flex-wrap gap-2">{chipTypes.map(t=>
             <button className="action" key={t} aria-pressed={t===type} onClick={()=>{setType(t);setOffset(0);}}>{t} · {t==='All pages'?rows.length:rows.filter(r=>r.page_type===t).length}</button>)}</div>
         <div className="flex justify-between"><h3>Organic clicks</h3><select aria-label="Calendar window" value={windowDays} onChange={e=>setWindowDays(+e.target.value)}>
             {CALENDAR_WINDOWS.map(n=><option key={n} value={n}>Last {n} days</option>)}</select></div>
@@ -243,7 +245,10 @@ export function TrackedPages({clientId}:{clientId:string}) {
                 checked={selected.includes(r.page_key)} disabled={selected.length>=4 && !selected.includes(r.page_key)}
                 onChange={e=>select(e.target.checked?[...selected,r.page_key]:selected.filter(key=>key!==r.page_key))}/></td>
                 <td className="p-2"><strong>{r.title}</strong><br/><a href={'https://'+r.page_key}>/{r.page_key.split('/').slice(1).join('/')}</a></td>
-                <td>{r.page_type}</td>
+                <td>{data.canEdit ? <select aria-label={'Page type for '+r.title} value={r.page_type} disabled={busy}
+                    onChange={e=>void update({action:'edit',key:r.page_key,pageType:e.target.value})}>
+                    {!(PAGE_TYPES as readonly string[]).includes(r.page_type) && <option>{r.page_type}</option>}
+                    {PAGE_TYPES.map(item=><option key={item}>{item}</option>)}</select> : r.page_type}</td>
                 <td>{data.canEdit ? <select aria-label={'Tracking mode for '+r.title} value={r.mode} disabled={busy}
                     onChange={e=>void update({action:'edit',key:r.page_key,trackingMode:e.target.value,eventDate:r.eventDate})}>
                     <option value="launch">Launch</option><option value="optimization">Before vs after</option></select> : (r.mode==='optimization'?'Before vs after':'Launch')}</td>

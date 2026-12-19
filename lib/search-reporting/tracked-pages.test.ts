@@ -3,10 +3,12 @@ import test from 'node:test';
 
 import {
     MEASUREMENT_WINDOWS,
+    PAGE_TYPES,
     beforeAfterWindows,
     coverageLabel,
     eachDate,
     historySpan,
+    isPageType,
     metricLift,
     normalizeClientDomain,
     normalizeTrackedUrl,
@@ -17,6 +19,24 @@ import {
     type TrackedDailyRow,
 } from './tracked-pages';
 import { buildTrackedDaily } from './tracked-pages-load';
+
+test('the canonical page type list includes the original four types and the four added types', () => {
+    assert.deepEqual([...PAGE_TYPES], [
+        'Service page',
+        'City page',
+        'Category page',
+        'Hub page',
+        'Product page',
+        'Landing page',
+        'Blog post',
+        'Other',
+    ]);
+    for (const pageType of PAGE_TYPES) assert.equal(isPageType(pageType), true);
+    assert.equal(isPageType('Homepage'), false);
+    assert.equal(isPageType('service_page'), false);
+    assert.equal(isPageType(''), false);
+    assert.equal(isPageType(null), false);
+});
 
 test('client domains normalize from stored hosts, URL-prefix properties, and sc-domain properties', () => {
     assert.equal(normalizeClientDomain('https://www.12voltpower.com/'), '12voltpower.com');

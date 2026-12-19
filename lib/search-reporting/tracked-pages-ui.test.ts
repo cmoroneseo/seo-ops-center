@@ -5,6 +5,7 @@ import React, { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 import { TrackedPages } from '../../components/approved/TrackedPages.tsx';
+import { PAGE_TYPES } from './tracked-pages.ts';
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
@@ -198,6 +199,47 @@ test('missing Search Console days stay blank after a launch date is set', async 
     const cells = Array.from(container.querySelectorAll('td')).map(cell=>cell.textContent);
     assert.equal(cells.includes('0'), false);
     assert.equal(cells.filter(text=>text==='—').length >= 2, true);
+});
+
+test('editors can pick any canonical page type when tracking a URL and when editing a row', async t => {
+    const posts: unknown[] = [];
+    const container = await renderPages(t, { tracked:[{...heating, tracking_mode:'launch', event_date:'2026-11-02'}], canEdit:true }, posts);
+    await act(async()=>Array.from(container.querySelectorAll('button')).find(button=>button.textContent==='Track pages')!.click());
+    const addType = Array.from(container.querySelectorAll('label')).find(label=>label.textContent?.startsWith('Page type'))?.querySelector('select');
+    assert.ok(addType);
+    assert.deepEqual(Array.from(addType!.options).map(option=>option.value), [...PAGE_TYPES]);
+    const rowType = container.querySelector<HTMLSelectElement>('select[aria-label="Page type for Heating"]');
+    assert.ok(rowType);
+    assert.deepEqual(Array.from(rowType!.options).map(option=>option.value), [...PAGE_TYPES]);
+    await act(async()=>{
+        rowType!.value = 'Landing page';
+        rowType!.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+    assert.deepEqual(posts,[{action:'edit',key:heating.page_key,pageType:'Landing page'}]);
+});
+
+test('viewers see a read-only page type and cannot change it', async t => {
+    const container = await renderPages(t, { tracked:[heating], canEdit:false });
+    assert.match(container.textContent??'',/Service page/);
+    assert.equal(container.querySelector('select[aria-label="Page type for Heating"]'), null);
+});
+
+test('filter chips accept all eight canonical page types', async t => {
+    const tracked = PAGE_TYPES.map((pageType, index) => ({
+        title: pageType,
+        page_type: pageType,
+        page_key: 'example-hvac.test/pages/'+index,
+        tracking_mode: 'launch',
+        event_date: '2026-11-02',
+    }));
+    const container = await renderPages(t, { tracked, canEdit:false });
+    for (const pageType of PAGE_TYPES) {
+        const chip = Array.from(container.querySelectorAll('button')).find(button=>button.textContent?.startsWith(pageType+' ·'));
+        assert.ok(chip, pageType);
+        await act(async()=>chip!.click());
+        const titles = Array.from(container.querySelectorAll('tbody strong')).map(node=>node.textContent);
+        assert.deepEqual(titles, [pageType]);
+    }
 });
 
 test('a missing client domain is shown without crashing the inventory', async t => {
