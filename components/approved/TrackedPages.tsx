@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ga4WindowTotal, type Ga4DailyRow } from '@/lib/search-reporting/tracked-pages-ga4';
 import type { TrackedQueriesPayload } from '@/lib/search-reporting/tracked-pages-queries';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { TrackedPageVerdict } from '@/lib/search-reporting/tracked-pages-verdict';
@@ -31,9 +32,11 @@ type Inventory = {
     views:{name:string;page_keys:string[];page_type:string|null}[];
     tracked:Page[];
     published:Deliverable[];
-    results:{connected:boolean; byId:Record<string, unknown>; daily?:Record<string, TrackedDailyRow[]>; verdicts?:Record<string, TrackedPageVerdict>};
+    results:{connected:boolean; byId:Record<string, unknown>; daily?:Record<string, TrackedDailyRow[]>; ga4Daily?:Record<string, Ga4DailyRow[]>; verdicts?:Record<string, TrackedPageVerdict>};
     canEdit:boolean;
 };
+const columns = ['Select','Page','Type','Mode','Date','Verdict','Clicks','Key events','Impressions','Trend',''];
+const metricTitle = (label: string) => label === 'Key events' ? 'GA4 key events from organic search landing sessions' : undefined;
 const colors = ['var(--ops-link)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)'];
 const number = (value:number|null) => value == null ? '—' : value.toLocaleString();
 type Point = {x:string|number; [key:string]:string|number|null};
@@ -64,8 +67,8 @@ function Chart({points, lines, dayZero}: {points:Point[]; lines:string[]; dayZer
         </LineChart></ResponsiveContainer></div>;
 }
 
-function dailyMap(rows:TrackedDailyRow[]|undefined, mode:TrackingMode, eventDate:string|null) {
-    const daily = new Map<string, TrackedDailyRow>();
+function dailyMap<T extends { date: string }>(rows:T[]|undefined, mode:TrackingMode, eventDate:string|null) {
+    const daily = new Map<string, T>();
     for (const row of rows ?? []) {
         if (mode === 'launch' && eventDate && row.date < eventDate) continue;
         daily.set(row.date, row);
@@ -226,8 +229,12 @@ export function TrackedPages({clientId}:{clientId:string}) {
             : (page.launch_date?.slice(0,10) ?? page.event_date?.slice(0,10)))
             ?? record?.delivered_on?.slice(0,10) ?? null;
         const daily = dailyMap(data.results.daily?.[page.page_key], mode, eventDate);
-        const totals = windowTotals(daily, period);
-        return {...page, mode, eventDate, customDate:page.launch_date?.slice(0,10) ?? page.event_date?.slice(0,10) ?? null, daily, totals: (dates:string[]) => windowTotals(daily, dates), ...totals};
+        const ga4 = dailyMap(data.results.ga4Daily?.[page.page_key], mode, eventDate);
+        const totals = (dates: string[]) => ({
+            ...windowTotals(daily, dates),
+            keyEvents: ga4WindowTotal(ga4, dates),
+        });
+        return {...page, mode, eventDate, customDate:page.launch_date?.slice(0,10) ?? page.event_date?.slice(0,10) ?? null, daily, totals, ...totals(period)};
     });
     const saved = data.views.find(v=>v.name===view);
     const extraTypes = [...new Set(rows.map(r=>r.page_type))].filter(item=>!(PAGE_TYPES as readonly string[]).includes(item));
@@ -259,17 +266,19 @@ export function TrackedPages({clientId}:{clientId:string}) {
                     {MEASUREMENT_WINDOWS.map(n=><option key={n} value={n}>{n} days</option>)}</select></label>
                 <div className="grid gap-3 sm:grid-cols-2">{chosen.map((r,i)=>{
                     const windows = r.eventDate ? beforeAfterWindows(r.eventDate, launchDays) : null;
-                    const pre = windows ? r.totals(eachDate(windows.preStart, windows.preEnd)) : windowTotals(r.daily, []);
-                    const post = windows ? r.totals(eachDate(windows.postStart, windows.postEnd)) : windowTotals(r.daily, []);
+                    const pre = r.totals(windows ? eachDate(windows.preStart, windows.preEnd) : []);
+                    const post = r.totals(windows ? eachDate(windows.postStart, windows.postEnd) : []);
                     const clicks = metricLift(pre.clicks, post.clicks);
+                    const keyEvents = metricLift(pre.keyEvents, post.keyEvents);
                     const impressions = metricLift(pre.impressions, post.impressions);
                     const position = positionChange(pre.position, post.position);
                     return <section key={r.page_key} className="rounded-xl border bg-card p-4"><small>{r.page_type} · {r.mode}</small>
                         <h3 style={{color:colors[i]}}>{r.title}</h3><a className="break-all" href={'https://'+r.page_key}>{r.page_key}</a>
                         <p>{r.eventDate ? 'Edited '+r.eventDate : 'Add the shipped or edit date.'}</p>
-                        <p>Pre-edit {coverageLabel(pre.presentDays, pre.expectedDays)} · Post-edit {coverageLabel(post.presentDays, post.expectedDays)}</p>
-                        <dl className="mt-3 grid grid-cols-3 gap-2">
+                        <p>GSC coverage · Pre-edit {coverageLabel(pre.presentDays, pre.expectedDays)} · Post-edit {coverageLabel(post.presentDays, post.expectedDays)}</p>
+                        <dl className="mt-3 grid grid-cols-2 gap-2">
                             <div><dt>Clicks</dt><dd className="text-xl font-semibold">{number(pre.clicks)} → {number(post.clicks)}</dd><small>{clicks.label}</small></div>
+                            <div><dt title={metricTitle('Key events')}>Key events</dt><dd className="text-xl font-semibold">{number(pre.keyEvents)} → {number(post.keyEvents)}</dd><small>{keyEvents.label}</small></div>
                             <div><dt>Impressions</dt><dd className="text-xl font-semibold">{number(pre.impressions)} → {number(post.impressions)}</dd><small>{impressions.label}</small></div>
                             <div><dt>Avg. position</dt><dd className="text-xl font-semibold">{pre.position==null?'—':pre.position.toFixed(1)} → {post.position==null?'—':post.position.toFixed(1)}</dd><small>{position.label}</small></div>
                         </dl></section>;
@@ -288,14 +297,14 @@ export function TrackedPages({clientId}:{clientId:string}) {
                 {MEASUREMENT_WINDOWS.map(n=><option key={n} value={n}>First {n} days</option>)}</select></label>
             <div className="grid gap-3 sm:grid-cols-2">{chosen.map((r,i)=>{
                 const window = r.eventDate ? launchWindow(r.eventDate, launchDays) : null;
-                const totals=window ? r.totals(eachDate(window.start, window.end)) : windowTotals(r.daily, []);
+                const totals = r.totals(window ? eachDate(window.start, window.end) : []);
                 return <section key={r.page_key} className="rounded-xl border bg-card p-4"><small>{r.page_type}</small>
                     <h3 style={{color:colors[i]}}>{r.title}</h3><a className="break-all" href={'https://'+r.page_key}>{r.page_key}</a>
                     <p>{r.eventDate ? 'Published '+r.eventDate : 'Add the launch date to the published deliverable.'}</p>
-                    {!totals.complete && totals.expectedDays > 0 && <p>{coverageLabel(totals.presentDays, totals.expectedDays)}</p>}
-                    <dl className="mt-3 grid grid-cols-3 gap-2">{[['Clicks',number(totals.clicks)],['Impressions',number(totals.impressions)],
+                    {!totals.complete && totals.expectedDays > 0 && <p>GSC coverage · {coverageLabel(totals.presentDays, totals.expectedDays)}</p>}
+                    <dl className="mt-3 grid grid-cols-2 gap-2">{[['Clicks',number(totals.clicks)],['Key events',number(totals.keyEvents)],['Impressions',number(totals.impressions)],
                         ['Avg. position',totals.position!=null?totals.position.toFixed(1):'—']].map(([label,value])=>
-                        <div key={label}><dt>{label}</dt><dd className="text-xl font-semibold">{value}</dd></div>)}</dl></section>;
+                        <div key={label}><dt title={metricTitle(label)}>{label}</dt><dd className="text-xl font-semibold">{value}</dd></div>)}</dl></section>;
             })}</div><h3>Organic clicks by day since launch</h3><Chart points={points} lines={chosen.map(r=>r.title)}/>
             <small>Google Search Console · Gaps indicate unavailable data.</small></article>;
     }
@@ -346,7 +355,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
         {naming && <form onSubmit={e=>{e.preventDefault();void update({action:'save',name:viewName,keys:selected,type});}}>
             <label>Team view name <input value={viewName} maxLength={80} onChange={e=>setViewName(e.target.value)}/></label>
             <button className="action" disabled={!viewName.trim()||busy}>Save {selected.length ? 'selected pages' : 'page type filter'}</button></form>}
-        <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Select','Page','Type','Mode','Date','Verdict','Clicks','Impressions','Trend',''].map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead>
+        <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{columns.map(label=><th key={label} title={metricTitle(label)} className="p-2">{label}</th>)}</tr></thead>
             <tbody>{filtered.slice(visibleOffset,visibleOffset+20).map(r => {
                 const params = new URLSearchParams({ clientId, key: r.page_key, mode: r.mode, date: r.eventDate ?? '' });
                 const panelKey = params.toString();
@@ -374,7 +383,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
                     <option value="launch">Launch</option><option value="optimization">Before vs after</option></select> : (r.mode==='optimization'?'Before vs after':'Launch')}</td>
                 <td className="p-2 align-middle">{editing===r.page_key ? <span className="inline-flex flex-wrap items-center gap-1"><input ref={dateInput} type="date" aria-label={'Launch date for '+r.title} className="h-8 w-auto px-2" defaultValue={r.eventDate??''}/><button type="button" className="action" disabled={busy} onClick={()=>{const launchDate=dateInput.current?.value??''; if(/^\d{4}-\d{2}-\d{2}$/.test(launchDate)) void update({action:'set_date',key:r.page_key,launchDate});}}>Save</button><button type="button" className="action" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button>{r.customDate && <button type="button" className="action" disabled={busy} onClick={()=>void update({action:'set_date',key:r.page_key,launchDate:null})}>Clear</button>}</span> : data.canEdit ? <button type="button" className="text-left" onClick={()=>setEditing(r.page_key)}>{r.eventDate??'Set date'}</button> : (r.eventDate??'Launch date needed')}</td>
                 <td className="p-2"><VerdictPill result={data.results.verdicts?.[r.page_key]}/></td>
-                <td>{number(r.clicks)}</td><td>{number(r.impressions)}</td><td>{(() => {
+                <td>{number(r.clicks)}</td><td>{number(r.keyEvents)}</td><td>{number(r.impressions)}</td><td>{(() => {
                     if (r.clicks == null) return '—';
                     const priorStart = new Date(Date.parse(today+'T12:00:00Z') - (2*windowDays-1)*86400000).toISOString().slice(0,10);
                     const priorEnd = new Date(Date.parse(today+'T12:00:00Z') - windowDays*86400000).toISOString().slice(0,10);
@@ -384,7 +393,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
                     return (delta>0?'+':'')+delta+'%';
                 })()}</td>
                 <td>{data.canEdit && <UntrackButton busy={busy} title={r.title} onConfirm={() => void update({ action: 'remove', key: r.page_key })}/>}</td></tr>
-                {open && <tr><td colSpan={10} className="bg-muted/40 p-4 text-sm">
+                {open && <tr><td colSpan={columns.length} className="bg-muted/40 p-4 text-sm">
                     <section className="space-y-2" aria-label={'Query breakdown for ' + r.title}>
                         <header className="flex flex-wrap items-center justify-between gap-2">
                             <h3>Top queries · {r.title}</h3>

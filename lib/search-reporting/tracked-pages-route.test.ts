@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import type { SearchQuery } from './load';
-import { PAGE_TYPES } from './tracked-pages';
+import { beforeAfterWindows, eachDate, launchWindow, PAGE_TYPES } from './tracked-pages';
+import { ga4WindowTotal } from './tracked-pages-ga4';
 import { createTrackedPageQueriesHandler, createTrackedPagesHandler, type TrackedPagesDb } from './tracked-pages-route';
 import { loadTrackedPages } from './tracked-pages-load';
 
@@ -33,6 +34,7 @@ function adminFor(options: {
     facts?: Record<string, unknown>[];
     filters?: Record<string, Record<string, unknown>>;
     factError?: boolean;
+    ga4Query?: () => SearchQuery;
     deliverable?: Record<string, unknown> | null;
     writes?: Record<string, unknown>[];
 }): TrackedPagesDb {
@@ -47,6 +49,7 @@ function adminFor(options: {
                     if (table === 'client_tracked_pages') return queryResult(options.tracked ?? [], null, filters);
                     if (table === 'deliverables') return queryResult(options.deliverable ?? options.published ?? []);
                     if (table === 'client_tracked_page_views') return queryResult([]);
+                    if (table === 'ga4_landing_page_days' && options.ga4Query) return options.ga4Query();
                     if (table === 'gsc_history_days') return queryResult(options.days ?? [], null, filters);
                     if (table === 'gsc_history_facts') return queryResult(options.facts ?? [], options.factError ? { message: 'database error' } : null, filters);
                     return queryResult([]);
@@ -341,6 +344,86 @@ test('history reads page-grain facts and records imported zero days', async () =
         { date: '2026-12-09', clicks: 2, impressions: 20, position: 5 },
         { date: '2026-12-10', clicks: 0, impressions: 0, position: null },
     ]);
+});
+
+const loadInput = { organizationId: org, clientId: client, role: 'viewer', now: new Date('2026-12-19T18:00:00Z') };
+const optimized = { page_key: 'example.com/inverters', title: 'Inverters', page_type: 'Other', tracking_mode: 'optimization', event_date: '2026-10-15' };
+const launched = { page_key: 'example.com/', title: 'Home', page_type: 'Other', tracking_mode: 'launch', launch_date: '2026-10-15' };
+
+test('GA4 reads are scoped, bounded and paginated for the same before, after and launch windows', async () => {
+    const filters: Record<string, unknown> = {};
+    const offsets: number[] = [];
+    const rows = [
+        ...Array.from({ length: 1000 }, () => ({ day: '2026-10-01', landing_page_norm: '/inverters', key_events: null })),
+        { day: '2026-09-30', landing_page_norm: '/inverters', key_events: 100 },
+        { day: '2026-10-01', landing_page_norm: '/inverters', key_events: 2 },
+        { day: '2026-10-14', landing_page_norm: '/inverters', key_events: 3 },
+        { day: '2026-10-15', landing_page_norm: '/inverters', landing_page_raw: '/Inverters/?q=1', key_events: 4 },
+        { day: '2026-10-28', landing_page_norm: '/inverters', key_events: 6 },
+        { day: '2026-10-29', landing_page_norm: '/inverters', key_events: 200 },
+        { day: '2026-10-14', landing_page_norm: '/', key_events: 20 },
+        { day: '2026-10-15', landing_page_norm: '/', key_events: 0 },
+        { day: '2026-10-28', landing_page_norm: '/', key_events: 7 },
+        { day: '2026-10-29', landing_page_norm: '/', key_events: 80 },
+    ];
+    const { results } = await loadTrackedPages(loadInput, adminFor({
+        domain: 'example.com', siteUrl: 'sc-domain:example.com', tracked: [optimized, launched],
+        ga4Query() {
+            const query = queryResult(rows, null, filters);
+            query.gte = (column, value) => { filters['gte.' + column] = value; return query; };
+            query.lte = (column, value) => { filters['lte.' + column] = value; return query; };
+            query.range = async (from, to) => {
+                offsets.push(from);
+                return { data: rows.slice(from, to + 1), error: null };
+            };
+            return query;
+        },
+    }));
+    assert.equal(filters.organization_id, org);
+    assert.equal(filters.client_id, client);
+    assert.equal(filters['gte.day'], '2026-07-17');
+    assert.equal(filters['lte.day'], '2026-12-19');
+    assert.ok((filters.landing_page_norm as string[]).includes('/inverters'));
+    assert.ok((filters.landing_page_norm as string[]).includes('/'));
+    assert.deepEqual(offsets, [0, 1000]);
+    const daily = (key: string) => new Map(results.ga4Daily[key].map(row => [row.date, row]));
+    const windows = beforeAfterWindows(optimized.event_date, 14)!;
+    assert.equal(ga4WindowTotal(daily(optimized.page_key), eachDate(windows.preStart, windows.preEnd)), 5);
+    assert.equal(ga4WindowTotal(daily(optimized.page_key), eachDate(windows.postStart, windows.postEnd)), 10);
+    const launch = launchWindow(launched.launch_date, 14)!;
+    assert.equal(ga4WindowTotal(daily(launched.page_key), eachDate(launch.start, launch.end)), 7);
+});
+
+test('GA4 stays sparse with no sync, no page measurement on a synced day, null events or a measured zero', async () => {
+    for (const rows of [[], [
+        { day: '2026-10-15', landing_page_norm: '/', key_events: 0 },
+        { day: '2026-10-16', landing_page_norm: '/inverters', key_events: null },
+    ]]) {
+        const { results } = await loadTrackedPages(loadInput, adminFor({
+            domain: 'example.com', tracked: [optimized, launched], ga4Query: () => queryResult(rows),
+        }));
+        assert.equal(results.connected, false); // GSC connectivity does not gate GA4.
+        const total = (pageKey: string) => ga4WindowTotal(
+            new Map(results.ga4Daily[pageKey]?.map(row => [row.date, row])), ['2026-10-15', '2026-10-16'],
+        );
+        assert.equal(total(optimized.page_key), null);
+        assert.equal(total(launched.page_key), rows.length ? 0 : null);
+    }
+});
+
+test('GA4 failure after the first batch discards partial events and preserves GSC history', async () => {
+    const rows = Array.from({ length: 1000 }, () => ({ day: '2026-10-15', landing_page_norm: '/', key_events: 1 }));
+    let reads = 0;
+    const { results } = await loadTrackedPages(loadInput, adminFor({
+        domain: 'example.com', siteUrl: 'sc-domain:example.com', tracked: [launched],
+        days: [{ id: 'day', data_date: '2026-10-15' }],
+        facts: [{ day_id: 'day', grain: 'page', page: 'https://example.com/', clicks: 7, impressions: 25, position: 4 }],
+        ga4Query: () => ++reads === 1 ? queryResult(rows) : queryResult([], { message: 'read failed' }),
+    }));
+    assert.equal(reads, 2);
+    assert.deepEqual(results.ga4Daily, {});
+    assert.equal(results.daily[launched.page_key][0].clicks, 7);
+    assert.ok(results.verdicts[launched.page_key]);
 });
 
 test('tracked pages compare organic traffic to other pages on the same property, excluding self and GBP', async () => {

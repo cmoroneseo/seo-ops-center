@@ -104,7 +104,11 @@ test('before vs after comparison shows pre and post totals with partial coverage
         tracked:[{title:'Inverter Chargers',page_type:'Other',page_key:'12voltpower.com/inverter-chargers',tracking_mode:'optimization',event_date:'2026-11-01'}],
         views:[],
         published:[],
-        results:{connected:true,byId:{},daily:{'12voltpower.com/inverter-chargers':daily}},
+        results:{connected:true,byId:{},daily:{'12voltpower.com/inverter-chargers':daily},
+            ga4Daily:{'12voltpower.com/inverter-chargers':[
+                {date:'2026-10-17',keyEvents:2}, {date:'2026-10-31',keyEvents:2},
+                {date:'2026-11-01',keyEvents:6}, {date:'2026-11-15',keyEvents:2},
+            ]}},
         canEdit:false,
     }));
     await act(async()=>{root.render(createElement(TrackedPages,{clientId:'12-volt'}));});
@@ -114,10 +118,16 @@ test('before vs after comparison shows pre and post totals with partial coverage
     assert.match(container.textContent??'',/Pre-edit/);
     assert.match(container.textContent??'',/Post-edit/);
     assert.match(container.textContent??'',/of 60 days/);
+    const metric = Array.from(container.querySelectorAll('dt')).find(dt => dt.textContent === 'Key events')?.parentElement;
+    assert.ok(metric);
+    assert.equal(metric.querySelector('dd')?.textContent, '4 → 8');
+    assert.equal(metric.querySelector('small')?.textContent, '+100%');
     const windowSelect = Array.from(container.querySelectorAll('select')).find(select => select.previousSibling?.textContent?.includes('Measurement window') || select.parentElement?.textContent?.includes('Measurement window'));
     assert.ok(windowSelect);
     await act(async()=>{ windowSelect!.value = '14'; windowSelect!.dispatchEvent(new window.Event('change', { bubbles: true })); });
     assert.match(container.textContent??'',/of 14 days/);
+    assert.equal(metric.querySelector('dd')?.textContent, '2 → 6');
+    assert.equal(metric.querySelector('small')?.textContent, '+200%');
 });
 
 const heating = { title:'Heating', page_type:'Service page', page_key:'example-hvac.test/services/heating', launch_date:null as string|null };
@@ -134,6 +144,58 @@ async function renderPages(t: TestContext, payload: Record<string, unknown>, pos
     await act(async()=>{root.render(createElement(TrackedPages,{clientId:'client-1'}));});
     return container;
 }
+
+test('Key events follows Clicks and preserves missing and measured zero across calendar changes', async t => {
+    const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    const tracked = [
+        { ...heating, tracking_mode: 'optimization', event_date: ago(2) },
+        { ...heating, title: 'Cooling', page_key: 'example-hvac.test/cooling', launch_date: ago(2) },
+        { ...heating, title: 'Plumbing', page_key: 'example-hvac.test/plumbing' },
+    ];
+    const container = await renderPages(t, { tracked, canEdit: false, results: {
+        connected: true, byId: {},
+        ga4Daily: {
+            [heating.page_key]: [{ date: ago(27), keyEvents: 1234 }, { date: ago(28), keyEvents: 88 }],
+            [tracked[1].page_key]: [{ date: ago(3), keyEvents: 42 }, { date: ago(2), keyEvents: 0 }],
+        },
+    } });
+    const headers = Array.from(container.querySelectorAll('thead th'));
+    assert.equal(headers.length, 11);
+    const column = headers.findIndex(th => th.textContent === 'Key events');
+    assert.equal(headers[column - 1].textContent, 'Clicks');
+    assert.equal(headers[column + 1].textContent, 'Impressions');
+    assert.match(headers[column].getAttribute('title')!, /GA4.*organic/);
+    const values = () => Array.from(container.querySelectorAll<HTMLTableRowElement>('tbody tr'), row => row.cells[column].textContent);
+    assert.deepEqual(values(), [(1234).toLocaleString(), '0', '—']);
+    const calendar = container.querySelector<HTMLSelectElement>('select[aria-label="Calendar window"]')!;
+    await act(async () => {
+        calendar.value = '7';
+        calendar.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+    assert.deepEqual(values(), ['—', '0', '—']);
+});
+
+test('launch comparisons include day one and the last selected day, leaving unmeasured pages blank', async t => {
+    const tracked = [heating, { ...heating, title: 'Cooling', page_key: 'example-hvac.test/cooling' }]
+        .map(page => ({ ...page, launch_date: '2026-11-01' }));
+    const container = await renderPages(t, { tracked, canEdit: false, results: {
+        connected: true, byId: {}, ga4Daily: { [heating.page_key]: [
+            { date: '2026-10-31', keyEvents: 100 }, { date: '2026-11-01', keyEvents: 5 },
+            { date: '2026-11-14', keyEvents: 2 }, { date: '2026-11-15', keyEvents: 3 },
+        ] },
+    } });
+    for (const box of container.querySelectorAll<HTMLInputElement>('input[type=checkbox]')) await act(async () => box.click());
+    await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent === 'Compare pages (2)')!.click());
+    const values = () => Array.from(container.querySelectorAll('dt')).filter(dt => dt.textContent === 'Key events')
+        .map(dt => dt.nextElementSibling?.textContent);
+    assert.deepEqual(values(), ['10', '—']);
+    const select = container.querySelector('select')!;
+    await act(async () => {
+        select.value = '14';
+        select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+    assert.deepEqual(values(), ['7', '—']);
+});
 
 test('editors can set, edit, and clear a launch date from the Published column', async t => {
     const posts: unknown[] = [];
@@ -316,6 +378,9 @@ test('top queries load on expansion only, cache by window, and compare all query
     await act(async () => toggle.click());
     assert.equal(toggle.getAttribute('aria-expanded'), 'true');
     assert.match(container.textContent!, /Loading queries/);
+    const headerCount = container.querySelectorAll('thead th').length;
+    assert.equal(headerCount, 11);
+    assert.equal(container.querySelector<HTMLTableCellElement>('td[colspan]')?.colSpan, headerCount);
     assert.equal(calls[1].pathname, '/api/search-reporting/tracked-pages/queries');
     assert.deepEqual(Object.fromEntries(calls[1].searchParams), {
         clientId: 'pilot', key: heating.page_key, window: '60', mode: 'optimization', date: '2026-10-15',

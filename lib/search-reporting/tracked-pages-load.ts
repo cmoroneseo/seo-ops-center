@@ -1,5 +1,5 @@
 /**
- * Load tracked-page inventory and property-wide GSC page history.
+ * Load tracked-page inventory, property-wide GSC history and organic GA4 key events.
  * Daily metrics come from gsc_history_days + gsc_history_facts (page grain),
  * not gsc_live_url_days, so manually added URLs still have history.
  */
@@ -7,7 +7,8 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ptToday } from '@/lib/sync/months';
 import { buildTrackedQueries } from './tracked-pages-queries';
-import { readGrainedFacts } from './fact-read';
+import { chunkList, readGrainedFacts } from './fact-read';
+import { buildGa4Daily, ga4LandingNorms, type Ga4DailyRow, type Ga4LandingRow } from './tracked-pages-ga4';
 import type { SearchQuery, SearchReportingAdmin } from './load';
 import { checkpointWindow, trackedPageVerdict, type TrackedPageVerdict } from './tracked-pages-verdict';
 import { normalizeResultUrl } from './result-url';
@@ -43,6 +44,7 @@ export interface TrackedPagesPayload {
         connected: boolean;
         byId: Record<string, never>;
         daily: Record<string, TrackedDailyRow[]>;
+        ga4Daily: Record<string, Ga4DailyRow[]>;
         verdicts: Record<string, TrackedPageVerdict>;
     };
     canEdit: boolean;
@@ -68,7 +70,7 @@ function integer(value: unknown): number | null {
     return null;
 }
 
-function positionOf(value: unknown): number | null {
+function nonnegativeNumber(value: unknown): number | null {
     const parsed = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : Number.NaN;
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
@@ -190,7 +192,7 @@ export async function loadTrackedPageQueries(admin: SearchReportingAdmin, input:
         if (!date || !query || normalizeResultUrl(text(row.page)) !== key) return [];
         const clicks = integer(row.clicks);
         const impressions = integer(row.impressions);
-        const position = positionOf(row.position);
+        const position = nonnegativeNumber(row.position);
         if (clicks == null || impressions == null || position == null) return [];
         return [{ date, query, clicks, impressions, position }];
     });
@@ -237,6 +239,35 @@ export function buildTrackedDaily(input: {
     return daily;
 }
 
+async function readGa4Daily(
+    admin: SearchReportingAdmin,
+    input: TrackedPagesLoadInput,
+    pageKeys: string[],
+    span: { start: string; end: string },
+) {
+    // Each landing row references a synced history day. A day alone cannot establish a page zero.
+    const rows: Ga4LandingRow[] = [];
+    for (const norms of chunkList(ga4LandingNorms(pageKeys), 40)) {
+        const batch = await readPages(() => admin.from('ga4_landing_page_days')
+            .select('day,landing_page_norm,landing_page_raw,key_events')
+            .eq('organization_id', input.organizationId)
+            .eq('client_id', input.clientId)
+            .in('landing_page_norm', norms)
+            .gte('day', span.start)
+            .lte('day', span.end)
+            .order('id'));
+        for (const row of batch) {
+            const date = dayText(row.day);
+            const norm = text(row.landing_page_norm);
+            const keyEvents = nonnegativeNumber(row.key_events);
+            if (date && norm && keyEvents != null) {
+                rows.push({ date, norm, raw: text(row.landing_page_raw), keyEvents });
+            }
+        }
+    }
+    return buildGa4Daily(pageKeys, rows);
+}
+
 export async function loadTrackedPages(
     input: TrackedPagesLoadInput,
     admin: SearchReportingAdmin = createAdminClient() as unknown as SearchReportingAdmin,
@@ -280,45 +311,30 @@ export async function loadTrackedPages(
         return [{ name, page_keys: keys, page_type: text(row.page_type) }];
     });
 
-    const emptyResults: TrackedPagesPayload['results'] = { connected: scope.connected, byId: {}, daily: {}, verdicts: {} };
-    if (!scope.connected || !scope.property || tracked.length === 0) {
-        return {
-            domain: scope.domain,
-            domainNeeded: !scope.domain,
-            views,
-            tracked,
-            published,
-            results: emptyResults,
-            canEdit: input.role !== 'viewer',
-        };
-    }
-
+    const pages = tracked.filter(page => !scope.domain || pageKeyOnDomain(page.page_key, scope.domain));
     const today = ptToday(input.now);
     const span = historySpan(today, tracked.map(page => page.event_date));
-    let dayRows: Record<string, unknown>[] = [];
-    try {
-        dayRows = await readHistoryDays(admin, input, scope.property, span);
-    } catch {
-        return {
-            domain: scope.domain,
-            domainNeeded: !scope.domain,
-            views,
-            tracked,
-            published,
-            results: emptyResults,
-            canEdit: input.role !== 'viewer',
-        };
-    }
-
-    const pages = tracked.filter(page => !scope.domain || pageKeyOnDomain(page.page_key, scope.domain));
-    const results = await readTrackedHistory(admin, dayRows, pages, today);
+    // The UI falls back to the matching published deliverable for undated pages.
+    const ga4Span = historySpan(today, pages.map(page => page.event_date ?? dayText(
+        published.find(item => item.delivered_on && normalizeResultUrl(item.published_url) === page.page_key)?.delivered_on,
+    )));
+    const emptyGsc = { connected: scope.connected, byId: {}, daily: {}, verdicts: {} };
+    const [gsc, ga4Daily] = await Promise.all([
+        scope.property && tracked.length
+            ? readHistoryDays(admin, input, scope.property, span).then(
+                days => readTrackedHistory(admin, days, pages, today),
+                () => emptyGsc,
+            )
+            : emptyGsc,
+        readGa4Daily(admin, input, pages.map(page => page.page_key), ga4Span).catch(() => ({})),
+    ]);
     return {
         domain: scope.domain,
         domainNeeded: !scope.domain,
         views,
         tracked,
         published,
-        results,
+        results: { ...gsc, ga4Daily },
         canEdit: input.role !== 'viewer',
     };
 }
@@ -329,7 +345,7 @@ export async function readTrackedHistory(
     dayRows: Record<string, unknown>[],
     pages: TrackedPageRecord[],
     today: string,
-): Promise<TrackedPagesPayload['results']> {
+): Promise<Omit<TrackedPagesPayload['results'], 'ga4Daily'>> {
     const days = dayRows.flatMap(row => {
         const id = text(row.id);
         const date = dayText(row.data_date);
@@ -355,7 +371,7 @@ export async function readTrackedHistory(
         const page = text(row.page);
         const clicks = integer(row.clicks);
         const impressions = integer(row.impressions);
-        const position = positionOf(row.position);
+        const position = nonnegativeNumber(row.position);
         if (!dayId || !page || clicks == null || impressions == null || position == null) return [];
         return [{
             dayId,
