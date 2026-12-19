@@ -3,21 +3,22 @@ import test from 'node:test';
 
 import type { SearchQuery } from './load';
 import { PAGE_TYPES } from './tracked-pages';
-import { createTrackedPagesHandler, type TrackedPagesDb } from './tracked-pages-route';
+import { createTrackedPageQueriesHandler, createTrackedPagesHandler, type TrackedPagesDb } from './tracked-pages-route';
 import { loadTrackedPages } from './tracked-pages-load';
 
 const org = '11111111-1111-4111-8111-111111111111';
 const client = '44444444-4444-4444-8444-444444444444';
 
-function queryResult(data: unknown, error: { message?: string; code?: string } | null = null) {
+function queryResult(data: unknown, error: { message?: string; code?: string } | null = null, filters?: Record<string, unknown>) {
     const api: SearchQuery & PromiseLike<{ error: { message?: string; code?: string } | null }> = {
-        eq() { return api; },
+        eq(column, value) { if (filters) filters[column] = value; return api; },
         gte() { return api; },
         lte() { return api; },
-        in() { return api; },
+        in(column, values) { if (filters) filters[column] = values; return api; },
+        ilike(column, pattern) { if (filters) filters[column] = pattern; return api; },
         order() { return api; },
         async range() { return { data: Array.isArray(data) ? data : [], error }; },
-        async maybeSingle() { return { data, error }; },
+        async maybeSingle() { return { data: Array.isArray(data) ? data[0] ?? null : data, error }; },
         then(resolve, reject) { return Promise.resolve({ error }).then(resolve, reject); },
     };
     return api;
@@ -30,6 +31,8 @@ function adminFor(options: {
     published?: Record<string, unknown>[];
     days?: Record<string, unknown>[];
     facts?: Record<string, unknown>[];
+    filters?: Record<string, Record<string, unknown>>;
+    factError?: boolean;
     deliverable?: Record<string, unknown> | null;
     writes?: Record<string, unknown>[];
 }): TrackedPagesDb {
@@ -38,13 +41,14 @@ function adminFor(options: {
             const writes = options.writes ?? [];
             return {
                 select() {
+                    const filters = options.filters ? (options.filters[table] = {}) : undefined;
                     if (table === 'clients') return queryResult({ domain: options.domain ?? null });
                     if (table === 'client_integrations') return queryResult(options.siteUrl ? { site_url: options.siteUrl } : null);
-                    if (table === 'client_tracked_pages') return queryResult(options.tracked ?? []);
+                    if (table === 'client_tracked_pages') return queryResult(options.tracked ?? [], null, filters);
                     if (table === 'deliverables') return queryResult(options.deliverable ?? options.published ?? []);
                     if (table === 'client_tracked_page_views') return queryResult([]);
-                    if (table === 'gsc_history_days') return queryResult(options.days ?? []);
-                    if (table === 'gsc_history_facts') return queryResult(options.facts ?? []);
+                    if (table === 'gsc_history_days') return queryResult(options.days ?? [], null, filters);
+                    if (table === 'gsc_history_facts') return queryResult(options.facts ?? [], options.factError ? { message: 'database error' } : null, filters);
                     return queryResult([]);
                 },
                 insert(values: unknown) {
@@ -359,4 +363,67 @@ test('tracked pages compare organic traffic to other pages on the same property,
     assert.equal(result.verdict, 'Needs CTR fix');
     assert.equal(result.checkpoint, 14);
     assert.match(result.reason, /4%.*10%/);
+});
+
+const key = 'example.com/heating';
+function queryRequest(overrides: Record<string, string> = {}) {
+    const params = new URLSearchParams({ clientId: client, key, window: '14', mode: 'optimization', date: '2026-10-15', ...overrides });
+    return new Request('https://app.test/api/search-reporting/tracked-pages/queries?' + params);
+}
+
+function queryHandler(admin: TrackedPagesDb) {
+    return createTrackedPageQueriesHandler({
+        authorize: async id => id === client
+            ? { ok: true, organizationId: org, clientId: client, role: 'viewer' }
+            : { ok: false, status: 403, error: 'Denied' },
+        admin: () => admin,
+    });
+}
+
+test('query reads require membership, a scoped tracked page, and a valid date, window and mode', async () => {
+    const filters: Record<string, Record<string, unknown>> = {};
+    const get = queryHandler(adminFor({ siteUrl: 'sc-domain:example.com', filters }));
+    for (const clientId of ['', 'different-client']) {
+        assert.equal((await get(queryRequest({ clientId }))).status, 404);
+    }
+    assert.deepEqual(filters, {});
+    for (const invalid of [{ window: '28' }, { mode: 'invalid' }, { date: '2026-02-31' }, { date: '' }, { key: '' }]) {
+        assert.equal((await get(queryRequest(invalid))).status, 400);
+    }
+    assert.equal((await get(queryRequest({ key: 'other.example.com/heating' }))).status, 422);
+    assert.equal((await queryHandler(adminFor({}))(queryRequest())).status, 422);
+    assert.equal((await get(queryRequest())).status, 404);
+    assert.deepEqual(filters.client_tracked_pages, { client_id: client, page_key: key });
+    assert.equal(filters.gsc_history_days, undefined);
+});
+
+test('viewers get only organic query_page rows for the exact page and scoped complete days', async () => {
+    const filters: Record<string, Record<string, unknown>> = {};
+    const fact = { day_id: 'd1', grain: 'query_page', query: 'heating', page: 'https://www.example.com/Heating/?ref=1', clicks: '3', impressions: '30', position: '4.5', surface: 'organic' };
+    const get = queryHandler(adminFor({
+        filters, siteUrl: 'sc-domain:example.com', tracked: [{ page_key: key }],
+        days: [{ id: 'd1', data_date: '2026-10-15' }, { id: 'd2', data_date: '2026-10-16', is_incomplete: true }],
+        facts: [
+            fact, { ...fact, day_id: 'd2' }, { ...fact, day_id: 'foreign' }, { ...fact, grain: 'page' },
+            { ...fact, page: 'https://example.com/heating-repair' }, { ...fact, surface: 'gbp_link' },
+        ],
+    }));
+    const response = await get(queryRequest({ mode: 'launch' }));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    const body = await response.json();
+    assert.equal(body.queries.length, 1);
+    assert.deepEqual(body.queries[0].post, { clicks: 3, impressions: 30, ctr: 0.1, position: 4.5 });
+    assert.equal(body.queries[0].delta.position, null);
+    assert.deepEqual(filters.gsc_history_days, { organization_id: org, client_id: client, property: 'sc-domain:example.com', search_type: 'web' });
+    assert.deepEqual(filters.gsc_history_facts, { day_id: ['d1'], grain: ['query_page'], page: '%example.com/heating%' });
+});
+
+test('no query history returns an empty list, but a failed fact read is retryable', async () => {
+    const input = { siteUrl: 'sc-domain:example.com', tracked: [{ page_key: key }], days: [{ id: 'd1', data_date: '2026-10-15' }] };
+    const empty = await queryHandler(adminFor(input))(queryRequest());
+    assert.deepEqual((await empty.json()).queries, []);
+    const failure = await queryHandler(adminFor({ ...input, factError: true }))(queryRequest());
+    assert.equal(failure.status, 503);
+    assert.doesNotMatch(await failure.text(), /database error/);
 });

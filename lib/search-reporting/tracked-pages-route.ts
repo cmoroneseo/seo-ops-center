@@ -2,6 +2,8 @@ import { normalizeShipDate } from './proof';
 import type { SearchQuery, SearchReportingAdmin } from './load';
 import {
     PAGE_TYPES,
+    beforeAfterWindows,
+    isMeasurementWindow,
     isPageType,
     isTrackingMode,
     normalizeTrackedUrl,
@@ -10,6 +12,7 @@ import {
 } from './tracked-pages';
 import {
     loadClientDomainScope,
+    loadTrackedPageQueries,
     loadTrackedPages,
     type TrackedPagesLoadInput,
     type TrackedPagesPayload,
@@ -58,6 +61,37 @@ function originOk(request: Request): boolean {
 function eventDateOf(value: unknown): string | null {
     if (value == null || value === '') return null;
     return typeof value === 'string' ? normalizeShipDate(value) : null;
+}
+
+export function createTrackedPageQueriesHandler(deps: Pick<TrackedPagesRouteDeps, 'authorize' | 'admin'>) {
+    return async function GET(request: Request) {
+        const params = new URL(request.url).searchParams;
+        const auth = await deps.authorize(params.get('clientId'));
+        if (!auth.ok) return json({ error: 'Workspace unavailable' }, 404);
+        const key = params.get('key');
+        const mode = params.get('mode');
+        const date = params.get('date');
+        const days = Number(params.get('window'));
+        if (!key?.trim() || !isTrackingMode(mode) || !isMeasurementWindow(days) || !date || normalizeShipDate(date) !== date) {
+            return json({ error: 'Invalid page or measurement window' }, 400);
+        }
+        const windows = beforeAfterWindows(date, days);
+        if (!windows) return json({}, 400);
+
+        try {
+            const db = deps.admin();
+            const { organizationId, clientId } = auth;
+            const { domain, property } = await loadClientDomainScope(db, organizationId, clientId);
+            if (!pageKeyOnDomain(key, domain)) return json({ error: 'Page outside client domain' }, 422);
+            const tracked = await db.from('client_tracked_pages').select('page_key')
+                .eq('client_id', clientId).eq('page_key', key).maybeSingle();
+            if (tracked.error) throw new Error('Unable to read tracked page');
+            if (!tracked.data) return json({ error: 'Page unavailable' }, 404);
+            return json(await loadTrackedPageQueries(db, { organizationId, clientId, property, key, mode, windows }));
+        } catch {
+            return json({ error: 'Page queries unavailable' }, 503);
+        }
+    };
 }
 
 export function createTrackedPagesHandler(deps: TrackedPagesRouteDeps) {
