@@ -16,7 +16,23 @@ export function luxuriousPilot(domain?: string, name = '') {
     return normalizeResultUrl(raw.includes('://') ? raw : 'https://' + raw)?.split('/')[0] === host;
 }
 
-export function PageLaunchComparison({ clientId, userId }: { clientId: string; userId: string }) {
+function isPayload(value: unknown): value is UrlResultsPayload {
+    if (!value || typeof value !== 'object') return false;
+    const payload = value as UrlResultsPayload;
+    return typeof payload.connected === 'boolean' && !!payload.byId && typeof payload.byId === 'object';
+}
+
+export function PageLaunchComparison({
+    clientId,
+    userId,
+    siteHost = host,
+    trackedPages = pages,
+}: {
+    clientId: string;
+    userId: string;
+    siteHost?: string;
+    trackedPages?: { title: string; path: string }[];
+}) {
     const [open, setOpen] = useState(false);
     const preference = 'seo-ops:tracked-service-pages:' + userId + ':' + clientId;
     useEffect(() => {
@@ -35,11 +51,14 @@ export function PageLaunchComparison({ clientId, userId }: { clientId: string; u
     useEffect(() => {
         if (!open) return;
         const controller = new AbortController();
+        setData(undefined);
+        setFailed(false);
         fetch('/api/search-reporting/url-results?clientId=' + encodeURIComponent(clientId), {
             signal: controller.signal, cache: 'no-store',
         }).then(async response => {
-            if (!response.ok) throw Error();
-            const result: UrlResultsPayload = await response.json();
+            if (response.redirected || !response.ok) throw Error();
+            const result: unknown = await response.json();
+            if (!isPayload(result)) throw Error();
             if (!controller.signal.aborted) setData(result);
         }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
         return () => controller.abort();
@@ -52,12 +71,12 @@ export function PageLaunchComparison({ clientId, userId }: { clientId: string; u
             setFailed(false); retry(value => value + 1);
         }}>Try again</button></p> : !data ? <p role="status">Loading page results…</p> :
             !data.connected ? <p>Connect Search Console to see search performance.</p> :
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">{pages.map(({title,path}) => {
-                const record = data.pages?.filter(row => normalizeResultUrl(row.url) === host + path)
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">{trackedPages.map(({title,path}) => {
+                const record = data.pages?.filter(row => normalizeResultUrl(row.url) === siteHost + path)
                     .sort((a,b) => a.goLive.localeCompare(b.goLive))[0];
                 const result = record && data.byId[record.id];
                 return <section key={path} className="min-w-0 rounded-xl border border-border bg-card p-4">
-                    <h3><a href={'https://www.' + host + path}>{title}</a></h3>
+                    <h3><a href={'https://www.' + siteHost + path}>{title}</a></h3>
                     {record ? <p className="text-sm text-muted-foreground">Published {record.goLive}</p> :
                         <p>Add this URL and its publication date to the published deliverable to start measuring.</p>}
                     {result?.kind === 'measured' ? <>
