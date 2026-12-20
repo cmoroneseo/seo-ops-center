@@ -4,6 +4,9 @@
  * not gsc_live_url_days, so manually added URLs still have history.
  */
 
+import { loadRevenue } from '@/lib/ga4/ecommerce-load';
+import { ga4HistoryEnabled } from '@/lib/ga4/flags';
+import { normalizeGa4LandingPage } from '@/lib/ga4/sync';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { aggregateWhatConvertsLeadsForPages, leadDatePt, type LeadRow, type SyncStatus } from '@/lib/whatconverts/normalize';
 import type { SyncWindow } from '@/lib/whatconverts/client';
@@ -38,6 +41,8 @@ export interface TrackedPageRecord {
     launch_date: string | null;
 }
 
+export type TrackedSales = Record<string, { date: string; purchases: number; revenue: number }[]>;
+
 export interface TrackedPagesPayload {
     domain: string | null;
     domainNeeded: boolean;
@@ -48,6 +53,7 @@ export interface TrackedPagesPayload {
         connected: boolean;
         byId: Record<string, never>;
         daily: Record<string, TrackedDailyRow[]>;
+        sales?: TrackedSales;
         ga4Daily: Record<string, Ga4DailyRow[]>;
         whatConverts: TrackedWhatConverts;
         verdicts: Record<string, TrackedPageVerdict>;
@@ -273,6 +279,24 @@ async function readGa4Daily(
     return buildGa4Daily(pageKeys, rows);
 }
 
+async function readTrackedSales(admin: SearchReportingAdmin, input: TrackedPagesLoadInput, keys: string[], domain: string | null) {
+    if (!domain || !keys.length || !ga4HistoryEnabled(process.env, input.organizationId)) return;
+    const report = await loadRevenue(admin, input, input.now);
+    if (!report) return;
+    const paths = new Map(keys.map(key => [normalizeGa4LandingPage(key.slice(domain.length)), key]));
+    const sales: TrackedSales = {};
+    for (const norms of chunkList([...paths.keys()].filter((path): path is string => !!path), 40)) {
+        for (const row of await report.pages(norms)) {
+            const key = paths.get(row.landing_page_norm);
+            if (!key) continue;
+            (sales[key] ??= []).push({
+                date: row.day, purchases: Number(row.ecommerce_purchases), revenue: Number(row.purchase_revenue),
+            });
+        }
+    }
+    return sales;
+}
+
 type PageLead = Pick<LeadRow, 'lead_id' | 'profile_id' | 'organization_id' | 'client_id' | 'page_key' |
     'lead_date_pt' | 'lead_type' | 'is_qualified_call' | 'channel_bucket'>;
 
@@ -385,7 +409,7 @@ export async function loadTrackedPages(
     )));
     const emptyGsc = { connected: scope.connected, byId: {}, daily: {}, verdicts: {} };
     const pageKeys = pages.map(page => page.page_key);
-    const [gsc, ga4Daily, whatConverts] = await Promise.all([
+    const [gsc, ga4Daily, whatConverts, sales] = await Promise.all([
         scope.property && tracked.length
             ? readHistoryDays(admin, input, scope.property, span).then(
                 days => readTrackedHistory(admin, days, pages, today),
@@ -395,6 +419,7 @@ export async function loadTrackedPages(
         readGa4Daily(admin, input, pageKeys, conversionSpan).catch(() => ({})),
         readWhatConverts(admin, input, pageKeys, conversionSpan).catch((): TrackedWhatConverts =>
             ({ syncStatus: 'unavailable', coveredDates: [], daily: {} })),
+        readTrackedSales(admin, input, pageKeys, scope.domain).catch(() => undefined),
     ]);
     return {
         domain: scope.domain,
@@ -402,7 +427,7 @@ export async function loadTrackedPages(
         views,
         tracked,
         published,
-        results: { ...gsc, ga4Daily, whatConverts },
+        results: { ...gsc, ga4Daily, whatConverts, ...(sales && { sales }) },
         canEdit: input.role !== 'viewer',
     };
 }

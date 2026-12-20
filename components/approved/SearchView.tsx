@@ -29,6 +29,7 @@ import { stats, useSearch } from './usePortfolio';
 import type { ClientProject, Task } from '@/lib/types';
 import { getTasksByClient } from '@/lib/supabase/tasks';
 import { Leads, LeadsSummary, calendarSpan, CustomLeadDates } from './Leads';
+import { SeoRevenue, SeoRevenueSummary, useRevenue } from './SeoRevenue';
 import { TrackedPages } from './TrackedPages';
 import { ActiveSeoTests } from './ActiveSeoTests';
 import { ClientNav } from './ClientNav';
@@ -114,12 +115,18 @@ export function SearchView({
     const tracked = !!id && source === 'tracked-pages';
     const trackedHref = base + '?source=tracked-pages';
     const leads = !!id && !view && (source === 'leads' || query.get('tab') === 'leads');
+    const revenueHref = base + '?source=seo-revenue';
+    const wantsRevenue = !!id && !view && !leads && (source === 'seo-revenue' || query.get('tab') === 'seo-revenue');
+    const revenue = useRevenue(id, wantsRevenue);
+    const showRevenue = !!revenue.data;
+    const revenueView = wantsRevenue && (showRevenue || revenue.loading || revenue.failed);
     const leadsHref = base + '?source=leads' + (days === 7 ? '&days=7' : '');
     const custom = leads && query.has('start') && query.has('end');
     const leadDays = ['7', '28', '90'].includes(query.get('days') ?? '') ? Number(query.get('days')) : days;
     const leadSpan = custom ? { start: query.get('start')!, end: query.get('end')! } : calendarSpan(leadDays);
     const leadQuery = '?source=leads&' + new URLSearchParams(custom ? { ...leadSpan } : { days: String(leadDays) });
     function visit(i: number, record?: string) {
+        if (i === 16 && showRevenue) return router.push(revenueHref);
         if (i === 15) return router.push(leadsHref);
         if (i === 14) return router.push(base + '?tab=changes');
         if (i === 10) return router.push('/tasks?client=' + encodeURIComponent(id!));
@@ -199,7 +206,8 @@ export function SearchView({
                                     value={id}
                                     onChange={(e) =>
                                         router.push(
-                                            leads ? '/workspace/' + encodeURIComponent(e.target.value) + leadQuery
+                                            revenueView ? '/workspace/' + encodeURIComponent(e.target.value) + '?source=seo-revenue'
+                                                : leads ? '/workspace/' + encodeURIComponent(e.target.value) + leadQuery
                                                 : panel !== 'search'
                                                 ? sourceHref(e.target.value, panel, days)
                                                 : clientSectionHref(
@@ -241,7 +249,7 @@ export function SearchView({
                                 <option value="custom">Custom dates</option>
                             </select>
                         </div>
-                    ) : enabled && panel !== 'connections' && (!view || view === 12 || view === 5) && (
+                    ) : !revenueView && enabled && panel !== 'connections' && (!view || view === 12 || view === 5) && (
                         <div className="range">
                             <Calendar />
                             Last {days} days
@@ -293,8 +301,12 @@ export function SearchView({
                         </button>
                     </div>
                 )}
-                {id && <ClientNav view={leads ? 15 : view} change={visit} open={open.length} />}
-                {leads && id ? (
+                {id && <ClientNav view={revenueView && showRevenue ? 16 : leads ? 15 : view} change={visit} open={open.length} showRevenue={showRevenue} />}
+                {revenueView && id ? (
+                    revenue.data && 'trend' in revenue.data ? <SeoRevenue key={id} clientId={id} data={revenue.data} />
+                        : revenue.failed ? <p role="alert" className="leadNotice">Unable to load revenue. <button onClick={revenue.refresh}>Retry</button></p>
+                        : <p role="status" className="muted">Loading report…</p>
+                ) : leads && id ? (
                     <>
                         {custom && <CustomLeadDates key={leadQuery} span={leadSpan}
                             apply={span => router.push(base + '?source=leads&' + new URLSearchParams({ ...span }))} />}
@@ -430,9 +442,10 @@ export function SearchView({
                                     ))
                                 )}
                                 {client && panel === 'search' &&
-                                    <div className="leadOverview">
+                                    <div className={showRevenue ? "leadOverview withRevenue" : "leadOverview"}>
                                         <article key={'launch-' + client.id}><h2>Tracked pages</h2><Link className="action" href={trackedHref}>Track page performance</Link></article>
                                         <LeadsSummary clientId={client.id} days={days} href={leadsHref} />
+                                        <SeoRevenueSummary data={revenue.data} href={revenueHref} />
                                     </div>}
                                 {id && panel === 'search' && <ActiveSeoTests key={'tests-' + id} clientId={id} />}
                                 <div className={id ? 'split' : 'split overviewSplit'}>

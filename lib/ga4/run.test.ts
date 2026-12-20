@@ -410,3 +410,47 @@ test('a successful step resets attempts so the next backoff is not inflated', as
     assert.equal(rateLimited.releases[0]?.resetAttempts, undefined);
     assert.equal(Object.hasOwn(ga4ReleaseUpdate(rateLimited.releases[0]!, updatedAt), 'attempts'), false);
 });
+
+test('daily and backfill ecommerce runs after accepted normal writes, with missing migrations isolated', async t => {
+    const warnings = t.mock.method(console, 'warn', () => {});
+    for (const kind of ['daily', 'backfill'] as const) {
+        for (const code of ['42P01', '42703', 'PGRST205', 'PGRST204']) {
+            const store = memoryStore({ [kind]: true });
+            const replace = store.replaceDay;
+            store.replaceDay = async (job, fetchedAt, day) =>
+                day.day === '2026-10-13' ? false : replace(job, fetchedAt, day);
+            const calls: string[][] = [];
+            const ran = deps(store, { async syncEcommerce(_job, dates) {
+                calls.push([...dates], store.days.map(row => row.day));
+                throw { code };
+            } });
+            await runGa4QueueMessage({ runId: RUN, chain: 1, kind }, ran);
+            assert.equal(calls.length, 2);
+            assert.deepEqual(calls[0], calls[1]);
+            assert.equal(calls[0].length, kind === 'daily' ? 2 : 13);
+            assert.ok(!calls[0].includes('2026-10-13'));
+            assert.equal(store.releases[0].lastError, null);
+        }
+    }
+    assert.equal(warnings.mock.calls.length, 0);
+    const store = memoryStore({ daily: true });
+    await runGa4QueueMessage({ runId: RUN, chain: 1, kind: 'daily' }, deps(store, {
+        async syncEcommerce() { throw new Error('sensitive upstream data'); },
+    }));
+    assert.equal(store.days.length, 3);
+    assert.equal(store.releases[0].lastError, null);
+    assert.deepEqual(warnings.mock.calls[0].arguments, ['GA4 ecommerce sync unavailable']);
+});
+
+test('an interrupted ecommerce report backs off without advancing the month or losing base writes', async () => {
+    for (const result of ['retry', 'project'] as const) {
+        const store = memoryStore({ backfill: true });
+        const ran = deps(store, { syncEcommerce: async () => result });
+        await runGa4QueueMessage({ runId: RUN, chain: 1, kind: 'backfill' }, ran);
+        assert.equal(store.days.length, 14);
+        assert.equal(store.releases[0].cursorDate, result === 'retry' ? undefined : '2026-10-01');
+        assert.equal(store.releases[0].lastError, 'quota');
+        assert.equal(store.releases[0].status, 'pending');
+        assert.equal(ran.sent[0].delaySeconds, 900);
+    }
+});

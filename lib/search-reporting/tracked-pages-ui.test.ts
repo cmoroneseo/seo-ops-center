@@ -617,3 +617,27 @@ test('Launch includes first and last day leads and excludes pre-launch calls and
     assert.equal(leadMetric(container, 'Forms')[0], '2');
     assert.equal(leadMetric(container.querySelectorAll('section')[1], 'Calls')[0], '0');
 });
+
+test('tracked sales columns appear only for positive totals in the selected window', async t => {
+    const { root, container } = mount(t);
+    const page_key = 'shop.test/boots';
+    const date = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+    let sales;
+    t.mock.method(globalThis, 'fetch', async () => Response.json({
+        domain: 'shop.test', tracked: [{ title: 'Boots', page_key, page_type: 'Product page', tracking_mode: 'optimization' }],
+        views: [], published: [], canEdit: false, results: { connected: false, byId: {}, sales },
+    }));
+    for (const purchases of [undefined, 0, 2]) {
+        sales = purchases == null ? undefined : { [page_key]: [{ date, purchases, revenue: purchases * 12.25 }] };
+        await act(async () => root.render(createElement(TrackedPages, { key: String(purchases), clientId: 'shop' })));
+        assert.equal(container.textContent?.includes('Purchases'), !!purchases);
+        assert.equal(container.textContent?.includes('Revenue ($)'), !!purchases);
+    }
+    assert.ok(container.textContent?.includes('$24.50'));
+    const select = container.querySelector<HTMLSelectElement>('[aria-label="Calendar window"]')!;
+    await act(async () => {
+        select.value = '7';
+        select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+    assert.doesNotMatch(container.textContent!, /Purchases|Revenue/);
+});
