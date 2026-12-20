@@ -109,17 +109,19 @@ async function mirrorLandingSales(db: SupabaseClient, job: Ga4Property, accepted
     }
 }
 
-/** All reports must succeed before writing. The job lease serializes property writes.
- * A fresh generation lets each table prune absent rows even for an empty re-pull.
- * Publish totals last so a new client's report opens only after details are ready. */
-export async function syncEcommerce(db: SupabaseClient, job: Ga4Property, dates: string[], fetchedAt: string, post: Post) {
-    const { organizationId, clientId, property } = job;
+export async function prepareEcommerce(db: SupabaseClient, job: Ga4Property, dates: string[], post: Post) {
     const existing = await db.from('ga4_ecommerce_daily').select('day')
-        .eq('organization_id', organizationId).eq('client_id', clientId).in('day', dates).limit(1);
+        .eq('organization_id', job.organizationId).eq('client_id', job.clientId).in('day', dates).limit(1);
     if (existing.error) throw existing.error;
     const { snapshot, pause } = await readEcommerce(dates, post);
+    return { snapshot, pause, needsWrite: !!(snapshot?.daily.length || existing.data?.length) };
+}
+
+export async function syncEcommerce(db: SupabaseClient, job: Ga4Property, dates: string[], fetchedAt: string, post: Post) {
+    const { organizationId, clientId, property } = job;
+    const { snapshot, pause, needsWrite } = await prepareEcommerce(db, job, dates, post);
     if (!snapshot) return pause ? 'retry' as const : null;
-    if (!snapshot.daily.length && !existing.data?.length) return pause;
+    if (!needsWrite) return pause;
 
     // A newer repair or manual re-pull may have overtaken these requests.
     const history = await db.from('ga4_history_days').select('day')
@@ -127,7 +129,18 @@ export async function syncEcommerce(db: SupabaseClient, job: Ga4Property, dates:
         .eq('fetched_at', fetchedAt).in('day', dates);
     if (history.error) throw history.error;
     const accepted = history.data.map(row => row.day as string);
-    if (!accepted.length) return pause;
+    if (accepted.length) await publishEcommerce(db, job, accepted, snapshot, 'scheduled');
+    return pause;
+}
+
+/** Only publish complete reports. A fresh generation prunes absent rows even for
+ * empty re-pulls. Totals go last so details are ready when the report opens. */
+export async function publishEcommerce(
+    db: SupabaseClient, job: Ga4Property, accepted: string[],
+    snapshot: NonNullable<Awaited<ReturnType<typeof readEcommerce>>['snapshot']>,
+    source: 'scheduled' | 'manual',
+) {
+    const { organizationId, clientId, property } = job;
     const scope = { organization_id: organizationId, client_id: clientId, property, sync_id: crypto.randomUUID() };
     async function replace(table: string, keys: string, rows: (ItemSale | LandingSale | DailySale)[]) {
         for (const batch of chunkList(rows.filter(row => accepted.includes(row.day)), 500)) {
@@ -146,7 +159,7 @@ export async function syncEcommerce(db: SupabaseClient, job: Ga4Property, dates:
     try {
         await mirrorLandingSales(db, job, accepted, snapshot.pages);
     } catch (error) {
+        if (source === 'manual') throw error;
         if (!missingEcommerceSchema(error)) console.warn('GA4 landing page sales mirror unavailable');
     }
-    return pause;
 }
