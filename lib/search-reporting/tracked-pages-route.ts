@@ -187,13 +187,29 @@ export function createTrackedPagesHandler(deps: TrackedPagesRouteDeps) {
             }
 
             if (input.action === 'add-url') {
-                if (!scope.domain) return json({ error: 'Client domain needed' }, 422);
                 const key = normalizeTrackedUrl(typeof input.url === 'string' ? input.url : null);
+                // A client can lose its domain and GSC property after attribution. Only
+                // the Leads action may substitute a verified, already-attributed key.
+                if (!scope.domain) {
+                    if (!key || input.leadPageKey !== key) return json({ error: 'Client domain needed' }, 422);
+                    const profile = await db.from('client_whatconverts_profiles').select('profile_id')
+                        .eq('organization_id', auth.organizationId).eq('client_id', auth.clientId)
+                        .eq('sync_status', 'ok').maybeSingle();
+                    if (profile.error) return json({}, 503);
+                    const profileId = (profile.data as { profile_id: number } | null)?.profile_id;
+                    if (!profileId) return json({}, 422);
+                    const lead = await db.from('whatconverts_leads').select('page_key')
+                        .eq('organization_id', auth.organizationId).eq('client_id', auth.clientId)
+                        .eq('profile_id', profileId).eq('page_key', key).eq('channel_bucket', 'organic')
+                        .eq('spam', false).eq('duplicate', false).range(0, 0);
+                    if (lead.error) return json({}, 503);
+                    if (!lead.data?.length) return json({}, 422);
+                }
                 const title = typeof input.title === 'string' ? input.title.trim() : '';
                 const pageType = isPageType(input.pageType) ? input.pageType : null;
                 const trackingMode: TrackingMode = isTrackingMode(input.trackingMode) ? input.trackingMode : 'optimization';
                 const eventDate = eventDateOf(input.eventDate);
-                if (!key || !pageKeyOnDomain(key, scope.domain) || !title || title.length > 200 || !pageType || !eventDate) {
+                if (!key || (scope.domain && !pageKeyOnDomain(key, scope.domain)) || !title || title.length > 200 || !pageType || !eventDate) {
                     return json({}, 422);
                 }
                 const { error } = await db.from('client_tracked_pages').upsert({

@@ -1,3 +1,4 @@
+import type { SeoLeadRow } from './leads';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SearchReportingAdmin } from '@/lib/search-reporting/load';
 import { loadClientDomainScope } from '@/lib/search-reporting/tracked-pages-load';
@@ -116,3 +117,43 @@ export function createWhatConvertsStore(db: SupabaseClient) {
     };
 }
 export type WhatConvertsStore = ReturnType<typeof createWhatConvertsStore>;
+
+const REPORT_COLUMNS = 'lead_id,date_created,lead_date_pt,lead_type,landing_host,landing_path,page_key,channel_bucket,answer_status,call_duration_seconds,is_qualified_call,phone_name,spam,duplicate';
+
+function seoQuery(db: SupabaseClient, profile: Profile, start: string, end: string, columns: string) {
+    return db.from(LEADS).select(columns)
+        .eq('organization_id', profile.organizationId).eq('client_id', profile.clientId).eq('profile_id', profile.profileId)
+        .in('channel_bucket', ['organic', 'gbp']).eq('spam', false).eq('duplicate', false)
+        .gte('lead_date_pt', start).lte('lead_date_pt', end).order('lead_id');
+}
+
+async function readAll<T>(query: (from: number, to: number) => PromiseLike<{
+    data: unknown[] | null; error: { code?: string } | null;
+}>) {
+    const rows: T[] = [];
+    for (let from = 0; ; from += 1000) {
+        const { data, error } = await query(from, from + 999);
+        check(error);
+        rows.push(...(data ?? []) as T[]);
+        if (!data || data.length < 1000) return rows;
+    }
+}
+
+export async function readSeoReport(db: SupabaseClient, profile: Profile, start: string, end: string) {
+    const [rows, pages] = await Promise.all([
+        readAll<SeoLeadRow>((from, to) => seoQuery(db, profile, start, end, REPORT_COLUMNS).range(from, to)),
+        // Tracked pages are keyed by client_id (the authorized client), page_key.
+        readAll<{ page_key: string }>((from, to) => db.from('client_tracked_pages').select('page_key')
+            .eq('client_id', profile.clientId).order('page_key').range(from, to)),
+    ]);
+    return { rows, tracked: new Set(pages.map(page => page.page_key)) };
+}
+
+// The Overview card needs neither prior-period rows nor any individual lead details.
+export async function readSeoSummary(db: SupabaseClient, profile: Profile, start: string, end: string) {
+    const rows = await readAll<{ channel_bucket: 'organic' | 'gbp' }>((from, to) =>
+        seoQuery(db, profile, start, end, 'channel_bucket').range(from, to));
+    const organic = rows.filter(row => row.channel_bucket === 'organic').length;
+    const gbp = rows.filter(row => row.channel_bucket === 'gbp').length;
+    return { organic, gbp, total: organic + gbp };
+}

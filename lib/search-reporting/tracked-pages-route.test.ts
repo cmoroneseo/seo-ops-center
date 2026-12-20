@@ -641,3 +641,20 @@ test('missing migration 190 and failed WhatConverts batches preserve GSC and GA4
         assert.equal(results.ga4Daily[optimized.page_key][0].keyEvents, 3);
     }
 });
+
+test('domainless lead tracking requires a matching organic page from the current client profile', async () => {
+    const filters: Record<string, unknown> = {};
+    const writes: Record<string, unknown>[] = [];
+    const pageKey = 'example.test/service';
+    const body = { action: 'add-url', url: 'https://example.test/Service', title: '/Service', pageType: 'Other',
+        eventDate: '2026-12-18', leadPageKey: pageKey };
+    const admin = adminFor({ writes, profileQuery: () => queryResult({ profile_id: 42 }),
+        leadsQuery: () => queryResult([{ page_key: pageKey }], null, filters) });
+    assert.equal((await handler(admin, 'viewer').POST(post(body))).status, 403);
+    assert.equal((await handler(adminFor({ writes })).POST(post(body))).status, 422);
+    assert.equal((await handler(admin).POST(post({ ...body, url: 'https://other.test/service' }))).status, 422);
+    assert.equal((await handler(admin).POST(post(body))).status, 200);
+    assert.deepEqual(filters, { organization_id: org, client_id: client, profile_id: 42, page_key: pageKey,
+        channel_bucket: 'organic', spam: false, duplicate: false });
+    assert.equal(writes.length, 1);
+});

@@ -1,7 +1,12 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { normalizeShipDate } from '@/lib/search-reporting/proof';
+import { inclusiveDays, LOOKBACK_DAYS } from '@/lib/search-reporting/range';
+import { ptToday } from '@/lib/sync/months';
+import { aggregateLeads, leadWindows, type LeadsReport } from './leads';
 import { configured, createWhatConvertsClient, utcMillis, type SyncWindow } from './client';
 import { agencyOrg, syncEnabled } from './flags';
 import { GHL_HOST } from './normalize';
-import { MappingConflictError, MigrationMissingError, type Mapping, type Scope, type WhatConvertsStore } from './store';
+import { createWhatConvertsStore, readSeoReport, readSeoSummary, MappingConflictError, MigrationMissingError, type Mapping, type Scope, type WhatConvertsStore } from './store';
 import { syncMappedClients, syncProfile } from './sync';
 
 type Auth = ({ ok: true } & Scope) | { ok: false; status: number; error: string };
@@ -124,4 +129,56 @@ export async function handleWhatConvertsCron(deps: RunDeps) {
     } catch (error) {
         return failure(error);
     }
+}
+
+interface LeadsDeps {
+    member: (id: string) => Promise<({ ok: true; role: string } & Scope) | Extract<Auth, { ok: false }>>;
+    manager: RouteDeps['manager'];
+    connected: (organizationId: string) => boolean;
+    db: () => SupabaseClient;
+}
+
+export function createLeadsHandler(deps: LeadsDeps) {
+    return async function GET(request: Request, { params }: Context) {
+        try {
+            const { id } = await params;
+            const auth = await deps.member(id);
+            if (!auth.ok) return json({ error: auth.error }, auth.status);
+            const query = new URL(request.url).searchParams;
+            const start = query.get('start');
+            const end = query.get('end');
+            const now = new Date();
+            if (!start || !end || normalizeShipDate(start) !== start || normalizeShipDate(end) !== end ||
+                start > end || end > now.toISOString().slice(0, 10) || inclusiveDays(start, end) > LOOKBACK_DAYS) {
+                return json({ error: 'Expected an ordered calendar range of up to ' + LOOKBACK_DAYS + ' days through today.' }, 400);
+            }
+            const scope = { organizationId: auth.organizationId, clientId: auth.clientId };
+            const connected = deps.connected(scope.organizationId);
+            const summary = query.get('summary') === '1';
+            const db = connected ? deps.db() : null;
+            const [profile, manager] = await Promise.all([
+                db ? createWhatConvertsStore(db).get(scope) : null,
+                summary ? null : deps.manager(id).catch(() => null),
+            ]);
+            const windows = leadWindows({ start, end }, profile, ptToday(now));
+            if (summary) {
+                return json({ summary: db && profile && windows.isWindowCovered
+                    ? await readSeoSummary(db, profile, start, windows.end) : null });
+            }
+            const { rows, tracked } = db && profile && windows.isWindowCovered
+                ? await readSeoReport(db, profile, windows.isPriorWindowCovered ? windows.priorStart : start, windows.end)
+                : { rows: [], tracked: new Set<string>() };
+            return json({
+                ...windows, ...aggregateLeads(rows, windows, tracked),
+                connected, syncStatus: profile?.syncStatus ?? 'unmapped',
+                lastSyncedAt: profile?.lastSyncedAt ?? null, lastError: profile?.lastError ?? null,
+                syncedRanges: profile?.syncedRanges.map(({ startDateIso, endDateIso }) => ({ startDateIso, endDateIso })) ?? [],
+                canManageIntegrations: manager?.ok === true && manager.organizationId === scope.organizationId &&
+                    manager.clientId === scope.clientId,
+                canTrackPages: !!auth.role && auth.role !== 'viewer',
+            } satisfies LeadsReport);
+        } catch (error) {
+            return failure(error);
+        }
+    };
 }

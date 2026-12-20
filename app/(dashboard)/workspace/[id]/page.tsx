@@ -217,6 +217,9 @@ export default function ClientDetailPage() {
             setActiveTabState(opportunity.tab);
             setOpportunityView(opportunity.view);
             setOpportunityRange(parseOpportunityRange(query.get('range')));
+        } else if (tab === 'leads' || (!tab && query.get('source') === 'leads')) {
+            setManageClient(false);
+            setActiveTabState('overview');
         } else if (tab && knownTabs.includes(tab)) setActiveTabState(tab as Tab);
         if (tab === CAMPAIGN_WORKSPACE_TAB && campaignWorkspaceEnabled()) {
             setCampaignViewState(parseCampaignView(query.get('campaignView')));

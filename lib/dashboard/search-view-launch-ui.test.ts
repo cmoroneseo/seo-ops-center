@@ -74,13 +74,13 @@ function mount(t: TestContext) {
     return { container, root };
 }
 
-function tree(current: ClientProject) {
+function tree(current: ClientProject, query = '') {
     const router = {
         push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {},
     } as unknown as AppRouterInstance;
     return createElement(AppRouterContext.Provider, { value: router },
         createElement(PathnameContext.Provider, { value: '/workspace/' + current.id },
-            createElement(SearchParamsContext.Provider, { value: new URLSearchParams() },
+            createElement(SearchParamsContext.Provider, { value: new URLSearchParams(query) },
                 createElement(OrganizationContext.Provider, {
                     value: {
                         organization,
@@ -198,4 +198,26 @@ test('tracked page failures leave the existing search priorities usable', async 
     await act(async () => root.render(prioritiesTree()));
     assert.match(container.textContent!, /Organic clicks fell/);
     assert.ok(container.querySelector('table[aria-label="Supporting data"]'));
+});
+
+
+test('both Leads URLs open the same workspace view with an independent calendar range', async t => {
+    const { container, root } = mount(t);
+    const calls: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string) => {
+        if (String(url).includes('/whatconverts/leads')) {
+            calls.push(String(url));
+            return Response.json({ connected: true, syncStatus: 'unmapped', kpis: null });
+        }
+        return Response.json({ enabled: false });
+    });
+    for (const query of ['source=leads&days=90', 'tab=leads&start=2026-03-01&end=2026-03-07']) {
+        await act(async () => root.render(tree(client(), query)));
+        assert.match(container.textContent!, /Organic & GBP Leads/);
+        assert.equal(container.querySelector('.deskNav [aria-current]')?.textContent, 'Leads');
+        assert.equal(panelCount(container), 0);
+    }
+    const first = new URL(calls[0], 'http://localhost').searchParams;
+    assert.equal(Date.parse(first.get('end')!) - Date.parse(first.get('start')!), 89 * 86400000);
+    assert.match(calls[1], /start=2026-03-01&end=2026-03-07/);
 });
