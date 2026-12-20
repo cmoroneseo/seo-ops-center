@@ -124,27 +124,31 @@ test('agency totals match summary=1 across the UTC/PT boundary, with scoped and 
         { ...profile('foreign', 3), organization_id: other }], [
         call, { ...call, channel_bucket: 'gbp', lead_date_pt: '2026-03-09' },
         { ...call, lead_type: 'Web Form' }, { ...call, lead_type: 'Text Message', channel_bucket: 'gbp' },
+        { ...call, channel_bucket: 'ai', is_qualified_call: false },
         { ...call, is_qualified_call: false }, { ...call, lead_date_pt: '2026-03-10' }, { ...call, lead_date_pt: span.end },
         { ...call, lead_date_pt: '2026-03-07' }, { ...call, spam: true }, { ...call, duplicate: true },
-        { ...call, organization_id: other }, { ...call, channel_bucket: 'paid' }, { ...call, profile_id: 2 },
+        { ...call, organization_id: other }, { ...call, channel_bucket: 'paid' }, { ...call, channel_bucket: 'direct' },
+        { ...call, channel_bucket: 'referral' }, { ...call, channel_bucket: 'other' }, { ...call, profile_id: 2 },
         { ...call, client_id: 'unmapped' }, { ...call, client_id: 'zero' },
     ]);
     const result = await (await get()).json();
     const covered = { syncStatus: 'ok', isWindowCovered: true, lastSyncedAt: synced };
     assert.deepEqual(result, { ...span, connected: true, clients: {
-        a: { ...covered, totalLeads: 5, organicLeads: 3, gbpLeads: 2, qualifiedCalls: 2 },
-        zero: { ...covered, totalLeads: 0, organicLeads: 0, gbpLeads: 0, qualifiedCalls: 0 },
+        a: { ...covered, totalLeads: 6, organicLeads: 3, gbpLeads: 2, aiLeads: 1, qualifiedCalls: 2 },
+        zero: { ...covered, totalLeads: 0, organicLeads: 0, gbpLeads: 0, aiLeads: 0, qualifiedCalls: 0 },
     } });
     assert.deepEqual(reads, [
         { table: profilesTable, columns: 'client_id,profile_id,sync_status,last_synced_at,synced_ranges',
             filters: { organization_id: org, order: 'client_id' } },
         { table: leadsTable, columns: 'client_id,profile_id,channel_bucket,lead_type,is_qualified_call',
-            filters: { organization_id: org, channel_bucket: ['organic', 'gbp'], spam: false, duplicate: false,
+            filters: { organization_id: org, channel_bucket: ['organic', 'gbp', 'ai'], spam: false, duplicate: false,
                 'gte.lead_date_pt': span.start, 'lte.lead_date_pt': '2026-03-09', order: 'lead_id' } },
     ]);
     for (const id of ['a', 'zero']) {
         const client = result.clients[id];
-        assert.deepEqual(await overview(id), { organic: client.organicLeads, gbp: client.gbpLeads, total: client.totalLeads });
+        assert.deepEqual(await overview(id), {
+            organic: client.organicLeads, gbp: client.gbpLeads, ai: client.aiLeads, total: client.totalLeads,
+        });
     }
 });
 
@@ -167,7 +171,7 @@ test('stale coverage on failed profiles and incomplete historical ranges never p
     assert.equal(reads.length, 1);
     for (const row of profiles) {
         assert.deepEqual(clients[row.client_id], { isWindowCovered: false, syncStatus: row.sync_status,
-            totalLeads: null, organicLeads: null, gbpLeads: null, qualifiedCalls: null, lastSyncedAt: synced });
+            totalLeads: null, organicLeads: null, gbpLeads: null, aiLeads: null, qualifiedCalls: null, lastSyncedAt: synced });
         assert.equal(await overview(row.client_id), null);
     }
 });

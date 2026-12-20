@@ -4,7 +4,7 @@ import { leadWindows } from './leads';
 import { readAgencyLeads, readAgencyProfiles } from './store';
 
 function counts<T extends number | null>(initial: T) {
-    return { totalLeads: initial, organicLeads: initial, gbpLeads: initial, qualifiedCalls: initial };
+    return { totalLeads: initial, organicLeads: initial, gbpLeads: initial, aiLeads: initial, qualifiedCalls: initial };
 }
 
 // Omit unmapped clients. The directory already has the roster, so no clients query is needed.
@@ -29,7 +29,8 @@ export async function readAgencySummary(db: SupabaseClient, organizationId: stri
         const { totals } = client;
         totals.totalLeads++;
         if (row.channel_bucket === 'organic') totals.organicLeads++;
-        else totals.gbpLeads++;
+        else if (row.channel_bucket === 'gbp') totals.gbpLeads++;
+        else if (row.channel_bucket === 'ai') totals.aiLeads++;
         if (row.lead_type === 'Phone Call' && row.is_qualified_call) totals.qualifiedCalls++;
     }
     return Object.fromEntries(profiles.map(({ clientId, syncStatus, lastSyncedAt }) => {

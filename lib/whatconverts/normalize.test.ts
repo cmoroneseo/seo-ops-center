@@ -39,18 +39,26 @@ test('only a missing landing URL can fall back to the client or alias, never a G
         { ...scope, hostAliases: ['api.leadconnectorhq.com'] }), null);
 });
 
-test('channel precedence includes explicit GBP, paid overrides, AI and search referrals', () => {
+test('channel precedence is paid, then GBP, then AI, then organic and search referrals', () => {
     const tags = { source: 'google', medium: 'organic', campaign: 'gbp_listing' };
     assert.equal(classifyChannel({ source: 'google', medium: 'organic' }, tags), 'gbp');
     assert.equal(classifyChannel({ source: 'facebook', medium: 'cpc' }, tags), 'paid');
     assert.equal(classifyChannel({ source: 'chatgpt.com', medium: 'referral' }, { medium: 'gbp' }), 'gbp');
+    // Paid now outranks AI and GBP. chatgpt / paid used to bucket as ai.
+    assert.equal(classifyChannel({ source: 'chatgpt', medium: 'paid' }), 'paid');
+    assert.equal(classifyChannel({ source: 'chatgpt.com', medium: '(none)' }), 'ai');
+    assert.equal(classifyChannel({ source: 'chatgpt.com', medium: 'gbp' }), 'gbp');
+    assert.equal(classifyChannel({ source: 'gemini', medium: '(none)' }), 'ai');
+    assert.equal(classifyChannel({ source: 'chatgpt.com', medium: 'referral' }, null, { hasGclid: true }), 'paid');
+    assert.equal(classifyChannel({ source: 'google', medium: 'gbp' }, null, { hasFbclid: true }), 'paid');
     for (const [source, medium, channel] of [
         ['chatgpt.com', 'gbp', 'gbp'], ['Google', 'GBP', 'gbp'], ['GMB', 'organic', 'gbp'],
         ['google', 'organic', 'organic'], ['bing', 'organic', 'organic'], ['yahoo', 'organic', 'organic'],
         ['google', 'CPC', 'paid'], ['bing', 'ppc', 'paid'], ['fb', 'paid social', 'paid'], ['ig', '(none)', 'paid'],
-        ['meta', 'paid', 'paid'], ['(direct)', '(none)', 'direct'], ['example.org', 'referral', 'referral'],
-        ['notchatgpt.com', 'referral', 'referral'], ['brave.com.example.org', 'referral', 'referral'],
-        ['something', 'organic', 'other'],
+        ['meta', 'paid', 'paid'], ['google', 'paid_search', 'paid'], ['google', 'display', 'paid'],
+        ['google', 'cpm', 'paid'], ['fb', 'paidsocial', 'paid'], ['(direct)', '(none)', 'direct'],
+        ['example.org', 'referral', 'referral'], ['notchatgpt.com', 'referral', 'referral'],
+        ['brave.com.example.org', 'referral', 'referral'], ['something', 'organic', 'other'],
     ]) assert.equal(classifyChannel({ source, medium }), channel, source);
     for (const source of ['chatgpt.com', 'perplexity.ai', 'gemini', 'claude.ai', 'copilot.microsoft.com']) {
         assert.equal(classifyChannel({ source, medium: 'referral' }), 'ai');
@@ -74,11 +82,15 @@ test('allowlist strips sensitive keys and values, query strings and click IDs', 
     assert.equal(row.tracking_number, '5550000000');
     assert.equal(row.phone_name, 'Business line');
     assert.equal(row.has_gclid && row.has_fbclid, true);
-    assert.equal(row.channel_bucket, 'gbp');
+    // Click IDs now classify as paid even when gbp_listing tags are present.
+    assert.equal(row.channel_bucket, 'paid');
     assert.equal(row.lead_campaign, 'gbp_listing');
     const queryOnly = map({ landing_url: 'https://example.com/?gclid=x&fbclid=y&utm_campaign=a%40example.com' })!;
     assert.equal(queryOnly.has_gclid && queryOnly.has_fbclid, true);
+    assert.equal(queryOnly.channel_bucket, 'paid');
     assert.equal(queryOnly.lead_campaign, null);
+    assert.equal(map({ lead_source: 'chatgpt.com', lead_medium: 'paid', gclid: 'click' })?.channel_bucket, 'paid');
+    assert.equal(map({ lead_source: 'chatgpt.com', lead_medium: '(none)' })?.channel_bucket, 'ai');
     assert.equal(map({ landing_url: 'https://example.com/a%40example.com' })?.page_key, null);
 });
 

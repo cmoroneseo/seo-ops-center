@@ -50,6 +50,8 @@ test('only scoped SEO rows and the five public metric inputs are read, only aggr
         call, { ...call, lead_type: 'Web Form', date_created: '2026-03-10T06:59:59Z' },
         { ...call, channel_bucket: 'gbp', lead_type: 'Text Message' },
         { ...call, channel_bucket: 'gbp', answer_status: 'Missed', is_qualified_call: false, date_created: '2026-02-10T07:59:59Z' },
+        { ...call, channel_bucket: 'ai', lead_type: 'Web Form' },
+        { ...call, channel_bucket: 'paid' }, { ...call, channel_bucket: 'direct' },
         { ...call, date_created: '2026-03-10T07:00:00Z' },
     ] });
     const summary = await load();
@@ -62,7 +64,7 @@ test('only scoped SEO rows and the five public metric inputs are read, only aggr
     const query = requests[1].searchParams;
     assert.equal(query.get('select'), 'channel_bucket,lead_type,date_created,answer_status,is_qualified_call');
     assert.equal(query.get('profile_id'), 'eq.42');
-    assert.equal(query.get('channel_bucket'), 'in.(organic,gbp)');
+    assert.equal(query.get('channel_bucket'), 'in.(organic,gbp,ai)');
     assert.equal(query.get('spam'), 'eq.false');
     assert.equal(query.get('duplicate'), 'eq.false');
     assert.deepEqual(query.getAll('lead_date_pt'), ['gte.2026-01-13', 'lte.2026-03-09']);
@@ -70,16 +72,17 @@ test('only scoped SEO rows and the five public metric inputs are read, only aggr
     assert.deepEqual(Object.keys(summary).sort(), ['deltas', 'end', 'kpis', 'start', 'trend']);
     assert.deepEqual([summary.start, summary.end], ['2026-02-10', '2026-03-09']);
     assert.deepEqual(summary.kpis, {
-        total: { total: 3, calls: 1, forms: 1, textMessages: 1, qualifiedCalls: 1 },
+        total: { total: 4, calls: 1, forms: 2, textMessages: 1, qualifiedCalls: 1 },
         organic: { total: 2, calls: 1, forms: 1, textMessages: 0, qualifiedCalls: 1 },
         gbp: { total: 1, calls: 0, forms: 0, textMessages: 1, qualifiedCalls: 0 },
+        ai: { total: 1, calls: 0, forms: 1, textMessages: 0, qualifiedCalls: 0 },
         answerRate: 1, qualifiedRate: 1,
     });
-    assert.deepEqual(summary.deltas, { total: 2, organic: 2, gbp: 0, answerRate: 1, qualifiedRate: 1 });
+    assert.deepEqual(summary.deltas, { total: 3, organic: 2, gbp: 0, ai: 1, answerRate: 1, qualifiedRate: 1 });
     assert.equal(summary.trend.length, 28);
-    assert.deepEqual(summary.trend[0], { date: '2026-02-10', organic: 1, gbp: 1 });
-    assert.deepEqual(summary.trend[1], { date: '2026-02-11', organic: 0, gbp: 0 });
-    assert.deepEqual(summary.trend.at(-1), { date: '2026-03-09', organic: 1, gbp: 0 });
+    assert.deepEqual(summary.trend[0], { date: '2026-02-10', organic: 1, gbp: 1, ai: 1 });
+    assert.deepEqual(summary.trend[1], { date: '2026-02-11', organic: 0, gbp: 0, ai: 0 });
+    assert.deepEqual(summary.trend.at(-1), { date: '2026-03-09', organic: 1, gbp: 0, ai: 0 });
     assert.doesNotMatch(JSON.stringify(summary), /private|sync|profile|account|error|canManage|lead_id|email|transcript|landing|phone|date_created|answer_status/i);
 });
 

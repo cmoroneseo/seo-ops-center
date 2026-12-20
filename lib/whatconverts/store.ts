@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SearchReportingAdmin } from '@/lib/search-reporting/load';
 import { loadClientDomainScope } from '@/lib/search-reporting/tracked-pages-load';
 import type { SyncWindow } from './client';
-import type { LeadRow, SyncStatus } from './normalize';
+import { SEO_BUCKETS, type LeadRow, type SeoChannel, type SyncStatus } from './normalize';
 
 const PROFILES = 'client_whatconverts_profiles';
 const LEADS = 'whatconverts_leads';
@@ -118,14 +118,14 @@ export function createWhatConvertsStore(db: SupabaseClient) {
 }
 export type WhatConvertsStore = ReturnType<typeof createWhatConvertsStore>;
 
-const REPORT_COLUMNS = 'lead_id,date_created,lead_date_pt,lead_type,landing_host,landing_path,page_key,channel_bucket,answer_status,call_duration_seconds,is_qualified_call,phone_name,spam,duplicate';
+const REPORT_COLUMNS = 'lead_id,date_created,lead_date_pt,lead_type,landing_host,landing_path,page_key,channel_bucket,lead_source,answer_status,call_duration_seconds,is_qualified_call,phone_name,spam,duplicate';
 
 type LeadScope = Pick<Profile, 'organizationId' | 'clientId' | 'profileId'>;
 
 function seoQuery(db: SupabaseClient, profile: LeadScope, start: string, end: string, columns: string) {
     return db.from(LEADS).select(columns)
         .eq('organization_id', profile.organizationId).eq('client_id', profile.clientId).eq('profile_id', profile.profileId)
-        .in('channel_bucket', ['organic', 'gbp']).eq('spam', false).eq('duplicate', false)
+        .in('channel_bucket', [...SEO_BUCKETS]).eq('spam', false).eq('duplicate', false)
         .gte('lead_date_pt', start).lte('lead_date_pt', end).order('lead_id');
 }
 
@@ -176,11 +176,12 @@ export function readPortalLeadRows(db: SupabaseClient, profile: LeadScope, start
 
 // The Overview card needs neither prior-period rows nor any individual lead details.
 export async function readSeoSummary(db: SupabaseClient, profile: Profile, start: string, end: string) {
-    const rows = await readAll<{ channel_bucket: 'organic' | 'gbp' }>((from, to) =>
+    const rows = await readAll<{ channel_bucket: SeoChannel }>((from, to) =>
         seoQuery(db, profile, start, end, 'channel_bucket').range(from, to));
     const organic = rows.filter(row => row.channel_bucket === 'organic').length;
     const gbp = rows.filter(row => row.channel_bucket === 'gbp').length;
-    return { organic, gbp, total: organic + gbp };
+    const ai = rows.filter(row => row.channel_bucket === 'ai').length;
+    return { organic, gbp, ai, total: organic + gbp + ai };
 }
 
 export async function readAgencyProfiles(db: SupabaseClient, organizationId: string) {
@@ -205,7 +206,7 @@ export async function readAgencyLeads(db: SupabaseClient, organizationId: string
     return readAll<AgencyLead>((from, to) => {
         const query = db.from(LEADS).select('client_id,profile_id,channel_bucket,lead_type,is_qualified_call')
             .eq('organization_id', organizationId).gte('lead_date_pt', start).lte('lead_date_pt', ends.at(-1)!)
-            .in('channel_bucket', ['organic', 'gbp']).eq('spam', false).eq('duplicate', false);
+            .in('channel_bucket', [...SEO_BUCKETS]).eq('spam', false).eq('duplicate', false);
         if (later.length) query.or(['lead_date_pt.lte.' + ends[0], ...later].join(','));
         return query.order('lead_id').range(from, to);
     });

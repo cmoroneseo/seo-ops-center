@@ -298,6 +298,8 @@ async function readWhatConverts(
         const rows = await readPages(() => admin.from('whatconverts_leads')
             .select('lead_id,profile_id,organization_id,client_id,page_key,lead_date_pt,lead_type,is_qualified_call,channel_bucket')
             .eq('organization_id', organizationId).eq('client_id', clientId).eq('profile_id', state.profileId)
+            // Tracked Pages Calls & Forms stay organic-only: this inventory is website
+            // landing-page proof for organic search, and GBP/AI often have no page_key.
             .eq('channel_bucket', 'organic').in('page_key', keys)
             .gte('lead_date_pt', span.start).lte('lead_date_pt', span.end).order('lead_id'));
         for (const row of rows as PageLead[]) {

@@ -27,10 +27,10 @@ export async function loadPortalLeads(
             ...row, lead_date_pt: leadDatePt(new Date(row.date_created).toISOString()),
         })), windows);
         if (!kpis) return null;
-        const { total, organic, gbp, callRates: { answerRate, qualifiedRate } } = kpis;
+        const { total, organic, gbp, ai, callRates: { answerRate, qualifiedRate } } = kpis;
         return {
-            start, end, kpis: { total, organic, gbp, answerRate, qualifiedRate }, deltas,
-            trend: trend.map(day => ({ date: day.date, organic: day.organic.total, gbp: day.gbp.total })),
+            start, end, kpis: { total, organic, gbp, ai, answerRate, qualifiedRate }, deltas,
+            trend: trend.map(day => ({ date: day.date, organic: day.organic.total, gbp: day.gbp.total, ai: day.ai.total })),
         };
     } catch {
         // Optional proof must never expose storage errors or block the rest of the portal.

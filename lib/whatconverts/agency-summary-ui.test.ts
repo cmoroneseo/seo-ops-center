@@ -9,10 +9,10 @@ import { Clients } from '@/components/approved/Clients';
 import { Delta, Spark, fmt } from '@/components/approved/Graph';
 import { calendarSpan } from '@/components/approved/Leads';
 
-const covered = { syncStatus: 'ok', isWindowCovered: true, totalLeads: 7, organicLeads: 5, gbpLeads: 2, qualifiedCalls: 3 };
+const covered = { syncStatus: 'ok', isWindowCovered: true, totalLeads: 7, organicLeads: 5, gbpLeads: 2, aiLeads: 0, qualifiedCalls: 3 };
 const data = { connected: true, clients: {
     alpha: covered,
-    beta: { ...covered, totalLeads: 0, organicLeads: 0, gbpLeads: 0, qualifiedCalls: 0 },
+    beta: { ...covered, totalLeads: 0, organicLeads: 0, gbpLeads: 0, aiLeads: 0, qualifiedCalls: 0 },
     gap: { syncStatus: 'ok', isWindowCovered: false },
     invalid: { syncStatus: 'invalid_profile_410' },
     error: { syncStatus: 'error' },
@@ -66,6 +66,7 @@ test('one calendar request, visible counts and reasons, independent keyboard tar
     await respond(data);
     assert.equal(cell('alpha').textContent, '7');
     assert.equal(cell('alpha').title, 'Organic 5 · GBP 2 · Qualified calls 3');
+    assert.doesNotMatch(cell('alpha').title, /AI /);
     assert.equal(cell('alpha').getAttribute('href'), '/workspace/alpha?source=leads');
     assert.equal(cell('beta').textContent, '0');
     assert.match(cell('beta').title, /Organic 0 · GBP 0/);
@@ -122,6 +123,17 @@ test('range and organization changes drop stale results, and disconnection, 403 
         assert.equal(container.querySelectorAll('.clientMain').length, stats.length);
         assert.match(container.querySelector('.clientMain')!.textContent!, /ALPHA100/);
     }
+});
+
+test('SEO Leads tooltip includes AI only when the earned AI count is above zero', async t => {
+    const { respond, cell } = await mount(t);
+    await respond({ connected: true, clients: {
+        alpha: { ...covered, totalLeads: 8, aiLeads: 1 },
+        beta: { ...covered, totalLeads: 0, organicLeads: 0, gbpLeads: 0, aiLeads: 0, qualifiedCalls: 0 },
+    } });
+    assert.equal(cell('alpha').textContent, '8');
+    assert.equal(cell('alpha').title, 'Organic 5 · GBP 2 · AI 1 · Qualified calls 3');
+    assert.doesNotMatch(cell('beta').title, /AI /);
 });
 
 test('the Trend sparkline has extra right padding only beside the SEO Leads column', async t => {

@@ -11,7 +11,7 @@ const lead: SeoLeadRow = {
     lead_id: 1, date_created: '2026-09-01T13:00:00Z', lead_date_pt: span.start, channel_bucket: 'organic',
     landing_host: 'example.test', landing_path: '/Hello', page_key: 'example.test/hello', lead_type: 'Phone Call',
     is_qualified_call: true, call_duration_seconds: 68, answer_status: 'Answered', phone_name: 'Search',
-    spam: false, duplicate: false,
+    lead_source: 'google', spam: false, duplicate: false,
 };
 function report(covered = true): LeadsReport {
     const windows = { ...span, priorStart: '2026-08-30', priorEnd: '2026-08-31', isWindowCovered: covered,
@@ -20,7 +20,9 @@ function report(covered = true): LeadsReport {
         ...windows, connected: true, syncStatus: 'ok', lastSyncedAt: '2026-09-03T15:00:00Z', lastError: null,
         syncedRanges: [], canManageIntegrations: false, canTrackPages: true,
         ...aggregateLeads([lead, { ...lead, lead_id: 2, channel_bucket: 'gbp', landing_path: null,
-            page_key: null, is_qualified_call: false, answer_status: 'Missed' }], windows, new Set()),
+            page_key: null, is_qualified_call: false, answer_status: 'Missed' },
+        { ...lead, lead_id: 3, channel_bucket: 'ai', lead_source: 'gemini',
+            is_qualified_call: false }], windows, new Set()),
     };
 }
 
@@ -69,6 +71,7 @@ test('feed and trend filter locally, non-managers can track a page when authoriz
     await click('Calls');
     await click('Organic');
     assert.doesNotMatch(container.textContent!, /Direct GBP call/);
+    await click('All SEO');
     assert.equal(calls.length, 1);
     await click('+ Track page');
     assert.equal(calls[1].url, '/api/search-reporting/tracked-pages?clientId=client');
@@ -92,6 +95,17 @@ test('Overview fetches only summary data, shows unavailable and retains the sele
     assert.match(calls[0].url, /summary=1/);
     assert.match(container.textContent!, /SEO Leads.*—/);
     assert.equal(container.querySelector('a')?.getAttribute('href'), '/workspace/client?source=leads&days=7');
+});
+
+test('Overview rolls AI into the total when the count is above zero', async t => {
+    const { container } = await mount(t, { summary: { total: 6, organic: 3, gbp: 2, ai: 1 } }, true);
+    assert.match(container.textContent!, /Organic 3 · GBP 2 · AI 1/);
+});
+
+test('Overview hides the AI breakdown when the AI count is zero', async t => {
+    const { container } = await mount(t, { summary: { total: 5, organic: 3, gbp: 2, ai: 0 } }, true);
+    assert.match(container.textContent!, /Organic 3 · GBP 2/);
+    assert.doesNotMatch(container.textContent!, /AI /);
 });
 
 
@@ -118,4 +132,20 @@ test('lead KPI breakdowns inflect each count independently', async t => {
     assert.match(cards[0].textContent!, /2 calls · 2 forms · 2 texts2 qualified calls$/);
     assert.match(cards[1].textContent!, /1 call · 1 form · 1 text1 qualified call$/);
     assert.match(cards[2].textContent!, /0 forms · 0 texts0 qualified calls$/);
+});
+
+test('Leads tab shows AI Search KPIs, filter, chart series, landing-page column and source badge', async t => {
+    const { container, click } = await mount(t, report());
+    assert.deepEqual([...container.querySelectorAll('.leadKpis h3')].map(el => el.textContent),
+        ['Total SEO Leads', 'Organic SEO', 'GBP', 'AI Search', 'Call answer & qualified rate']);
+    assert.match(container.textContent!, /All SEO/);
+    assert.match(container.textContent!, /AI Search/);
+    assert.ok([...container.querySelectorAll('td small')].some(el => el.textContent === 'gemini'));
+    assert.ok([...container.querySelectorAll('th')].some(th => th.textContent === 'AI'));
+    assert.match(container.querySelector('details')?.textContent ?? '', /View daily leads/);
+    assert.deepEqual([...container.querySelectorAll('details thead th')].map(el => el.textContent),
+        ['Date (PT)', 'Organic SEO', 'GBP', 'AI Search']);
+    await click('AI Search');
+    assert.ok([...container.querySelectorAll('td small')].some(el => el.textContent === 'gemini'));
+    assert.doesNotMatch(container.textContent!, /Direct GBP call/);
 });
