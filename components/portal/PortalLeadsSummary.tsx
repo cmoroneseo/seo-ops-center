@@ -70,7 +70,7 @@ export function PortalLeadsSummary({ leads }: { leads: PortalLeads }) {
                 <h3 className="font-semibold">Daily leads</h3>
                 <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-chart-1" />Organic SEO</span>
                 <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-chart-3" />Google Business Profile (GBP)</span>
-                {showAi && <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: 'var(--violet)' }} />AI Search</span>}
+                {showAi && <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-chart-4" />AI Search</span>}
             </div>
             <div className="mt-3 h-[190px] w-full" role="img" aria-label="Daily leads by source. Counts are available in the table below.">
                 <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 720, height: 190 }}>
@@ -83,7 +83,7 @@ export function PortalLeadsSummary({ leads }: { leads: PortalLeads }) {
                             itemStyle={{ color: 'var(--popover-foreground)' }} />
                         <Bar dataKey="organic" name="Organic SEO" stackId="leads" fill="var(--chart-1)" isAnimationActive={false} />
                         <Bar dataKey="gbp" name="GBP" stackId="leads" fill="var(--chart-3)" isAnimationActive={false} />
-                        {showAi && <Bar dataKey="ai" name="AI Search" stackId="leads" fill="var(--violet)" isAnimationActive={false} />}
+                        {showAi && <Bar dataKey="ai" name="AI Search" stackId="leads" fill="var(--chart-4)" isAnimationActive={false} />}
                     </BarChart>
                 </ResponsiveContainer>
             </div>
