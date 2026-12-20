@@ -21,7 +21,7 @@ function report(covered = true): LeadsReport {
         syncedRanges: [], canManageIntegrations: false, canTrackPages: true,
         ...aggregateLeads([lead, { ...lead, lead_id: 2, channel_bucket: 'gbp', landing_path: null,
             page_key: null, is_qualified_call: false, answer_status: 'Missed' },
-        { ...lead, lead_id: 3, channel_bucket: 'ai', lead_source: 'chatgpt.com',
+        { ...lead, lead_id: 3, channel_bucket: 'ai', lead_source: 'gemini',
             is_qualified_call: false }], windows, new Set()),
     };
 }
@@ -140,12 +140,12 @@ test('Leads tab shows AI Search KPIs, filter, chart series, landing-page column 
         ['Total SEO Leads', 'Organic SEO', 'GBP', 'AI Search', 'Call answer & qualified rate']);
     assert.match(container.textContent!, /All SEO/);
     assert.match(container.textContent!, /AI Search/);
-    assert.ok(container.textContent!.includes('chatgpt.com'));
+    assert.ok([...container.querySelectorAll('td small')].some(el => el.textContent === 'gemini'));
     assert.ok([...container.querySelectorAll('th')].some(th => th.textContent === 'AI'));
     assert.match(container.querySelector('details')?.textContent ?? '', /View daily leads/);
     assert.deepEqual([...container.querySelectorAll('details thead th')].map(el => el.textContent),
         ['Date (PT)', 'Organic SEO', 'GBP', 'AI Search']);
     await click('AI Search');
-    assert.ok(container.textContent!.includes('chatgpt.com'));
+    assert.ok([...container.querySelectorAll('td small')].some(el => el.textContent === 'gemini'));
     assert.doesNotMatch(container.textContent!, /Direct GBP call/);
 });
