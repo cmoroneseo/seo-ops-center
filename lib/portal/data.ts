@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import { metricNumber, portalToday, type PortalPerformanceMonth } from './dashboard';
 import { loadPortalLeads, type PortalLeads } from './leads';
+import { loadPortalRevenue, type PortalRevenue } from './revenue';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { SEO_PLAN_LABEL } from '@/lib/marketing-plan-template';
 import type { MarketingPlan } from '@/lib/types';
@@ -66,6 +67,7 @@ export interface PortalHome {
     latestReport: PortalReportSummary | null;
     performance: PortalPerformanceMonth[];
     leads: PortalLeads | null;
+    revenue: PortalRevenue | null;
     update: PortalUpdate | null;
     managerName: string;
     analyticsShared: boolean;
@@ -220,7 +222,7 @@ const loadReportSummaries = cache(async (contact: PortalClientScope): Promise<Po
 export const loadPortalHome = cache(async (contact: PortalClientScope): Promise<PortalHome> => {
     const admin = createAdminClient();
     const months = recentMonthKeys(new Date(`${portalToday()}T12:00:00Z`));
-    const [deliverableResult, plan, waiting, reviews, reports, metadata, leads] = await Promise.all([
+    const [deliverableResult, plan, waiting, reviews, reports, metadata, leads, revenue] = await Promise.all([
         admin.from('deliverables')
             .select('id, title, type, subtype, status, month, published_url, delivered_on, due_date')
             .eq('client_id', contact.clientId)
@@ -232,6 +234,7 @@ export const loadPortalHome = cache(async (contact: PortalClientScope): Promise<
         loadReportSummaries(contact),
         loadPortalMetadata(contact),
         loadPortalLeads(contact, admin),
+        loadPortalRevenue(contact, admin),
     ]);
 
     if (deliverableResult.error) throw new Error('Could not load client progress');
@@ -269,6 +272,7 @@ export const loadPortalHome = cache(async (contact: PortalClientScope): Promise<
         latestReport: reports[0] ?? null,
         performance,
         leads,
+        revenue,
         update: metadata.update, managerName: metadata.managerName, analyticsShared: metadata.analyticsShared, analyticsSyncedAt: metadata.analyticsSyncedAt,
     };
 });
