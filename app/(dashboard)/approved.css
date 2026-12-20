@@ -3125,6 +3125,10 @@ select option {
   align-self: stretch;
   background: transparent;
 }
+.clientList .clientMain:not(:only-child) .spark {
+  box-sizing: border-box;
+  padding-right: 12px;
+}
 .clientList .clientMain:only-child {
   grid-column-end: -1;
 }

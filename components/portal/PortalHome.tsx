@@ -3,14 +3,15 @@
 import { PortalLink as Link, usePortalView } from './PortalViewContext';
 import { useState } from 'react';
 import { ArrowRight, Check, ClipboardCheck, ExternalLink, FileText, MessageSquare } from 'lucide-react';
-import { labelSubtype, type PortalDeliverable, type PortalPendingItem } from '@/lib/portal/progress';
-import { first90Days, upcomingWeeks, portalDate, type PortalPerformanceMonth } from '@/lib/portal/dashboard';
-import type { PortalPlanView, PortalReportSummary } from '@/lib/portal/data';
+import { labelSubtype, type PortalPendingItem } from '@/lib/portal/progress';
+import { first90Days, upcomingWeeks, portalDate } from '@/lib/portal/dashboard';
+import type { PortalHome as PortalHomeData } from '@/lib/portal/data';
 import { portalWorkStatusLabel } from '@/lib/copy/labels';
 import { monthLabel } from '@/lib/reports/sections';
 import {CampaignOverview} from './CampaignOverview'
 import { PortalPerformance } from './PortalPerformance';
-import { deliveryTiming, isOnboarding, type PortalUpdate } from '@/lib/portal/readiness';
+import { PortalLeadsSummary } from './PortalLeadsSummary';
+import { deliveryTiming, isOnboarding } from '@/lib/portal/readiness';
 
 
 function PendingLink({ item, children, className }: { item: PortalPendingItem; children: React.ReactNode; className?: string }) {
@@ -19,10 +20,11 @@ function PendingLink({ item, children, className }: { item: PortalPendingItem; c
     return item.external ? <a className={className} href={item.href}>{children}</a> : <Link className={className} href={item.href}>{children}</Link>;
 }
 
-export function PortalHome({ waiting, inProgress, shipped, latestReport, plan, performance, clientName, launchDate, today, update, managerName, analyticsShared, analyticsSyncedAt }: {
-    waiting: PortalPendingItem[]; inProgress: PortalDeliverable[]; shipped: PortalDeliverable[];
-    latestReport: PortalReportSummary | null; plan: PortalPlanView; performance: PortalPerformanceMonth[];
-    clientName: string; launchDate?: string; today: string; update: PortalUpdate | null; managerName: string; analyticsShared: boolean; analyticsSyncedAt?: string;
+export function PortalHome({
+    waiting, inProgress, shipped, latestReport, plan, performance, leads, clientName, launchDate,
+    today, update, managerName, analyticsShared, analyticsSyncedAt,
+}: PortalHomeData & {
+    clientName: string; launchDate?: string; today: string;
 }) {
     const { pilot } = usePortalView();
     const [workView, setWorkView] = useState<'shipped' | 'in_progress'>(shipped.length ? 'shipped' : 'in_progress');
@@ -59,9 +61,8 @@ export function PortalHome({ waiting, inProgress, shipped, latestReport, plan, p
                     {doneThisMonth > 0 && <div className="mt-4 flex items-center gap-2 rounded-lg bg-card px-4 py-3 text-xs"><Check size={17} className="text-emerald-700 dark:text-emerald-400" /><p><strong>{doneThisMonth} {doneThisMonth === 1 ? 'deliverable' : 'deliverables'} shipped</strong> this month</p></div>}
                     <Link href="/portal/messages#message-compose" className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-primary"><MessageSquare size={14} aria-hidden="true" />Have a question? Message your team</Link>
                 </section>
-            </div>
-
-)}
+            </div>)}
+            {leads && <PortalLeadsSummary leads={leads} />}
             <section aria-labelledby="work-heading">
                 <div className="portal-section-heading"><div><h2 id="work-heading">Progress you can see</h2><p>Real work from your campaign. Shipped work covers this month and last.</p></div>{latestReport && <Link href={`/portal/reports/${latestReport.id}`}>View {monthLabel(latestReport.reportMonth)} report <ArrowRight size={14} className="inline" /></Link>}</div>
                 <div className="portal-work-tabs mb-3" aria-label="Show deliverables"><button type="button" aria-pressed={workView === 'shipped'} onClick={() => { setWorkView('shipped'); setShowAll(false); }}>Shipped ({shipped.length})</button><button type="button" aria-pressed={workView === 'in_progress'} onClick={() => { setWorkView('in_progress'); setShowAll(false); }}>In progress ({inProgress.length})</button><Link className="px-2 py-2 text-[11px] text-muted-foreground hover:underline" href="/portal/pending">Waiting on you ({waiting.length})</Link></div>
