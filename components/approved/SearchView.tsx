@@ -28,6 +28,7 @@ import { stats as clientStats, compareChange } from './useSearch';
 import { stats, useSearch } from './usePortfolio';
 import type { ClientProject, Task } from '@/lib/types';
 import { getTasksByClient } from '@/lib/supabase/tasks';
+import { Leads, LeadsSummary, calendarSpan, CustomLeadDates } from './Leads';
 import { TrackedPages } from './TrackedPages';
 import { ActiveSeoTests } from './ActiveSeoTests';
 import { ClientNav } from './ClientNav';
@@ -112,7 +113,14 @@ export function SearchView({
     const panel = source === 'analytics' || source === 'connections' ? source : 'search';
     const tracked = !!id && source === 'tracked-pages';
     const trackedHref = base + '?source=tracked-pages';
+    const leads = !!id && !view && (source === 'leads' || query.get('tab') === 'leads');
+    const leadsHref = base + '?source=leads' + (days === 7 ? '&days=7' : '');
+    const custom = leads && query.has('start') && query.has('end');
+    const leadDays = ['7', '28', '90'].includes(query.get('days') ?? '') ? Number(query.get('days')) : days;
+    const leadSpan = custom ? { start: query.get('start')!, end: query.get('end')! } : calendarSpan(leadDays);
+    const leadQuery = '?source=leads&' + new URLSearchParams(custom ? { ...leadSpan } : { days: String(leadDays) });
     function visit(i: number, record?: string) {
+        if (i === 15) return router.push(leadsHref);
         if (i === 14) return router.push(base + '?tab=changes');
         if (i === 10) return router.push('/tasks?client=' + encodeURIComponent(id!));
         if (i === 11) return router.push(base + '?tab=deliverables');
@@ -191,7 +199,8 @@ export function SearchView({
                                     value={id}
                                     onChange={(e) =>
                                         router.push(
-                                            panel !== 'search'
+                                            leads ? '/workspace/' + encodeURIComponent(e.target.value) + leadQuery
+                                                : panel !== 'search'
                                                 ? sourceHref(e.target.value, panel, days)
                                                 : clientSectionHref(
                                                       e.target.value,
@@ -218,7 +227,21 @@ export function SearchView({
                         )}
                     </h1>
                     <div className="push" />
-                    {enabled && panel !== 'connections' && (!view || view === 12 || view === 5) && (
+                    {leads ? (
+                        <div className="range">
+                            <Calendar />{custom ? 'Custom dates' : 'Last ' + leadDays + ' days'}<ChevronDown />
+                            <select aria-label="Date range" value={custom ? 'custom' : leadDays}
+                                onChange={e => {
+                                    const value = e.target.value;
+                                    if (value === '7' || value === '28') changeDays(Number(value));
+                                    router.push(base + '?source=leads&' + (value === 'custom'
+                                        ? new URLSearchParams({ ...leadSpan }) : 'days=' + value));
+                                }}>
+                                {[7, 28, 90].map(n => <option key={n} value={n}>Last {n} days</option>)}
+                                <option value="custom">Custom dates</option>
+                            </select>
+                        </div>
+                    ) : enabled && panel !== 'connections' && (!view || view === 12 || view === 5) && (
                         <div className="range">
                             <Calendar />
                             Last {days} days
@@ -270,8 +293,14 @@ export function SearchView({
                         </button>
                     </div>
                 )}
-                {id && <ClientNav view={view} change={visit} open={open.length} />}
-                {client && view === 13 ? (
+                {id && <ClientNav view={leads ? 15 : view} change={visit} open={open.length} />}
+                {leads && id ? (
+                    <>
+                        {custom && <CustomLeadDates key={leadQuery} span={leadSpan}
+                            apply={span => router.push(base + '?source=leads&' + new URLSearchParams({ ...span }))} />}
+                        <Leads key={id + leadQuery} clientId={id} span={leadSpan} />
+                    </>
+                ) : client && view === 13 ? (
                     <ApprovalQueue key={client.id} clientId={client.id} tasks={clientTasks} days={days} />
                 ) : client && view !== 0 ? (
                     <WorkspaceSections
@@ -400,7 +429,10 @@ export function SearchView({
                                     ))
                                 )}
                                 {client && panel === 'search' &&
-                                    <article key={'launch-' + client.id}><h2>Tracked pages</h2><Link className="action" href={trackedHref}>Track page performance</Link></article>}
+                                    <div className="leadOverview">
+                                        <article key={'launch-' + client.id}><h2>Tracked pages</h2><Link className="action" href={trackedHref}>Track page performance</Link></article>
+                                        <LeadsSummary clientId={client.id} days={days} href={leadsHref} />
+                                    </div>}
                                 {id && panel === 'search' && <ActiveSeoTests key={'tests-' + id} clientId={id} />}
                                 <div className={id ? 'split' : 'split overviewSplit'}>
                                     {!id ? (
