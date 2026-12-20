@@ -14,7 +14,7 @@ import type { LeadsReport } from '@/lib/whatconverts/leads';
 
 type Page = LeadsReport['pages'][number];
 type Lead = LeadsReport['recent'][number];
-type Summary = { total: number; organic: number; gbp: number };
+type Summary = { total: number; organic: number; gbp: number; ai: number };
 const endpoint = (id: string) => '/api/clients/' + encodeURIComponent(id) + '/whatconverts';
 const number = (value?: number | null) => value == null ? '—' : value.toLocaleString();
 const percent = (value?: number | null) => value == null ? '—' : +(100 * value).toFixed(1) + '%';
@@ -54,7 +54,8 @@ export function LeadsSummary({ clientId, days, href }: { clientId: string; days:
         <Link className="seoLeadSummary" href={href}>
             <h2>SEO Leads <ArrowRight /></h2>
             <strong>{number(summary?.total)}</strong>
-            <span>Organic {number(summary?.organic)} · GBP {number(summary?.gbp)}</span>
+            <span>Organic {number(summary?.organic)} · GBP {number(summary?.gbp)}
+                {summary && summary.ai > 0 ? ' · AI ' + number(summary.ai) : ''}</span>
         </Link>
     </article>;
 }
@@ -69,10 +70,10 @@ function Delta({ value, rate = false }: { value?: number | null; rate?: boolean 
 function Kpis({ data }: { data?: LeadsReport }) {
     const rates = data?.kpis?.callRates;
     return <article className="leadKpis" aria-label="SEO lead metrics">
-        {(['total', 'organic', 'gbp'] as const).map((key, index) => {
+        {(['total', 'organic', 'gbp', 'ai'] as const).map((key, index) => {
             const values = data?.kpis?.[key];
             return <div key={key}>
-                <h3>{['Total SEO Leads', 'Organic SEO', 'GBP'][index]}</h3>
+                <h3>{['Total SEO Leads', 'Organic SEO', 'GBP', 'AI Search'][index]}</h3>
                 <div><strong>{number(values?.total)}</strong> <Delta value={data?.deltas?.[key]} /></div>
                 <small>{values ? <>
                     {leadBreakdown(values)}
@@ -155,7 +156,7 @@ function Trend({ trend }: { trend: LeadsReport['trend'] }) {
     const [qualified, setQualified] = useState(false);
     const [type, setType] = useState<'All' | 'Calls' | 'Forms'>('All');
     const key = qualified ? 'qualifiedCalls' : type === 'Calls' ? 'calls' : type === 'Forms' ? 'forms' : 'total';
-    const points = trend.map(day => ({ date: day.date, organic: day.organic[key], gbp: day.gbp[key] }));
+    const points = trend.map(day => ({ date: day.date, organic: day.organic[key], gbp: day.gbp[key], ai: day.ai[key] }));
     return <article>
         <div className="leadTools">
             <h2>Daily SEO leads</h2>
@@ -177,8 +178,9 @@ function Trend({ trend }: { trend: LeadsReport['trend'] }) {
         <div className="leadLegend">
             <span style={{ color: 'var(--series)' }}>● Organic SEO</span>
             <span style={{ color: 'var(--teal)' }}>● GBP</span>
+            <span style={{ color: 'var(--violet)' }}>● AI Search</span>
         </div>
-        {points.some(p => p.organic || p.gbp) ? <div className="leadPlot">
+        {points.some(p => p.organic || p.gbp || p.ai) ? <div className="leadPlot">
             <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 640, height: 245 }}>
                 <BarChart data={points} margin={{ top: 8, right: 20, bottom: 0, left: 0 }}>
                     <CartesianGrid vertical={false} stroke="var(--line)" />
@@ -188,9 +190,22 @@ function Trend({ trend }: { trend: LeadsReport['trend'] }) {
                         contentStyle={{ background: 'var(--surface)', borderColor: 'var(--line)', borderRadius: 8 }} />
                     <Bar stackId="leads" dataKey="organic" name="Organic SEO" fill="var(--series)" maxBarSize={48} isAnimationActive={false} />
                     <Bar stackId="leads" dataKey="gbp" name="GBP" fill="var(--teal)" maxBarSize={48} isAnimationActive={false} />
+                    <Bar stackId="leads" dataKey="ai" name="AI Search" fill="var(--violet)" maxBarSize={48} isAnimationActive={false} />
                 </BarChart>
             </ResponsiveContainer>
         </div> : <p className="empty">No leads match this selection.</p>}
+        {trend.length > 0 && <details className="leadDaily">
+            <summary>View daily leads</summary>
+            <table aria-label="Daily SEO leads">
+                <thead><tr><th>Date (PT)</th><th>Organic SEO</th><th>GBP</th><th>AI Search</th></tr></thead>
+                <tbody>{trend.map(day => <tr key={day.date}>
+                    <th scope="row">{formatDayWithYear(day.date)}</th>
+                    <td>{number(day.organic.total)}</td>
+                    <td>{number(day.gbp.total)}</td>
+                    <td>{number(day.ai.total)}</td>
+                </tr>)}</tbody>
+            </table>
+        </details>}
     </article>;
 }
 
@@ -222,16 +237,18 @@ function LeadPages({ clientId, data }: { clientId: string; data: LeadsReport }) 
         return <>
             <td>{number(row.calls)} <small>({number(row.qualifiedCalls)} qualified)</small></td>
             <td>{number(row.forms)}</td><td>{number(row.textMessages)}</td><td><b>{number(row.totalLeads)}</b></td>
+            <td>{number(row.aiLeads)}</td>
             <td>{row.lastLeadDatePt ? formatDayWithYear(row.lastLeadDatePt) : '—'}</td>
         </>;
     }
     const missing = data.unattributedOrganic;
+    const hasMissing = !!(missing && (missing.totalLeads || missing.aiLeads));
     return <article>
-        <h2>Top Lead-Driving Pages <small>Organic SEO</small></h2>
+        <h2>Top Lead-Driving Pages <small>Organic SEO &amp; AI Search</small></h2>
         {failed && <p role="alert" className="leadNotice">Could not track this page. Check the client domain and your permissions.</p>}
-        {data.pages.length || missing?.totalLeads ? <div className="leadScroll">
-            <table aria-label="Organic lead-driving pages">
-                <thead><tr>{['Page URL', 'Status', 'Calls', 'Forms', 'Texts', 'Total Leads', 'Last Lead Date'].map(label =>
+        {data.pages.length || hasMissing ? <div className="leadScroll">
+            <table aria-label="Organic and AI lead-driving pages">
+                <thead><tr>{['Page URL', 'Status', 'Calls', 'Forms', 'Texts', 'Total Leads', 'AI', 'Last Lead Date'].map(label =>
                     <th key={label}>{label}</th>)}</tr></thead>
                 <tbody>{data.pages.map(page => {
                     const tracked = page.tracked || added.has(page.pageKey);
@@ -246,9 +263,9 @@ function LeadPages({ clientId, data }: { clientId: string; data: LeadsReport }) 
                         {cells(page)}
                     </tr>;
                 })}</tbody>
-                {!!missing?.totalLeads && <tfoot><tr><td colSpan={2}>No landing page</td>{cells(missing)}</tr></tfoot>}
+                {hasMissing && missing && <tfoot><tr><td colSpan={2}>No landing page</td>{cells(missing)}</tr></tfoot>}
             </table>
-        </div> : <p className="empty">No organic leads in this period.</p>}
+        </div> : <p className="empty">No organic or AI Search leads in this period.</p>}
     </article>;
 }
 
@@ -261,18 +278,28 @@ function Outcome({ lead }: { lead: Lead }) {
     </>;
 }
 
+const channelFilters = [
+    ['all', 'All SEO'], ['organic', 'Organic'], ['gbp', 'GBP'], ['ai', 'AI Search'],
+] as const;
+
+function channelBadge(bucket: Lead['channelBucket']) {
+    if (bucket === 'gbp') return { label: 'GBP', color: 'var(--teal)' };
+    if (bucket === 'ai') return { label: 'AI Search', color: 'var(--violet)' };
+    return { label: 'Organic', color: 'var(--series)' };
+}
+
 function Recent({ recent }: { recent: Lead[] }) {
-    const [channel, setChannel] = useState('All');
+    const [channel, setChannel] = useState<(typeof channelFilters)[number][0]>('all');
     const [type, setType] = useState('All');
     const [qualified, setQualified] = useState(false);
-    const rows = recent.filter(row => (channel === 'All' || channel.toLowerCase() === row.channelBucket) &&
+    const rows = recent.filter(row => (channel === 'all' || channel === row.channelBucket) &&
         (type === 'All' || row.leadType === type) && (!qualified || row.isQualifiedCall));
     return <article>
         <div className="leadTools">
             <h2>Recent SEO Leads</h2>
             <div className="uiChoice" role="group" aria-label="Recent lead channel">
-                {['All', 'Organic', 'GBP'].map(value => <button key={value} aria-pressed={channel === value}
-                    onClick={() => setChannel(value)}>{value}</button>)}
+                {channelFilters.map(([value, label]) => <button key={value} aria-pressed={channel === value}
+                    onClick={() => setChannel(value)}>{label}</button>)}
             </div>
             <select className="action" aria-label="Recent lead type" value={type} onChange={e => setType(e.target.value)}>
                 {['All', 'Phone Call', 'Web Form', 'Text Message'].map(value => <option key={value}>{value}</option>)}
@@ -285,12 +312,13 @@ function Recent({ recent }: { recent: Lead[] }) {
                 <thead><tr>{['Date (PT)', 'Channel', 'Type', 'Landing Path', 'Call Outcome', 'Tracking Line'].map(label =>
                     <th key={label}>{label}</th>)}</tr></thead>
                 <tbody>{rows.map(row => {
-                    const gbp = row.channelBucket === 'gbp';
+                    const badge = channelBadge(row.channelBucket);
                     return <tr key={row.leadId}>
                         <td><time dateTime={row.dateCreated}>{formatPt(row.dateCreated)}</time></td>
-                        <td><span className="uiBadge" style={{ color: gbp ? 'var(--teal)' : 'var(--series)' }}>{gbp ? 'GBP' : 'Organic'}</span></td>
+                        <td><span className="uiBadge" style={{ color: badge.color }}>{badge.label}</span>
+                            {row.channelBucket === 'ai' && row.leadSource ? <> <small>{row.leadSource}</small></> : null}</td>
                         <td>{row.leadType === 'Phone Call' ? 'Call' : row.leadType === 'Web Form' ? 'Form' : 'Text'}</td>
-                        <td className="leadPath">{row.landingPath || (gbp ? 'Direct GBP call' : '—')}</td>
+                        <td className="leadPath">{row.landingPath || (row.channelBucket === 'gbp' ? 'Direct GBP call' : '—')}</td>
                         <td><Outcome lead={row} /></td><td>{row.phoneName || '—'}</td>
                     </tr>;
                 })}</tbody>

@@ -18,31 +18,39 @@ function lead(id: number, patch: Partial<SeoLeadRow> = {}): SeoLeadRow {
         lead_id: id, lead_type: 'Phone Call', lead_date_pt: '2026-03-08', date_created: '2026-03-08T13:00:00Z',
         landing_host: 'alias.test', landing_path: '/Hello', page_key: 'example.test/hello', channel_bucket: 'organic',
         answer_status: 'Answered', is_qualified_call: true, call_duration_seconds: 62, phone_name: 'Search',
-        spam: false, duplicate: false, ...patch,
+        lead_source: 'google', spam: false, duplicate: false, ...patch,
     };
 }
 
-test('only SEO leads count, including texts and unattributed organic leads, with GBP kept out of pages', () => {
+test('only SEO leads count, including texts, AI Search and unattributed organic leads, with GBP kept out of pages', () => {
     const noPage = { page_key: null, landing_path: null, landing_host: null };
     const result = aggregateLeads([
         lead(1), lead(2, { lead_type: 'Text Message' }), lead(3, { ...noPage, lead_type: 'Web Form' }),
         lead(4, { ...noPage, channel_bucket: 'gbp' }), lead(5, { spam: true }), lead(6, { duplicate: true }),
         lead(7, { channel_bucket: 'paid' }), lead(8, { lead_date_pt: '2026-03-07' }),
         lead(9, { channel_bucket: 'gbp', lead_type: 'Text Message' }),
+        lead(10, { channel_bucket: 'ai', lead_source: 'chatgpt.com' }),
+        lead(11, { channel_bucket: 'direct' }), lead(12, { channel_bucket: 'referral' }),
+        lead(13, { channel_bucket: 'other' }),
     ], windows, new Set(['example.test/hello']));
-    assert.deepEqual(result.kpis?.total, { total: 5, calls: 2, forms: 1, textMessages: 2, qualifiedCalls: 2 });
+    assert.deepEqual(result.kpis?.total, { total: 6, calls: 3, forms: 1, textMessages: 2, qualifiedCalls: 3 });
     assert.equal(result.kpis?.organic.total, 3);
     assert.equal(result.kpis?.gbp.total, 2);
-    assert.equal(result.deltas.total, 4);
+    assert.equal(result.kpis?.ai.total, 1);
+    assert.equal(result.deltas.total, 5);
     assert.equal(result.deltas.organic, 2);
+    assert.equal(result.deltas.ai, 1);
     assert.equal(result.trend[0].organic.qualifiedCalls, 1);
+    assert.equal(result.trend[0].ai.total, 1);
     assert.equal(result.trend[1].gbp.total, 0);
     assert.equal(result.pages.length, 1);
     assert.equal(result.pages[0].tracked, true);
     assert.equal(result.pages[0].canonicalUrl, 'https://alias.test/Hello');
     assert.equal(result.pages[0].totalLeads, 2);
+    assert.equal(result.pages[0].aiLeads, 1);
     assert.equal(result.unattributedOrganic?.totalLeads, 1);
-    assert.equal(result.recent.length, 5);
+    assert.equal(result.recent.length, 6);
+    assert.equal(result.recent.find(row => row.channelBucket === 'ai')?.leadSource, 'chatgpt.com');
 });
 
 test('PT spring transition, UTC tomorrow trim, same-length prior and genuine gaps', () => {
@@ -132,9 +140,9 @@ test('member-only reads use the authorized scope, explicit safe columns and fail
     assert.equal(data.kpis.total.total, 1);
     const query = queries.find(q => q.table === 'whatconverts_leads')!;
     assert.deepEqual(query.filters, { organization_id: 'org', client_id: 'client', profile_id: 42,
-        channel_bucket: ['organic', 'gbp'], spam: false, duplicate: false });
+        channel_bucket: ['organic', 'gbp', 'ai'], spam: false, duplicate: false });
     assert.deepEqual(query.columns.split(',').sort(), ['lead_id', 'date_created', 'lead_date_pt', 'lead_type',
-        'landing_host', 'landing_path', 'page_key', 'channel_bucket', 'answer_status', 'call_duration_seconds',
+        'landing_host', 'landing_path', 'page_key', 'channel_bucket', 'lead_source', 'answer_status', 'call_duration_seconds',
         'is_qualified_call', 'phone_name', 'spam', 'duplicate'].sort());
     assert.equal(queries.find(q => q.table === 'client_tracked_pages')?.columns, 'page_key');
     assert.equal((await fixture({ missing: true }).get()).status, 503);
@@ -158,9 +166,11 @@ test('malformed attribution cannot expose a query string, contact label or IP in
         lead(1, { landing_path: '/page?private', page_key: 'example.test/page?private' }),
         lead(2, { landing_path: '/192.0.2.1', page_key: 'example.test/192.0.2.1' }),
         lead(3, { phone_name: 'private@example.test', answer_status: 'unknown' }),
+        lead(4, { channel_bucket: 'ai', lead_source: 'chatgpt.com?private' }),
     ];
     const result = aggregateLeads(rows, windows, new Set());
     assert.doesNotMatch(JSON.stringify(result), /private|192\.0\.2\.1/);
+    assert.equal(result.recent.find(row => row.leadId === 4)?.leadSource, null);
     assert.equal(result.kpis?.callRates.unknown, 1);
     assert.equal(result.kpis?.organic.total, 3);
     assert.equal(result.unattributedOrganic?.totalLeads, 2);
@@ -169,7 +179,7 @@ test('malformed attribution cannot expose a query string, contact label or IP in
 test('Overview only requests channel attribution and does not load tracked pages', async () => {
     const { queries, get } = fixture();
     const response = await get('start=2026-03-08&end=2026-03-09&summary=1');
-    assert.deepEqual(await response.json(), { summary: { organic: 1, gbp: 0, total: 1 } });
+    assert.deepEqual(await response.json(), { summary: { organic: 1, gbp: 0, ai: 0, total: 1 } });
     assert.equal(queries.find(q => q.table === 'whatconverts_leads')?.columns, 'channel_bucket');
     assert.ok(!queries.some(q => q.table === 'client_tracked_pages'));
 });

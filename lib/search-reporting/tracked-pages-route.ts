@@ -200,6 +200,7 @@ export function createTrackedPagesHandler(deps: TrackedPagesRouteDeps) {
                     if (!profileId) return json({}, 422);
                     const lead = await db.from('whatconverts_leads').select('page_key')
                         .eq('organization_id', auth.organizationId).eq('client_id', auth.clientId)
+                        // Same organic-only landing-page proof as Tracked Pages Calls & Forms.
                         .eq('profile_id', profileId).eq('page_key', key).eq('channel_bucket', 'organic')
                         .eq('spam', false).eq('duplicate', false).range(0, 0);
                     if (lead.error) return json({}, 503);

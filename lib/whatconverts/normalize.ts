@@ -4,6 +4,13 @@ import { utcMillis, type RawLead, type SyncWindow } from './client';
 
 export type SyncStatus = 'never_synced' | 'ok' | 'invalid_profile_410' | 'error';
 export type Channel = 'organic' | 'gbp' | 'ai' | 'paid' | 'direct' | 'referral' | 'other';
+/** Earned SEO leads. Paid, direct, referral and other stay out of every staff and portal surface. */
+export const SEO_BUCKETS = ['organic', 'gbp', 'ai'] as const;
+export type SeoChannel = (typeof SEO_BUCKETS)[number];
+
+export function isSeoChannel(value: string | null | undefined): value is SeoChannel {
+    return value === 'organic' || value === 'gbp' || value === 'ai';
+}
 type LeadType = 'Phone Call' | 'Web Form' | 'Text Message';
 export interface LeadScope {
     organizationId: string;
@@ -60,16 +67,22 @@ export function landingPage(raw: RawLead, scope: Pick<LeadScope, 'domain' | 'hos
 }
 
 interface Attribution { source?: string | null; medium?: string | null; campaign?: string | null }
+interface ClickIds { hasGclid?: boolean; hasFbclid?: boolean }
 
-export function classifyChannel(lead: Attribution, utm?: Attribution | null): Channel {
+function paidMedium(medium: string) {
+    return /^(cpc|ppc|paid|cpm|display|paidsocial|paid[ _-]social|paid[ _-]search)$/.test(medium);
+}
+
+export function classifyChannel(lead: Attribution, utm?: Attribution | null, clicks?: ClickIds | null): Channel {
     const source = (lead.source || utm?.source || '').trim().toLowerCase();
     const medium = (lead.medium || utm?.medium || '').trim().toLowerCase();
-    // Explicit GBP links win even for ChatGPT. Preserve paid attribution on the
-    // observed CPC leads with stale Ecoworkz gbp_listing tags.
+    // Paid wins over GBP and AI so chatgpt / paid and click-ID leads stay out of earned SEO.
+    // Preserve paid attribution on the observed CPC leads with stale Ecoworkz gbp_listing tags.
+    if (clicks?.hasGclid || clicks?.hasFbclid || paidMedium(medium) ||
+        (['fb', 'ig', 'facebookppc', 'facebookad', 'meta', 'an'].includes(source) && (!medium || medium === '(none)'))) return 'paid';
+    // Explicit GBP links win even for ChatGPT.
     if (medium === 'gbp' || utm?.medium?.toLowerCase() === 'gbp' || (source === 'gmb' && medium === 'organic')) return 'gbp';
     if (/^(?:www\.)?(?:chatgpt|chat\.openai|perplexity|gemini(?:\.google)?|claude|copilot(?:\.microsoft)?)(?:\.com|\.ai)?$/.test(source)) return 'ai';
-    if (/^(cpc|ppc|paid|paid[ _-]social)$/.test(medium) ||
-        (['fb', 'ig', 'facebookppc', 'facebookad', 'meta', 'an'].includes(source) && (!medium || medium === '(none)'))) return 'paid';
     if ((utm?.source || source).toLowerCase() === 'google' && (utm?.medium || medium).toLowerCase() === 'organic'
         && (utm?.campaign || lead.campaign)?.toLowerCase() === 'gbp_listing') return 'gbp';
     if (medium === 'organic' && ['google', 'bing', 'yahoo'].includes(source)) return 'organic';
@@ -97,6 +110,8 @@ export function leadToRow(raw: RawLead, scope: LeadScope, syncedAt: string) {
     const answer = label(raw.answer_status);
     const created = text(raw.date_created);
     if (!created || !Number.isFinite(utcMillis(created))) throw new Error('Invalid WhatConverts lead date.');
+    const hasGclid = Boolean(text(raw.gclid) || landing?.hasGclid);
+    const hasFbclid = Boolean(text(raw.fbclid) || landing?.hasFbclid);
     return {
         lead_id: leadId(raw),
         organization_id: scope.organizationId,
@@ -115,11 +130,11 @@ export function leadToRow(raw: RawLead, scope: LeadScope, syncedAt: string) {
         lead_source: source ?? landing?.source ?? null,
         lead_medium: medium ?? landing?.medium ?? null,
         lead_campaign: campaign ?? landing?.campaign ?? null,
-        channel_bucket: classifyChannel({ source, medium, campaign }, landing),
+        channel_bucket: classifyChannel({ source, medium, campaign }, landing, { hasGclid, hasFbclid }),
         tracking_number: text(raw.tracking_number),
         phone_name: label(raw.phone_name),
-        has_gclid: Boolean(text(raw.gclid) || landing?.hasGclid),
-        has_fbclid: Boolean(text(raw.fbclid) || landing?.hasFbclid),
+        has_gclid: hasGclid,
+        has_fbclid: hasFbclid,
         spam: false,
         duplicate: false,
         synced_at: syncedAt,

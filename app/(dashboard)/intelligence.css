@@ -867,7 +867,7 @@
   .seoLeads button:disabled { opacity: .6; cursor: wait; }
   .leadKpis {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.2fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.2fr);
     gap: 1px;
     background: var(--border);
   }
@@ -886,6 +886,10 @@
   .leadKpis small { display: block; margin-top: 4px; }
   .seoLeads article > .leadTools { padding: 16px 19px; }
   .leadLegend, .leadNote { font-size: 13px; padding: 0 19px 12px; color: var(--gray); }
+  .leadDaily { font-size: 13px; padding: 0 19px 16px; color: var(--gray); }
+  .leadDaily table { width: 100%; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .leadDaily :is(th, td) { padding: 8px 0; text-align: right; border-top: 1px solid var(--line); }
+  .leadDaily th:first-child, .leadDaily td:first-child { text-align: left; }
   .leadPlot { height: 245px; font-size: 12px; margin-bottom: 12px; }
   .leadPlot .recharts-surface { width: 100%; height: 100%; stroke-width: 1; }
   .leadScroll { overflow-x: auto; }
@@ -899,6 +903,9 @@
   .leadScroll th, .leadScroll tfoot { background: var(--wash); color: var(--gray); }
   .leadScroll .leadPath { min-width: 160px; max-width: 360px; white-space: normal; overflow-wrap: anywhere; }
   .leadScroll button { margin-top: 4px; }
+  @media (max-width: 1200px) {
+    .leadKpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
   @media (max-width: 1060px) {
     .leadKpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }

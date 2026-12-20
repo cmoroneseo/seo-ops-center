@@ -44,7 +44,9 @@ function leadCell(result, clientId) {
     if (reason) return { count: null, title: reason };
     return {
         count: client.totalLeads,
-        title: `Organic ${client.organicLeads} · GBP ${client.gbpLeads} · Qualified calls ${client.qualifiedCalls}`,
+        title: `Organic ${client.organicLeads} · GBP ${client.gbpLeads}` +
+            (client.aiLeads > 0 ? ` · AI ${client.aiLeads}` : '') +
+            ` · Qualified calls ${client.qualifiedCalls}`,
     };
 }
 
