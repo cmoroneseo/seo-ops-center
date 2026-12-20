@@ -28,7 +28,7 @@ export async function repullGa4History(property: Ga4Property, range: { start: st
     }
 }
 
-async function postReport(token: string, propertyId: string, body: unknown): Promise<{ status: number; body: unknown }> {
+export async function postReport(token: string, propertyId: string, body: unknown): Promise<{ status: number; body: unknown }> {
     let response: Response;
     try {
         response = await fetch(`https://analyticsdata.googleapis.com/v1beta/${propertyId}:runReport`, {

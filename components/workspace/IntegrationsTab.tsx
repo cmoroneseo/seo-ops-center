@@ -102,6 +102,51 @@ async function requestSheetConfig(endpoint: string, options?: RequestInit): Prom
     return data;
 }
 
+function EcommerceBackfill({ clientId }: { clientId: string }) {
+    const [running, setRunning] = useState(false);
+    const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>();
+
+    async function backfill() {
+        setRunning(true);
+        setFeedback(undefined);
+        const fallback = 'Unable to backfill GA4 ecommerce. Try again later.';
+        try {
+            const response = await fetch(`/api/clients/${encodeURIComponent(clientId)}/ga4/ecommerce-revenue/sync`, {
+                method: 'POST',
+            });
+            const data = await response.json();
+            if (!response.ok || !data?.ok) {
+                setFeedback({ message: data?.error || fallback, error: true });
+                return;
+            }
+            const revenue = data.revenue.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+            setFeedback({ message: data.purchases === 0
+                ? 'No earned ecommerce purchases in the last 90 days'
+                : `Synced ${data.purchases.toLocaleString('en-US')} ${data.purchases === 1 ? 'purchase' : 'purchases'} · ${revenue} SEO revenue (last 90 days)`,
+            });
+        } catch {
+            setFeedback({ message: fallback, error: true });
+        } finally {
+            setRunning(false);
+        }
+    }
+
+    return <>
+        <button
+            type="button"
+            onClick={backfill}
+            disabled={running}
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border hover:border-primary/40 rounded-md px-2.5 py-1.5 transition-all disabled:opacity-50"
+        >
+            <Download className="h-3.5 w-3.5" />
+            {running ? 'Backfilling…' : 'Backfill 90d Ecommerce'}
+        </button>
+        <p aria-live="polite" className={cn('order-last basis-full text-xs empty:sr-only', feedback?.error ? 'text-destructive' : 'text-muted-foreground')}>
+            {feedback?.message}
+        </p>
+    </>;
+}
+
 export function IntegrationsTab({ clientId, clientName, website }: Props) {
     const { organization } = useOrganization();
     const searchParams = useSearchParams();
@@ -708,13 +753,16 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
                                             </button>
                                         )}
                                         {cfg.service === 'ga4' && connected && !needsPropertySetup && integration?.connectionHealth !== 'reconnect_analytics' && (
-                                            <button
-                                                onClick={() => setShowKeyEvents(true)}
-                                                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border hover:border-primary/40 rounded-md px-2.5 py-1.5 transition-all"
-                                            >
-                                                <Settings2 className="h-3.5 w-3.5" />
-                                                Key events
-                                            </button>
+                                            <>
+                                                <button
+                                                    onClick={() => setShowKeyEvents(true)}
+                                                    className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border hover:border-primary/40 rounded-md px-2.5 py-1.5 transition-all"
+                                                >
+                                                    <Settings2 className="h-3.5 w-3.5" />
+                                                    Key events
+                                                </button>
+                                                <EcommerceBackfill key={clientId} clientId={clientId} />
+                                            </>
                                         )}
                                         {connected && !needsPropertySetup && (cfg.service === 'ga4' || cfg.service === 'gbp' || cfg.service === 'gtm') && (
                                             <button
