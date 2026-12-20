@@ -23,7 +23,7 @@ function render(summary: PortalLeads | null, preview = false) {
     const home = createElement(PortalHome, {
         waiting: [], shipped: [], inProgress: [], performance: [], latestReport: null, update: null,
         plan: { shared: false, title: 'SEO Plan', steps: [], items: [], state: 'hidden', askedAgain: false, feedback: [] },
-        today: '2026-03-10', clientName: 'Example', managerName: 'Team', analyticsShared: false, leads: summary,
+        today: '2026-03-10', clientName: 'Example', managerName: 'Team', analyticsShared: false, leads: summary, revenue: null,
     });
     const html = renderToStaticMarkup(createElement(PortalViewProvider, {
         value: { basePath: preview ? '/portal-preview/example' : '/portal', readOnly: preview,

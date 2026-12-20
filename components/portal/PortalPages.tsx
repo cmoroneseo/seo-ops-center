@@ -32,6 +32,7 @@ export async function PortalHomeContent({ contact }: { contact: PortalClientScop
             plan={home.plan}
             performance={home.performance}
             leads={home.leads}
+            revenue={home.revenue}
             clientName={contact.clientName}
             launchDate={contact.launchDate}
             today={portalToday()}
