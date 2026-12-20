@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import type { SearchQuery } from './load';
 import { beforeAfterWindows, eachDate, launchWindow, PAGE_TYPES } from './tracked-pages';
+import { whatConvertsWindowTotal } from './tracked-pages-whatconverts';
 import { ga4WindowTotal } from './tracked-pages-ga4';
 import { createTrackedPageQueriesHandler, createTrackedPagesHandler, type TrackedPagesDb } from './tracked-pages-route';
 import { loadTrackedPages } from './tracked-pages-load';
@@ -35,6 +36,8 @@ function adminFor(options: {
     filters?: Record<string, Record<string, unknown>>;
     factError?: boolean;
     ga4Query?: () => SearchQuery;
+    profileQuery?: () => SearchQuery;
+    leadsQuery?: () => SearchQuery;
     deliverable?: Record<string, unknown> | null;
     writes?: Record<string, unknown>[];
 }): TrackedPagesDb {
@@ -49,6 +52,8 @@ function adminFor(options: {
                     if (table === 'client_tracked_pages') return queryResult(options.tracked ?? [], null, filters);
                     if (table === 'deliverables') return queryResult(options.deliverable ?? options.published ?? []);
                     if (table === 'client_tracked_page_views') return queryResult([]);
+                    if (table === 'client_whatconverts_profiles' && options.profileQuery) return options.profileQuery();
+                    if (table === 'whatconverts_leads' && options.leadsQuery) return options.leadsQuery();
                     if (table === 'ga4_landing_page_days' && options.ga4Query) return options.ga4Query();
                     if (table === 'gsc_history_days') return queryResult(options.days ?? [], null, filters);
                     if (table === 'gsc_history_facts') return queryResult(options.facts ?? [], options.factError ? { message: 'database error' } : null, filters);
@@ -509,4 +514,130 @@ test('no query history returns an empty list, but a failed fact read is retryabl
     const failure = await queryHandler(adminFor({ ...input, factError: true }))(queryRequest());
     assert.equal(failure.status, 503);
     assert.doesNotMatch(await failure.text(), /database error/);
+});
+
+const wcProfile = { profile_id: 42, sync_status: 'ok', synced_ranges: [
+    { startDateIso: '2026-10-01T07:00:00Z', endDateIso: '2026-10-29T07:00:00Z' },
+] };
+const wcLead = { organization_id: org, client_id: client, profile_id: 42, page_key: optimized.page_key,
+    lead_id: 1, lead_date_pt: '2026-10-15', lead_type: 'Phone Call', is_qualified_call: true, channel_bucket: 'organic' };
+
+test('WhatConverts scopes organic leads, excludes GBP and returns covered page counts only', async () => {
+    const profileFilters = {};
+    const filters: Record<string, unknown> = {};
+    const offsets: number[] = [];
+    const rows = [
+        ...Array.from({ length: 1000 }, () => wcLead), // One ID even across batches.
+        wcLead,
+        { ...wcLead, lead_id: 2, is_qualified_call: false },
+        { ...wcLead, lead_id: 3, lead_type: 'Web Form' },
+        { ...wcLead, lead_id: 4, lead_type: 'Text Message' },
+        { ...wcLead, lead_id: 5, channel_bucket: 'gbp' },
+        { ...wcLead, lead_id: 6, channel_bucket: 'paid' },
+        { ...wcLead, lead_id: 7, page_key: 'example.com/untracked' },
+        { ...wcLead, lead_id: 8, profile_id: 99 },
+        { ...wcLead, lead_id: 9, client_id: 'foreign' },
+        { ...wcLead, lead_id: 10, organization_id: 'foreign' },
+        { ...wcLead, lead_id: 11, lead_date_pt: '2026-10-29' },
+    ];
+    const api = handler(adminFor({
+        domain: 'example.com', tracked: [optimized, launched],
+        profileQuery: () => queryResult(wcProfile, null, profileFilters),
+        leadsQuery() {
+            const query = queryResult([], null, filters);
+            query.gte = (column, value) => { filters['gte.' + column] = value; return query; };
+            query.lte = (column, value) => { filters['lte.' + column] = value; return query; };
+            query.range = async (from, to) => {
+                offsets.push(from);
+                return { data: rows.slice(from, to + 1), error: null };
+            };
+            return query;
+        },
+    }));
+    const response = await api.GET(new Request('https://app.test/api/search-reporting/tracked-pages?clientId=' + client));
+    assert.equal(response.status, 200);
+    const payload = await response.json() as Awaited<ReturnType<typeof loadTrackedPages>>;
+    const { results } = payload;
+    assert.equal('calendarEnd' in payload, false);
+    assert.deepEqual(profileFilters, { organization_id: org, client_id: client });
+    assert.deepEqual(filters, { ...profileFilters, profile_id: 42, channel_bucket: 'organic',
+        page_key: [optimized.page_key, launched.page_key], 'gte.lead_date_pt': '2026-07-17', 'lte.lead_date_pt': '2026-12-19' });
+    assert.deepEqual(offsets, [0, 1000]);
+    const wc = results.whatConverts;
+    const counts = { calls: 2, qualifiedCalls: 1, forms: 1, textMessages: 1 };
+    assert.deepEqual(wc, { syncStatus: 'ok', coveredDates: eachDate('2026-10-01', '2026-10-28'),
+        daily: { [optimized.page_key]: [{ date: '2026-10-15', ...counts }], [launched.page_key]: [] } });
+    const total = (key: string, start: string, end: string) => whatConvertsWindowTotal(
+        new Map(wc.daily[key].map(row => [row.date, row])), new Set(wc.coveredDates), eachDate(start, end));
+    const zero = { calls: 0, qualifiedCalls: 0, forms: 0, textMessages: 0 };
+    const windows = beforeAfterWindows(optimized.event_date, 14)!;
+    assert.deepEqual(total(optimized.page_key, windows.preStart, windows.preEnd), zero);
+    assert.deepEqual(total(optimized.page_key, windows.postStart, windows.postEnd), counts);
+    const launch = launchWindow(launched.launch_date, 14)!;
+    assert.deepEqual(total(launched.page_key, launch.start, launch.end), zero);
+    assert.equal(total(optimized.page_key, launch.start, '2026-10-29'), null);
+});
+
+test('a mid-day WhatConverts sync covers yesterday Pacific and leaves today incomplete', async () => {
+    const { results } = await loadTrackedPages(loadInput, adminFor({
+        domain: 'example.com', tracked: [optimized], leadsQuery: () => queryResult([]),
+        profileQuery: () => queryResult({ ...wcProfile, synced_ranges: [
+            { startDateIso: '2026-11-19T18:00:00Z', endDateIso: '2026-12-19T18:00:00Z' },
+        ] }),
+    }));
+    const wc = results.whatConverts;
+    assert.equal(wc.coveredDates.includes('2026-12-18'), true);
+    assert.equal(wc.coveredDates.includes('2026-12-19'), false);
+});
+
+test('WhatConverts rejects partial Pacific days and gaps, even with leads', async () => {
+    const { results } = await loadTrackedPages(loadInput, adminFor({
+        domain: 'example.com', tracked: [optimized], leadsQuery: () => queryResult([wcLead]),
+        profileQuery: () => queryResult({ ...wcProfile, synced_ranges: [
+            { startDateIso: '2026-10-14T07:00:00Z', endDateIso: '2026-10-15T17:00:00Z' },
+            { startDateIso: '2026-10-15T17:00:01Z', endDateIso: '2026-10-17T07:00:00Z' },
+        ] }),
+    }));
+    const wc = results.whatConverts;
+    assert.deepEqual(wc.coveredDates, ['2026-10-14', '2026-10-16']);
+    assert.deepEqual(wc.daily[optimized.page_key], []);
+    assert.equal(whatConvertsWindowTotal(new Map(), new Set(wc.coveredDates), eachDate('2026-10-14', '2026-10-16')), null);
+});
+
+test('WhatConverts skips lead reads for unmapped, never synced, invalid and failed profiles', async () => {
+    for (const status of ['unmapped', 'never_synced', 'invalid_profile_410', 'error']) {
+        let reads = 0;
+        const { results } = await loadTrackedPages(loadInput, adminFor({
+            domain: 'example.com', tracked: [optimized],
+            profileQuery: () => queryResult(status === 'unmapped' ? null : { ...wcProfile, sync_status: status }),
+            leadsQuery: () => { reads++; return queryResult([wcLead]); },
+        }));
+        assert.equal(reads, 0);
+        assert.deepEqual(results.whatConverts, { syncStatus: status, daily: {}, coveredDates: [] });
+    }
+});
+
+test('missing migration 190 and failed WhatConverts batches preserve GSC and GA4', async () => {
+    for (const failure of ['42P01', 'PGRST205', 'second batch', 'exception']) {
+        let reads = 0;
+        const api = handler(adminFor({
+            domain: 'example.com', siteUrl: 'sc-domain:example.com', tracked: [optimized],
+            days: [{ id: 'day', data_date: '2026-10-15' }],
+            facts: [{ day_id: 'day', grain: 'page', page: 'https://example.com/inverters', clicks: 7, impressions: 25, position: 4 }],
+            ga4Query: () => queryResult([{ day: '2026-10-15', landing_page_norm: '/inverters', key_events: 3 }]),
+            profileQuery: () => failure === '42P01' ? queryResult(null, { code: failure }) : queryResult(wcProfile),
+            leadsQuery: () => {
+                if (failure === 'exception') throw Error('read failed');
+                if (failure === 'second batch' && ++reads === 1) return queryResult(Array(1000).fill(wcLead));
+                return queryResult([], { code: failure });
+            },
+        }));
+        const response = await api.GET(new Request('https://app.test/api/search-reporting/tracked-pages?clientId=' + client));
+        assert.equal(response.status, 200);
+        const { results } = await response.json();
+        if (failure === 'second batch') assert.equal(reads, 2);
+        assert.deepEqual(results.whatConverts, { syncStatus: 'unavailable', daily: {}, coveredDates: [] });
+        assert.equal(results.daily[optimized.page_key][0].clicks, 7);
+        assert.equal(results.ga4Daily[optimized.page_key][0].keyEvents, 3);
+    }
 });

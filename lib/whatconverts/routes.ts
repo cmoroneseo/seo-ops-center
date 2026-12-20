@@ -65,7 +65,16 @@ export function createWhatConvertsHandlers(deps: RouteDeps) {
                 const auth = await (method === 'GET' ? deps.member : deps.manager)(id);
                 if (!auth.ok) return json({ error: auth.error }, auth.status);
                 const scope = { clientId: auth.clientId, organizationId: auth.organizationId };
-                if (method === 'GET') return json({ profile: await deps.store().get(scope) });
+                if (method === 'GET') {
+                    // Delegated integration managers can also be members. A permission
+                    // lookup failure must still allow the member to view the mapping.
+                    const [profile, manager] = await Promise.all([
+                        deps.store().get(scope), deps.manager(id).catch(() => null),
+                    ]);
+                    const canManageIntegrations = manager?.ok === true &&
+                        manager.organizationId === scope.organizationId && manager.clientId === scope.clientId;
+                    return json({ profile, canManageIntegrations });
+                }
                 const origin = request.headers.get('origin');
                 if (origin && origin !== new URL(request.url).origin) return json({ error: 'Forbidden' }, 403);
                 if (method === 'DELETE') {

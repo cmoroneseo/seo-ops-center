@@ -105,3 +105,14 @@ test('cron rejects missing authorization and stays inert without exact flag, org
         assert.deepEqual(await response.json(), { skipped: true });
     }
 });
+
+test('GET exposes manager permission while keeping mappings readable for other members', async () => {
+    const { deps } = setup();
+    for (const allowed of [true, false]) {
+        const handlers = createWhatConvertsHandlers({ ...deps, manager: allowed ? deps.manager :
+            async () => ({ ok: false, status: 403, error: 'Forbidden' }) });
+        const response = await handlers.GET(request('GET'), ctx);
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { profile: null, canManageIntegrations: allowed });
+    }
+});
