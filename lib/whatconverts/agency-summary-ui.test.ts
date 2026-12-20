@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { parse } from 'postcss';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -120,4 +122,22 @@ test('range and organization changes drop stale results, and disconnection, 403 
         assert.equal(container.querySelectorAll('.clientMain').length, stats.length);
         assert.match(container.querySelector('.clientMain')!.textContent!, /ALPHA100/);
     }
+});
+
+test('the Trend sparkline has extra right padding only beside the SEO Leads column', async t => {
+    const { container, respond, headers } = await mount(t);
+    await respond(data);
+    const css = parse(readFileSync('app/(dashboard)/approved.css', 'utf8'));
+    const style = document.createElement('style');
+    // jsdom does not yet implement @scope. Apply the scoped client list rules directly.
+    css.walkRules(rule => {
+        if (rule.selector.includes('.clientList')) style.textContent += rule.toString();
+    });
+    document.head.append(style);
+    const gap = () => window.getComputedStyle(container.querySelector('.clientMain .spark')!).paddingRight;
+    assert.deepEqual(headers().slice(-2), ['Trend (28d)', 'SEO Leads']);
+    assert.ok(parseFloat(gap()) >= 8);
+    await act(async () => container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[4].click());
+    assert.equal(headers().at(-1), 'Trend (28d)');
+    assert.ok(!parseFloat(gap()));
 });

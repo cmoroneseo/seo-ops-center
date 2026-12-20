@@ -108,3 +108,14 @@ test('an invalid profile links managers to integrations and never renders stale 
     assert.equal(container.querySelector('.leadKpis strong')?.textContent, '—');
     assert.equal(container.querySelector('table'), null);
 });
+
+test('lead KPI breakdowns inflect each count independently', async t => {
+    const data = report();
+    Object.assign(data.kpis!.total, { calls: 2, forms: 2, textMessages: 2, qualifiedCalls: 2 });
+    Object.assign(data.kpis!.organic, { calls: 1, forms: 1, textMessages: 1, qualifiedCalls: 1 });
+    const { container } = await mount(t, data);
+    const cards = container.querySelectorAll('.leadKpis small');
+    assert.match(cards[0].textContent!, /2 calls · 2 forms · 2 texts2 qualified calls$/);
+    assert.match(cards[1].textContent!, /1 call · 1 form · 1 text1 qualified call$/);
+    assert.match(cards[2].textContent!, /0 forms · 0 texts0 qualified calls$/);
+});

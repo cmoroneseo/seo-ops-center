@@ -8,6 +8,8 @@ export type SeoLeadRow = Pick<LeadRow, 'lead_id' | 'date_created' | 'lead_date_p
     'landing_host' | 'landing_path' | 'page_key' | 'channel_bucket' | 'answer_status' | 'call_duration_seconds' |
     'is_qualified_call' | 'phone_name' | 'spam' | 'duplicate'>;
 
+type MetricRow = Pick<SeoLeadRow, 'lead_date_pt' | 'lead_type' | 'channel_bucket' | 'answer_status' | 'is_qualified_call'>;
+
 type CoverageProfile = Pick<Profile, 'organizationId' | 'clientId' | 'profileId' | 'syncStatus' | 'syncedRanges'>;
 
 export function leadWindows(span: DateSpan, profile: CoverageProfile | null, pacificToday: string) {
@@ -40,7 +42,7 @@ function totals() {
 function period() {
     return { total: totals(), organic: totals(), gbp: totals(), answered: 0, missed: 0, unknown: 0 };
 }
-function count(bucket: LeadCounts, row: SeoLeadRow) {
+function count(bucket: LeadCounts, row: MetricRow) {
     if (row.lead_type === 'Phone Call') {
         bucket.calls++;
         if (row.is_qualified_call) bucket.qualifiedCalls++;
@@ -86,19 +88,20 @@ function recentLead(row: SeoLeadRow, channelBucket: Channel, landingPath: string
     };
 }
 
-export function aggregateLeads(rows: SeoLeadRow[], windows: Windows, tracked: ReadonlySet<string>) {
+// Shared counts never need attribution or identifiers. Only the staff report
+// collects additional details for eligible current-period rows.
+export function aggregateLeadMetrics<T extends MetricRow>(
+    rows: T[], windows: Windows, onCurrent?: (row: T, channel: Channel) => void,
+) {
     const { start, end, priorStart, isWindowCovered, isPriorWindowCovered } = windows;
     const current = period();
     const prior = period();
     const daily = new Map((isWindowCovered ? eachDate(start, end) : []).map(date =>
         [date, { date, organic: totals(), gbp: totals() }]));
-    const pages = new Map<string, Page>();
-    const unattributedOrganic = { ...counts(), totalLeads: 0, lastLeadDatePt: null as string | null };
-    const recent: ReturnType<typeof recentLead>[] = [];
     for (const row of rows) {
         const channel = row.channel_bucket;
         const day = row.lead_date_pt;
-        if (!isWindowCovered || row.spam || row.duplicate || (channel !== 'organic' && channel !== 'gbp') ||
+        if (!isWindowCovered || (channel !== 'organic' && channel !== 'gbp') ||
             day > end || day < (isPriorWindowCovered ? priorStart : start)) continue;
         const target = day < start ? prior : current;
         for (const bucket of [target.total, target[channel]]) {
@@ -115,20 +118,7 @@ export function aggregateLeads(rows: SeoLeadRow[], windows: Windows, tracked: Re
         const series = daily.get(day)![channel];
         count(series, row);
         series.total++;
-        const landingPath = row.landing_path?.startsWith('/') ? attribution(row.landing_path) : null;
-        recent.push(recentLead(row, channel, landingPath));
-        if (channel !== 'organic') continue;
-        const landingHost = row.landing_host && /^[a-z0-9.-]+$/i.test(row.landing_host) ? attribution(row.landing_host) : null;
-        const pageKey = attribution(row.page_key);
-        if (pageKey && landingHost && landingPath && !pages.has(pageKey)) {
-            // WhatConverts already canonicalizes aliases into the tracked page_key.
-            pages.set(pageKey, { pageKey, landingHost, landingPath, canonicalUrl: 'https://' + landingHost + landingPath,
-                tracked: tracked.has(pageKey), ...counts(), totalLeads: 0, lastLeadDatePt: day });
-        }
-        const page = (pageKey && pages.get(pageKey)) || unattributedOrganic;
-        count(page, row);
-        page.totalLeads++;
-        if (!page.lastLeadDatePt || day > page.lastLeadDatePt) page.lastLeadDatePt = day;
+        onCurrent?.(row, channel);
     }
     const { organic, gbp, total } = current;
     const rates = callRates(current);
@@ -145,10 +135,36 @@ export function aggregateLeads(rows: SeoLeadRow[], windows: Windows, tracked: Re
             qualifiedRate: delta(rates.qualifiedRate, previous.qualifiedRate),
         },
         trend: [...daily.values()],
-        pages: [...pages.values()].sort((a, b) => b.totalLeads - a.totalLeads || a.pageKey.localeCompare(b.pageKey)),
-        unattributedOrganic: isWindowCovered ? unattributedOrganic : null,
-        recent: recent.sort((a, b) => Date.parse(b.dateCreated) - Date.parse(a.dateCreated) || b.leadId - a.leadId).slice(0, 200),
         missedCallRate, highMissedCallAlert: total.calls >= 5 && missedCallRate !== null && missedCallRate > 0.25,
+    };
+}
+
+export function aggregateLeads(rows: SeoLeadRow[], windows: Windows, tracked: ReadonlySet<string>) {
+    const pages = new Map<string, Page>();
+    const unattributedOrganic = { ...counts(), totalLeads: 0, lastLeadDatePt: null as string | null };
+    const recent: ReturnType<typeof recentLead>[] = [];
+    const metrics = aggregateLeadMetrics(rows.filter(row => !row.spam && !row.duplicate), windows, (row, channel) => {
+        const day = row.lead_date_pt;
+        const landingPath = row.landing_path?.startsWith('/') ? attribution(row.landing_path) : null;
+        recent.push(recentLead(row, channel, landingPath));
+        if (channel !== 'organic') return;
+        const landingHost = row.landing_host && /^[a-z0-9.-]+$/i.test(row.landing_host) ? attribution(row.landing_host) : null;
+        const pageKey = attribution(row.page_key);
+        if (pageKey && landingHost && landingPath && !pages.has(pageKey)) {
+            // WhatConverts already canonicalizes aliases into the tracked page_key.
+            pages.set(pageKey, { pageKey, landingHost, landingPath, canonicalUrl: 'https://' + landingHost + landingPath,
+                tracked: tracked.has(pageKey), ...counts(), totalLeads: 0, lastLeadDatePt: day });
+        }
+        const page = (pageKey && pages.get(pageKey)) || unattributedOrganic;
+        count(page, row);
+        page.totalLeads++;
+        if (!page.lastLeadDatePt || day > page.lastLeadDatePt) page.lastLeadDatePt = day;
+    });
+    return {
+        ...metrics,
+        pages: [...pages.values()].sort((a, b) => b.totalLeads - a.totalLeads || a.pageKey.localeCompare(b.pageKey)),
+        unattributedOrganic: windows.isWindowCovered ? unattributedOrganic : null,
+        recent: recent.sort((a, b) => Date.parse(b.dateCreated) - Date.parse(a.dateCreated) || b.leadId - a.leadId).slice(0, 200),
     };
 }
 

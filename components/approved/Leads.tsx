@@ -9,6 +9,7 @@ import { dateOffset } from '@/lib/gsc/history';
 import { inclusiveDays, LOOKBACK_DAYS, rollingSpan, type DateSpan } from '@/lib/search-reporting/range';
 import { normalizeTrackedUrl } from '@/lib/search-reporting/tracked-pages';
 import { ptToday } from '@/lib/sync/months';
+import { countLabel, leadBreakdown } from '@/lib/whatconverts/labels';
 import type { LeadsReport } from '@/lib/whatconverts/leads';
 
 type Page = LeadsReport['pages'][number];
@@ -74,8 +75,8 @@ function Kpis({ data }: { data?: LeadsReport }) {
                 <h3>{['Total SEO Leads', 'Organic SEO', 'GBP'][index]}</h3>
                 <div><strong>{number(values?.total)}</strong> <Delta value={data?.deltas?.[key]} /></div>
                 <small>{values ? <>
-                    {number(values.calls)} calls · {number(values.forms)} forms · {number(values.textMessages)} texts
-                    <br />{number(values.qualifiedCalls)} qualified calls
+                    {leadBreakdown(values)}
+                    <br />{countLabel(values.qualifiedCalls, 'qualified call')}
                 </> : '—'}</small>
             </div>;
         })}

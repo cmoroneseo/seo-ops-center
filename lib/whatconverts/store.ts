@@ -120,7 +120,9 @@ export type WhatConvertsStore = ReturnType<typeof createWhatConvertsStore>;
 
 const REPORT_COLUMNS = 'lead_id,date_created,lead_date_pt,lead_type,landing_host,landing_path,page_key,channel_bucket,answer_status,call_duration_seconds,is_qualified_call,phone_name,spam,duplicate';
 
-function seoQuery(db: SupabaseClient, profile: Profile, start: string, end: string, columns: string) {
+type LeadScope = Pick<Profile, 'organizationId' | 'clientId' | 'profileId'>;
+
+function seoQuery(db: SupabaseClient, profile: LeadScope, start: string, end: string, columns: string) {
     return db.from(LEADS).select(columns)
         .eq('organization_id', profile.organizationId).eq('client_id', profile.clientId).eq('profile_id', profile.profileId)
         .in('channel_bucket', ['organic', 'gbp']).eq('spam', false).eq('duplicate', false)
@@ -147,6 +149,29 @@ export async function readSeoReport(db: SupabaseClient, profile: Profile, start:
             .eq('client_id', profile.clientId).order('page_key').range(from, to)),
     ]);
     return { rows, tracked: new Set(pages.map(page => page.page_key)) };
+}
+
+// Coverage checks do not need account details, host aliases or sync diagnostics.
+export async function readPortalLeadProfile(db: SupabaseClient, scope: Scope) {
+    const { data, error } = await db.from(PROFILES)
+        .select('organization_id,client_id,profile_id,sync_status,synced_ranges')
+        .eq('organization_id', scope.organizationId).eq('client_id', scope.clientId)
+        .maybeSingle<Pick<ProfileRow, 'organization_id' | 'client_id' | 'profile_id' | 'sync_status' | 'synced_ranges'>>();
+    check(error);
+    if (!data || data.organization_id !== scope.organizationId || data.client_id !== scope.clientId ||
+        !Number.isSafeInteger(data.profile_id) || data.profile_id <= 0) return null;
+    return {
+        organizationId: data.organization_id, clientId: data.client_id, profileId: data.profile_id,
+        syncStatus: data.sync_status, syncedRanges: data.synced_ranges,
+    };
+}
+
+// Keep this projection independent of the staff feed. The shared query orders
+// by the unique key for stable pagination, but never returns it here.
+export function readPortalLeadRows(db: SupabaseClient, profile: LeadScope, start: string, end: string) {
+    type Row = Pick<LeadRow, 'channel_bucket' | 'lead_type' | 'date_created' | 'answer_status' | 'is_qualified_call'>;
+    return readAll<Row>((from, to) => seoQuery(db, profile, start, end,
+        'channel_bucket,lead_type,date_created,answer_status,is_qualified_call').range(from, to));
 }
 
 // The Overview card needs neither prior-period rows nor any individual lead details.
