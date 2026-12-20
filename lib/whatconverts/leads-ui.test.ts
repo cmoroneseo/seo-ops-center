@@ -140,12 +140,12 @@ test('Leads tab shows AI Search KPIs, filter, chart series, landing-page column 
         ['Total SEO Leads', 'Organic SEO', 'GBP', 'AI Search', 'Call answer & qualified rate']);
     assert.match(container.textContent!, /All SEO/);
     assert.match(container.textContent!, /AI Search/);
-    assert.match(container.textContent!, /chatgpt.com/);
+    assert.ok(container.textContent!.includes('chatgpt.com'));
     assert.ok([...container.querySelectorAll('th')].some(th => th.textContent === 'AI'));
     assert.match(container.querySelector('details')?.textContent ?? '', /View daily leads/);
     assert.deepEqual([...container.querySelectorAll('details thead th')].map(el => el.textContent),
         ['Date (PT)', 'Organic SEO', 'GBP', 'AI Search']);
     await click('AI Search');
-    assert.match(container.textContent!, /chatgpt.com/);
+    assert.ok(container.textContent!.includes('chatgpt.com'));
     assert.doesNotMatch(container.textContent!, /Direct GBP call/);
 });
