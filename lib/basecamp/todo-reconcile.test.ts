@@ -9,7 +9,7 @@ const task = {
     id: 'task-a', organizationId: 'org-a', clientId: 'client-a', clientName: 'Client', title: 'Review',
     basecampTodoId: '77', basecampProjectId: '202', lastSyncedAt: null,
     parentTaskId: null, basecampParentTodoId: null, status: 'todo', statusHistory: [],
-    due_date: '2026-12-07T00:00:00.000Z', description: 'Review', custom_fields: null,
+    due_date: '2026-12-07T00:00:00.000Z', description: 'Review', custom_fields: null, assigneeIds: [],
 };
 const now = () => '2026-12-10T10:00:00.000Z';
 const scopedTask = { ...task, id: '00000000-0000-4000-8000-0000000000aa', clientName: 'Client A' };
@@ -157,6 +157,7 @@ test('scoped runs pace reads and stop on 429 before processing later requested t
 
 test('the scoped store sends one IDs-and-organization query without the daily filters or page cap', async () => {
     let requests = 0;
+    const assigneeIds = ['00000000-0000-4000-8000-0000000000cc'];
     const client = createClient('https://supabase.test', 'fixture', {
         auth: { autoRefreshToken: false, persistSession: false },
         global: { async fetch(input, init) {
@@ -171,11 +172,12 @@ test('the scoped store sends one IDs-and-organization query without the daily fi
             assert.equal(url.searchParams.get('clients.status'), null);
             assert.equal(url.searchParams.get('limit'), null);
             assert.match(url.searchParams.get('select') ?? '', /parent:parent_task_id\(/);
+            assert.match(url.searchParams.get('select') ?? '', /\bassignee_ids\b/);
             return Response.json([{
                 id: scopedTask.id, organization_id: task.organizationId, client_id: task.clientId,
                 title: task.title, basecamp_todo_id: 77, basecamp_project_id: 202, last_synced_at: null,
                 parent_task_id: otherId, status: task.status, status_history: [], description: task.description,
-                due_date: task.due_date, custom_fields: null, basecamp_sync_state: null,
+                due_date: task.due_date, custom_fields: null, basecamp_sync_state: null, assignee_ids: assigneeIds,
                 clients: { name: 'Client A', organization_id: task.organizationId, custom_fields: { basecamp_project_id: 202 } },
                 parent: { id: otherId, organization_id: task.organizationId, client_id: task.clientId, basecamp_todo_id: 100, basecamp_project_id: 202 },
             }]);
@@ -183,7 +185,7 @@ test('the scoped store sends one IDs-and-organization query without the daily fi
     });
     const rows = await createTodoSyncSource(client, true).listByIds(task.organizationId, [scopedTask.id]);
     assert.deepEqual(rows, [{
-        ...scopedTask, parentTaskId: otherId, basecampParentTodoId: '100', basecampSyncState: null,
+        ...scopedTask, parentTaskId: otherId, basecampParentTodoId: '100', basecampSyncState: null, assigneeIds,
     }]);
     assert.equal(requests, 1);
 });
@@ -305,6 +307,7 @@ test('cron guards disabled runs, then writes a guarded patch and activity for ac
                 parent_task_id: readingStep ? 'parent' : null,
                 status: readingStep ? 'done' : 'todo',
                 status_history: [],
+                assignee_ids: [],
                 description: task.description, due_date: task.due_date, custom_fields: { kept: true },
                 clients: { name: 'Client', organization_id: task.organizationId, custom_fields: { basecamp_project_id: 202 } },
             }]);

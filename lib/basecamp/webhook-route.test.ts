@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createClient } from '@supabase/supabase-js';
+import { mergeBasecampTodoSteps } from './todo-steps';
+import { createTodoSyncWriter } from './todo-sync-store';
 
 type RouteModule = typeof import('./webhook-route.ts');
 type WebhookDependencies = Parameters<RouteModule['createBasecampWebhookPost']>[0];
@@ -52,6 +55,7 @@ const task = {
     due_date: '2026-12-07T00:00:00.000Z',
     description: 'Old description',
     custom_fields: { kept: true },
+    assigneeIds: [] as string[],
 };
 
 function dependencies(overrides: Record<string, unknown> = {}) {
@@ -92,6 +96,7 @@ function dependencies(overrides: Record<string, unknown> = {}) {
             async insert() { assert.fail('to-do deliveries do not insert comments'); },
             async updateBody() { assert.fail('to-do deliveries do not update comments'); },
         },
+        async resolveAssignees(): Promise<Map<number, string>> { assert.fail('no assignees to resolve'); },
         async syncTodoFields(...args: Parameters<Parameters<RouteModule['createBasecampWebhookPost']>[0]['syncTodoFields']>) {
             if (args[2].length) calls.synced.push(args.slice(1, 5));
             if (args[5]) calls.updated.push(args[5].status);
@@ -531,6 +536,203 @@ const stepPayload = {
         parent: { id: 100, type: 'Todo' },
     },
 };
+
+const assignmentPayload = { ...completionPayload, kind: 'todo_assignment_changed' };
+const memberA = '00000000-0000-4000-8000-000000000001';
+const memberB = '00000000-0000-4000-8000-000000000002';
+
+function assignmentDependencies(assigneeIds: string[], assignees?: Array<{ id: number; name?: string }>) {
+    const { value, calls } = dependencies();
+    const resolved: Array<[string, number[]]> = [];
+    const linkedTask = { ...task, status: 'done', assigneeIds };
+    return { calls, resolved, value: {
+        ...value,
+        store: {
+            ...value.store,
+            async getTaskByTodoId() { return linkedTask; },
+            async markDeliveryProcessed(_eventId: string, result: string) { calls.processed.push(result); },
+        },
+        provider: {
+            ...value.provider,
+            async getTodo(projectId: string, todoId: string) {
+                calls.provider.push(`${projectId}:${todoId}`);
+                return { id: 77, completed: true, due_on: '2026-12-07', description: 'Old description', assignees };
+            },
+        },
+        async resolveAssignees(organizationId: string, personIds: number[]) {
+            resolved.push([organizationId, personIds]);
+            return new Map([[101, memberA], [102, memberB], [103, memberB]]);
+        },
+    } };
+}
+
+for (const { label, before, people, after } of [
+    { label: 'adds a new assignee', before: [], people: [101], after: [memberA] },
+    { label: 'removes an unassigned person', before: [memberA, memberB], people: [102], after: [memberB] },
+    { label: 'dedupes members in Basecamp order', before: [], people: [103, 101, 102, 101], after: [memberB, memberA] },
+    { label: 'unassigns everyone', before: [memberA], people: [], after: [] },
+]) {
+    test(`an assignment delivery ${label} using the authenticated to-do`, async () => {
+        const { createBasecampWebhookPost } = await loadRouteModule();
+        const { value, calls, resolved } = assignmentDependencies(before, people.map(id => ({ id })));
+        const response = await createBasecampWebhookPost(value)(request({
+            ...assignmentPayload,
+            recording: { ...assignmentPayload.recording, assignees: [{ id: 999 }] },
+        }));
+        assert.equal(response.status, 200);
+        assert.deepEqual(await responseBody(response), { ok: true, action: 'assignees-synced', taskId: task.id });
+        assert.deepEqual(calls.synced, [[{ assignee_ids: after }, ['assignee_ids'], value.now(), completionPayload.creator.name]]);
+        assert.deepEqual(calls.updated, []);
+        assert.deepEqual(calls.processed, ['assignees-synced']);
+        assert.deepEqual(calls.provider, ['202:77']);
+        assert.deepEqual(resolved, people.length ? [[task.organizationId, [...new Set(people)]]] : []);
+    });
+}
+
+test('unknown Basecamp people are omitted and only their person ids are logged once', async t => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const warn = t.mock.method(console, 'warn', () => {});
+    const { value, calls } = assignmentDependencies([], [{ id: 999, name: 'Unknown person' }, { id: 101 }, { id: 999 }]);
+    const response = await createBasecampWebhookPost(value)(request(assignmentPayload));
+    assert.equal((await responseBody(response)).action, 'assignees-synced');
+    assert.deepEqual(calls.synced, [[{ assignee_ids: [memberA] }, ['assignee_ids'], value.now(), completionPayload.creator.name]]);
+    assert.deepEqual(warn.mock.calls.map(call => call.arguments), [
+        ['[Basecamp webhook] skipped assignee', 'unknown-basecamp-person', 999],
+    ]);
+});
+
+test('an assignment delivery clears app assignees when all Basecamp people are unknown', async t => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const warn = t.mock.method(console, 'warn', () => {});
+    const { value, calls } = assignmentDependencies([memberA], [{ id: 999 }]);
+
+    const response = await createBasecampWebhookPost(value)(request(assignmentPayload));
+
+    assert.deepEqual(await responseBody(response), { ok: true, action: 'assignees-synced', taskId: task.id });
+    assert.deepEqual(warn.mock.calls.map(call => call.arguments), [
+        ['[Basecamp webhook] skipped assignee', 'unknown-basecamp-person', 999],
+    ]);
+    assert.deepEqual(calls.synced, [[{ assignee_ids: [] }, ['assignee_ids'], value.now(), completionPayload.creator.name]]);
+});
+
+test('todo_changed preserves app assignees when all Basecamp people are unknown', async t => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const warn = t.mock.method(console, 'warn', () => {});
+    const { value } = assignmentDependencies([memberA], [{ id: 999 }]);
+    const writer = t.mock.method(value, 'syncTodoFields');
+
+    const response = await createBasecampWebhookPost(value)(request({ ...assignmentPayload, kind: 'todo_changed' }));
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(warn.mock.calls.map(call => call.arguments), [
+        ['[Basecamp webhook] skipped assignee', 'unknown-basecamp-person', 999],
+    ]);
+    assert.equal(writer.mock.callCount(), 0);
+    assert.deepEqual((await value.store.getTaskByTodoId()).assigneeIds, [memberA]);
+    assert.deepEqual(await responseBody(response), { ok: true, skipped: 'no status change needed' });
+});
+
+test('other to-do events mirror nonempty assignees and retain the action for other field changes', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value, calls } = assignmentDependencies([memberA], [{ id: 102 }]);
+    const { getTodo } = value.provider;
+    value.provider.getTodo = async (...args) => ({ ...await getTodo(...args), description: 'Updated' });
+    const response = await createBasecampWebhookPost(value)(request({ ...assignmentPayload, kind: 'todo_changed' }));
+    assert.deepEqual(await responseBody(response), { ok: true, action: 'synced', taskId: task.id });
+    assert.deepEqual(calls.synced, [[{
+        description: 'Updated', custom_fields: { kept: true, basecamp_description_html: 'Updated' }, assignee_ids: [memberB],
+    }, ['description', 'assignee_ids'], value.now(), completionPayload.creator.name]]);
+    assert.deepEqual(calls.processed, ['synced']);
+});
+
+for (const { label, kind, assignees, result } of [
+    { label: 'an omitted list', kind: assignmentPayload.kind, assignees: undefined, result: 'no-field-change' },
+    { label: 'equal sets in a different order', kind: assignmentPayload.kind, assignees: [{ id: 102 }, { id: 101 }], result: 'no-field-change' },
+    { label: 'an empty list on todo_changed', kind: 'todo_changed', assignees: [], result: 'no-status-change' },
+]) {
+    test(`${label} produces no task write`, async t => {
+        const { createBasecampWebhookPost } = await loadRouteModule();
+        const { value, calls } = assignmentDependencies([memberA, memberB], assignees);
+        const writer = t.mock.method(value, 'syncTodoFields');
+        const response = await createBasecampWebhookPost(value)(request({ ...assignmentPayload, kind }));
+        assert.equal(response.status, 200);
+        assert.equal(writer.mock.callCount(), 0);
+        assert.deepEqual(calls.processed, [result]);
+    });
+}
+
+test('unlinked and provenance-mismatched assignment deliveries never read or resolve assignees or write tasks', async t => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value, calls, resolved } = assignmentDependencies([], [{ id: 101 }]);
+    const writer = t.mock.method(value, 'syncTodoFields');
+    const warn = t.mock.method(console, 'warn', () => {});
+    const unlinked = createBasecampWebhookPost({ ...value, store: { ...value.store, async getTaskByTodoId() { return null; } } });
+    const skipped = await unlinked(request(assignmentPayload));
+    assert.equal(skipped.status, 200);
+    assert.deepEqual(await responseBody(skipped), { ok: true, skipped: 'no linked task' });
+    const mismatch = await createBasecampWebhookPost(value)(request({
+        ...assignmentPayload,
+        recording: { ...assignmentPayload.recording, url: assignmentPayload.recording.url.replace('/202/', '/203/') },
+    }));
+    assert.equal(mismatch.status, 403);
+    assert.deepEqual(warn.mock.calls.map(call => call.arguments), [['[Basecamp webhook] rejected delivery', 'url-or-link-mismatch']]);
+    assert.deepEqual(calls.processed, ['skipped:no-linked-task']);
+    assert.deepEqual(calls.provider, []);
+    assert.deepEqual(resolved, []);
+    assert.equal(writer.mock.callCount(), 0);
+});
+
+test('an assignment write guards the linked task snapshot and leaves conflicts retryable', async t => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    const { value, calls } = assignmentDependencies([memberA], [{ id: 102 }]);
+    const warn = t.mock.method(console, 'warn', () => {});
+    const writes: Array<{ query: URLSearchParams; method?: string; body: unknown }> = [];
+    const admin = createClient('https://basecamp-webhook.supabase.test', 'fixture-key', { global: { fetch: async (input, init) => {
+        const url = new URL(String(input));
+        assert.equal(url.pathname, '/rest/v1/tasks');
+        writes.push({ query: url.searchParams, method: init?.method, body: JSON.parse(String(init?.body)) });
+        return Response.json({ code: 'PGRST116', details: 'The result contains 0 rows' }, { status: 406 });
+    } } });
+    const post = createBasecampWebhookPost({ ...value, syncTodoFields: createTodoSyncWriter(admin) });
+    const response = await post(request(assignmentPayload));
+    assert.equal(response.status, 503);
+    assert.deepEqual(warn.mock.calls.map(call => call.arguments), [['[Basecamp webhook] rejected delivery', 'task-write-conflict']]);
+    assert.deepEqual(calls.processed, []);
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].body, { assignee_ids: [memberB], last_synced_at: value.now() });
+    assert.equal(writes[0].method, 'PATCH');
+    assert.deepEqual(Object.fromEntries(writes[0].query), {
+        id: 'eq.task-a', organization_id: 'eq.org-a', client_id: 'eq.client-a',
+        basecamp_todo_id: 'eq.77', basecamp_project_id: 'eq.202', parent_task_id: 'is.null',
+        last_synced_at: 'is.null', assignee_ids: `eq.{${memberA}}`, select: 'id',
+    });
+});
+
+test('step assignment events distinguish explicit assignees from an omitted authenticated checklist field', async () => {
+    const { createBasecampWebhookPost } = await loadRouteModule();
+    for (const assignees of [[{ id: 102 }], [], undefined]) {
+        const { value, calls } = assignmentDependencies([memberA]);
+        const post = createBasecampWebhookPost({
+            ...value,
+            store: { ...value.store, async getTaskByTodoId() {
+                return { ...await value.store.getTaskByTodoId(), parentTaskId: 'parent', basecampParentTodoId: '100' };
+            } },
+            provider: { ...value.provider, async readSteps(projectId, parentId) {
+                assert.deepEqual([projectId, parentId], ['202', '100']);
+                return { ok: true, steps: mergeBasecampTodoSteps([[
+                    { id: 77, title: task.title, completed: true, due_on: '2026-12-07', parent: { id: 100 }, assignees },
+                ]]) };
+            } },
+        });
+        const response = await post(request({ ...stepPayload, kind: 'kanban_step_assignees_changed' }));
+        assert.equal(response.status, 200);
+        assert.deepEqual(calls.provider, []);
+        assert.deepEqual(calls.processed, [assignees ? 'assignees-synced' : 'no-field-change']);
+        assert.deepEqual(calls.synced, assignees ? [[
+            { assignee_ids: assignees.length ? [memberB] : [] }, ['assignee_ids'], value.now(), completionPayload.creator.name,
+        ]] : []);
+    }
+});
 
 function stepDependencies({ title = task.title, completed = true } = {}) {
     const { value, calls } = dependencies({

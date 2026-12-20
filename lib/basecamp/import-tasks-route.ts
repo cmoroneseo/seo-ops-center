@@ -1,4 +1,5 @@
 import { applyBasecampTodoToTask } from './todo-sync';
+import { mappedAssigneeIds, personIdsOf } from './assignees';
 import { isBasecampRecordingConflict } from './task-recording-conflict.ts';
 import {
     authorizeBasecampProject,
@@ -198,26 +199,6 @@ function taskPriority(value: unknown): 'low' | 'medium' | 'high' | 'urgent' {
         : 'medium';
 }
 
-function personIdsOf(assignees: Array<{ id: number | string }> | null | undefined): number[] {
-    const ids: number[] = [];
-    for (const assignee of assignees ?? []) {
-        const id = Number(assignee?.id);
-        if (Number.isSafeInteger(id) && id > 0) ids.push(id);
-    }
-    return ids;
-}
-
-function mappedAssigneeIds(
-    assignees: Array<{ id: number | string }> | null | undefined,
-    assigneesByPerson: Map<number, string>,
-): string[] {
-    return Array.from(new Set(
-        (assignees ?? [])
-            .map(assignee => assigneesByPerson.get(Number(assignee?.id)))
-            .filter((id): id is string => typeof id === 'string' && id.length > 0),
-    ));
-}
-
 function mirroredCompletion(input: {
     mirror: boolean;
     completed?: boolean;
@@ -337,7 +318,7 @@ export async function draftsForSteps(input: {
     mirrorCompletion: boolean;
     resolveAssignees?: (personIds: number[]) => Promise<Map<number, string>>;
 }): Promise<ImportedStepDraft[]> {
-    const personIds = Array.from(new Set(input.steps.flatMap(step => step.assignees.map(assignee => assignee.id))));
+    const personIds = Array.from(new Set(input.steps.flatMap(step => personIdsOf(step.assignees))));
     let assigneesByPerson: Map<number, string> | null = null;
     if (input.resolveAssignees && personIds.length > 0) {
         assigneesByPerson = await input.resolveAssignees(personIds);
@@ -449,7 +430,7 @@ export async function buildBasecampTaskRows(input: {
     if (resolveAssignees) {
         const personIds = Array.from(new Set([
             ...Array.from(providerTodos.values()).flatMap(todo => personIdsOf(todo.assignees)),
-            ...Array.from(stepsByKey.values()).flat().flatMap(step => step.assignees.map(assignee => assignee.id)),
+            ...Array.from(stepsByKey.values()).flat().flatMap(step => personIdsOf(step.assignees)),
         ]));
         if (personIds.length > 0) {
             assigneesByPerson = await resolveAssignees(personIds);
