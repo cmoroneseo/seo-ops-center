@@ -217,7 +217,7 @@ export default function ClientDetailPage() {
             setActiveTabState(opportunity.tab);
             setOpportunityView(opportunity.view);
             setOpportunityRange(parseOpportunityRange(query.get('range')));
-        } else if (tab === 'leads' || (!tab && query.get('source') === 'leads')) {
+        } else if (tab === 'leads' || tab === 'seo-revenue' || (!tab && ['leads', 'seo-revenue'].includes(query.get('source') ?? ''))) {
             setManageClient(false);
             setActiveTabState('overview');
         } else if (tab && knownTabs.includes(tab)) setActiveTabState(tab as Tab);

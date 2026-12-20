@@ -3,6 +3,7 @@ import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { chunkList } from '@/lib/search-reporting/fact-read';
 import { getGoogleAccessToken, GoogleAuthError } from '@/lib/sync/token';
+import { syncEcommerce } from './ecommerce-sync';
 import { Ga4KeyEventsError, readGa4KeyEvents } from './key-events';
 import { enqueueGa4Continuation } from './queue';
 import { Ga4AuthError, runGa4Cron, runGa4QueueMessage, syncGa4Days, type Ga4Property, type Ga4ReadResult, type Ga4RunDeps } from './run';
@@ -75,6 +76,8 @@ function liveDeps(): Ga4RunDeps {
                 throw error;
             }
         },
+        syncEcommerce: (job, dates, fetchedAt, token) =>
+            syncEcommerce(admin, job, dates, fetchedAt, body => postReport(token, job.property, body)),
         async readRange({ token, propertyId, start, end, keyEvents }): Promise<Ga4ReadResult> {
             const requests: Array<{ key: 'totals' | 'organic' | 'events' | 'landing'; body: unknown }> = [
                 {

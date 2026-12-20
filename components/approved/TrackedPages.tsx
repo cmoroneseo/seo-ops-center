@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { completeCalendarLeadDates, whatConvertsWindowTotal, type TrackedWhatConverts } from '@/lib/search-reporting/tracked-pages-whatconverts';
 import { ptToday } from '@/lib/sync/months';
+import type { TrackedSales } from '@/lib/search-reporting/tracked-pages-load';
 import { ga4WindowTotal, type Ga4DailyRow } from '@/lib/search-reporting/tracked-pages-ga4';
 import type { TrackedQueriesPayload } from '@/lib/search-reporting/tracked-pages-queries';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -34,12 +35,12 @@ type Inventory = {
     views:{name:string;page_keys:string[];page_type:string|null}[];
     tracked:Page[];
     published:Deliverable[];
-    results:{connected:boolean; byId:Record<string, unknown>; daily?:Record<string, TrackedDailyRow[]>; ga4Daily?:Record<string, Ga4DailyRow[]>; whatConverts?:TrackedWhatConverts; verdicts?:Record<string, TrackedPageVerdict>};
+    results:{connected:boolean; byId:Record<string, unknown>; daily?:Record<string, TrackedDailyRow[]>; sales?:TrackedSales; ga4Daily?:Record<string, Ga4DailyRow[]>; whatConverts?:TrackedWhatConverts; verdicts?:Record<string, TrackedPageVerdict>};
     canEdit:boolean;
 };
-const columns = ['Select','Page','Type','Mode','Date','Verdict','Clicks','Key events','Calls','Forms','Impressions','Trend',''];
 const leadTitle = 'WhatConverts calls and forms from organic search landing on this page (GBP excluded). A dash means the full period is unavailable.';
 function metricTitle(label: string) {
+    if (label === 'Purchases' || label === 'Revenue ($)') return 'GA4 earned SEO purchases and revenue on complete Pacific days in this window';
     if (label === 'Key events') return 'GA4 key events from organic search landing sessions';
     if (label === 'Calls' || label === 'Forms') return leadTitle;
 }
@@ -255,6 +256,9 @@ export function TrackedPages({clientId}:{clientId:string}) {
             ?? record?.delivered_on?.slice(0,10) ?? null;
         const daily = dailyMap(data.results.daily?.[page.page_key], mode, eventDate);
         const ga4 = dailyMap(data.results.ga4Daily?.[page.page_key], mode, eventDate);
+        const sales = dailyMap(data.results.sales?.[page.page_key], mode, eventDate);
+        const purchases = period.reduce((sum, date) => sum + (sales.get(date)?.purchases ?? 0), 0);
+        const revenue = period.reduce((sum, date) => sum + (sales.get(date)?.revenue ?? 0), 0);
         const leadRows = wc?.daily[page.page_key];
         const leads = leadRows && dailyMap(leadRows, mode, eventDate);
         const totals = (dates: string[]) => {
@@ -268,7 +272,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
             };
         };
         const calendarLeads = whatConvertsWindowTotal(leads, covered, leadPeriod);
-        return {...page, mode, eventDate, customDate:page.launch_date?.slice(0,10) ?? page.event_date?.slice(0,10) ?? null, daily, totals, ...totals(period),
+        return {...page, mode, eventDate, purchases, revenue, customDate:page.launch_date?.slice(0,10) ?? page.event_date?.slice(0,10) ?? null, daily, totals, ...totals(period),
             calls: calendarLeads?.calls ?? null, qualifiedCalls: calendarLeads?.qualifiedCalls ?? null, forms: calendarLeads?.forms ?? null};
     });
     const saved = data.views.find(v=>v.name===view);
@@ -278,6 +282,10 @@ export function TrackedPages({clientId}:{clientId:string}) {
         (r.title+' '+r.page_key).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='Page' ? a.title.localeCompare(b.title) :
             sort==='Published' ? (b.eventDate??'').localeCompare(a.eventDate??'') :
             (b[sort==='Clicks'?'clicks':'impressions']??-1)-(a[sort==='Clicks'?'clicks':'impressions']??-1));
+    const showPurchases = filtered.some(row => row.purchases > 0);
+    const showRevenue = filtered.some(row => row.revenue > 0);
+    const columns = ['Select','Page','Type','Mode','Date','Verdict','Clicks','Key events','Calls','Forms',
+        ...(showPurchases ? ['Purchases'] : []), ...(showRevenue ? ['Revenue ($)'] : []), 'Impressions','Trend',''];
     const chosen = rows.filter(r=>selected.includes(r.page_key));
     const candidates = data.published.filter(p=>{
         const key = normalizeResultUrl(p.published_url);
@@ -424,6 +432,8 @@ export function TrackedPages({clientId}:{clientId:string}) {
                 <td>{number(r.clicks)}</td><td>{number(r.keyEvents)}</td>
                 <td title={calendarLeadTitle(leadPeriod, r.qualifiedCalls, omittedIncompleteDay)}>{number(r.calls)}</td>
                 <td title={calendarLeadTitle(leadPeriod, r.qualifiedCalls, omittedIncompleteDay)}>{number(r.forms)}</td>
+                {showPurchases && <td>{r.purchases > 0 ? number(r.purchases) : '—'}</td>}
+                {showRevenue && <td>{r.revenue > 0 ? r.revenue.toLocaleString('en-US', {style:'currency', currency:'USD'}) : '—'}</td>}
                 <td>{number(r.impressions)}</td><td>{(() => {
                     if (r.clicks == null) return '—';
                     const priorStart = new Date(Date.parse(today+'T12:00:00Z') - (2*windowDays-1)*86400000).toISOString().slice(0,10);

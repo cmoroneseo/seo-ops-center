@@ -247,3 +247,55 @@ test('members can read their org GA4 rows and cannot write them', async () => {
         await db.close();
     }
 });
+
+test('191 is additive, repeatable and mirrors GA4 member reads and service-only writes', async () => {
+    const sql = readFileSync(new URL('../../migrations/191_ga4_ecommerce_revenue.sql', import.meta.url), 'utf8');
+    assert.ok(schema.includes(sql.trim()));
+    assert.doesNotMatch(sql, /\b(drop|truncate|update)\b|delete\s+from|alter\s+column|create\s+(or\s+replace\s+)?function/i);
+    const db = await database();
+    try {
+        await db.exec(`insert into public.client_integrations(organization_id, client_id, service, credentials)
+            values ('${org}', '${client}', 'ga4', '{"property_id":"properties/1"}')`);
+        const pages = [{ landing_page_raw: '/a', landing_page_norm: '/a', organic_sessions: 6, engaged_sessions: 3, key_events: 2 }];
+        await replace(db, { pages });
+        await db.exec(sql);
+        await db.exec(sql);
+        const facts = ['ga4_ecommerce_daily', 'ga4_ecommerce_items_daily', 'ga4_ecommerce_landing_daily'];
+        const base = `'${org}', '${client}', '${property}', '2026-10-12'`;
+        await db.exec('set role service_role');
+        await db.exec(`insert into public.ga4_ecommerce_daily (organization_id,client_id,property,day,channel_group,purchases,purchase_revenue)
+            values (${base}, 'organic_search', 2, 9.75);
+            insert into public.ga4_ecommerce_items_daily (organization_id,client_id,property,day,channel_group,item_name)
+            values (${base}, 'ai_assistant', 'Boots');
+            insert into public.ga4_ecommerce_landing_daily (organization_id,client_id,property,day,landing_page_norm,ecommerce_purchases,purchase_revenue)
+            values (${base}, '/a', 2, 9.75)`);
+        await assert.rejects(db.exec(`update public.ga4_ecommerce_daily set organization_id='${otherOrg}'`), /foreign key/);
+        await assert.rejects(db.exec("update public.ga4_ecommerce_daily set channel_group='paid_search'"), /check constraint/);
+        await assert.rejects(db.exec("update public.ga4_ecommerce_items_daily set item_name='   '"), /check constraint/);
+        for (const v of ['-1', 'NaN', 'Infinity', '-Infinity']) {
+            for (const table of [...facts, 'ga4_landing_page_days']) {
+                const column = table === facts[1] ? 'item_revenue' : 'purchase_revenue';
+                await assert.rejects(db.exec(`update public.${table} set ${column}='${v}'`), /check constraint/);
+            }
+        }
+        assert.equal(await replace(db, { pages }), true);
+        assert.deepEqual((await db.query(`select organic_sessions, engaged_sessions, key_events, ecommerce_purchases,
+            purchase_revenue::float8 from public.ga4_landing_page_days`)).rows,
+        [{ organic_sessions: 6, engaged_sessions: 3, key_events: 2, ecommerce_purchases: 0, purchase_revenue: 0 }]);
+        assert.deepEqual((await db.query('select ecommerce_purchases, purchase_revenue::float8 from public.ga4_ecommerce_landing_daily')).rows,
+            [{ ecommerce_purchases: 2, purchase_revenue: 9.75 }]);
+        for (const table of facts) {
+            await db.exec(`reset role; select set_config('test.org','${org}',false); set role authenticated`);
+            assert.equal((await db.query(`select * from public.${table}`)).rows.length, 1);
+            await assert.rejects(db.exec(`delete from public.${table}`), /permission denied/);
+            await assert.rejects(db.exec(`update public.${table} set day=current_date`), /permission denied/);
+            await assert.rejects(db.exec(`insert into public.${table} default values`), /permission denied/);
+            await db.exec(`reset role; select set_config('test.org','${otherOrg}',false); set role authenticated`);
+            assert.equal((await db.query(`select * from public.${table}`)).rows.length, 0);
+            await db.exec('reset role; set role anon');
+            await assert.rejects(db.query(`select * from public.${table}`), /permission denied/);
+        }
+    } finally {
+        await db.close();
+    }
+});

@@ -36,7 +36,7 @@ export function Progress({ value }) {
         </span>
     );
 }
-export function ClientNav({ view, change, open }) {
+export function ClientNav({ view, change, open, showRevenue = false }) {
     const [delivery, D] = useState(false),
         ref = useRef();
     useEffect(() => {
@@ -56,9 +56,11 @@ export function ClientNav({ view, change, open }) {
             document.removeEventListener('focusin', close);
         };
     }, [delivery]);
-    const items = ['Overview', 'Strategy', 'SEO intelligence', 'SEO Tests', 'Leads', 'Content', 'Delivery'];
+    const items = ['Overview', 'Strategy', 'SEO intelligence', 'SEO Tests', 'Leads', ...(showRevenue ? ['SEO Revenue'] : []), 'Content', 'Delivery'];
+    const targets = [0, 1, 2, 14, 15, ...(showRevenue ? [16] : []), 6, 10];
+    const deliveryIndex = items.length - 1;
     const sub = ['Technical audit', 'Competitors', 'AI visibility', 'Recommendations'];
-    const group = view < 2 ? view : view < 6 ? 2 : view < 10 ? 5 : view === 15 ? 4 : 6;
+    const group = targets.indexOf(view < 2 || view >= 14 ? view : view < 6 ? 2 : view < 10 ? 6 : 10);
     const routes = [
         'Overview',
         'Strategy',
@@ -73,6 +75,7 @@ export function ClientNav({ view, change, open }) {
         'Approvals',
         'SEO Tests',
         'Leads',
+        ...(showRevenue ? ['SEO Revenue'] : []),
     ];
     return (
         <div className="uiWorkspace">
@@ -93,7 +96,7 @@ export function ClientNav({ view, change, open }) {
                     label="Client sections"
                     expanded={delivery}
                     items={items.map((n, i) =>
-                        i === 6 ? (
+                        i === deliveryIndex ? (
                             <>
                                 {n}
                                 <ChevronDown />
@@ -104,10 +107,10 @@ export function ClientNav({ view, change, open }) {
                     )}
                     active={group}
                     onChange={(i) => {
-                        if (i === 6) D(!delivery);
+                        if (i === deliveryIndex) D(!delivery);
                         else {
                             D(false);
-                            change([0, 1, 2, 14, 15, 6][i]);
+                            change(targets[i]);
                         }
                     }}
                 />

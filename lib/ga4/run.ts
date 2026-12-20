@@ -5,6 +5,7 @@ import {
 
 export type { Ga4QueueKind };
 import { ga4BackfillEnabled, ga4HistoryEnabled, ga4OrgAllowlist } from './flags';
+import { missingEcommerceSchema } from './ecommerce';
 import { resolveGa4KeyEvents } from './key-events';
 import {
     GA4_AUTH_DELAY_SECONDS, GA4_BACKOFF_BASE_SECONDS, GA4_DAILY_COOLDOWN_SECONDS, GA4_DAILY_REPAIR_DAYS, GA4_EMPTY_DAY_LOOKBACK,
@@ -105,6 +106,7 @@ export interface Ga4RunDeps {
     publish: (message: Ga4QueueSend) => Promise<void>;
     getToken: (clientId: string, property: string) => Promise<{ token: string } | null>;
     listKeyEvents: (token: string, propertyId: string) => Promise<string[]>;
+    syncEcommerce?: (job: Ga4Property, dates: string[], fetchedAt: string, token: string) => Promise<ReturnType<typeof quotaPauseScope> | 'retry'>;
     readRange: (input: {
         token: string;
         propertyId: string;
@@ -160,11 +162,11 @@ export async function runGa4Cron(deps: Ga4RunDeps): Promise<Ga4CronResult> {
 }
 
 export async function syncGa4Days(
-    deps: Pick<Ga4RunDeps, 'now' | 'store' | 'getToken' | 'listKeyEvents' | 'readRange'>,
+    deps: Pick<Ga4RunDeps, 'now' | 'store' | 'getToken' | 'listKeyEvents' | 'readRange' | 'syncEcommerce'>,
     job: Ga4Property,
     dates: string[],
 ): Promise<
-    | { days: Ga4DayWrite[]; pause: ReturnType<typeof quotaPauseScope> }
+    | { days: Ga4DayWrite[]; pause: ReturnType<typeof quotaPauseScope>; retryEcommerce?: true }
     | { paused: true }
     | { auth: Ga4AuthError }
     | { failed: true }
@@ -211,10 +213,23 @@ export async function syncGa4Days(
         events: read.reports.events,
         landing: read.reports.landing,
     });
+    const saved: string[] = [];
     for (const day of days) {
-        await deps.store.replaceDay(job, fetchedAt.toISOString(), day);
+        if (await deps.store.replaceDay(job, fetchedAt.toISOString(), day)) saved.push(day.day);
     }
-    return { days, pause: quotaPauseScope(read.quota) };
+    let pause = quotaPauseScope(read.quota);
+    if (!pause && saved.length && deps.syncEcommerce) {
+        try {
+            const result = await deps.syncEcommerce(job, saved, fetchedAt.toISOString(), token.token);
+            // An interrupted paginated report needs the same range after backoff.
+            // A completed report with low remaining tokens can advance normally.
+            if (result === 'retry') return { days, pause: 'project', retryEcommerce: true };
+            pause = result;
+        } catch (error) {
+            if (!missingEcommerceSchema(error)) console.warn('GA4 ecommerce sync unavailable');
+        }
+    }
+    return { days, pause };
 }
 
 async function syncGa4Daily(deps: Ga4RunDeps, job: Ga4Job, now: Date): ReturnType<typeof syncGa4Days> {
@@ -312,7 +327,7 @@ export async function runGa4QueueMessage(message: unknown, deps: Ga4RunDeps): Pr
             await continueChain(deps, parsed, GA4_LINK_DELAY_SECONDS);
             return;
         }
-        if ('paused' in outcome) {
+        if ('paused' in outcome || outcome.retryEcommerce) {
             await deps.store.release({
                 id: job.id, leaseToken: job.leaseToken, status: 'pending',
                 availableAt: plus(now, ga4QuotaDelaySeconds(job.attempts)), lastError: 'quota',
@@ -355,7 +370,7 @@ export async function runGa4QueueMessage(message: unknown, deps: Ga4RunDeps): Pr
         await continueChain(deps, parsed, GA4_LINK_DELAY_SECONDS);
         return;
     }
-    if ('paused' in outcome) {
+    if ('paused' in outcome || outcome.retryEcommerce) {
         await deps.store.release({
             id: job.id, leaseToken: job.leaseToken, status: 'pending',
             availableAt: plus(now, ga4QuotaDelaySeconds(job.attempts)), lastError: 'quota',

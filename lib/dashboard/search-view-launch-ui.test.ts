@@ -221,3 +221,71 @@ test('both Leads URLs open the same workspace view with an independent calendar 
     assert.equal(Date.parse(first.get('end')!) - Date.parse(first.get('start')!), 89 * 86400000);
     assert.match(calls[1], /start=2026-03-01&end=2026-03-07/);
 });
+
+test('unavailable revenue falls back to Overview, with no card or desktop/mobile nav entry', async t => {
+    const { container, root } = mount(t);
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ available: false, enabled: false, items: [] }));
+    await act(async () => root.render(tree(client(), 'source=seo-revenue')));
+    assert.equal(container.querySelector('.deskNav [aria-current]')?.textContent, 'Overview');
+    assert.equal(panelCount(container), 1);
+    assert.doesNotMatch(container.textContent!, /SEO Revenue/);
+    assert.ok(container.textContent?.includes('SEO Leads'));
+});
+
+test('SEO Revenue card and nav open the staff view with earned trend, products and tracking', async t => {
+    const { container, root } = mount(t);
+    const previous = Object.getOwnPropertyDescriptors(globalThis);
+    const globals = {
+        requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(cb, 0), cancelAnimationFrame: clearTimeout,
+        ResizeObserver: class { observe() {} disconnect() {} unobserve() {} },
+    };
+    Object.assign(globalThis, globals);
+    t.after(() => {
+        for (const key of Object.keys(globals)) {
+            if (previous[key]) Object.defineProperty(globalThis, key, previous[key]);
+            else Reflect.deleteProperty(globalThis, key);
+        }
+    });
+    window.HTMLElement.prototype.getBoundingClientRect = () => new window.DOMRect(0, 0, 840, 245);
+    const calls: string[] = [];
+    const posts: Record<string, string>[] = [];
+    const { revenueSummary, revenueWindow } = await import('../ga4/ecommerce-report');
+    const summary = revenueSummary([{ day: '2026-10-12', purchases: 2, purchase_revenue: 123.5, channel_group: 'organic_shopping' }],
+        revenueWindow(new Date('2026-10-13T14:00:00Z')));
+    t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/ga4/ecommerce-revenue')) {
+            calls.push(url);
+            return Response.json({
+                ...summary, available: true, canTrackPages: true,
+                products: [{ name: 'Boots', units: 3, revenue: 123.50 }],
+                pages: [{ pageKey: 'shop.test/boots', url: 'https://shop.test/boots', purchases: 2, revenue: 123.50 }],
+            });
+        }
+        if (init?.method === 'POST') posts.push({ url, body: JSON.parse(String(init.body)) });
+        return Response.json({ enabled: false, items: [] });
+    });
+    await act(async () => root.render(tree(client())));
+    const card = container.querySelector('.revenueSummary');
+    assert.equal(card?.getAttribute('href'), '/workspace/client-1?source=seo-revenue');
+    assert.ok(card?.textContent?.includes('$123.50'));
+    assert.equal(container.querySelector('option[value="16"]')?.textContent, 'SEO Revenue');
+    await act(async () => root.render(tree(client(), 'source=seo-revenue')));
+    assert.deepEqual(calls, ['/api/clients/client-1/ga4/ecommerce-revenue?summary=1', '/api/clients/client-1/ga4/ecommerce-revenue']);
+    assert.equal(container.querySelector('.deskNav [aria-current]')?.textContent, 'SEO Revenue');
+    assert.equal(container.querySelector('.sectionSelect select')?.getAttribute('aria-label'), 'Workspace section');
+    assert.equal(container.querySelector('.sectionSelect option[value="15"]')?.textContent, 'Leads');
+    const report = container.querySelector('.seoRevenue')!;
+    for (const text of ['Total SEO Revenue', '$61.75', 'Organic Search', 'Organic Shopping', 'AI Assistant',
+        'Top Products Sold', 'Boots', 'Top Revenue-Driving Pages', 'https://shop.test/boots']) {
+        assert.ok(report.textContent?.includes(text), text);
+    }
+    assert.doesNotMatch(report.textContent!, /Paid|Cross-network|Direct|Referral|Email|NaN|Infinity/);
+    assert.equal(report.querySelectorAll('details table tbody tr').length, 28);
+    assert.ok(report.querySelector('.recharts-bar-rectangle path'));
+    await act(async () => Array.from(report.querySelectorAll('button')).find(b => b.textContent === '+ Track page')!.click());
+    assert.equal(posts[0].url, '/api/search-reporting/tracked-pages?clientId=client-1');
+    assert.equal(posts[0].body.action, 'add-url');
+    assert.equal(posts[0].body.url, 'https://shop.test/boots');
+    assert.ok(report.textContent?.includes('Tracked'));
+});

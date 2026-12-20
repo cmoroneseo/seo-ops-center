@@ -222,7 +222,7 @@ function metricNumber(raw: unknown): number | null {
     return Number.isFinite(value) ? value : null;
 }
 
-function ga4Date(raw: string | undefined): string | null {
+export function ga4Date(raw: string | undefined): string | null {
     if (!raw || !/^\d{8}$/.test(raw)) return null;
     const iso = `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
     return ISO_DAY.test(iso) ? iso : null;
