@@ -157,3 +157,31 @@ export async function readSeoSummary(db: SupabaseClient, profile: Profile, start
     const gbp = rows.filter(row => row.channel_bucket === 'gbp').length;
     return { organic, gbp, total: organic + gbp };
 }
+
+export async function readAgencyProfiles(db: SupabaseClient, organizationId: string) {
+    const rows = await readAll<Pick<ProfileRow, 'client_id' | 'profile_id' | 'sync_status' | 'last_synced_at' | 'synced_ranges'>>(
+        (from, to) => db.from(PROFILES).select('client_id,profile_id,sync_status,last_synced_at,synced_ranges')
+            .eq('organization_id', organizationId).order('client_id').range(from, to));
+    return rows.map(row => ({
+        organizationId, clientId: row.client_id, profileId: row.profile_id,
+        syncStatus: row.sync_status, lastSyncedAt: row.last_synced_at, syncedRanges: row.synced_ranges,
+    }));
+}
+
+type AgencyLead = Pick<LeadRow, 'client_id' | 'profile_id' | 'channel_bucket' | 'lead_type' | 'is_qualified_call'>;
+
+export async function readAgencyLeads(db: SupabaseClient, organizationId: string, start: string, clientsByEnd: Map<string, string[]>) {
+    const ends = [...clientsByEnd.keys()].sort();
+    if (!ends.length) return [];
+    // Usually all covered profiles share one end. If Pacific today is complete for
+    // only some, restrict the extra dates to those clients without selecting dates.
+    const later = ends.slice(1).map(end =>
+        'and(client_id.in.(' + clientsByEnd.get(end)!.join(',') + '),lead_date_pt.lte.' + end + ')');
+    return readAll<AgencyLead>((from, to) => {
+        const query = db.from(LEADS).select('client_id,profile_id,channel_bucket,lead_type,is_qualified_call')
+            .eq('organization_id', organizationId).gte('lead_date_pt', start).lte('lead_date_pt', ends.at(-1)!)
+            .in('channel_bucket', ['organic', 'gbp']).eq('spam', false).eq('duplicate', false);
+        if (later.length) query.or(['lead_date_pt.lte.' + ends[0], ...later].join(','));
+        return query.order('lead_id').range(from, to);
+    });
+}
