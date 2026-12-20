@@ -8,7 +8,9 @@ export type SeoLeadRow = Pick<LeadRow, 'lead_id' | 'date_created' | 'lead_date_p
     'landing_host' | 'landing_path' | 'page_key' | 'channel_bucket' | 'answer_status' | 'call_duration_seconds' |
     'is_qualified_call' | 'phone_name' | 'spam' | 'duplicate'>;
 
-export function leadWindows(span: DateSpan, profile: Profile | null, pacificToday: string) {
+type CoverageProfile = Pick<Profile, 'organizationId' | 'clientId' | 'profileId' | 'syncStatus' | 'syncedRanges'>;
+
+export function leadWindows(span: DateSpan, profile: CoverageProfile | null, pacificToday: string) {
     const dates = eachDate(span.start, span.end);
     // Delegate both PT midnight boundaries (including DST) to the Tracked Pages aggregator.
     function coverage(start: string, end: string, priorStart: string, priorEnd: string) {

@@ -99,7 +99,7 @@ export function SearchView({
         const missing = 'No Search Console data for this client';
         const row = data ? clientStats(data, days, previous.get(c.id))[metric]
             : { ...stats()[metric], status: missing, change: null, changeReason: missing, preliminary: false };
-        return { i, name: c.clientName, ...row };
+        return { i, clientId: c.id, name: c.clientName, ...row };
     });
     function go(page: number, i: number) {
         router.push(page === 1 ? '/workspace/' + encodeURIComponent(clients[i].id) : '/tasks');
@@ -373,6 +373,7 @@ export function SearchView({
                                 <Link className="action" href="/workspace/activation">Campaign activation</Link>
                                 <Clients
                                     stats={rows}
+                                    organizationId={organization?.id}
                                     Logo={Logo}
                                     Delta={Delta}
                                     Spark={Spark}

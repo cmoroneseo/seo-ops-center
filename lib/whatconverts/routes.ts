@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeShipDate } from '@/lib/search-reporting/proof';
-import { inclusiveDays, LOOKBACK_DAYS } from '@/lib/search-reporting/range';
+import { inclusiveDays, LOOKBACK_DAYS, rollingSpan } from '@/lib/search-reporting/range';
 import { ptToday } from '@/lib/sync/months';
+import { readAgencySummary } from './agency-summary';
 import { aggregateLeads, leadWindows, type LeadsReport } from './leads';
 import { configured, createWhatConvertsClient, utcMillis, type SyncWindow } from './client';
 import { agencyOrg, syncEnabled } from './flags';
@@ -177,6 +178,44 @@ export function createLeadsHandler(deps: LeadsDeps) {
                     manager.clientId === scope.clientId,
                 canTrackPages: !!auth.role && auth.role !== 'viewer',
             } satisfies LeadsReport);
+        } catch (error) {
+            return failure(error);
+        }
+    };
+}
+
+interface AgencySummaryDeps extends Pick<LeadsDeps, 'connected' | 'db'> {
+    member: (id: string) => Promise<{ ok: true; organizationId: string } | Extract<Auth, { ok: false }>>;
+}
+
+export function createAgencySummaryHandler(deps: AgencySummaryDeps) {
+    return async function GET(request: Request) {
+        try {
+            const query = new URL(request.url).searchParams;
+            const id = query.get('organizationId')?.toLowerCase();
+            if (!id || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)) {
+                return json({ error: 'Expected an organizationId UUID.' }, 400);
+            }
+            const auth = await deps.member(id);
+            if (!auth.ok) return json({ error: auth.error }, auth.status);
+            const now = new Date();
+            const today = now.toISOString().slice(0, 10);
+            const days = query.get('days') ?? '28';
+            const custom = query.has('start') || query.has('end');
+            if (!['7', '28', '90'].includes(days) || (custom && query.has('days'))) {
+                return json({ error: 'Use start and end or days of 7, 28 or 90.' }, 400);
+            }
+            const { start, end } = custom
+                ? { start: query.get('start'), end: query.get('end') }
+                : rollingSpan(today, Number(days));
+            if (!start || !end || normalizeShipDate(start) !== start || normalizeShipDate(end) !== end ||
+                start > end || end > today || inclusiveDays(start, end) > LOOKBACK_DAYS) {
+                return json({ error: 'Expected an ordered calendar range of up to ' + LOOKBACK_DAYS + ' days through today.' }, 400);
+            }
+            const connected = deps.connected(auth.organizationId);
+            // Disconnected organizations expose no mapping or sync metadata.
+            const clients = connected ? await readAgencySummary(deps.db(), auth.organizationId, { start, end }, ptToday(now)) : {};
+            return json({ start, end, connected, clients });
         } catch (error) {
             return failure(error);
         }

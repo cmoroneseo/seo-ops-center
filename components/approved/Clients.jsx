@@ -1,10 +1,59 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { ViewTools, SortLabel } from './controls';
 import { compareChange } from './useSearch';
-export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, changeDays }) {
-    const labels = ['Client', 'Organic clicks', 'Change', 'Trend'];
+import { calendarSpan } from './Leads';
+
+function useAgencySummary(organizationId, days) {
+    const url = organizationId && '/api/whatconverts/summary?' +
+        new URLSearchParams({ organizationId, ...calendarSpan(days) });
+    const [result, setResult] = useState();
+    useEffect(() => {
+        if (!url) return;
+        setResult(undefined);
+        const controller = new AbortController();
+        async function load() {
+            try {
+                const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                if (!controller.signal.aborted) setResult({ url, data });
+            } catch {
+                if (!controller.signal.aborted) setResult({ url, failed: true });
+            }
+        }
+        void load();
+        return () => controller.abort();
+    }, [url]);
+    return result?.url === url ? result : undefined;
+}
+
+function leadCell(result, clientId) {
+    const client = result?.data?.clients?.[clientId];
+    const reason = !result ? 'Loading SEO leads'
+        : result.failed ? 'Unable to load SEO leads'
+        : !result.data?.connected ? 'WhatConverts not connected'
+        : !client || client.syncStatus === 'unmapped' ? 'No WhatConverts profile mapped'
+        : client.syncStatus === 'invalid_profile_410' ? 'Profile unreadable (HTTP 410)'
+        : client.syncStatus === 'error' ? 'WhatConverts sync failed'
+        : client.syncStatus === 'never_synced' ? 'This profile has never synced'
+        : !client.isWindowCovered || client.totalLeads == null ? 'Not yet synced for this window'
+        : null;
+    if (reason) return { count: null, title: reason };
+    return {
+        count: client.totalLeads,
+        title: `Organic ${client.organicLeads} · GBP ${client.gbpLeads} · Qualified calls ${client.qualifiedCalls}`,
+    };
+}
+
+export function Clients({ stats, organizationId, storageKey, Logo, Delta, Spark, fmt, go, days, changeDays }) {
+    const summary = useAgencySummary(organizationId, days);
+    // Saved views persist column indexes. Append new fields without renumbering existing ones.
+    const labels = ['Client', 'Organic clicks', 'Change', 'Trend', 'SEO Leads'];
+    const columns = ['minmax(132px, 1.4fr)', 'minmax(110px, 1fr)', 'minmax(92px, .86fr)',
+        'minmax(90px, 1fr)', 'minmax(90px, .8fr)'];
     const defaults = {
         hidden: [],
         density: 'Comfortable',
@@ -33,7 +82,9 @@ export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, 
     const visible = (i) => !view.hidden.includes(i);
     const filtered = stats
         .filter((x) => x.name.toLowerCase().includes(view.query.trim().toLowerCase()))
+        .map(row => ({ ...row, leads: leadCell(summary, row.clientId) }))
         .sort((a, b) => {
+            if (view.sort === 4) return compareChange(a.leads.count, b.leads.count, view.asc ? 1 : -1);
             // Preliminary changes sort by value with measured ones; dashes stay last.
             if (view.sort === 2) return compareChange(a.change, b.change, view.asc ? 1 : -1);
             return (view.asc ? 1 : -1) *
@@ -68,7 +119,7 @@ export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, 
             <article
                 className={'clientList ' + view.density}
                 style={{
-                    '--cols': ['1.4fr', '1fr', '.86fr', '1fr'].filter((_, i) => visible(i)).join(' '),
+                    '--cols': columns.filter((_, i) => visible(i)).join(' '),
                 }}
             >
                 <div className="list">
@@ -86,16 +137,25 @@ export function Clients({ stats, storageKey, Logo, Delta, Spark, fmt, go, days, 
                                 ),
                         )}
                     </div>
-                    {filtered.map(({ name, i, value, change, changeReason, preliminary, a }) => (
-                        <button className="row client" key={i} onClick={() => go(1, i)}>
-                            <span className="flex">
-                                <Logo c={i} />
-                                {name}
-                            </span>
-                            {visible(1) && <span>{fmt(value)}</span>}
-                            {visible(2) && <Delta value={change} reason={changeReason} preliminary={preliminary} />}
-                            {visible(3) && <Spark a={a} />}
-                        </button>
+                    {filtered.map(({ name, clientId, i, value, change, changeReason, preliminary, a, leads }) => (
+                        <div className="row client" key={clientId}>
+                            <button className="clientMain" onClick={() => go(1, i)}>
+                                <span className="flex">
+                                    <Logo c={i} />
+                                    {name}
+                                </span>
+                                {visible(1) && <span>{fmt(value)}</span>}
+                                {visible(2) && <Delta value={change} reason={changeReason} preliminary={preliminary} />}
+                                {visible(3) && <Spark a={a} />}
+                            </button>
+                            {visible(4) && (
+                                <Link className="clientLeads" prefetch={false}
+                                    href={'/workspace/' + encodeURIComponent(clientId) + '?source=leads' + (days === 7 ? '&days=7' : '')}
+                                    title={leads.title} aria-label={name + ' SEO Leads, ' + fmt(leads.count) + ', ' + leads.title}>
+                                    {fmt(leads.count)}
+                                </Link>
+                            )}
+                        </div>
                     ))}
                     {!filtered.length && (
                         <div className="uiEmpty">
