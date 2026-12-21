@@ -1,5 +1,6 @@
 import { gscAiSearchEnabled } from '@/lib/gsc/flags';
 import { loadGscAiMonth } from '@/lib/supabase/gsc-ai';
+import { SYNC_SERVICES } from '@/lib/sync/fetch-result';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { buildLedger } from '@/lib/search-reporting/ledger';
 import { loadLedger } from '@/lib/search-reporting/ledger-load';
@@ -14,8 +15,6 @@ import type { PortalReportDetail } from '@/lib/portal/data';
 
 type DbError = { code?: string } | null;
 type StoreResult<T> = { ok: true; context: T } | { ok: false; status: number; error: string };
-
-const SOURCES = ['gsc', 'ga4', 'gbp', 'ahrefs'] as const;
 
 function failure(error: DbError, fallback: string): { ok: false; status: number; error: string } {
     if (error?.code === '42P01' || error?.code === '42883') {
@@ -103,7 +102,7 @@ export async function loadReviewContext(report: ReportRow): Promise<StoreResult<
         admin.from('report_reviews').select('state, requires_owner_approval, current_version_id, am_approved_by, owner_approved_by, recipient_contact_id, scheduled_for, sent_at').eq('report_id', report.id).eq('organization_id', organizationId).maybeSingle(),
         admin.from('report_versions').select('id, version_no, reason, correction_note, am_note, content_hash, created_at, created_by').eq('report_id', report.id).eq('organization_id', organizationId).order('version_no', { ascending: true }),
         admin.from('client_portal_contacts').select('id').eq('client_id', clientId).eq('organization_id', organizationId).is('revoked_at', null).order('created_at', { ascending: true }).limit(1),
-        admin.from('client_integrations').select('service, sync_status, last_synced_at, site_url:credentials->>site_url').eq('client_id', clientId).eq('organization_id', organizationId).in('service', [...SOURCES]),
+        admin.from('client_integrations').select('service, sync_status, last_synced_at, site_url:credentials->>site_url').eq('client_id', clientId).eq('organization_id', organizationId).in('service', [...SYNC_SERVICES]),
         admin.from('metrics').select('source, metric_month, data, provenance, source_type, updated_at').eq('client_id', clientId).eq('organization_id', organizationId),
         admin.from('time_logs').select('hours').eq('client_id', clientId).eq('organization_id', organizationId).eq('status', 'logged').eq('import_status', 'mapped').is('voided_at', null).gte('date', bounds.start).lte('date', bounds.end),
         admin.from('tasks').select('id', { count: 'exact', head: true }).eq('client_id', clientId).eq('organization_id', organizationId).eq('status', 'done').gte('completed_at', instantAtPt(bounds.start, 0, 0).toISOString()).lt('completed_at', instantAtPt(nextDate(bounds.end), 0, 0).toISOString()),
@@ -124,7 +123,7 @@ export async function loadReviewContext(report: ReportRow): Promise<StoreResult<
         const service = String((row as { service?: string }).service ?? '');
         if (!integrations.has(service)) integrations.set(service, row as { sync_status?: string | null; last_synced_at?: string | null; site_url?: string | null });
     }
-    const sources = SOURCES.map(source => {
+    const sources = SYNC_SERVICES.map(source => {
         const row = integrations.get(source);
         const status = row?.sync_status ?? null;
         return {

@@ -636,8 +636,6 @@ export interface ClientIntegration {
     needsPropertySetup?: boolean;
     /** Public resource identifier only; never an OAuth credential. */
     selectedProperty?: string;
-    // Ahrefs only — true when a Rank Tracker project ID is saved
-    hasRankTrackerProjectId?: boolean;
     /** Google account email for GA4/GSC. Never an OAuth token. */
     googleEmail?: string;
     /**

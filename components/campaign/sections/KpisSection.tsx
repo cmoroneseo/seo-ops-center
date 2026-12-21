@@ -19,7 +19,7 @@ function KpiEditForm({ form, setForm, onSave, onCancel }: {
             <div className="flex items-center gap-2">
                 <InlineInput value={form.metricName} onChange={v => setForm(f => ({ ...f, metricName: v }))} placeholder="Metric name…" className="flex-1" />
                 <InlineSelect value={form.kpiGroup} onChange={v => setForm(f => ({ ...f, kpiGroup: v }))} options={KPI_GROUPS} />
-                <InlineSelect value={form.source} onChange={v => setForm(f => ({ ...f, source: v }))} options={KPI_SOURCES} />
+                <InlineSelect value={form.source} onChange={v => setForm(f => ({ ...f, source: v }))} options={KPI_SOURCES.filter(s => s.value !== 'ahrefs' || form.source === 'ahrefs')} />
             </div>
             <div className="flex items-center gap-2">
                 <input type="number" value={form.baselineValue} onChange={e => setForm(f => ({ ...f, baselineValue: e.target.value }))} placeholder="Baseline" className="bg-transparent border border-border/50 rounded-md text-xs py-1 px-2 w-24 outline-none focus:border-primary" />

@@ -56,7 +56,6 @@ export interface CloseCardView {
     column: CloseColumn;
     blockingCount: number;
     warnCount: number;
-    trackerWarning: boolean;
     schedulingWaitsForRecipient: boolean;
     ownerApprovalPending: boolean;
     gscFinal: boolean;
@@ -79,14 +78,6 @@ export interface CloseWaitingView {
     connectHref: string;
 }
 
-export interface CloseTrackerView {
-    clientId: string;
-    clientName: string;
-    managerId: string;
-    searchText: string;
-    reportId: string | null;
-}
-
 export interface CloseBoardView {
     month: string;
     monthName: string;
@@ -100,7 +91,6 @@ export interface CloseBoardView {
     banner: { message: string; addContactsHref: string } | null;
     noSearchConsole: CloseWaitingView[];
     pendingDrafts: CloseWaitingView[];
-    trackerErrors: CloseTrackerView[];
     hoursLoggedWithoutConsole: number;
     columns: Record<CloseColumn, CloseCardView[]>;
     managers: { id: string; name: string }[];
@@ -137,9 +127,6 @@ export function filterCloseBoard(board: CloseBoardView, filter: CloseFilter): Cl
         ...noSearchConsole.map(row => row.clientId),
         ...pendingDrafts.map(row => row.clientId),
     ]);
-    const trackerErrors = status === 'all' || status === 'blocked' || status === 'ready' || status === 'approved' || status === 'sent'
-        ? board.trackerErrors.filter(row => matches(row, filter) && (row.reportId ? visibleIds.has(row.clientId) : false))
-        : [];
     const drafts = columns.blocked.length + columns.ready.length;
     const waitingOnData = noSearchConsole.length + pendingDrafts.length;
     return {
@@ -147,7 +134,6 @@ export function filterCloseBoard(board: CloseBoardView, filter: CloseFilter): Cl
         columns,
         noSearchConsole,
         pendingDrafts,
-        trackerErrors,
         hoursLoggedWithoutConsole: noSearchConsole.filter(row => row.loggedHours > 0).length,
         activeClients: visibleIds.size,
         drafts,

@@ -138,7 +138,7 @@ export function ManualMetricsModal({ client, source, month, sourceType, existing
 
                     {/* Fields */}
                     <div className="px-6 py-5 space-y-4">
-                        {sourceType === 'manual' && (
+                        {source !== 'ahrefs' && sourceType === 'manual' && (
                             <p className="text-xs text-muted-foreground bg-muted/30 border border-border/40 rounded-lg px-3 py-2">
                                 Manual values override synced values.{' '}
                                 <button type="button" onClick={revert} disabled={saving} className="underline hover:text-foreground disabled:opacity-60">
@@ -146,7 +146,7 @@ export function ManualMetricsModal({ client, source, month, sourceType, existing
                                 </button>
                             </p>
                         )}
-                        {existingData && sourceType !== 'manual' && (
+                        {source !== 'ahrefs' && existingData && sourceType !== 'manual' && (
                             <div className="text-xs text-muted-foreground bg-muted/30 border border-border/40 rounded-lg px-3 py-2">
                                 Editing existing manual entry — leave fields blank to keep current values.
                             </div>

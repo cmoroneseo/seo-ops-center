@@ -104,7 +104,7 @@ test('a renamed saved task is already on the plan when the old title is there', 
     assert.deepEqual(playbookAddTitles([crawl], [{ title: 'Review robots.txt and XML sitemap' }]), []);
 
     const speed = playbookItems(playbookCatalog([])).find(row => row.sourceTitle === 'Audit Core Web Vitals');
-    const keywords = playbookItems(playbookCatalog([])).find(row => row.sourceTitle === 'Build the keyword universe in Ahrefs');
+    const keywords = playbookItems(playbookCatalog([])).find(row => row.sourceTitle === 'Build the keyword list');
     const questions = playbookItems(playbookCatalog([])).find(row => row.sourceTitle === 'Add FAQ sections to key pages');
     const details = playbookItems(playbookCatalog([])).find(row => row.sourceTitle === 'Audit NAP consistency');
     assert.ok(speed && keywords && questions && details);

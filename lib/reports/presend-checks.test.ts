@@ -78,7 +78,7 @@ test('a real zero and a month with no work block until the account manager write
     assert.equal(check(noted, 'gsc_real_zero')?.ok, true);
 });
 
-test('Ahrefs errors and missing proof warn, and they never block', () => {
+test('legacy Ahrefs errors are ignored while GBP errors and missing proof warn', () => {
     const result = evaluatePresendChecks(input({
         sources: [
             { source: 'gsc', connected: true, errored: false, lastSyncedAt: NOW.toISOString() },
@@ -89,7 +89,7 @@ test('Ahrefs errors and missing proof warn, and they never block', () => {
     }));
     const ahrefs = result.checks.find(item => item.id === 'sync_error' && item.source === 'ahrefs');
     const gbp = result.checks.find(item => item.id === 'sync_error' && item.source === 'gbp');
-    assert.equal(ahrefs?.severity, 'warn');
+    assert.equal(ahrefs, undefined);
     assert.equal(gbp?.severity, 'warn');
     assert.equal(check(result, 'missing_proof')?.severity, 'warn');
     assert.equal(check(result, 'missing_proof')?.message, '4 published deliverables this month are missing a live URL or ship date.');

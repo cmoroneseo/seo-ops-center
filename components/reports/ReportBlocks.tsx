@@ -4,7 +4,7 @@
 // double as the print/PDF output, so colors are a fixed light palette rather
 // than theme variables.
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Upload, X, Loader2, GripVertical, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
 import {
     LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -17,7 +17,6 @@ import {
     isModeledMetricKey, monthLabel, ReportSourceKey,
 } from '@/lib/reports/sections';
 import { Block } from '@/lib/reports/blocks';
-import { rankTrackerViewResult, type RankTrackerViewResult } from '@/lib/reports/rank-tracker-view';
 import { GtmEventsReportBlock } from './GtmEventsReportBlock';
 import { RoadmapReportBlock } from './RoadmapReportBlock';
 import { TrackedKeywordsReportBlock } from './TrackedKeywordsReportBlock';
@@ -64,38 +63,6 @@ const METRIC_LABELS: Record<string, string> = Object.fromEntries(
 
 function shortMonth(month: string): string {
     return new Date(month + '-15').toLocaleString('default', { month: 'short', year: '2-digit' });
-}
-
-function ordinal(n: number): string {
-    const v = n % 100;
-    if (v >= 11 && v <= 13) return `${n}th`;
-    switch (n % 10) {
-        case 1: return `${n}st`;
-        case 2: return `${n}nd`;
-        case 3: return `${n}rd`;
-        default: return `${n}th`;
-    }
-}
-
-/** 'YYYY-MM' + day-of-month -> "Jun 1st". */
-function monthDayOrdinal(month: string, day: number): string {
-    const [y, m] = month.split('-').map(Number);
-    const d = new Date(y, m - 1, day);
-    const monthAbbr = d.toLocaleString('default', { month: 'short' });
-    return `${monthAbbr} ${ordinal(day)}`;
-}
-
-function lastDayOfMonth(month: string): number {
-    const [y, m] = month.split('-').map(Number);
-    return new Date(y, m, 0).getDate();
-}
-
-/** 'YYYY-MM-DD' -> "Jun 1st". */
-function fullDateOrdinal(dateStr: string): string {
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const date = new Date(y, m - 1, d);
-    const monthAbbr = date.toLocaleString('default', { month: 'short' });
-    return `${monthAbbr} ${ordinal(d)}`;
 }
 
 function staffOnlyHidden(ctx: ReportContext): boolean {
@@ -574,7 +541,7 @@ export function MetricsOverviewBlock({ block, ctx }: { block: Block; ctx: Report
                 <h2 className="text-lg font-semibold" style={{ color: '#111827' }}>{def?.name}</h2>
             </div>
             <MetricCaption source={source} ctx={ctx} />
-            {empty ? <EmptyNote text="No data for this source — sync or enter it manually on the Reports page." /> : (
+            {empty ? <EmptyNote text="No metrics recorded for this source this month." /> : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {defs.map(m => {
                         const value = cur?.[m.key];
@@ -614,7 +581,7 @@ export function TrendBlock({ block, ctx }: { block: Block; ctx: ReportContext })
             </div>
             <MetricCaption source={source} ctx={ctx} />
             {!hasEnough ? (
-                <EmptyNote text="Trend data builds up as monthly syncs run — check back next month." />
+                <EmptyNote text="A trend requires at least two months of recorded data." />
             ) : (
                 <div style={{ width: '100%', height: 240 }}>
                     <ResponsiveContainer>
@@ -661,7 +628,7 @@ export function DistributionBlock({ ctx }: { ctx: ReportContext }) {
                 <h2 className="text-lg font-semibold" style={{ color: '#111827' }}>Distribution of Keywords by Top Positions</h2>
             </div>
             <MetricCaption source="ahrefs" ctx={ctx} />
-            {empty ? <EmptyNote text="No Ahrefs data — sync or enter it manually on the Reports page." /> : (
+            {empty ? <EmptyNote text="No Ahrefs keyword counts recorded for this month." /> : (
                 <div style={{ width: '100%', height: 220 }}>
                     <ResponsiveContainer>
                         <BarChart data={data} margin={{ top: 4, right: 12, bottom: 0, left: -12 }}>
@@ -727,218 +694,6 @@ export function OrganicTableBlock({ ctx }: { ctx: ReportContext }) {
     );
 }
 
-const RANK_TRACKER_PERIODS: { value: string; label: string }[] = [
-    { value: 'report_month', label: "This report's month" },
-    { value: 'last_month', label: 'Last month' },
-    { value: 'last_7d', label: 'Last 7 days' },
-    { value: 'last_30d', label: 'Last 30 days' },
-    { value: 'last_90d', label: 'Last 90 days' },
-];
-
-const RANK_TRACKER_SORT_FIELDS: { value: string; label: string }[] = [
-    { value: 'traffic', label: 'Traffic' },
-    { value: 'volume', label: 'Volume' },
-    { value: 'position', label: 'Position' },
-    { value: 'keyword_difficulty', label: 'Keyword Difficulty' },
-];
-
-const RANK_TRACKER_RESULT_LIMITS = [10, 25, 50, 100];
-
-export function KeywordRankingsTableBlock({ block, ctx }: { block: Block; ctx: ReportContext }) {
-    const [result, setResult] = useState<RankTrackerViewResult | null>(null);
-    // Opened via the pencil icon on the shared block hover toolbar (see
-    // BLOCK_TYPES_WITH_SETTINGS in lib/reports/blocks.ts) rather than a
-    // button inside the widget itself — the two controls used to overlap.
-    const showSettings = block.props.settingsOpen === true;
-    // Off by default — cleaner table. Turned on per-widget via the toggle below.
-    const showLocation = block.props.showLocation === true;
-    const columns: string[] = block.props.columns ?? [];
-    const heading = block.props.heading || 'Keyword Rankings';
-    const period = block.props.period || 'report_month';
-    const device = block.props.device === 'mobile' ? 'mobile' : 'desktop';
-    const limit = RANK_TRACKER_RESULT_LIMITS.includes(block.props.limit) ? block.props.limit : 50;
-    const sortBy = block.props.sortBy || 'traffic';
-    const sortDir = block.props.sortDir === 'asc' ? 'asc' : 'desc';
-
-    const set = (patch: Record<string, any>) => ctx.onEditText?.(block.id, patch);
-    const toggleColumn = (col: string) => set({
-        columns: columns.includes(col) ? columns.filter(c => c !== col) : [...columns, col],
-    });
-
-    useEffect(() => {
-        if (staffOnlyHidden(ctx)) return;
-        let cancelled = false;
-        setResult(null);
-        const params = new URLSearchParams({
-            period, device, limit: String(limit), sortBy, sortDir,
-            columns: columns.filter(c => c === 'traffic' || c === 'keyword_difficulty').join(','),
-        });
-        fetch(`/api/reports/${ctx.reportId}/rank-tracker?${params}`)
-            .then(r => r.json().catch(() => null))
-            .then(d => { if (!cancelled) setResult(rankTrackerViewResult(d)); })
-            .catch(() => { if (!cancelled) setResult({ status: 'error', message: 'Failed to load' }); });
-        return () => { cancelled = true; };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ctx.reportId, ctx.clientFacing, ctx.client?.id, period, device, limit, sortBy, sortDir, columns.join(',')]);
-
-    // Unlike "no data yet" for a synced metric, an unconnected Rank Tracker
-    // project is actionable setup guidance — never auto-hide it, even when
-    // "Hide empty widgets" is on, or the block just silently vanishes.
-
-    const hasAnyLocation = result?.status === 'ok' && result.rows.some(r => r.location);
-    const isCustomPeriod = period !== 'report_month';
-    // Use the API's resolved date range once loaded (accurate for every
-    // period, including rolling windows and "last month"); fall back to the
-    // report's own month while still loading.
-    const startLabel = result?.status === 'ok' && result.dateStart
-        ? fullDateOrdinal(result.dateStart) : monthDayOrdinal(ctx.reportMonth, 1);
-    const endLabel = result?.status === 'ok' && result.dateEnd
-        ? fullDateOrdinal(result.dateEnd) : monthDayOrdinal(ctx.reportMonth, lastDayOfMonth(ctx.reportMonth));
-    const periodLabel = RANK_TRACKER_PERIODS.find(p => p.value === period)?.label;
-    const showVolume = columns.includes('volume');
-    const showTraffic = columns.includes('traffic');
-    const showKd = columns.includes('keyword_difficulty');
-    const showUrl = columns.includes('url');
-    const rows = result?.status === 'ok' ? result.rows : null;
-    if (staffOnlyHidden(ctx)) return null;
-
-    return (
-        <div>
-            <div className="flex items-center gap-2 border-b-2 pb-2 mb-4" style={{ borderColor: ACCENT }}>
-                <h2 className="text-lg font-semibold" style={{ color: '#111827' }}>{heading}</h2>
-                <span className="text-xs" style={{ color: '#6b7280' }}>
-                    {startLabel} — {endLabel}{isCustomPeriod && periodLabel ? ` (${periodLabel})` : ''}
-                </span>
-            </div>
-
-            {ctx.onEditText && showSettings && (
-                <div className="print-hidden mb-4 p-3 rounded-lg border grid grid-cols-2 gap-3" style={{ borderColor: '#e5e7eb', background: '#f9fafb' }}>
-                    <label className="text-xs col-span-2" style={{ color: '#374151' }}>
-                        Heading
-                        <input
-                            value={block.props.heading ?? ''} onChange={e => set({ heading: e.target.value })}
-                            placeholder="Keyword Rankings"
-                            className="mt-1 w-full text-sm border rounded px-2 py-1" style={{ borderColor: '#e5e7eb' }}
-                        />
-                    </label>
-
-                    <label className="text-xs" style={{ color: '#374151' }}>
-                        Period
-                        <select value={period} onChange={e => set({ period: e.target.value })}
-                            className="mt-1 w-full text-sm border rounded px-2 py-1" style={{ borderColor: '#e5e7eb' }}>
-                            {RANK_TRACKER_PERIODS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-                        </select>
-                    </label>
-
-                    <label className="text-xs" style={{ color: '#374151' }}>
-                        Device
-                        <select value={device} onChange={e => set({ device: e.target.value })}
-                            className="mt-1 w-full text-sm border rounded px-2 py-1" style={{ borderColor: '#e5e7eb' }}>
-                            <option value="desktop">Desktop</option>
-                            <option value="mobile">Mobile</option>
-                        </select>
-                    </label>
-
-                    <label className="text-xs" style={{ color: '#374151' }}>
-                        Results
-                        <select value={limit} onChange={e => set({ limit: Number(e.target.value) })}
-                            className="mt-1 w-full text-sm border rounded px-2 py-1" style={{ borderColor: '#e5e7eb' }}>
-                            {RANK_TRACKER_RESULT_LIMITS.map(n => <option key={n} value={n}>{n}</option>)}
-                        </select>
-                    </label>
-
-                    <label className="text-xs" style={{ color: '#374151' }}>
-                        Sort by
-                        <div className="flex gap-1 mt-1">
-                            <select value={sortBy} onChange={e => set({ sortBy: e.target.value })}
-                                className="flex-1 text-sm border rounded px-2 py-1" style={{ borderColor: '#e5e7eb' }}>
-                                {RANK_TRACKER_SORT_FIELDS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-                            </select>
-                            <button onClick={() => set({ sortDir: sortDir === 'asc' ? 'desc' : 'asc' })}
-                                className="text-sm border rounded px-2" style={{ borderColor: '#e5e7eb', color: '#374151' }}>
-                                {sortDir === 'asc' ? '↑' : '↓'}
-                            </button>
-                        </div>
-                    </label>
-
-                    <div className="col-span-2 text-xs" style={{ color: '#374151' }}>
-                        Columns to display
-                        <div className="flex flex-wrap gap-3 mt-1">
-                            {hasAnyLocation && (
-                                <label className="flex items-center gap-1.5 cursor-pointer">
-                                    <input type="checkbox" checked={showLocation} onChange={e => set({ showLocation: e.target.checked })} />
-                                    Location
-                                </label>
-                            )}
-                            {([['volume', 'Volume'], ['traffic', 'Traffic'], ['keyword_difficulty', 'Keyword Difficulty'], ['url', 'URL']] as const).map(([col, label]) => (
-                                <label key={col} className="flex items-center gap-1.5 cursor-pointer">
-                                    <input type="checkbox" checked={columns.includes(col)} onChange={() => toggleColumn(col)} />
-                                    {label}
-                                </label>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {result === null ? (
-                <p className="text-sm" style={{ color: '#9ca3af' }}>Loading tracked keywords…</p>
-            ) : result.status === 'not_configured' ? (
-                <EmptyNote text="No Ahrefs Rank Tracker project connected for this client — add a project ID in Client → Integrations." />
-            ) : result.status !== 'ok' || !rows ? (
-                <EmptyNote text={'message' in result ? result.message : 'Could not load keyword rankings.'} />
-            ) : rows.length === 0 ? (
-                <EmptyNote text="No tracked keywords found in this Rank Tracker project." />
-            ) : (
-                <table className="w-full text-sm" style={{ color: '#374151' }}>
-                    <thead>
-                        <tr className="border-b" style={{ borderColor: '#e5e7eb' }}>
-                            {[
-                                ...(showLocation ? ['Location'] : []),
-                                'Keyword',
-                                ...(showVolume ? ['Volume'] : []),
-                                ...(showTraffic ? ['Traffic'] : []),
-                                ...(showKd ? ['KD'] : []),
-                                startLabel, endLabel, 'Change',
-                                ...(showUrl ? ['URL'] : []),
-                            ].map(h => (
-                                <th key={h} className="text-left py-2 pr-3 text-[11px] uppercase tracking-wide font-medium" style={{ color: '#6b7280' }}>{h}</th>
-                            ))}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map((row, i) => (
-                            <tr key={`${row.keyword}-${row.location ?? i}`} className="border-b" style={{ borderColor: '#f3f4f6' }}>
-                                {showLocation && (
-                                    <td className="py-2 pr-3 whitespace-nowrap" style={{ color: '#6b7280' }}>{row.location?.split(',')[0] ?? '—'}</td>
-                                )}
-                                <td className="py-2 pr-3 font-medium" style={{ color: '#111827' }}>{row.keyword}</td>
-                                {showVolume && <td className="py-2 pr-3">{formatMetric(row.volume, 'number')}</td>}
-                                {showTraffic && <td className="py-2 pr-3">{formatMetric(row.traffic, 'number')}</td>}
-                                {showKd && <td className="py-2 pr-3">{formatMetric(row.keywordDifficulty, 'number')}</td>}
-                                <td className="py-2 pr-3">{row.positionPrev ?? '—'}</td>
-                                <td className="py-2 pr-3">{row.position ?? '—'}</td>
-                                <td className="py-2 pr-3">
-                                    {row.positionDiff == null || row.positionDiff === 0 ? (
-                                        <span style={{ color: '#9ca3af' }}>—</span>
-                                    ) : (
-                                        <span style={{ color: row.positionDiff > 0 ? '#16a34a' : '#dc2626', fontWeight: 600 }}>
-                                            {row.positionDiff > 0 ? '▲' : '▼'} {Math.abs(row.positionDiff)}
-                                        </span>
-                                    )}
-                                </td>
-                                {showUrl && (
-                                    <td className="py-2 pr-3 truncate" style={{ maxWidth: 200, color: '#6b7280' }}>{row.url ?? '—'}</td>
-                                )}
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            )}
-        </div>
-    );
-}
-
 /** Dispatch a block to its renderer. Returns null for hidden/empty widgets. */
 export function RenderBlock({ block, ctx }: { block: Block; ctx: ReportContext }) {
     switch (block.type) {
@@ -953,7 +708,7 @@ export function RenderBlock({ block, ctx }: { block: Block; ctx: ReportContext }
         case 'distribution': return <DistributionBlock ctx={ctx} />;
         case 'organic_table': return <OrganicTableBlock ctx={ctx} />;
         case 'keyword_rankings_table':
-            return staffOnlyHidden(ctx) ? null : <div className="report-staff-only"><KeywordRankingsTableBlock block={block} ctx={ctx} /></div>;
+            return staffOnlyHidden(ctx) ? null : <div className="report-staff-only"><EmptyNote text="This live rankings block has been retired." /></div>;
         case 'tracked_keywords_gsc': return <TrackedKeywordsReportBlock block={block} ctx={ctx} />;
         case 'roadmap':
         case 'marketing_plan': return <RoadmapReportBlock block={block} ctx={ctx} />;

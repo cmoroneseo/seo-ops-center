@@ -9,7 +9,7 @@ export function analyticsFor(model: DashboardModel | undefined, id: string) {
         ? { ga: separate, dates: extra }
         : { ga: model?.cards.find((c) => c.clientId === id)?.ga4, dates: model };
 }
-export type Source = IntegrationService | 'basecamp';
+export type Source = Exclude<IntegrationService, 'ahrefs'> | 'basecamp';
 export type SourceState = {
     label: string;
     tone: 'good' | 'warn' | 'neutral';
@@ -27,7 +27,7 @@ export const restricted: SourceState = {
     hint: 'An integration manager can check these settings.',
 };
 export function connection(row?: ClientIntegration): SourceState {
-    if (!row || row.syncStatus === 'disconnected') return { label: 'Not connected', tone: 'neutral' };
+    if (!row || row.service === 'ahrefs' || row.syncStatus === 'disconnected') return { label: 'Not connected', tone: 'neutral' };
     const synced = row.lastSyncedAt;
     if (row.connectionHealth)
         return {
@@ -60,7 +60,6 @@ export function connection(row?: ClientIntegration): SourceState {
                 ga4: 'Select an Analytics property.',
                 gtm: 'Select a tag container.',
                 gbp: 'Choose a business location.',
-                ahrefs: 'Complete setup in settings.',
                 semrush: 'Select a project.',
             }[row.service],
         };

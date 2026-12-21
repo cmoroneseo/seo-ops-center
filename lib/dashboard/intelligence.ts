@@ -1,8 +1,6 @@
 import type { TopicalMapRecord } from '../types';
 import { displayedProductionStatus } from '../topical-map/production';
 
-export type Rank = { keyword: string; position: number | null; volume?: number | null };
-export type Snapshot = { domain: string; keywords: Rank[] };
 export type Observation = { date: string; source: string; query: string; value: number };
 export type Mode = 'rank' | 'mention';
 
@@ -19,31 +17,6 @@ export function domainName(raw: string) {
         : '';
 }
 export const normalize = (q: string) => q.trim().toLowerCase().replace(/\s+/g, ' ');
-
-export function compareRanks(site: Snapshot, rival: Snapshot) {
-    function index(rows: Rank[]) {
-        const result = new Map<string, Rank>();
-        for (const row of rows) {
-            const key = normalize(row.keyword);
-            if (!key) continue;
-            const position = Number.isInteger(row.position) && Number(row.position) > 0 ? row.position : null;
-            const current = result.get(key);
-            if (!current || (position ?? Infinity) < (current.position ?? Infinity))
-                result.set(key, { ...row, position });
-        }
-        return result;
-    }
-    const own = index(site.keywords),
-        other = index(rival.keywords);
-    const shared = [...own.keys()].filter((k) => other.has(k)).length;
-    const rows = [...other.entries()]
-        .map(([key, r]) => ({ ...r, own: own.get(key)?.position ?? null, shared: own.has(key) }))
-        .sort(
-            (a, b) =>
-                (b.volume ?? -1) - (a.volume ?? -1) || (a.position ?? Infinity) - (b.position ?? Infinity),
-        );
-    return { shared, own: own.size, other: other.size, rows };
-}
 
 // Pasted spreadsheet observations remain local to this mounted view. Require explicit negatives.
 export function observations(text: string, mode: Mode) {

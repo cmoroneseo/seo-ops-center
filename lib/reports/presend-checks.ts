@@ -1,7 +1,7 @@
 /**
  * Pre-send checks for one report. Blocking checks stop Approve.
  * Warnings stay visible and do not. A missing portal contact is a banner,
- * not a check. Ahrefs errors are warnings even when the sync failed.
+ * not a check.
  */
 
 import { findClientCopyViolations } from './copy-rules';
@@ -150,21 +150,18 @@ export function evaluatePresendChecks(input: PresendInput): PresendResult {
     }
 
     for (const source of input.sources) {
-        if (!source.connected) continue;
+        if (!source.connected || source.source === 'ahrefs') continue;
         if (source.errored) {
-            const ahrefs = source.source === 'ahrefs';
             checks.push({
                 id: 'sync_error',
                 source: source.source,
-                severity: ahrefs ? 'warn' : source.source === 'gsc' ? 'blocking' : 'warn',
+                severity: source.source === 'gsc' ? 'blocking' : 'warn',
                 ok: false,
-                message: ahrefs
-                    ? 'Ahrefs error. This does not block approval.'
-                    : source.source === 'gsc'
-                        ? `Search Console sync failed (last sync ${asOf(source.lastSyncedAt)}).`
-                        : source.source === 'gbp'
-                            ? `Business Profile sync failed. ${month} actions may be incomplete.`
-                            : `${source.source.toUpperCase()} sync failed.`,
+                message: source.source === 'gsc'
+                    ? `Search Console sync failed (last sync ${asOf(source.lastSyncedAt)}).`
+                    : source.source === 'gbp'
+                        ? `Business Profile sync failed. ${month} actions may be incomplete.`
+                        : `${source.source.toUpperCase()} sync failed.`,
             });
             continue;
         }

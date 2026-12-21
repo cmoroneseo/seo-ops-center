@@ -1,28 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareRanks, domainName, observations, summarize, needsBrief } from './intelligence';
+import { domainName, observations, summarize, needsBrief } from './intelligence';
 import type { TopicalMapRecord } from '../types';
 
-test('comparison deduplicates keyword variants and retains unknown ranks', () => {
-    const a = {
-        domain: 'client.com',
-        keywords: [
-            { keyword: '  Best  widgets ', position: null },
-            { keyword: 'best widgets', position: 8 },
-        ],
-    };
-    const b = {
-        domain: 'rival.com',
-        keywords: [
-            { keyword: 'BEST WIDGETS', position: 9 },
-            { keyword: 'widget price', position: 4, volume: 50 },
-        ],
-    };
-    const result = compareRanks(a, b);
-    assert.deepEqual([result.shared, result.own, result.other], [1, 1, 2]);
-    assert.equal(result.rows[0].own, null);
-    assert.equal(result.rows[1].own, 8);
-    assert.equal(compareRanks({ ...a, keywords: a.keywords.slice(0, 1) }, b).shared, 1);
+test('rank observations normalize and validate domain names', () => {
     assert.equal(domainName('https://WWW.Example.com/blog'), 'example.com');
     assert.equal(domainName('not a domain'), '');
 });

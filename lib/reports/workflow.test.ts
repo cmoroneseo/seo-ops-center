@@ -150,10 +150,9 @@ test('a viewer cannot approve, and the board lane is separate from the columns',
         hasRecipient: false,
         requiresOwnerApproval: false,
         ownerApprovalPending: false,
-        checks: [{ id: 'sync_error', source: 'ahrefs', severity: 'warn', ok: false, message: 'Ahrefs error' }],
+        checks: [{ id: 'sync_error', source: 'gbp', severity: 'warn', ok: false, message: 'Business Profile error' }],
     });
     assert.equal(ready.column, 'ready');
-    assert.equal(ready.trackerWarning, true);
     assert.equal(ready.schedulingWaitsForRecipient, true);
 
     const stillApproved = closeCard({

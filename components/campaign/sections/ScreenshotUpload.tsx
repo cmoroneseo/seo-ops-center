@@ -114,7 +114,7 @@ export function ScreenshotUpload({ organizationId, screenshots, onUpdate, label 
                     className="border border-dashed border-border/60 rounded-lg p-8 text-center cursor-pointer hover:border-primary/30 hover:bg-muted/10 transition-colors"
                 >
                     <Upload className="h-5 w-5 text-muted-foreground/30 mx-auto mb-2" />
-                    <p className="text-xs text-muted-foreground">Upload Ahrefs, PageSpeed, or audit screenshots</p>
+                    <p className="text-xs text-muted-foreground">Upload keyword research, PageSpeed, or audit screenshots</p>
                 </div>
             ) : (
                 <div className="space-y-3">

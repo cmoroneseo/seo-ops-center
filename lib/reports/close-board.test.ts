@@ -137,7 +137,7 @@ test('sixty clients land in the close columns without a second query shape', () 
     assert.equal(board.columns.sent.length, 1);
     assert.equal(board.columns.approved.some(card => card.clientName === 'Client 34'), true);
     assert.equal(board.noSearchConsole.some(row => row.clientName === 'Client 34'), false);
-    assert.deepEqual(board.trackerErrors.map(row => row.clientName), ['Client 31', 'Client 32']);
+    assert.doesNotMatch(JSON.stringify(board), /ahrefs|trackerErrors/i);
     assert.equal(board.banner?.message, 'No client has a portal contact on file. You can approve; scheduling waits for a recipient.');
     assert.match(board.columns.blocked[0].previewHref, /\?range=2026-09$/);
     assert.equal(JSON.stringify(board).includes(PROPERTY), false);

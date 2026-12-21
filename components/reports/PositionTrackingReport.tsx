@@ -5,8 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, ChevronLeft, Download, Search } from 'lucide-react';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { useClients } from '@/lib/hooks/use-clients';
-import { reportsBuilderHref, reportsNavHref } from '@/lib/reports/close-nav';
-import { AhrefsPositionTracking } from '@/components/reports/AhrefsPositionTracking';
+import { reportsNavHref } from '@/lib/reports/close-nav';
 import { downloadCsv } from '@/lib/reports/download-csv';
 import { SemrushPositionTracking } from '@/components/reports/SemrushPositionTracking';
 import {
@@ -198,7 +197,7 @@ function ReportControls({ organizationId, initialClientId, gscEnabled, viewer }:
 }) {
     const { clients, isLoading } = useClients({ statuses: ['Active', 'Onboarding', 'Paused'] });
     const [selection, setSelection] = useState<string>();
-    const [source, setSource] = useState<'semrush' | 'gsc' | 'ahrefs'>('semrush');
+    const [source, setSource] = useState<'semrush' | 'gsc'>('semrush');
     const [range, setRange] = useState<PositionTrackingRange>('28');
     const [retry, setRetry] = useState(0);
     const [loaded, setLoaded] = useState<{ key: string; value: FetchState }>();
@@ -241,20 +240,19 @@ function ReportControls({ organizationId, initialClientId, gscEnabled, viewer }:
                     Ranking source
                     <select value={source} onChange={event => {
                         const value = event.target.value;
-                        if (value === 'semrush' || value === 'ahrefs' || (value === 'gsc' && gscEnabled)) setSource(value);
+                        if (value === 'semrush' || (value === 'gsc' && gscEnabled)) setSource(value);
                     }} className={control}>
                         <option value="semrush">Semrush Position Tracking</option>
                         <option value="gsc" disabled={!gscEnabled}>Search Console averages{!gscEnabled ? ' (unavailable)' : ''}</option>
-                        <option value="ahrefs">Ahrefs Rank Tracker</option>
                     </select>
                 </label>
                 {source !== 'semrush' && <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
-                    {source === 'gsc' ? 'Date range' : 'Compare with'}
+                    Date range
                     <select className={control} value={range} onChange={event => {
                         if (isPositionTrackingRange(event.target.value)) setRange(event.target.value);
                     }}>
                         {POSITION_TRACKING_RANGES.map(days => (
-                            <option key={days} value={days}>{source === 'gsc' ? `Last ${days} days vs. previous ${days} days` : `${days} days earlier`}</option>
+                            <option key={days} value={days}>Last {days} days vs. previous {days} days</option>
                         ))}
                     </select>
                 </label>}
@@ -262,7 +260,6 @@ function ReportControls({ organizationId, initialClientId, gscEnabled, viewer }:
             {isLoading ? <p role="status" className="text-sm text-muted-foreground">Loading clients…</p> :
                 !client ? <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">{clients.length ? 'Choose a client to compare its tracked keywords.' : 'No clients are available.'}</p> :
                 source === 'semrush' ? <SemrushPositionTracking key={clientId} organizationId={organizationId} clientId={clientId} clientName={client.clientName} site={client.domain} viewer={viewer} download={downloadCsv} /> :
-                source === 'ahrefs' ? <AhrefsPositionTracking key={key} organizationId={organizationId} clientId={clientId} clientName={client.clientName} range={range} viewer={viewer} download={downloadCsv} /> :
                 data.state === 'loading' ? <p role="status" className="text-sm text-muted-foreground">Loading saved keyword rankings…</p> :
                 data.state === 'error' ? <div className="rounded-xl border border-border bg-card p-4 text-sm"><p role="alert">{data.message}</p><button type="button" onClick={() => setRetry(value => value + 1)} className="mt-2 text-primary underline">Try again</button></div> :
                 data.state === 'no_keywords' ? <p className="rounded-xl border border-border bg-card p-4 text-sm">No keywords are being tracked yet. Add them in the client’s <Link href={`/workspace/${clientId}?tab=insights`} className="text-primary underline">search workspace</Link>.</p> :
@@ -284,7 +281,7 @@ export function PositionTrackingReport({ enabled, initialClientId }: { enabled: 
             <header>
                 <p className="flex items-center gap-2 text-xs font-medium text-primary"><BarChart3 aria-hidden="true" className="h-4 w-4" /> Search reporting</p>
                 <h1 id="position-report-heading" className="mt-2 text-3xl font-bold tracking-tight">Position Tracking Report</h1>
-                <p className="mt-2 max-w-3xl text-sm text-muted-foreground">Compare keyword rankings from Semrush, Google Search Console, or Ahrefs.</p>
+                <p className="mt-2 max-w-3xl text-sm text-muted-foreground">Compare keyword rankings from Semrush or Google Search Console.</p>
             </header>
             {isLoading ? (
                 <p role="status" className="text-sm text-muted-foreground">Loading the organization…</p>
@@ -299,9 +296,6 @@ export function PositionTrackingReport({ enabled, initialClientId }: { enabled: 
                 <p className="mt-1 text-muted-foreground">
                     {POSITION_TRACKING_METHOD}. The date range ends on the latest day with complete data. Each time a page appeared in search counts toward the average.
                     {!enabled && ' Search Console keyword tracking is currently unavailable.'}
-                </p>
-                <p className="mt-2 text-muted-foreground">
-                    Ahrefs uses the locations set up for this client. To include rankings in a saved report, use <strong>All keywords rankings</strong> in the <Link href={reportsBuilderHref()} className="text-primary underline underline-offset-2">Report Builder</Link>.
                 </p>
             </aside>
         </section>

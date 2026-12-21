@@ -143,7 +143,7 @@ test('a new client needs a second approval from the owner on the same version', 
     assert.equal(signer.saved[0]?.snapshot, null);
 });
 
-test('a correction stores a new version and a visible note, and Ahrefs does not block', async () => {
+test('a correction stores a new version and a visible note, without reporting old Ahrefs errors', async () => {
     const approved = reviewContext({
         sources: [
             { source: 'gsc', connected: true, errored: false, lastSyncedAt: '2026-10-08T16:00:00.000Z' },
@@ -169,7 +169,7 @@ test('a correction stores a new version and a visible note, and Ahrefs does not 
     assert.equal(saved[0]?.snapshot?.correctionNote, 'The click total was 65, not 60.');
     const listed = await api.get(reportId, new Request('https://app.test/api/reports/x/versions'));
     const body = await listed.json();
-    assert.equal(body.checks.some((check: { id: string; source?: string; severity: string }) => check.id === 'sync_error' && check.source === 'ahrefs' && check.severity === 'warn'), true);
+    assert.equal(body.checks.some((check: { source?: string }) => check.source === 'ahrefs'), false);
     assert.equal(body.canApprove, false);
     assert.equal(body.banners[0].id, 'no_recipient');
     assert.equal(body.close.column, 'approved');

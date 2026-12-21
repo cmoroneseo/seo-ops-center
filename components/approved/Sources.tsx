@@ -8,7 +8,6 @@ import {
     ChartNoAxesColumnIncreasing,
     Tags,
     ListChecks,
-    Globe,
     MapPin,
     ChartSpline,
 } from 'lucide-react';
@@ -131,7 +130,6 @@ const providers = [
     ['gtm', 'Google Tag Manager', Tags, 'Event reports'],
     ['semrush', 'Semrush', ChartSpline, 'Keyword rankings'],
     ['basecamp', 'Basecamp', ListChecks, 'Linked tasks'],
-    ['ahrefs', 'Ahrefs', Globe, 'Competitors'],
     ['gbp', 'Google Business Profile', MapPin, 'Settings'],
 ] as const;
 export function Connections({
@@ -168,7 +166,7 @@ export function Connections({
             if (!signal.aborted) set((prev) => ({ ...prev, ...next }));
         }
         const failure = (status: unknown) => (status === 403 ? restricted : unavailable);
-        const regular = ['gsc', 'ga4', 'gtm', 'ahrefs', 'gbp'] as const;
+        const regular = ['gsc', 'ga4', 'gtm', 'gbp'] as const;
         void read('/api/integrations/status?' + new URLSearchParams({ clientId: id, orgId: org }))
             .then((data) => {
                 const rows: ClientIntegration[] = data.integrations;
@@ -200,7 +198,6 @@ export function Connections({
         gtm: base + '?tab=overview&studio=reports&days=' + days,
         basecamp: '/tasks?client=' + encodeURIComponent(id) + '&filter=all&basecamp=linked',
         semrush: base + '?tab=keyword-rankings&days=' + days,
-        ahrefs: base + '?tab=overview&studio=competitors',
         gbp: settings + '&setup=gbp',
     };
     const concerns = providers.filter(([key]) => states[key]?.tone === 'warn' || states[key] === unavailable);

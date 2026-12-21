@@ -43,8 +43,8 @@ export const MARKETING_PLAN_TEMPLATE_ITEMS: TemplateItem[] = [
       description: 'Get admin or editor access to the GA4 property. Confirm the tracking tag fires on all pages and data appears in our nightly sync.' },
     { stepKey: 'setup', priority: 'high', templateKey: 'local.gbp', title: 'Verify Google Business Profile access',
       description: 'Request manager access to the client\'s GBP listing(s). Confirm ownership, correct primary category, and that insights are visible.' },
-    { stepKey: 'setup', priority: 'medium', templateKey: 'tracking.rank', title: 'Add client to Ahrefs tracking',
-      description: 'Create the Ahrefs project, set target keywords for rank tracking, and run the first Site Audit crawl.' },
+    { stepKey: 'setup', priority: 'medium', templateKey: 'tracking.rank', title: 'Set up rank tracking',
+      description: 'Add target keywords and confirm the first ranking check is recorded.' },
     { stepKey: 'setup', priority: 'high', title: 'Confirm conversion events and goals',
       description: 'Agree with the client on what counts as a conversion (calls, forms, purchases, bookings). Verify each event is tracked in GA4.' },
     { stepKey: 'setup', priority: 'low', title: 'Collect brand assets and guidelines',
@@ -54,7 +54,7 @@ export const MARKETING_PLAN_TEMPLATE_ITEMS: TemplateItem[] = [
 
     // --- Step 2: Technical SEO ---------------------------------------------
     { stepKey: 'technical', priority: 'high', title: 'Run full site crawl',
-      description: 'Run an Ahrefs Site Audit crawl of the entire site. Export the issues report and log the health score as the baseline.' },
+      description: 'Crawl the entire site. Export the issues report and log the health score as the baseline.' },
     { stepKey: 'technical', priority: 'high', title: 'Fix crawl errors and broken links',
       description: 'Resolve 4xx/5xx errors, broken internal links, and redirect chains surfaced by the crawl. Re-crawl to confirm.' },
     { stepKey: 'technical', priority: 'high', title: 'Review robots.txt and XML sitemap',
@@ -75,16 +75,16 @@ export const MARKETING_PLAN_TEMPLATE_ITEMS: TemplateItem[] = [
     // --- Step 3: Keyword & Competitor Research ------------------------------
     { stepKey: 'research', priority: 'high', title: 'Identify seed keywords from services',
       description: 'List every service/product the client offers and turn each into seed keywords, including local modifiers where relevant.' },
-    { stepKey: 'research', priority: 'high', title: 'Build the keyword universe in Ahrefs',
-      description: 'Expand seeds via Keywords Explorer (matching terms, questions, also-rank-for). Export with volume, difficulty, and intent.' },
+    { stepKey: 'research', priority: 'high', title: 'Build the keyword list',
+      description: 'Expand seed keywords with matching terms, questions, and related searches. Export with volume, difficulty, and intent.' },
     { stepKey: 'research', priority: 'medium', title: 'Map keywords to funnel stages',
       description: 'Tag each keyword as informational, commercial, or transactional so content types can be matched to intent.' },
     { stepKey: 'research', priority: 'high', title: 'Identify top competitors',
       description: 'Pick 3–5 true SERP competitors (who actually ranks for target keywords, not just business rivals).' },
     { stepKey: 'research', priority: 'medium', title: 'Run competitor content gap analysis',
-      description: 'Use Ahrefs Content Gap to find keywords competitors rank for that the client doesn\'t. Shortlist high-value gaps.' },
+      description: 'Find keywords competitors rank for that the client doesn\'t. Shortlist high-value gaps.' },
     { stepKey: 'research', priority: 'medium', title: 'Run competitor backlink gap analysis',
-      description: 'Compare backlink profiles against competitors in Ahrefs Link Intersect. Save referring domains that link to 2+ competitors.' },
+      description: 'Compare backlink profiles against competitors. Save referring domains that link to 2+ competitors.' },
     { stepKey: 'research', priority: 'high', title: 'Prioritize target keywords',
       description: 'Score the shortlist by business value, volume, and difficulty. Pick the primary targets for the first 90 days.' },
     { stepKey: 'research', priority: 'high', title: 'Create the keyword-to-page map',
@@ -128,7 +128,7 @@ export const MARKETING_PLAN_TEMPLATE_ITEMS: TemplateItem[] = [
 
     // --- Step 6: Link Building -----------------------------------------------
     { stepKey: 'links', priority: 'medium', title: 'Audit the baseline backlink profile',
-      description: 'Review referring domains, anchor distribution, and authority trend in Ahrefs. Record baseline DR and referring-domain count.' },
+      description: 'Review referring domains, anchor distribution, and changes in site authority. Record the baseline referring-domain count.' },
     { stepKey: 'links', priority: 'low', title: 'Review for toxic links',
       description: 'Check for spammy link patterns. Only prepare a disavow if there\'s a genuinely manipulative profile — most sites don\'t need one.' },
     { stepKey: 'links', priority: 'medium', templateKey: 'local.listings', title: 'Build the citation and directory foundation',
@@ -140,7 +140,7 @@ export const MARKETING_PLAN_TEMPLATE_ITEMS: TemplateItem[] = [
     { stepKey: 'links', priority: 'high', title: 'Earn quality links monthly',
       description: 'Execute outreach with a target of 3–5 quality, relevant links per month. Log each acquired link with date and page.' },
     { stepKey: 'links', priority: 'low', title: 'Monitor new and lost backlinks',
-      description: 'Review Ahrefs new/lost backlink alerts monthly. Reclaim valuable lost links and flag suspicious new ones.' },
+      description: 'Review new and lost backlinks monthly. Reclaim valuable lost links and flag suspicious new ones.' },
 
     // --- Step 7: Local SEO -----------------------------------------------------
     { stepKey: 'local', priority: 'high', templateKey: 'local.gbp', title: 'Complete the GBP profile',
