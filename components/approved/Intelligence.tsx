@@ -6,8 +6,6 @@ import { ArrowUpRight, Plus, ListChecks, FileText, Activity, TrendingDown } from
 import type { Task, ClientProject, SiteInventoryPayload, TopicalMapRecord } from '@/lib/types';
 import type { AiSearchCardModel } from '@/lib/gsc/ai-card';
 import type { DashboardModel } from '@/lib/agency-dashboard/portfolio';
-import { useCurrentMember } from '@/lib/hooks/useCurrentMember';
-import { canEditContent } from '@/lib/content/access';
 import {
     auditDraft,
     linkedWork,
@@ -16,15 +14,12 @@ import {
     type WorkDraft,
 } from '@/lib/dashboard/workflow';
 import {
-    compareRanks,
-    domainName,
     normalize,
     observations,
     summarize,
     needsBrief,
     type Mode,
     type Observation,
-    type Snapshot,
 } from '@/lib/dashboard/intelligence';
 
 type Context = {
@@ -301,209 +296,19 @@ function Evidence({ mode, client }: { mode: Mode; client: ClientProject }) {
 
 export function Competitors({ ctx, rivals }: { ctx: Context; rivals: string[] }) {
     const { client, records, visit, tab } = ctx;
-    const editable = canEditContent(useCurrentMember().role);
-    const [domain, setDomain] = useState(rivals[0] ?? '');
-    const [pair, setPair] = useState<[Snapshot, Snapshot]>();
-    const [message, notify] = useState('');
-    const [busy, setBusy] = useState(false);
-    const [onlyGaps, filter] = useState(true);
-    const [limit, show] = useState(10);
     const keywords = records.filter((t) => t.targetQuery?.trim());
-    const result = pair && compareRanks(...pair);
-    const rows = result?.rows.filter((r) => !onlyGaps || !r.shared) ?? [];
-    async function compare() {
-        const host = domainName(domain);
-        if (!host || host === domainName(client.domain ?? '')) {
-            notify('Enter a different valid competitor domain.');
-            return;
-        }
-        async function read(other: boolean): Promise<Snapshot> {
-            const params = new URLSearchParams({
-                clientId: client.id,
-                mode: other ? 'competitor' : 'domain',
-            });
-            if (other) params.set('competitor', host);
-            const response = await fetch('/api/campaign/keyword-research?' + params, { cache: 'no-store' });
-            const data = await response.json();
-            if (!response.ok) throw Error(data.error || 'Could not retrieve rankings.');
-            if (
-                !Array.isArray(data.keywords) ||
-                !data.keywords.every((r: Snapshot['keywords'][number]) => typeof r.keyword === 'string')
-            )
-                throw Error('Invalid keyword response.');
-            return data;
-        }
-        setBusy(true);
-        notify('');
-        setPair(undefined);
-        try {
-            const own = await read(false);
-            if (domainName(own.domain) === host) throw Error('Choose a different domain.');
-            const other = await read(true);
-            setPair([own, other]);
-            show(10);
-            filter(true);
-        } catch (err) {
-            notify(err instanceof Error ? err.message : 'Could not compare rankings.');
-        } finally {
-            setBusy(false);
-        }
-    }
     return (
         <>
-            <div className="duo">
-                <article>
-                    <h2>Compare organic keywords</h2>
-                    <div className="intelBody">
-                        {editable ? (
-                            <form
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    if (!busy) void compare();
-                                }}
-                            >
-                                <label>
-                                    Competitor domain
-                                    <input
-                                        value={domain}
-                                        disabled={busy}
-                                        onChange={(e) => {
-                                            setDomain(e.target.value);
-                                            notify('');
-                                            setPair(undefined);
-                                        }}
-                                        placeholder="example.com"
-                                        required
-                                    />
-                                </label>
-                                <div className="intelControls">
-                                    <button className="action primary" disabled={busy}>
-                                        {busy ? 'Comparing…' : 'Compare with Ahrefs'}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="evidence"
-                                        onClick={() => tab('integrations')}
-                                    >
-                                        Integrations <ArrowUpRight />
-                                    </button>
-                                </div>
-                                <small>
-                                    Uses up to two Ahrefs requests per comparison. API credits may apply. US
-                                    results, up to 100 keywords per site by traffic.
-                                </small>
-                                {message && <p role="alert">{message}</p>}
-                            </form>
-                        ) : (
-                            <p>Ask a team member with editing access to compare domains.</p>
-                        )}
-                    </div>
-                </article>
-                <article>
-                    <h2>
-                        Saved competitors
-                        <button className="push evidence" onClick={() => tab('topical-map')}>
-                            Topical map <ArrowUpRight />
-                        </button>
-                    </h2>
-                    {rivals.map((r, i) => (
-                        <button
-                            disabled={!editable || busy}
-                            key={i}
-                            className="record"
-                            onClick={() => {
-                                setDomain(r);
-                                setPair(undefined);
-                                notify('');
-                            }}
-                        >
-                            {r}
-                            <ArrowUpRight className="push" />
-                        </button>
-                    ))}
-                    {!rivals.length && <p className="empty">No competitors saved in the topical map.</p>}
-                </article>
-            </div>
-            {pair && result && (
-                <article>
-                    <h2>
-                        Keyword overlap{' '}
-                        <small className="push">
-                            {pair[0].domain} · {pair[1].domain}
-                        </small>
-                    </h2>
-                    <div className="overlap">
-                        {[result.own, result.other].map((count, i) => (
-                            <div key={i}>
-                                <div className="flex">
-                                    <b>{pair[i].domain}</b>
-                                    <small className="push">{count} keywords</small>
-                                </div>
-                                <div className="intelBar">
-                                    <i style={{ width: (count ? (result.shared / count) * 100 : 0) + '%' }} />
-                                </div>
-                                <small>
-                                    {result.shared} shared · {count - result.shared} unique to this sample
-                                </small>
-                            </div>
-                        ))}
-                    </div>
-                    <h2>
-                        Keyword gaps{' '}
-                        <button
-                            className="push evidence"
-                            onClick={() => {
-                                filter(!onlyGaps);
-                                show(10);
-                            }}
-                        >
-                            {onlyGaps ? 'Show all' : 'Gaps only'}
-                        </button>
-                    </h2>
-                    <p className="foot">
-                        A gap means the keyword was absent from the client sample. It may still rank
-                        elsewhere.
-                    </p>
-                    {rows.slice(0, limit).map((r) => {
-                        const brief = keywords.find((k) => normalize(k.targetQuery) === normalize(r.keyword));
-                        return (
-                            <div className="record" key={r.keyword}>
-                                <div className="grow">
-                                    <strong>{r.keyword}</strong>
-                                    <small>
-                                        US volume {fmt(r.volume)} · Client{' '}
-                                        {r.own
-                                            ? '#' + r.own
-                                            : r.shared
-                                              ? 'rank unavailable'
-                                              : 'outside sample'}{' '}
-                                        · Rival {r.position ? '#' + r.position : 'rank unavailable'}
-                                    </small>
-                                </div>
-                                {brief ? (
-                                    <button className="action" onClick={() => visit(9, brief.id)}>
-                                        Brief <ArrowUpRight />
-                                    </button>
-                                ) : (
-                                    <button className="action" onClick={() => tab('topical-map')}>
-                                        Topical map
-                                    </button>
-                                )}
-                            </div>
-                        );
-                    })}
-                    {!rows.length && (
-                        <p className="empty">
-                            {result.other ? 'No gaps in this sample.' : 'No competitor keywords returned.'}
-                        </p>
-                    )}
-                    {limit < rows.length && (
-                        <button className="record" onClick={() => show(limit + 10)}>
-                            Show more keywords
-                        </button>
-                    )}
-                </article>
-            )}
+            <article>
+                <h2>
+                    Saved competitors
+                    <button className="push evidence" onClick={() => tab('topical-map')}>
+                        Topical map <ArrowUpRight />
+                    </button>
+                </h2>
+                {rivals.map((r, i) => <div className="record" key={i}>{r}</div>)}
+                {!rivals.length && <p className="empty">No competitors saved in the topical map.</p>}
+            </article>
             <Evidence mode="rank" client={client} />
             <article>
                 <h2>

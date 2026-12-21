@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { CheckCircle2, AlertCircle, Unlink, ExternalLink, RefreshCw, Key, Settings2, X, ToggleLeft, ToggleRight, Download } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Unlink, ExternalLink, RefreshCw, Settings2, X, ToggleLeft, ToggleRight, Download } from 'lucide-react';
 import { ClientIntegration, IntegrationService } from '@/lib/types';
 import { IntegrationGrid, IntegrationIcon, IntegrationCardId, IntegrationCardItem } from './IntegrationGrid';
 import { GscPropertySelector } from './GscPropertySelector';
@@ -34,10 +34,10 @@ interface Props {
 }
 
 interface ServiceConfig {
-    service: IntegrationService;
+    service: 'ga4' | 'gsc' | 'gbp' | 'gtm';
     label: string;
     description: string;
-    group: 'ga4-gsc' | 'gbp' | 'ahrefs' | 'gtm';
+    group: 'ga4-gsc' | 'gbp' | 'gtm';
     icon: string;
 }
 
@@ -69,13 +69,6 @@ const SERVICES: ServiceConfig[] = [
         description: 'GBP impressions, calls, directions, website clicks, reviews',
         group: 'gbp',
         icon: '📍',
-    },
-    {
-        service: 'ahrefs',
-        label: 'Ahrefs',
-        description: 'Domain Rating, ranked keywords, top 10/20/50',
-        group: 'ahrefs',
-        icon: '🔗',
     },
 ];
 
@@ -166,12 +159,6 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
     const [bcSaving, setBcSaving] = useState(false);
     const [bcConfigured, setBcConfigured] = useState<boolean | null>(null); // null = not checked yet
     const [bcImportOpen, setBcImportOpen] = useState(false);
-    const [ahrefsKey, setAhrefsKey] = useState('');
-    const [ahrefsSaving, setAhrefsSaving] = useState(false);
-    const [ahrefsError, setAhrefsError] = useState('');
-    const [rankTrackerProjectId, setRankTrackerProjectId] = useState('');
-    const [rankTrackerSaving, setRankTrackerSaving] = useState(false);
-    const [rankTrackerError, setRankTrackerError] = useState('');
     const [disconnecting, setDisconnecting] = useState<IntegrationService | null>(null);
     const [showPropertyPicker, setShowPropertyPicker] = useState<'ga4-gsc' | 'gbp' | 'gtm' | null>(null);
     const openedGa4PickerFor = useRef<string | null>(null);
@@ -292,7 +279,7 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
     useEffect(() => {
         const setup = searchParams.get('setup');
         if (setup === 'search-console') setSelectedService('gsc');
-        else if (setup === 'ga4' || setup === 'gtm' || setup === 'ahrefs' || setup === 'gbp' || setup === 'basecamp') setSelectedService(setup);
+        else if (setup === 'ga4' || setup === 'gtm' || setup === 'gbp' || setup === 'basecamp') setSelectedService(setup);
     }, [searchParams]);
 
     useEffect(() => {
@@ -320,58 +307,10 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
         window.location.href = googleConnectPath(clientId, orgId, group);
     }
 
-    async function saveAhrefsKey() {
-        if (!orgId || !ahrefsKey.trim()) return;
-        setAhrefsSaving(true);
-        setAhrefsError('');
-        try {
-            const res = await fetch('/api/integrations/ahrefs', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ clientId, orgId, apiKey: ahrefsKey.trim() }),
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Unknown error');
-            setAhrefsKey('');
-            setToast('Ahrefs connected successfully');
-            const updated = await getClientIntegrations(clientId, orgId);
-            setIntegrations(updated);
-        } catch (err: any) {
-            setAhrefsError(err.message);
-        } finally {
-            setAhrefsSaving(false);
-        }
-    }
-
-    async function saveRankTrackerProjectId() {
-        if (!orgId || !rankTrackerProjectId.trim()) return;
-        setRankTrackerSaving(true);
-        setRankTrackerError('');
-        try {
-            const res = await fetch('/api/integrations/ahrefs', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ clientId, orgId, rankTrackerProjectId: rankTrackerProjectId.trim() }),
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Unknown error');
-            setRankTrackerProjectId('');
-            setToast('Rank Tracker project connected');
-            const updated = await getClientIntegrations(clientId, orgId);
-            setIntegrations(updated);
-        } catch (err: any) {
-            setRankTrackerError(err.message);
-        } finally {
-            setRankTrackerSaving(false);
-        }
-    }
-
-    async function disconnect(service: IntegrationService) {
+    async function disconnect(service: ServiceConfig['service']) {
         setDisconnecting(service);
         try {
-            const path = service === 'ahrefs'
-                ? `/api/integrations/ahrefs?clientId=${clientId}`
-                : `/api/integrations/google/disconnect?clientId=${clientId}&service=${service}`;
+            const path = `/api/integrations/google/disconnect?clientId=${clientId}&service=${service}`;
             const res = await fetch(path, { method: 'DELETE' });
             if (res.ok) {
                 setIntegrations((prev) =>
@@ -512,7 +451,7 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
         }
     }
 
-    const cards: IntegrationCardItem[] = ['gsc', 'ga4', 'gtm', 'gbp', 'ahrefs'].map(service => {
+    const cards: IntegrationCardItem[] = ['gsc', 'ga4', 'gtm', 'gbp'].map(service => {
         const cfg = SERVICES.find(item => item.service === service)!;
         const integration = getIntegration(cfg.service);
         const needsAnalytics = service === 'ga4' && integration?.connectionHealth === 'reconnect_analytics';
@@ -594,10 +533,6 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
                     const pendingSetup = isPendingSetup(cfg.service);
                     const needsPropertySetup = integration?.needsPropertySetup ?? false;
                     const hasError = integration?.syncStatus === 'error';
-                    // API key/credentials exist even mid-error (sync only flips
-                    // back to 'active' after a successful run) — an error status
-                    // doesn't mean the key needs re-entering.
-                    const hasCredentials = !!integration && integration.syncStatus !== 'disconnected';
                     const accountLabel = cfg.service === 'ga4' || cfg.service === 'gtm' ? connectedAccountLabel(integration?.googleEmail) : undefined;
 
                     return (
@@ -616,7 +551,7 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
                             )}
                         >
                             <div className="flex items-start gap-3 min-w-0">
-                                <IntegrationIcon service={cfg.service as IntegrationCardId} />
+                                <IntegrationIcon service={cfg.service} />
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-2 flex-wrap">
                                         <span className="font-medium text-sm">{cfg.label}</span>
@@ -669,163 +604,98 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
 
                             {/* Action column */}
                             <div className="flex flex-col items-start gap-2 max-w-full">
-                                {cfg.service === 'ahrefs' ? (
-                                    connected ? (
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {(connected || hasError || pendingSetup || needsPropertySetup) && (
                                         <button
-                                            onClick={() => disconnect('ahrefs')}
-                                            disabled={disconnecting === 'ahrefs'}
+                                            onClick={() => disconnect(cfg.service)}
+                                            disabled={disconnecting === cfg.service}
                                             className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-destructive border border-border hover:border-destructive/30 rounded-md px-2.5 py-1.5 transition-all"
                                         >
                                             <Unlink className="h-3.5 w-3.5" />
                                             Disconnect
                                         </button>
-                                    ) : (
-                                        <div className="flex items-end gap-2">
-                                            <div className="flex flex-col gap-1">
-                                                <input
-                                                    type="password"
-                                                    value={ahrefsKey}
-                                                    onChange={(e) => setAhrefsKey(e.target.value)}
-                                                    placeholder="Ahrefs API key"
-                                                    className="text-xs bg-background border border-border rounded-md px-2 py-1.5 w-48 focus:outline-none focus:ring-1 focus:ring-primary/50"
-                                                />
-                                                {ahrefsError && (
-                                                    <p className="text-xs text-red-500">{ahrefsError}</p>
-                                                )}
-                                            </div>
+                                    )}
+                                    {(pendingSetup || needsPropertySetup) && cfg.service === 'ga4' && (
+                                        <button
+                                            onClick={() => setShowPropertyPicker('ga4-gsc')}
+                                            className="flex items-center gap-1.5 text-xs bg-yellow-500 text-white rounded-md px-2.5 py-1.5 hover:bg-yellow-500/90 transition-colors"
+                                        >
+                                            <Settings2 className="h-3.5 w-3.5" />
+                                            Select Property
+                                        </button>
+                                    )}
+                                    {(pendingSetup || needsPropertySetup) && cfg.service === 'gtm' && (
+                                        <button
+                                            onClick={() => setShowPropertyPicker('gtm')}
+                                            className="flex items-center gap-1.5 text-xs bg-yellow-500 text-white rounded-md px-2.5 py-1.5 hover:bg-yellow-500/90 transition-colors"
+                                        >
+                                            <Settings2 className="h-3.5 w-3.5" />
+                                            Select container
+                                        </button>
+                                    )}
+                                    {(pendingSetup || needsPropertySetup) && cfg.service === 'gbp' && (
+                                        <button
+                                            onClick={() => setShowPropertyPicker('gbp')}
+                                            className="flex items-center gap-1.5 text-xs bg-yellow-500 text-white rounded-md px-2.5 py-1.5 hover:bg-yellow-500/90 transition-colors"
+                                        >
+                                            <Settings2 className="h-3.5 w-3.5" />
+                                            Select Location
+                                        </button>
+                                    )}
+                                    {/* Let connected+configured users re-pick without full disconnect */}
+                                    {cfg.service === 'ga4' && integration?.connectionHealth === 'reconnect_analytics' && (
+                                        <button
+                                            onClick={() => connectGoogle('ga4-gsc')}
+                                            className="flex items-center gap-1.5 text-xs bg-primary text-primary-foreground rounded-md px-2.5 py-1.5 hover:bg-primary/90 transition-colors"
+                                        >
+                                            <RefreshCw className="h-3.5 w-3.5" />
+                                            {GA4_RECONNECT_ANALYTICS_LABEL}
+                                        </button>
+                                    )}
+                                    {cfg.service === 'ga4' && connected && !needsPropertySetup && integration?.connectionHealth !== 'reconnect_analytics' && (
+                                        <>
                                             <button
-                                                onClick={saveAhrefsKey}
-                                                disabled={ahrefsSaving || !ahrefsKey.trim()}
-                                                className="flex items-center gap-1.5 text-xs bg-primary text-primary-foreground rounded-md px-2.5 py-1.5 hover:bg-primary/90 transition-colors disabled:opacity-50"
-                                            >
-                                                <Key className="h-3.5 w-3.5" />
-                                                {ahrefsSaving ? 'Saving...' : 'Save Key'}
-                                            </button>
-                                        </div>
-                                    )
-                                ) : (
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        {(connected || hasError || pendingSetup || needsPropertySetup) && (
-                                            <button
-                                                onClick={() => disconnect(cfg.service)}
-                                                disabled={disconnecting === cfg.service}
-                                                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-destructive border border-border hover:border-destructive/30 rounded-md px-2.5 py-1.5 transition-all"
-                                            >
-                                                <Unlink className="h-3.5 w-3.5" />
-                                                Disconnect
-                                            </button>
-                                        )}
-                                        {(pendingSetup || needsPropertySetup) && cfg.service === 'ga4' && (
-                                            <button
-                                                onClick={() => setShowPropertyPicker('ga4-gsc')}
-                                                className="flex items-center gap-1.5 text-xs bg-yellow-500 text-white rounded-md px-2.5 py-1.5 hover:bg-yellow-500/90 transition-colors"
-                                            >
-                                                <Settings2 className="h-3.5 w-3.5" />
-                                                Select Property
-                                            </button>
-                                        )}
-                                        {(pendingSetup || needsPropertySetup) && cfg.service === 'gtm' && (
-                                            <button
-                                                onClick={() => setShowPropertyPicker('gtm')}
-                                                className="flex items-center gap-1.5 text-xs bg-yellow-500 text-white rounded-md px-2.5 py-1.5 hover:bg-yellow-500/90 transition-colors"
-                                            >
-                                                <Settings2 className="h-3.5 w-3.5" />
-                                                Select container
-                                            </button>
-                                        )}
-                                        {(pendingSetup || needsPropertySetup) && cfg.service === 'gbp' && (
-                                            <button
-                                                onClick={() => setShowPropertyPicker('gbp')}
-                                                className="flex items-center gap-1.5 text-xs bg-yellow-500 text-white rounded-md px-2.5 py-1.5 hover:bg-yellow-500/90 transition-colors"
-                                            >
-                                                <Settings2 className="h-3.5 w-3.5" />
-                                                Select Location
-                                            </button>
-                                        )}
-                                        {/* Let connected+configured users re-pick without full disconnect */}
-                                        {cfg.service === 'ga4' && integration?.connectionHealth === 'reconnect_analytics' && (
-                                            <button
-                                                onClick={() => connectGoogle('ga4-gsc')}
-                                                className="flex items-center gap-1.5 text-xs bg-primary text-primary-foreground rounded-md px-2.5 py-1.5 hover:bg-primary/90 transition-colors"
-                                            >
-                                                <RefreshCw className="h-3.5 w-3.5" />
-                                                {GA4_RECONNECT_ANALYTICS_LABEL}
-                                            </button>
-                                        )}
-                                        {cfg.service === 'ga4' && connected && !needsPropertySetup && integration?.connectionHealth !== 'reconnect_analytics' && (
-                                            <>
-                                                <button
-                                                    onClick={() => setShowKeyEvents(true)}
-                                                    className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border hover:border-primary/40 rounded-md px-2.5 py-1.5 transition-all"
-                                                >
-                                                    <Settings2 className="h-3.5 w-3.5" />
-                                                    Key events
-                                                </button>
-                                                <EcommerceBackfill key={clientId} clientId={clientId} />
-                                            </>
-                                        )}
-                                        {connected && !needsPropertySetup && (cfg.service === 'ga4' || cfg.service === 'gbp' || cfg.service === 'gtm') && (
-                                            <button
-                                                onClick={() => setShowPropertyPicker(cfg.service === 'ga4' ? 'ga4-gsc' : cfg.service === 'gtm' ? 'gtm' : 'gbp')}
+                                                onClick={() => setShowKeyEvents(true)}
                                                 className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border hover:border-primary/40 rounded-md px-2.5 py-1.5 transition-all"
                                             >
                                                 <Settings2 className="h-3.5 w-3.5" />
-                                                Change
+                                                Key events
                                             </button>
-                                        )}
-                                        {!pendingSetup && <button
-                                            onClick={() => connectGoogle(cfg.group === 'gtm' ? 'gtm' : cfg.group === 'gbp' ? 'gbp' : 'ga4-gsc')}
-                                            className={cn(
-                                                'flex items-center gap-1.5 text-xs rounded-md px-2.5 py-1.5 transition-all border',
-                                                connected
-                                                    ? 'text-muted-foreground border-border hover:border-primary/40 hover:text-foreground'
-                                                    : 'bg-primary text-primary-foreground border-primary hover:bg-primary/90',
-                                            )}
-                                        >
-                                            {connected ? (
-                                                <>
-                                                    <RefreshCw className="h-3.5 w-3.5" />
-                                                    Reconnect
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <ExternalLink className="h-3.5 w-3.5" />
-                                                    {cfg.group === 'ga4-gsc' ? 'Connect GA4' : cfg.group === 'gtm' ? 'Connect Tag Manager' : 'Connect GBP'}
-                                                </>
-                                            )}
-                                        </button>}
-                                    </div>
-                                )}
-                            </div>
-
-                            {cfg.service === 'ahrefs' && hasCredentials && (
-                                <div className="w-full pt-3 mt-1 border-t border-border/50 flex items-end gap-2">
-                                    <div className="flex flex-col gap-1 flex-1 max-w-xs">
-                                        <label className="text-xs text-muted-foreground">Rank Tracker project ID</label>
-                                        <input
-                                            type="text"
-                                            value={rankTrackerProjectId}
-                                            onChange={(e) => setRankTrackerProjectId(e.target.value)}
-                                            placeholder={integration?.hasRankTrackerProjectId ? 'Project ID set — enter to change' : 'e.g. 8659380'}
-                                            className="text-xs bg-background border border-border rounded-md px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary/50"
-                                        />
-                                        {rankTrackerError && <p className="text-xs text-red-500">{rankTrackerError}</p>}
-                                    </div>
-                                    <button
-                                        onClick={saveRankTrackerProjectId}
-                                        disabled={rankTrackerSaving || !rankTrackerProjectId.trim()}
-                                        className="flex items-center gap-1.5 text-xs bg-primary text-primary-foreground rounded-md px-2.5 py-1.5 hover:bg-primary/90 transition-colors disabled:opacity-50"
-                                    >
-                                        <Key className="h-3.5 w-3.5" />
-                                        {rankTrackerSaving ? 'Saving...' : 'Save'}
-                                    </button>
-                                    {integration?.hasRankTrackerProjectId && (
-                                        <span className="flex items-center gap-1 text-xs text-green-500 mb-2">
-                                            <CheckCircle2 className="h-3 w-3" /> Connected
-                                        </span>
+                                            <EcommerceBackfill key={clientId} clientId={clientId} />
+                                        </>
                                     )}
+                                    {connected && !needsPropertySetup && (cfg.service === 'ga4' || cfg.service === 'gbp' || cfg.service === 'gtm') && (
+                                        <button
+                                            onClick={() => setShowPropertyPicker(cfg.service === 'ga4' ? 'ga4-gsc' : cfg.service === 'gtm' ? 'gtm' : 'gbp')}
+                                            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border hover:border-primary/40 rounded-md px-2.5 py-1.5 transition-all"
+                                        >
+                                            <Settings2 className="h-3.5 w-3.5" />
+                                            Change
+                                        </button>
+                                    )}
+                                    {!pendingSetup && <button
+                                        onClick={() => connectGoogle(cfg.group === 'gtm' ? 'gtm' : cfg.group === 'gbp' ? 'gbp' : 'ga4-gsc')}
+                                        className={cn(
+                                            'flex items-center gap-1.5 text-xs rounded-md px-2.5 py-1.5 transition-all border',
+                                            connected
+                                                ? 'text-muted-foreground border-border hover:border-primary/40 hover:text-foreground'
+                                                : 'bg-primary text-primary-foreground border-primary hover:bg-primary/90',
+                                        )}
+                                    >
+                                        {connected ? (
+                                            <>
+                                                <RefreshCw className="h-3.5 w-3.5" />
+                                                Reconnect
+                                            </>
+                                        ) : (
+                                            <>
+                                                <ExternalLink className="h-3.5 w-3.5" />
+                                                {cfg.group === 'ga4-gsc' ? 'Connect GA4' : cfg.group === 'gtm' ? 'Connect Tag Manager' : 'Connect GBP'}
+                                            </>
+                                        )}
+                                    </button>}
                                 </div>
-                            )}
+                            </div>
                         </div>
                     );
                 })}
@@ -1036,7 +906,7 @@ export function IntegrationsTab({ clientId, clientName, website }: Props) {
 
             <div className="rounded-xl border border-border/30 bg-muted/20 p-4 text-xs text-muted-foreground space-y-1">
                 <p className="font-medium text-foreground/60">How it works</p>
-                <p>Connect GA4, Search Console, and Google Business Profile separately. Choose one primary Search Console property per client; reconnecting one service preserves the others. Ahrefs uses a single API key across all clients — enter it once per client or set a global key in org settings (coming soon).</p>
+                <p>Connect GA4, Search Console, and Google Business Profile separately. Choose one primary Search Console property per client; reconnecting one service preserves the others.</p>
                 <p>Basecamp uses two lists. Import the onboarding list into All client tasks, then add it to the SEO Plan. New tasks push only to the SEO Plan list.</p>
                 <p>Data syncs nightly. You can trigger a manual sync from the Analytics page once connected.</p>
             </div>

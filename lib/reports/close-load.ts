@@ -4,6 +4,7 @@
  * round trip.
  */
 
+import { SYNC_SERVICES } from '@/lib/sync/fetch-result';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { monthBounds } from '@/lib/sync/months';
 import { instantAtPt } from './business-days';
@@ -13,7 +14,6 @@ type DbError = { code?: string } | null;
 type Page<T> = { data: T[] | null; error: DbError };
 
 const PAGE = 1000;
-const SOURCES = ['gsc', 'ga4', 'gbp', 'ahrefs'];
 
 function unavailable(error: DbError): boolean {
     return error?.code === '42P01' || error?.code === '42703' || error?.code === '42883';
@@ -82,7 +82,7 @@ export async function loadCloseBoard(
     const [reports, reviews, integrations, contacts, timeLogs, tasks, deliverables, metrics, days] = await Promise.all([
         readAll<Record<string, unknown>>(range => admin.from('reports').select('id, client_id, kind, title, status, executive_summary, recommendations, sections, updated_at').eq('organization_id', organizationId).eq('report_month', month).order('id').range(range, range + PAGE - 1)),
         readAll<Record<string, unknown>>(range => admin.from('report_reviews').select('report_id, state, requires_owner_approval, am_approved_by, owner_approved_by, current_version_id, am_note, scheduled_for, sent_at, client_id').eq('organization_id', organizationId).order('id').range(range, range + PAGE - 1)),
-        readAll<Record<string, unknown>>(range => admin.from('client_integrations').select('id, client_id, service, sync_status, last_synced_at, site_url:credentials->>site_url').eq('organization_id', organizationId).in('service', SOURCES).order('id').range(range, range + PAGE - 1)),
+        readAll<Record<string, unknown>>(range => admin.from('client_integrations').select('id, client_id, service, sync_status, last_synced_at, site_url:credentials->>site_url').eq('organization_id', organizationId).in('service', SYNC_SERVICES).order('id').range(range, range + PAGE - 1)),
         readAll<Record<string, unknown>>(range => admin.from('client_portal_contacts').select('id, client_id').eq('organization_id', organizationId).is('revoked_at', null).order('id').range(range, range + PAGE - 1)),
         readAll<Record<string, unknown>>(range => admin.from('time_logs').select('id, client_id, hours').eq('organization_id', organizationId).eq('status', 'logged').eq('import_status', 'mapped').is('voided_at', null).gte('date', bounds.start).lte('date', bounds.end).order('id').range(range, range + PAGE - 1)),
         readAll<Record<string, unknown>>(range => admin.from('tasks').select('id, client_id').eq('organization_id', organizationId).eq('status', 'done').gte('completed_at', taskStart).lt('completed_at', taskEnd).order('id').range(range, range + PAGE - 1)),

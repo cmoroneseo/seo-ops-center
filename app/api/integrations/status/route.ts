@@ -18,6 +18,7 @@ export async function GET(req: NextRequest) {
         .select('id, organization_id, client_id, service, credentials, connected_by, connected_at, last_synced_at, sync_status, error_message')
         .eq('organization_id', authorization.organizationId)
         .eq('client_id', authorization.clientId)
+        .neq('service', 'ahrefs')
         .order('service');
 
     if (error) {

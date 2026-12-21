@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { FetchResult, SyncService } from './fetch-result';
+import { SYNC_SERVICES, type FetchResult, type SyncService } from './fetch-result';
 import { markIntegrationError, markIntegrationSynced } from './token';
 import { writeMetric, type WriteMetricParams, type WriteOutcome } from './upsertMetric';
 import { GoogleAuthError } from './token';
@@ -50,7 +50,6 @@ export interface SyncResponse {
     skipped: number;
 }
 
-const SERVICES: SyncService[] = ['gsc', 'ga4', 'gbp', 'ahrefs'];
 const SUCCESS = new Set<SourceOutcomeName>(['inserted', 'updated', 'skipped_manual', 'no_data']);
 
 export interface MetricsSyncDeps {
@@ -206,12 +205,12 @@ export async function runMetricsSync(
                     if (index >= active.length) return;
                     const client = active[index];
                     if (overBudget) {
-                        for (const service of SERVICES) {
+                        for (const service of SYNC_SERVICES) {
                             outcomes.push({ client_id: client.id, service, outcome: 'skipped_time_budget' });
                         }
                         continue;
                     }
-                    for (const service of SERVICES) outcomes.push(await runSource(client.id, service));
+                    for (const service of SYNC_SERVICES) outcomes.push(await runSource(client.id, service));
                 }
             };
 

@@ -4,7 +4,7 @@ import { runMetricsSync, type RunSummary, type SourceOutcome, type SyncStore } f
 import { fetchError, notConfigured, ok, type FetchResult, type SyncService } from './fetch-result';
 import { GoogleAuthError } from './token';
 
-const SERVICES: SyncService[] = ['gsc', 'ga4', 'gbp', 'ahrefs'];
+const SERVICES: SyncService[] = ['gsc', 'ga4', 'gbp'];
 
 function memoryStore(clients: { id: string }[] = [{ id: 'c1' }]) {
     const calls: string[] = [];
@@ -29,7 +29,6 @@ function fetchers(map: Partial<Record<SyncService, () => Promise<FetchResult>>>)
         gsc: map.gsc ?? (async () => ok({ organic_clicks: 1 })),
         ga4: map.ga4 ?? (async () => ok({ sessions: 1 })),
         gbp: map.gbp ?? (async () => ok({ calls: 1 })),
-        ahrefs: map.ahrefs ?? (async () => ok({ domain_rating: 1 })),
     };
 }
 
@@ -38,6 +37,24 @@ async function run(store: SyncStore, sourceFetchers: Record<SyncService, (client
         { organizationId: 'org', months: extra?.now ? ['2026-10'] : ['2026-10'], trigger: 'cron' },
         { store, fetchers: sourceFetchers, now: () => 0, budgetMs: 240_000, concurrency: 4, perSourceTimeoutMs: 45_000, ...extra },
     );
+}
+
+for (const trigger of ['cron', 'manual'] as const) {
+    test(`${trigger} sync completes with only Google services and no Ahrefs requests`, async t => {
+        const memory = memoryStore();
+        const network = t.mock.method(globalThis, 'fetch', async () => {
+            throw new Error('Unexpected network call');
+        });
+        const response = await runMetricsSync(
+            { months: ['2026-10'], trigger },
+            { store: memory.store, fetchers: fetchers({}), now: () => 0 },
+        );
+        assert.equal(memory.finished[0].status, 'completed');
+        assert.deepEqual(memory.finished[0].source_outcomes.map(row => row.service), ['gsc', 'ga4', 'gbp']);
+        assert.equal(response.sourcesUpdated, 3);
+        assert.equal(response.errors, 0);
+        assert.equal(network.mock.callCount(), 0);
+    });
 }
 
 test('gsc provenance is forwarded and sources without it omit the field', async () => {
@@ -60,14 +77,13 @@ test('one source error makes the run partial and marks only that source', async 
         gsc: async () => ok({ organic_clicks: 4 }),
         ga4: async () => fetchError('GA4 request failed (HTTP 400)', false),
         gbp: async () => notConfigured('Business Profile not connected'),
-        ahrefs: async () => ok({ domain_rating: 20 }),
     }));
     const summary = memory.finished[0];
     assert.equal(summary.status, 'partial');
     assert.deepEqual(summary.error_summary.map(item => item.service), ['ga4']);
     assert.deepEqual(memory.marked.filter(item => item.kind === 'error').map(item => item.service), ['ga4']);
     assert.equal(response.errors, 1);
-    assert.equal(response.sourcesUpdated, 2);
+    assert.equal(response.sourcesUpdated, 1);
 });
 
 test('a client with nothing configured still completes the run', async () => {
@@ -76,7 +92,6 @@ test('a client with nothing configured still completes the run', async () => {
         gsc: async () => notConfigured('Search Console not connected'),
         ga4: async () => notConfigured('GA4 not connected'),
         gbp: async () => notConfigured('Business Profile not connected'),
-        ahrefs: async () => notConfigured('Ahrefs not connected'),
     }));
     assert.equal(memory.finished[0].status, 'completed');
     assert.equal(memory.finished[0].clients_synced, 0);
@@ -88,7 +103,7 @@ test('errors with no saved metrics fail the run', async () => {
     await run(memory.store, fetchers(Object.fromEntries(SERVICES.map(service => [service, async () => fetchError(`${service} down`, false)])) as Partial<Record<SyncService, () => Promise<FetchResult>>>));
     assert.equal(memory.finished[0].status, 'failed');
     assert.equal(memory.finished[0].clients_errored, 1);
-    assert.equal(memory.marked.filter(item => item.kind === 'error').length, 4);
+    assert.equal(memory.marked.filter(item => item.kind === 'error').length, 3);
 });
 
 test('a protected manual row counts as a successful outcome', async () => {
@@ -97,7 +112,7 @@ test('a protected manual row counts as a successful outcome', async () => {
     const response = await run(memory.store, fetchers({}));
     assert.equal(memory.finished[0].status, 'completed');
     assert.equal(memory.finished[0].clients_synced, 1);
-    assert.equal(response.skippedManual, 4);
+    assert.equal(response.skippedManual, 3);
     assert.equal(response.errors, 0);
 });
 
@@ -119,13 +134,12 @@ test('clients past the time budget are skipped and the run is partial', async ()
                 gsc: async () => { fetched.push('gsc'); return ok({ organic_clicks: 1 }); },
                 ga4: async () => { fetched.push('ga4'); return ok({ sessions: 1 }); },
                 gbp: async () => { fetched.push('gbp'); return ok({ calls: 1 }); },
-                ahrefs: async () => { fetched.push('ahrefs'); return ok({ domain_rating: 1 }); },
             }),
         },
     );
-    assert.deepEqual(fetched, ['gsc', 'ga4', 'gbp', 'ahrefs']);
+    assert.deepEqual(fetched, ['gsc', 'ga4', 'gbp']);
     const skipped = memory.finished[0].source_outcomes.filter(item => item.outcome === 'skipped_time_budget');
-    assert.equal(skipped.length, 4);
+    assert.equal(skipped.length, 3);
     assert.equal(memory.finished[0].status, 'partial');
     assert.equal(memory.finished[0].clients_skipped, 1);
     assert.equal(response.skipped, 1);
@@ -146,14 +160,13 @@ test('a source timeout is an error and the later sources still run', async () =>
                 }),
                 ga4: async () => { ran.push('ga4'); return ok({ sessions: 2 }); },
                 gbp: async () => { ran.push('gbp'); return ok({ calls: 2 }); },
-                ahrefs: async () => { ran.push('ahrefs'); return ok({ domain_rating: 2 }); },
             }),
         },
     );
     const outcomes = memory.finished[0].source_outcomes;
     assert.equal(outcomes[0].outcome, 'error');
     assert.equal(outcomes[0].message, 'timed out');
-    assert.deepEqual(ran, ['ga4', 'gbp', 'ahrefs']);
+    assert.deepEqual(ran, ['ga4', 'gbp']);
     assert.equal(memory.marked.some(item => item.kind === 'error'), false);
     assert.equal(memory.finished[0].status, 'partial');
 });
@@ -204,7 +217,7 @@ test('client concurrency stays inside the configured limit', async () => {
             store: memory.store,
             concurrency: 2,
             now: () => 0,
-            fetchers: fetchers({ gsc: pause, ga4: pause, gbp: pause, ahrefs: pause }),
+            fetchers: fetchers({ gsc: pause, ga4: pause, gbp: pause }),
         },
     );
     assert.ok(maxInFlight <= 2);

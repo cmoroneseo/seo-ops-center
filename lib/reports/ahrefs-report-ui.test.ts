@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MetricsOverviewBlock, type ReportContext } from '../../components/reports/ReportBlocks.tsx';
+import { RenderBlock, MetricsOverviewBlock, type ReportContext } from '../../components/reports/ReportBlocks.tsx';
 
 function context(current: Record<string, unknown>): ReportContext {
     return {
@@ -33,4 +33,14 @@ test('an Ahrefs report card renders an em dash for a null domain rating and keep
     assert.match(zero, /Domain Rating/);
     assert.doesNotMatch(zero, /—/);
     assert.match(zero, />0</);
+});
+
+test('empty historical blocks do not prompt for a sync or a connection', () => {
+    for (const type of ['metrics_overview', 'trend', 'distribution', 'keyword_rankings_table'] as const) {
+        const html = renderToStaticMarkup(createElement(RenderBlock, {
+            block: { id: 'old', type, props: { source: 'ahrefs', metrics: ['domain_rating'] } },
+            ctx: context({}),
+        }));
+        assert.doesNotMatch(html, /sync|connect|project ID|loading/i, type);
+    }
 });

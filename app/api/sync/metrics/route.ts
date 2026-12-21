@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireClientIntegrationManager } from '@/lib/security/tenant-authz';
-import { fetchAhrefs } from '@/lib/sync/fetchAhrefs';
 import { fetchGA4 } from '@/lib/sync/fetchGA4';
 import { fetchGBP } from '@/lib/sync/fetchGBP';
 import { fetchGSC } from '@/lib/sync/fetchGSC';
@@ -30,7 +29,7 @@ export async function POST(req: NextRequest) {
             { organizationId: scope.organizationId, clientId: scope.clientId, months: scope.months, trigger: scope.trigger },
             {
                 store: createSupabaseSyncStore(),
-                fetchers: { gsc: fetchGSC, ga4: fetchGA4, gbp: fetchGBP, ahrefs: fetchAhrefs },
+                fetchers: { gsc: fetchGSC, ga4: fetchGA4, gbp: fetchGBP },
                 now: () => Date.now(),
             },
         );

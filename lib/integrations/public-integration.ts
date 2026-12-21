@@ -43,7 +43,6 @@ export function toPublicIntegration(row: {
         needsPropertySetup: propertyField
             ? row.sync_status === 'active' && !credentials[propertyField]
             : false,
-        hasRankTrackerProjectId: service === 'ahrefs' ? !!credentials.rank_tracker_project_id : undefined,
         googleEmail: row.sync_status === 'disconnected' ? undefined : publicGoogleEmail(credentials),
         connectionHealth: service === 'ga4'
             ? ga4ConnectionHealth({

@@ -9,8 +9,7 @@ const GOOGLE_SERVICES = new Set<IntegrationService>(['ga4', 'gsc', 'gbp', 'gtm']
 /**
  * DELETE /api/integrations/google/disconnect?clientId=...&service=ga4|gsc|gbp|gtm
  *
- * Clears the stored grant for one Google service. Tag Manager uses this path
- * because the Ahrefs disconnect route only accepts Ahrefs.
+ * Clears the stored grant for one Google service.
  */
 export async function DELETE(req: NextRequest) {
     const clientId = req.nextUrl.searchParams.get('clientId');

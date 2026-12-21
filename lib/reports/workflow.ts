@@ -90,7 +90,6 @@ export interface CloseCard {
     schedulingWaitsForRecipient: boolean;
     requiresOwnerApproval: boolean;
     ownerApprovalPending: boolean;
-    trackerWarning: boolean;
 }
 
 /** Shape the month-close board can render without another query per card. */
@@ -107,7 +106,6 @@ export function closeCard(input: {
 }): CloseCard {
     const blockingCount = input.checks.filter(check => check.severity === 'blocking' && !check.ok).length;
     const warnCount = input.checks.filter(check => check.severity === 'warn' && !check.ok).length;
-    const trackerWarning = input.checks.some(check => check.source === 'ahrefs' && !check.ok);
     const frozen = input.state === 'approved' || input.state === 'scheduled' || input.state === 'sent';
     if (!input.gscConnected && !frozen) {
         return {
@@ -122,7 +120,6 @@ export function closeCard(input: {
             schedulingWaitsForRecipient: !input.hasRecipient,
             requiresOwnerApproval: input.requiresOwnerApproval,
             ownerApprovalPending: input.ownerApprovalPending,
-            trackerWarning,
         };
     }
     let column: CloseCard['column'] = 'ready';
@@ -141,7 +138,6 @@ export function closeCard(input: {
         schedulingWaitsForRecipient: !input.hasRecipient,
         requiresOwnerApproval: input.requiresOwnerApproval,
         ownerApprovalPending: input.ownerApprovalPending,
-        trackerWarning,
     };
 }
 

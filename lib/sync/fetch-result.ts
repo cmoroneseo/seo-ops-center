@@ -1,4 +1,5 @@
-export type SyncService = 'ga4' | 'gsc' | 'gbp' | 'ahrefs';
+export const SYNC_SERVICES = ['gsc', 'ga4', 'gbp'] as const;
+export type SyncService = typeof SYNC_SERVICES[number];
 
 /** A measured value. Null means the source did not return it. Zero is a real zero. */
 export type MetricValues = Record<string, number | null>;

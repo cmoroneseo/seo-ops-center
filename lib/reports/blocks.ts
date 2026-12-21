@@ -15,7 +15,7 @@ export type BlockType =
     | 'trend'              // multi-month line chart (props.source, props.metrics)
     | 'distribution'       // keywords by top-position buckets (Ahrefs)
     | 'organic_table'      // monthly organic history table (GSC + GA4)
-    | 'keyword_rankings_table' // tracked-keyword start vs end of period (Ahrefs Rank Tracker)
+    | 'keyword_rankings_table' // legacy live rankings block, retained for saved reports
     | 'tracked_keywords_gsc'   // GSC tracked keywords, frozen at publish
     | 'roadmap'                // Live work-plan progress. Never snapshotted.
     | 'marketing_plan'         // Older name for the roadmap block. Upgraded on read.
@@ -158,11 +158,6 @@ const AHREFS_LIBRARY_GROUP: LibraryGroup = {
                 key: 'top_positions_distribution', name: 'Distribution by top positions',
                 description: 'Keywords bucketed 1–10 / 11–20 / 21–50 / 51+',
                 type: 'distribution', props: {},
-            },
-            {
-                key: 'all_keywords_rankings', name: 'All keywords rankings',
-                description: 'Staff only. Omitted from client reports and PDFs.',
-                type: 'keyword_rankings_table', props: {},
             },
         ],
 };
@@ -315,4 +310,4 @@ export function blockLabel(block: Block): string {
  * hover toolbar shows a pencil icon for these, toggling block.props.settingsOpen.
  * Add a block type here once its widget reads that flag to show its panel.
  */
-export const BLOCK_TYPES_WITH_SETTINGS = new Set<BlockType>(['keyword_rankings_table', 'cover', 'gtm_events', 'roadmap']);
+export const BLOCK_TYPES_WITH_SETTINGS = new Set<BlockType>(['cover', 'gtm_events', 'roadmap']);

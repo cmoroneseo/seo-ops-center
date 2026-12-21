@@ -37,7 +37,7 @@ export const DRAWER_WORDING: Record<string, DrawerWording> = {
         title: 'Confirm access to the Google Business Profile',
         description: 'Ask for manager access to the client’s Google Business Profile. Confirm ownership, the main category, and that the insights are visible.',
     },
-    'Add client to Ahrefs tracking': {
+    'Set up rank tracking': {
         title: 'Add the client to rank tracking',
         description: 'Create the rank-tracking project, set the target keywords, and run the first crawl of the site.',
     },
@@ -77,7 +77,7 @@ export const DRAWER_WORDING: Record<string, DrawerWording> = {
         title: 'Add labels search engines can read',
         description: 'Add business labels across the site, plus the right labels on key templates such as services, common questions, and breadcrumbs. Check them with Google’s rich results test.',
     },
-    'Build the keyword universe in Ahrefs': {
+    'Build the keyword list': {
         title: 'Build the full keyword list',
         description: 'Expand the starting keywords with matching terms, questions, and related searches. Save search volume, difficulty, and what the searcher wants.',
     },

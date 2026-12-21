@@ -106,6 +106,7 @@ export const ONBOARDING_CHECKLIST: readonly OnboardingChecklistItem[] = [
 
 /** Titles already used on older setups. They share a key so the catalog cannot insert a second copy. */
 const LEGACY_TITLES: Record<string, readonly string[]> = {
+    'tracking.rank': ['Add client to Ahrefs tracking'],
     'strategy.roadmap': ['Prepare SEO strategy and roadmap'],
     'local.gbp': ['Complete initial GBP optimization'],
     'local.listings': ['Activate directory listings and verify business information'],
@@ -159,6 +160,9 @@ export function catalogAddBlocked(
 ): boolean {
     const title = candidate.title.trim();
     if (title && existing.some(item => sameCatalogTitle(item.title, title))) return true;
+    // Older keyword-list tasks were saved by title without a template key.
+    if (sameCatalogTitle(title, 'Build the keyword list')
+        && existing.some(item => sameCatalogTitle(item.title, 'Build the keyword universe in Ahrefs'))) return true;
     const key = candidate.templateKey?.trim().toLocaleLowerCase();
     if (!key) return false;
     const covered = new Set(titlesForTemplateKey(key).map(item => item.trim().toLocaleLowerCase()));

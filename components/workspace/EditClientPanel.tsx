@@ -336,7 +336,6 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                             placeholder="example.com"
                             className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
                         />
-                        <p className="text-[10px] text-muted-foreground">Used for Ahrefs keyword research and site analysis.</p>
                     </div>
 
                     {/* Hours & Deliverables */}

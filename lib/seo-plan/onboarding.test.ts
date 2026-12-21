@@ -38,7 +38,8 @@ test('catalog rows that repeat checklist work share a key and cannot be added tw
     assert.equal(catalogAddBlocked([{ title: 'Prepare SEO strategy and roadmap' }], { templateKey: 'strategy.roadmap', title: 'Create the SEO roadmap and recommendations' }), true);
     assert.equal(catalogAddBlocked([{ title: 'prepare seo strategy and roadmap' }], { templateKey: 'strategy.roadmap', title: 'Create the search roadmap and recommendations' }), true);
     assert.equal(catalogAddBlocked([{ title: 'CONNECT GOOGLE ANALYTICS 4' }], { templateKey: 'access.analytics', title: 'Connect Google Search Console' }), true);
-    assert.equal(catalogAddBlocked([], { templateKey: 'tracking.rank', title: 'Add client to Ahrefs tracking' }), false);
+    assert.doesNotMatch(JSON.stringify(MARKETING_PLAN_TEMPLATE_ITEMS), /ahrefs/i);
+    assert.equal(catalogAddBlocked([{ title: 'Add client to Ahrefs tracking' }], { templateKey: 'tracking.rank', title: 'Set up rank tracking' }), true);
 });
 
 test('a seeded checklist reports real open work, not an empty zero', () => {

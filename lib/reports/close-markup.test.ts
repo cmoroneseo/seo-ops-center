@@ -107,7 +107,7 @@ test('the board markup follows the close naming and stays inside the column scro
     assert.match(html, /Scott Draft Pending/);
     assert.match(html, /September draft not created yet/);
     assert.equal(html.includes('No clients in this group'), false);
-    assert.match(html, /Tracker error/);
+    assert.doesNotMatch(html, /Tracker error|Ahrefs/i);
     assert.match(html, /Preview report/);
     assert.match(html, /range=2026-09/);
     assert.match(html, /Approve/);

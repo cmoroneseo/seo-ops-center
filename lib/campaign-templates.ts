@@ -118,7 +118,7 @@ export const CAMPAIGN_TEMPLATES: CampaignTemplate[] = [
             { metricName: 'Impressions', kpiGroup: 'visibility', source: 'gsc' },
             { metricName: 'Average Position (Target Keywords)', kpiGroup: 'visibility', source: 'gsc' },
             { metricName: 'Pages Published', kpiGroup: 'content', source: 'internal' },
-            { metricName: 'Referring Domains', kpiGroup: 'authority', source: 'ahrefs' },
+            { metricName: 'Referring Domains', kpiGroup: 'authority', source: 'manual' },
             { metricName: 'Organic Conversions', kpiGroup: 'conversion', source: 'ga4' },
         ],
         suggestedExpectations: [
@@ -173,9 +173,9 @@ export const CAMPAIGN_TEMPLATES: CampaignTemplate[] = [
             { metricName: 'Core Web Vitals (LCP, CLS, INP)', kpiGroup: 'technical', source: 'gsc' },
             { metricName: 'Index Coverage', kpiGroup: 'technical', source: 'gsc' },
             { metricName: 'Organic Traffic', kpiGroup: 'traffic', source: 'ga4' },
-            { metricName: 'Keyword Rankings (Top 10 %)', kpiGroup: 'visibility', source: 'ahrefs' },
+            { metricName: 'Keyword Rankings (Top 10 %)', kpiGroup: 'visibility', source: 'manual' },
             { metricName: 'Conversion Rate', kpiGroup: 'conversion', source: 'ga4' },
-            { metricName: 'Referring Domains', kpiGroup: 'authority', source: 'ahrefs' },
+            { metricName: 'Referring Domains', kpiGroup: 'authority', source: 'manual' },
         ],
         suggestedExpectations: [
             { type: 'technical', statement: 'Resolve critical crawl and indexing issues within the first 60 days.', targetWindowDays: 60 },

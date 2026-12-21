@@ -42,7 +42,7 @@ https://seo-ops-center.vercel.app
 - Client management (list, detail, search, status, tier, engagement model)
 - Account manager reassignment + history
 - Time tracking (timer persisted to Supabase, FloatingTimer, QuickStart Cmd+Shift+T)
-- Analytics: GA4, GSC, GBP, Ahrefs — nightly cron + manual sync
+- Analytics: GA4, GSC, GBP — nightly cron + manual sync
 - Report builder (section-based, MoM deltas, print→PDF)
 - Task system V2 (priority, category, tags, assignees, Basecamp 1-way push, deliverable_id FK)
 - Basecamp integration (per-client config, per-task todolist override)
@@ -63,7 +63,7 @@ https://seo-ops-center.vercel.app
   - `campaign_phase_id` FK on `tasks` for phase-to-task linkage
   - **3-tab layout** on workspace/[id] Campaign Plan tab: Goals & KPIs | SEO Campaign | Timeline
   - **Tab 1 — Goals & KPIs:** Goals, KPIs, Expectations (inline add/edit/delete)
-  - **Tab 2 — SEO Campaign:** SEO Overview (ART framework + AI Draft button), Website Analysis (findings builder with per-finding screenshot upload), Keyword Opportunities (3 sources: Site Keywords via Ahrefs, Competitor pull, AI Suggest), Key Activities, Scope Meter (monthly hours × contract term capacity planning)
+  - **Tab 2 — SEO Campaign:** SEO Overview (ART framework + AI Draft button), Website Analysis (findings builder with per-finding screenshot upload), Keyword Opportunities (manual entry and AI Suggest), Key Activities, Scope Meter (monthly hours × contract term capacity planning)
   - **Tab 3 — Timeline:** Preliminary Roadmap (3-stage client-facing), Execution Phases (internal, with "Generate Tasks" button per phase)
   - Create from: questionnaire PDF import (AI extraction, SEO-only filter) | template (3 templates) | blank
   - Status lifecycle: draft → internal_review → approved → active → archived
@@ -73,7 +73,7 @@ https://seo-ops-center.vercel.app
   - Templates in `lib/campaign-templates.ts` with default content for SEO Overview, Roadmap, Key Activities
   - CRUD layer: `lib/supabase/campaign-plans.ts`
   - Section components: `components/campaign/sections/*.tsx` (11 files)
-  - API routes: `extract-intake` (questionnaire PDF → AI), `draft-overview` (AI SEO Overview), `keyword-research` (Ahrefs API), `suggest-keywords` (AI keyword ideas)
+  - API routes: `extract-intake` (questionnaire PDF → AI), `draft-overview` (AI SEO Overview), `suggest-keywords` (AI keyword ideas)
   - Scope estimates catalog: `lib/scope-estimates.ts` (28 SEO activities with time ranges)
   - Anthropic SDK: `@anthropic-ai/sdk` — requires `ANTHROPIC_API_KEY` env var on Vercel
   - PDF parsing: `pdf-parse@1.1.1` (import via `pdf-parse/lib/pdf-parse.js` to avoid test-file ENOENT in serverless)
@@ -157,7 +157,7 @@ https://seo-ops-center.vercel.app
 - `components/campaign/sections/SectionCard.tsx` — shared helpers, types, label maps
 - `components/campaign/sections/SeoOverviewSection.tsx` — ART framework + AI Draft
 - `components/campaign/sections/WebsiteAnalysisSection.tsx` — findings builder with screenshots
-- `components/campaign/sections/KeywordSnapshotSection.tsx` — keyword opportunities + 3 pull sources
+- `components/campaign/sections/KeywordSnapshotSection.tsx` — keyword opportunities + AI suggestions
 - `components/campaign/sections/ScopeMeterSection.tsx` — capacity planning
 - `components/campaign/sections/PreliminaryRoadmapSection.tsx` — client-facing roadmap
 - `components/campaign/sections/TimelineSection.tsx` — execution phases + task generation

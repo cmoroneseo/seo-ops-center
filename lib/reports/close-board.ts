@@ -3,6 +3,7 @@
  * Column placement is closeCard(). Checks are evaluatePresendChecks().
  */
 
+import { SYNC_SERVICES } from '@/lib/sync/fetch-result';
 import { copySourcesForMetrics } from './copy-rules';
 import { evaluatePresendChecks, type SourceHealth } from './presend-checks';
 import { copyTextForSnapshot, gscMonthReadout, type GscDayInput } from './versions';
@@ -20,7 +21,6 @@ import {
     type CloseBoardView,
     type CloseCardView,
     type CloseColumn,
-    type CloseTrackerView,
     type CloseWaitingView,
 } from './close-view';
 
@@ -40,7 +40,6 @@ export type {
     CloseColumn,
     CloseFilter,
     CloseStatusFilter,
-    CloseTrackerView,
     CloseWaitingView,
 } from './close-view';
 
@@ -163,7 +162,6 @@ interface WorkedClient {
     sources: SourceHealth[];
     ga4Connected: boolean;
     gbpConnected: boolean;
-    ahrefsErrored: boolean;
     hasRecipient: boolean;
     shipped: number;
     missingProofCount: number;
@@ -299,8 +297,8 @@ export function buildCloseBoard(raw: CloseRaw): CloseBoardView {
 
     const worked: WorkedClient[] = raw.clients.map(client => {
         const integrations = integrationsByClient.get(client.id) ?? [];
-        const sources: SourceHealth[] = ['gsc', 'ga4', 'gbp', 'ahrefs'].map(service => sourceHealth(integrations, service as SourceHealth['source']));
-        const gsc = sources[0];
+        const sources = SYNC_SERVICES.map(service => sourceHealth(integrations, service));
+        const gsc = sources.find(row => row.source === 'gsc')!;
         const property = integrations.find(row => row.service === 'gsc')?.siteUrl ?? null;
         const readout = gsc.connected ? readoutFor(raw.month, client.id, property, raw.gscDays, facts) : { final: false, clicks: null, impressions: null };
         const proof = proofByClient.get(client.id) ?? { shipped: 0, missing: 0 };
@@ -319,9 +317,8 @@ export function buildCloseBoard(raw: CloseRaw): CloseBoardView {
             gscLastSyncedAt: gsc.lastSyncedAt,
             gscErrored: gsc.errored,
             sources,
-            ga4Connected: sources[1].connected,
-            gbpConnected: sources[2].connected,
-            ahrefsErrored: sources[3].errored,
+            ga4Connected: sources.some(row => row.source === 'ga4' && row.connected),
+            gbpConnected: sources.some(row => row.source === 'gbp' && row.connected),
             hasRecipient: recipients.has(client.id),
             shipped: proof.shipped,
             missingProofCount: proof.missing,
@@ -334,7 +331,6 @@ export function buildCloseBoard(raw: CloseRaw): CloseBoardView {
     const columns: Record<CloseColumn, CloseCardView[]> = { blocked: [], ready: [], approved: [], sent: [] };
     const noSearchConsole: CloseWaitingView[] = [];
     const pendingDrafts: CloseWaitingView[] = [];
-    const trackerErrors: CloseTrackerView[] = [];
 
     for (const row of worked) {
         const waitingBase = {
@@ -407,15 +403,6 @@ export function buildCloseBoard(raw: CloseRaw): CloseBoardView {
             ownerApprovalPending: pending,
             checks: checks.checks,
         });
-        if (row.ahrefsErrored && row.gscConnected) {
-            trackerErrors.push({
-                clientId: row.client.id,
-                clientName: row.client.name,
-                managerId: row.managerId,
-                searchText: row.searchText,
-                reportId: row.report.id,
-            });
-        }
         if (card.lane === 'waiting_on_data' || !card.column) {
             noSearchConsole.push(waitingBase);
             continue;
@@ -437,7 +424,6 @@ export function buildCloseBoard(raw: CloseRaw): CloseBoardView {
             column: card.column,
             blockingCount: card.blockingCount,
             warnCount: card.warnCount,
-            trackerWarning: card.trackerWarning,
             schedulingWaitsForRecipient: card.schedulingWaitsForRecipient,
             ownerApprovalPending: pending,
             gscFinal: row.gscFinal,
@@ -482,7 +468,6 @@ export function buildCloseBoard(raw: CloseRaw): CloseBoardView {
         } : null,
         noSearchConsole: byName(noSearchConsole),
         pendingDrafts: byName(pendingDrafts),
-        trackerErrors: byName(trackerErrors),
         hoursLoggedWithoutConsole: noSearchConsole.filter(row => row.loggedHours > 0).length,
         columns,
         managers: [...managers.entries()]

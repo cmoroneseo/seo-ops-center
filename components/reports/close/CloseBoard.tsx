@@ -217,23 +217,6 @@ export function CloseBoard({
                                 {visible.pendingDrafts.length === 0 && <li className="text-xs text-muted-foreground">No clients in this group.</li>}
                             </ul>
                         </div>
-                        <div>
-                            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tracker error (doesn’t block)</h2>
-                            <ul className="mt-2 flex flex-wrap gap-2">
-                                {visible.trackerErrors.map(client => (
-                                    <li key={client.clientId}>
-                                        <button
-                                            type="button"
-                                            className="rounded-full border border-border px-2 py-1 text-xs text-muted-foreground"
-                                            onClick={() => client.reportId && setSelectedId(client.reportId)}
-                                        >
-                                            {client.clientName} · Ahrefs error
-                                        </button>
-                                    </li>
-                                ))}
-                                {visible.trackerErrors.length === 0 && <li className="text-xs text-muted-foreground">No tracker errors.</li>}
-                            </ul>
-                        </div>
                     </div>
                 )}
             </section>

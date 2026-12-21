@@ -29,7 +29,7 @@ Return valid JSON only — no markdown, no commentary. The JSON must be an array
 
 Guidelines:
 - Suggest 5-10 items NOT already covered by the existing item titles
-- Make items specific and actionable for an SEO agency (GSC, GA4, Ahrefs, GBP stack)
+- Make items specific and actionable for an SEO agency (GSC, GA4, GBP stack)
 - Assign each item to the most fitting step key
 - Do not duplicate or trivially rephrase existing items`,
       messages: [
