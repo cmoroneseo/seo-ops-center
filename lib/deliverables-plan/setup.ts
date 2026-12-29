@@ -1,6 +1,6 @@
 import type { ClientSetupInput, ClientSetupScope } from '../client-setup';
 import type { ClientProject } from '../types';
-import { canSwitchClientToDeliverables, validateDeliverablePlanLines, type DeliverablePlanLine } from './types';
+import { canSwitchClientToDeliverables, deliverablesPlanHasGbp, validateDeliverablePlanLines, type DeliverablePlanLine } from './types';
 
 export function newDeliverableLine(quantity = 1): DeliverablePlanLine {
     const id = globalThis.crypto?.randomUUID?.() ?? `line-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -19,7 +19,7 @@ export function normalizeDeliverableLine({ label, ...line }: DeliverablePlanLine
 function deliverablesScope(lines: DeliverablePlanLine[]): ClientSetupScope {
     return {
         version: 1, mode: 'deliverables', hoursMode: 'allowance', contentPieces: 0,
-        gbp: false, gbpUsesSeoHours: false, listings: false, onboardingBudget: 'separate',
+        gbp: deliverablesPlanHasGbp(lines), gbpUsesSeoHours: false, listings: false, onboardingBudget: 'separate',
         deliverables: lines.map(normalizeDeliverableLine),
     };
 }
@@ -34,7 +34,7 @@ export function setupPlanFields(scope: ClientSetupScope, seoHours: number, lines
 }
 
 export function editDeliverablesFields(
-    client: Pick<ClientProject, 'seoHours' | 'setupScope'>,
+    client: Pick<ClientProject, 'seoHours' | 'setupScope' | 'launchDate' | 'onboardingDate'>,
     lines: DeliverablePlanLine[],
     enabled: boolean,
 ): { error: string } | { seoHours: 0; blogsDuePerMonth: 0; setupScope: ClientSetupScope } {
@@ -49,7 +49,7 @@ export function editDeliverablesFields(
     } else if (!enabled || lines === saved.deliverables) {
         setupScope = saved;
     } else {
-        setupScope = { ...saved, deliverables: lines.map(normalizeDeliverableLine) };
+        setupScope = { ...saved, gbp: deliverablesPlanHasGbp(lines), deliverables: lines.map(normalizeDeliverableLine) };
     }
     const error = enabled && validateDeliverablePlanLines(setupScope.deliverables);
     if (error) return { error };

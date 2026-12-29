@@ -13,6 +13,9 @@ import { MonthlyPlannerCard } from '../../components/workspace/MonthlyPlannerCar
 import { PlanningTable } from '../../components/workspace/PlanningTable';
 import { WorkspaceHoursGauge } from '../../components/workspace/canvas/WorkspaceHoursGauge';
 import { validateClientSetup, type ClientSetupScope } from '../client-setup';
+import { onboardingChecklist } from '../seo-plan/onboarding';
+import { planSeedInserts } from '../seo-plan/plan-seed';
+import { playbookCatalog } from '../seo-plan/playbook';
 import { clientProjectToRow, rowToClientProject } from '../supabase/clients';
 import { editDeliverablesFields, initialDeliverableLines, newDeliverableLine, setupPlanFields } from './setup';
 import { deliverableCadenceLabels, deliverableLineLabels, type DeliverablePlanLine } from './types';
@@ -28,6 +31,7 @@ const lines: DeliverablePlanLine[] = [
     { id: 'checks', type: 'technical_checks', cadence: 'quarterly', quantity: 1 },
     { id: 'audit', type: 'other', cadence: 'one_time', quantity: 1, label: 'Link audit' },
 ];
+const withGbp: DeliverablePlanLine[] = [...lines, { id: 'profile', type: 'gbp_upkeep', cadence: 'monthly', quantity: 1 }];
 const plan = setupPlanFields({ ...monthly, mode: 'deliverables' }, 8, lines).scope;
 const client = rowToClientProject({
     id: 'client', organization_id: 'org', name: 'Test client', status: 'active',
@@ -89,6 +93,36 @@ test('enabled setup clears hidden fields, trims labels and validates every caden
     }
 });
 
+test('Deliverables setup saves GBP from the lines for the onboarding checklist, seed and playbook', () => {
+    for (const [draftLines, expected] of [[withGbp, true], [lines, false]] as const) {
+        const { scope } = setupPlanFields({ ...monthly, mode: 'deliverables', gbp: !expected }, 8, draftLines);
+        const savedScope = rowToClientProject(clientProjectToRow({ ...client, setupScope: scope })).setupScope;
+        assert.ok(savedScope);
+        assert.equal(savedScope.gbp, expected);
+        assert.equal(savedScope.contentPieces, 0);
+        const checklistScope = { gbp: savedScope.gbp };
+        assert.equal(onboardingChecklist(checklistScope).some(item => item.templateKey === 'local.gbp'), expected);
+        const seed = planSeedInserts({
+            seed: 'onboarding', marketingPlanId: 'plan', organizationId: 'org', clientId: client.id, scope: checklistScope,
+        });
+        assert.equal(seed.some(item => item.template_key === 'local.gbp'), expected);
+        const checklist = playbookCatalog([], checklistScope).find(section => section.id === 'checklist');
+        assert.ok(checklist);
+        assert.equal(checklist.groups.some(group => group.items.some(item => item.templateKey === 'local.gbp')), expected);
+    }
+});
+
+test('GBP upkeep drafts leave Monthly and Custom payloads unchanged', () => {
+    const withoutGbp = { ...monthly, gbp: false, gbpUsesSeoHours: false };
+    assert.deepEqual(setupPlanFields(withoutGbp, 7, withGbp), {
+        seoHours: 7, scope: { ...withoutGbp, targetDate: undefined },
+    });
+    const custom = { ...monthly, mode: 'custom' as const, targetDate: '2027-03-01' };
+    assert.deepEqual(setupPlanFields(custom, 12, withGbp), {
+        seoHours: 12, scope: { ...custom, contentPieces: 0, gbp: false, gbpUsesSeoHours: false, listings: false },
+    });
+});
+
 test('editor offers the model options, unique IDs, required Other labels and line limits', () => {
     const [first] = initialDeliverableLines();
     assert.deepEqual(first, { id: first.id, type: 'articles', quantity: 1, cadence: 'monthly' });
@@ -108,7 +142,7 @@ test('switching uses saved hours and seeds monthly content with one editable lin
     flag(t, true);
     assert.match(edit(monthly), /Switch to Deliverables/);
     assert.doesNotMatch(edit(monthly, 5), /Switch to Deliverables/);
-    const existing = { seoHours: 0, setupScope: monthly };
+    const existing = { seoHours: 0, setupScope: monthly, launchDate: client.launchDate };
     const seed = initialDeliverableLines(monthly);
     assert.deepEqual(seed, [{ id: seed[0].id, type: 'articles', cadence: 'monthly', quantity: 4 }]);
     assert.ok('error' in editDeliverablesFields(existing, seed, false));
@@ -121,6 +155,42 @@ test('switching uses saved hours and seeds monthly content with one editable lin
     assert.equal(row.setup_scope?.mode, 'deliverables');
     assert.equal(row.setup_scope?.contentPieces, 0);
     assert.deepEqual(row.setup_scope?.deliverables, seed);
+});
+
+test('an onboarding date alone allows switching to Deliverables with GBP upkeep', t => {
+    flag(t, true);
+    const existing = {
+        ...client, status: 'Onboarding' as const, launchDate: undefined, onboardingDate: '2026-01-01',
+        setupScope: { ...monthly, gbp: false, gbpUsesSeoHours: false },
+    };
+    const panel = (candidate: typeof client) => render(h(EditClientPanel, { client: candidate, onClose: noop, onSaved: noop }));
+    assert.match(panel(existing), /Switch to Deliverables/);
+    assert.doesNotMatch(panel({ ...existing, onboardingDate: undefined }), /Switch to Deliverables/);
+    assert.doesNotMatch(panel({ ...existing, setupScope: undefined }), /Switch to Deliverables/);
+    const patch = editDeliverablesFields(existing, withGbp, true);
+    assert.ok(!('error' in patch));
+    assert.equal(patch.setupScope.mode, 'deliverables');
+    assert.equal(patch.setupScope.gbp, true);
+});
+
+test('adding and removing GBP upkeep updates only the lines and GBP flag', () => {
+    const scope = { ...plan, tier: 'custom' as const };
+    const added = editDeliverablesFields({ ...client, setupScope: scope }, withGbp, true);
+    assert.ok(!('error' in added));
+    assert.deepEqual(added.setupScope, { ...scope, gbp: true, deliverables: withGbp });
+    const removed = editDeliverablesFields({ ...client, setupScope: added.setupScope }, lines, true);
+    assert.ok(!('error' in removed));
+    assert.deepEqual(removed.setupScope, scope);
+});
+
+test('unchanged lines or a disabled editor preserve even a previously inconsistent saved GBP flag', () => {
+    const saved = { ...plan, deliverables: withGbp, gbp: false };
+    for (const [draft, enabled] of [[initialDeliverableLines(saved), true], [withGbp.slice(1), false]] as const) {
+        const patch = editDeliverablesFields({ ...client, setupScope: saved }, draft, enabled);
+        assert.ok(!('error' in patch));
+        assert.equal(patch.setupScope, saved);
+        assert.equal(saved.gbp, false);
+    }
 });
 
 test('editing or removing a line preserves all surviving IDs and unrelated scope fields', t => {
