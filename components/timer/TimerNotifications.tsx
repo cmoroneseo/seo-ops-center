@@ -158,6 +158,7 @@ export function TimerNotifications() {
                         seoHours: client.seoHours,
                         status: client.status,
                         customScope: client.setupScope?.mode === 'custom',
+                        deliverablesScope: client.setupScope?.mode === 'deliverables',
                     })), loggedMap, month));
                 } catch {
                     setWarnings([]);

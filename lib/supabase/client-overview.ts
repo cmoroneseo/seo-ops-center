@@ -104,7 +104,7 @@ export async function getClientOverview(
     const [hoursByClient, fulfillment, tasks, plan, marketingPlan, changeLog] = await beginClientOverviewReads(orgId, client.id, month);
 
     const hoursLogged = hoursByClient[client.id] ?? 0;
-    const quota = client.setupScope?.mode === 'custom' ? null : seoHoursFromChangeLog(changeLog, month, client.seoHours);
+    const quota = client.setupScope?.mode === 'custom' || client.setupScope?.mode === 'deliverables' ? null : seoHoursFromChangeLog(changeLog, month, client.seoHours);
     const hoursBudget = quota ?? 0;
     const hoursStatus = client.setupScope ? setupHoursStatus(client.setupScope, client.status, client.launchDate, hoursLogged, hoursBudget, month) : hoursUsageStatus(hoursLogged, hoursBudget);
     const daysLeft = daysLeftInMonth(month);

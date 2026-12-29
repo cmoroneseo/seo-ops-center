@@ -69,7 +69,7 @@ export async function loadCloseBoard(
 
     const clients = await readAll<Record<string, unknown>>(range => admin
         .from('clients')
-        .select('id, name, domain, account_manager_id, account_manager_name, seo_hours')
+        .select('id, name, domain, account_manager_id, account_manager_name, seo_hours, setup_scope')
         .eq('organization_id', organizationId)
         // Monthly drafts run for status=active only. The sidebar Active tab also
         // includes Onboarding, so this count is the monthly-report population.
@@ -135,6 +135,7 @@ export async function loadCloseBoard(
             accountManagerId: text(row.account_manager_id),
             accountManagerName: text(row.account_manager_name),
             seoHours: num(row.seo_hours),
+            setupScope: row.setup_scope as CloseRaw['clients'][number]['setupScope'],
         })),
         reports: reports.rows.flatMap(row => {
             const clientId = text(row.client_id);

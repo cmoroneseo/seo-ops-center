@@ -31,7 +31,7 @@ async function loadReport(org: string, id: string, month: string, today: string)
     const db = await createUserSupabaseClient();
     const [promises, items, tasks] = await Promise.all([
         readPages<PromiseRow>((from, to) => db.from('deliverable_commitments')
-            .select('id,title,type,cadence,starts_on,ends_on,is_active,total_quantity,quantity_per_month')
+            .select('id,title,type,cadence,starts_on,ends_on,is_active,total_quantity,quantity_per_month,custom_fields')
             .eq('organization_id', org).eq('client_id', id).order('id').range(from, to)),
         readPages<DeliveryRow>((from, to) => db.from('deliverables')
             .select('id,title,type,status,commitment_id,due_date')

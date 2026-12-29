@@ -1,12 +1,13 @@
+import type { ClientSetupScope } from '@/lib/client-setup';
 import { formatHourAmount } from '@/lib/hour-format';
 import { isInRoadmap } from '@/lib/marketing-plan-roadmap';
 import type { MarketingPlanItem, ProjectStatus } from '@/lib/types';
 
-export type HoursNarrative = 'prelaunch' | 'monthly' | 'custom' | 'unavailable';
+export type HoursNarrative = 'prelaunch' | ClientSetupScope['mode'] | 'unavailable';
 
 export interface PlanHourInput {
     seoHours?: number | null;
-    scopeMode?: 'monthly' | 'custom';
+    scopeMode?: ClientSetupScope['mode'];
     status: ProjectStatus | string;
     launchDate?: string | null;
     month: string;
@@ -47,6 +48,7 @@ export function engagementHasStarted(input: Pick<PlanHourInput, 'status' | 'laun
 
 /** Missing and pre-launch hours never render as 0. Custom scope stays a label, not a monthly quota. */
 export function planHourLabel(input: PlanHourInput): string {
+    if (input.scopeMode === 'deliverables') return 'Deliverables';
     if (!engagementHasStarted(input)) return 'Hours start after launch';
     if (input.scopeMode === 'custom') return 'Custom scope';
     if (input.seoHours == null || !Number.isFinite(input.seoHours) || input.seoHours <= 0) return '—';
@@ -54,6 +56,7 @@ export function planHourLabel(input: PlanHourInput): string {
 }
 
 export function planHoursNarrative(input: PlanHourInput): HoursNarrative {
+    if (input.scopeMode === 'deliverables') return 'deliverables';
     if (!engagementHasStarted(input)) return 'prelaunch';
     if (input.scopeMode === 'custom') return 'custom';
     if (input.seoHours != null && Number.isFinite(input.seoHours) && input.seoHours > 0) return 'monthly';
@@ -62,6 +65,7 @@ export function planHoursNarrative(input: PlanHourInput): HoursNarrative {
 
 /** Schedule dialog copy. Failed and pre-launch states do not invent an allowance. */
 export function scheduleHoursNote(narrative: HoursNarrative, budget: number, remaining: number, effort: number): string {
+    if (narrative === 'deliverables') return 'This plan tracks promised deliverables.';
     if (narrative === 'prelaunch') return 'These hours start after launch.';
     if (narrative === 'custom') return 'Custom scope. These hours are not a monthly allowance.';
     if (narrative === 'unavailable') return '—';

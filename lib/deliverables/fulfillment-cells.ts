@@ -10,6 +10,11 @@ export interface FulfillmentCommitmentInput {
     type: DeliverableType;
     /** Quantity this commitment promises in the selected month. */
     expected: number;
+    customFields?: Record<string, unknown>;
+}
+
+export function isLegacyCommitment(commitment: Pick<DeliverableCommitment, 'customFields'>): boolean {
+    return commitment.customFields?.deliverablesPlan !== true;
 }
 
 export interface FulfillmentDeliverableInput {
@@ -55,6 +60,7 @@ export function buildFulfillmentCells(
     };
 
     for (const commitment of commitments) {
+        if (!isLegacyCommitment(commitment)) continue;
         const existing = deliverables.filter(deliverable => deliverable.commitmentId === commitment.id).length;
         const target = cell(commitment.clientId, commitment.type);
         // A later scope change cannot silently remove already-issued obligations.

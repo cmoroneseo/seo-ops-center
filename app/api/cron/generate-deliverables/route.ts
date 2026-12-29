@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { cronAuthorized } from '@/lib/security/cron-auth';
+import { shouldGenerateLegacyDeliverable } from '@/lib/deliverables-plan/legacy';
 import { proratedQuantity } from '@/lib/seo-ops-logic';
 
 export const maxDuration = 300;
@@ -34,7 +35,7 @@ function dueDateFor(month: string, dueDay?: number | null): string {
 }
 
 const PAGE = 1000;
-const COMMITMENT_COLUMNS = 'id, organization_id, client_id, title, cadence, quantity_per_month, starts_on, ends_on, due_day, engagement_model, total_quantity, type, subtype, counts_toward_hours, default_assignee_id, is_active, clients!inner(id, status)';
+const COMMITMENT_COLUMNS = 'id, organization_id, client_id, title, cadence, quantity_per_month, starts_on, ends_on, due_day, engagement_model, total_quantity, type, subtype, counts_toward_hours, default_assignee_id, is_active, custom_fields, clients!inner(id, status, setup_scope)';
 
 async function readAll<T>(query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { code?: string; message?: string } | null }>): Promise<{ rows: T[]; error: { code?: string; message?: string } | null }> {
     const rows: T[] = [];
@@ -85,7 +86,8 @@ export async function POST(req: NextRequest) {
                 cadence: string; quantity_per_month: number | null; starts_on: string; ends_on: string | null; due_day: number | null;
                 engagement_model: string; total_quantity: number | null; type: string; subtype: string | null;
                 counts_toward_hours: boolean | null; default_assignee_id: string | null;
-                is_active: boolean; clients?: { id?: string; status?: string } | null;
+                is_active: boolean; custom_fields: Record<string, unknown> | null;
+                clients?: { id?: string; status?: string; setup_scope?: { mode?: string } | null } | null;
             };
             const commitmentPage = await readAll<CommitmentRow>(async (from, to) => {
                 const page = await admin
@@ -109,10 +111,7 @@ export async function POST(req: NextRequest) {
             for (const c of commitments ?? []) {
                 results.commitmentsChecked++;
 
-                // Skip clients that aren't active
-                if (c.clients?.status && c.clients.status !== 'active') continue;
-                if (/^SEO Hours$/i.test(c.title)) continue;
-                if (c.cadence !== 'monthly') continue;
+                if (!shouldGenerateLegacyDeliverable(c)) continue;
                 const startsOn = c.starts_on;
                 const endsOn = c.ends_on;
                 const workEnd = `${month}-${new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate()}`;

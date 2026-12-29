@@ -12,8 +12,9 @@ export function formatHoursAgainstQuota(logged: number | null | undefined, budge
     return `${formatHourAmount(logged)} / ${formatHourAmount(budget)}h`;
 }
 
-/** Monthly retainer hours, or the custom-scope label already stored on the client. */
+/** Show the scope name for plans without a monthly hours quota. */
 export function clientScopeLabel(client: { setupScope?: { mode?: string } | null; seoHours: number }): string {
+    if (client.setupScope?.mode === 'deliverables') return 'Deliverables';
     if (client.setupScope?.mode === 'custom') return 'Custom scope';
     return `${formatHourAmount(client.seoHours)}h/mo`;
 }

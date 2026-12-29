@@ -35,7 +35,7 @@ export function buildClientOverviewSummaries(
     const summaries = new Map<string, WorkspaceClientOverview>();
     for (const client of clients) {
         const hoursLogged = hoursByClient[client.id] ?? 0;
-        const hoursBudget = client.setupScope?.mode === 'custom' ? 0 : client.seoHours ?? 0;
+        const hoursBudget = client.setupScope?.mode === 'custom' || client.setupScope?.mode === 'deliverables' ? 0 : client.seoHours ?? 0;
         const hoursStatus = client.setupScope
             ? setupHoursStatus(client.setupScope, client.status, client.launchDate, hoursLogged, hoursBudget, month, today)
             : hoursUsageStatus(hoursLogged, hoursBudget);
