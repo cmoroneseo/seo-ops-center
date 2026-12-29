@@ -641,3 +641,69 @@ test('tracked sales columns appear only for positive totals in the selected wind
     });
     assert.doesNotMatch(container.textContent!, /Purchases|Revenue/);
 });
+
+test('newly seen preview distinguishes disabled, unavailable, skipped and empty results without any tracking actions', async t => {
+    const { root, container } = mount(t);
+    const methods: string[] = [];
+    let payload: unknown;
+    t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+        methods.push(init?.method ?? 'GET');
+        if (String(url) === '/api/search-reporting/tracked-pages/new-pages?clientId=client-1') return Response.json(payload);
+        return Response.json({ newPagePreviewEnabled: true, domain: 'example.com', views: [], tracked: [], published: [],
+            results: { connected: true, byId: {} }, canEdit: false });
+    });
+    async function render(value: unknown) {
+        payload = value;
+        await act(async () => { root.render(createElement(TrackedPages, { key: methods.length, clientId: 'client-1' })); });
+        return container.querySelector('section[aria-label="Newly seen pages (preview)"]');
+    }
+    assert.equal(await render({ enabled: false }), null);
+    const stale = await render({ enabled: true, status: 'unavailable', reason: 'stale' });
+    assert.match(stale?.textContent ?? '', /out of date/i);
+    assert.doesNotMatch(stale?.textContent ?? '', /No newly seen pages/);
+    const skipped = await render({ enabled: true, status: 'skipped', reason: 'inactive_client' });
+    assert.match(skipped?.textContent ?? '', /inactive/i);
+    const emptyGroup = { totalMatching: 0, capped: false, rows: [] };
+    const ready = { enabled: true, status: 'ok', historyStart: '2025-01-01', windowStart: '2026-04-21',
+        dataThrough: '2026-07-19', ...emptyGroup, products: emptyGroup };
+    const empty = await render(ready);
+    assert.match(empty?.textContent ?? '', /No newly seen pages/);
+    assert.equal(empty?.querySelector('details'), null);
+    const products = { totalMatching: 62, capped: true, rows: [
+        { pageKey: 'example.com/product/boots', url: 'https://example.com/product/boots', firstSeen: '2026-07-11',
+            clicks: 1, impressions: 12, alreadyTracked: false },
+    ] };
+    const productsOnly = await render({ ...ready, products });
+    assert.doesNotMatch(productsOnly?.textContent ?? '', /No newly seen pages/);
+    assert.equal(productsOnly?.querySelector('details summary')?.textContent, 'Product pages (62)');
+    const panel = await render({ ...ready, products, totalMatching: 51, capped: true, rows: [
+        { pageKey: 'example.com/blog', url: 'https://example.com/blog', firstSeen: '2026-07-10',
+            clicks: 3, impressions: 20, alreadyTracked: true },
+    ] });
+    assert.ok(panel);
+    assert.match(panel.textContent ?? '', /First Search Console impression/);
+    assert.match(panel.textContent ?? '', /confirmed live date/);
+    assert.match(panel.textContent ?? '', /1 of 51/);
+    assert.doesNotMatch(panel.textContent ?? '', /Filtered out|noise rows|off-domain rows|invalid URLs/);
+    const [main, productTable] = panel.querySelectorAll('table');
+    assert.equal(main.closest('details'), null);
+    assert.equal(main.querySelector('a')?.href, 'https://example.com/blog');
+    assert.deepEqual(Array.from(main.querySelectorAll('td'), cell => cell.textContent),
+        ['example.com/blog', '2026-07-10', '20', '3', 'Yes']);
+    const details = productTable.closest('details');
+    assert.ok(details);
+    assert.equal(details.open, false);
+    const summary = details.querySelector('summary')!;
+    assert.equal(summary.textContent, 'Product pages (62)');
+    summary.click();
+    assert.equal(details.open, true);
+    assert.match(details.textContent ?? '', /1 of 62/);
+    for (const table of [main, productTable]) {
+        assert.deepEqual(Array.from(table.querySelectorAll('th'), cell => cell.textContent),
+            ['Page', 'First Search Console impression', 'Impressions', 'Clicks', 'Already tracked']);
+    }
+    assert.deepEqual(Array.from(productTable.querySelectorAll('td'), cell => cell.textContent),
+        ['example.com/product/boots', '2026-07-11', '12', '1', 'No']);
+    assert.equal(panel.querySelector('button,form,input'), null);
+    assert.deepEqual(methods, Array(12).fill('GET'));
+});

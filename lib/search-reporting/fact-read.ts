@@ -102,20 +102,14 @@ export async function readGrainedFacts(
 
     const failed = new Set<string>();
     const rows: Record<string, unknown>[] = [];
-    const kept = new Map<string, Record<string, unknown>[]>();
     jobs.forEach((job, index) => {
-        const page = pages[index];
-        if (page == null) {
-            failed.add(job.grain);
-            return;
-        }
-        const list = kept.get(job.grain) ?? [];
-        list.push(...page);
-        kept.set(job.grain, list);
+        if (pages[index] == null) failed.add(job.grain);
     });
-    for (const grain of grains) {
-        if (failed.has(grain)) continue;
-        rows.push(...(kept.get(grain) ?? []));
-    }
+    // Append bounded chunks in job order. Spreading an entire grain can exceed
+    // the JS argument limit for a catalog with several months of history.
+    jobs.forEach((job, index) => {
+        const chunk = pages[index];
+        if (chunk && !failed.has(job.grain)) rows.push(...chunk);
+    });
     return { rows, failedGrains: [...failed] };
 }
