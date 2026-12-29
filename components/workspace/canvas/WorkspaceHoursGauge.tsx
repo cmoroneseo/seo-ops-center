@@ -10,6 +10,14 @@ function formatHours(value: number): string {
 }
 
 export function WorkspaceHoursGauge({ model }: { model: HoursModel }) {
+    if (model.kind === 'deliverables') {
+        return (
+            <section className="rounded-xl border border-border bg-card p-4">
+                <h2 className="text-lg font-semibold tracking-tight">{model.label}</h2>
+                <p className="mt-2 text-sm text-muted-foreground">{model.detail}</p>
+            </section>
+        );
+    }
     const gauge = model.gauge;
     const loggedValue = gauge.mode === 'arc' && gauge.logged != null ? gauge.logged : model.monthLogged != null && gauge.mode !== 'unavailable' ? model.monthLogged : null;
     const readout = formatHoursAgainstQuota(loggedValue, gauge.budget);

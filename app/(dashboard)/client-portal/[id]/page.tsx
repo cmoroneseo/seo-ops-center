@@ -78,6 +78,9 @@ export default function ClientPortalPage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {/* Budget Card */}
                     <div className="col-span-1 md:col-span-2 bg-card border border-border rounded-xl p-6 shadow-sm">
+                        {client.setupScope?.mode === 'deliverables' ? (
+                            <h2 className="font-semibold">Deliverables</h2>
+                        ) : <>
                         <div className="flex items-center justify-between mb-6">
                             <h2 className="font-semibold flex items-center gap-2">
                                 <Clock className="h-5 w-5 text-primary" />
@@ -105,6 +108,7 @@ export default function ClientPortalPage() {
                                     : `${(totalLogged - totalPlanned).toFixed(1)} hours over budget`}
                             </p>
                         </div>
+                        </>}
                     </div>
 
                     {/* Status Card */}

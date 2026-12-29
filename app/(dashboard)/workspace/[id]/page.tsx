@@ -29,6 +29,7 @@ import { MonthlyPlannerCard } from '@/components/workspace/MonthlyPlannerCard';
 import { OpportunitiesTab } from '@/components/opportunities/OpportunitiesTab';
 import { TopicalMapTab } from '@/components/workspace/TopicalMapTab';
 import { IntegrationsTab } from '@/components/workspace/IntegrationsTab';
+import { DeliverablesScopeList } from '@/components/workspace/DeliverablesScopeList';
 import { ClientSetupScopeCard } from '@/components/workspace/ClientSetupScopeCard';
 import { ClientAiSearchCard } from '@/components/workspace/ClientAiSearchCard';
 import { ClientOverviewWidget } from '@/components/workspace/ClientOverviewWidget';
@@ -403,6 +404,9 @@ export default function ClientDetailPage() {
         return <MissingClient organizationName={organization?.name} />;
     }
 
+    const scopeMode = client.setupScope?.mode ?? 'monthly';
+    const deliverablesPlan = scopeMode === 'deliverables';
+    const monthlyBudget = scopeMode === 'monthly' ? client.seoHours || client.retainerConfig?.monthlyHours || 0 : null;
     const monthlyBoard = stageListOn ? (
         <StagePlanList
             clientId={client.id}
@@ -418,14 +422,14 @@ export default function ClientDetailPage() {
             organizationId={organization?.id ?? ''}
             clientId={client.id}
             clientName={client.clientName}
-            monthlyBudget={client.setupScope?.mode === 'custom' ? null : client.seoHours || client.retainerConfig?.monthlyHours || 0}
-            scopeMode={client.setupScope?.mode === 'custom' ? 'custom' : 'monthly'}
+            monthlyBudget={monthlyBudget}
+            scopeMode={scopeMode}
             presentation={v2On ? 'v2' : 'classic'}
             checklistScope={{ gbp: client.setupScope?.gbp === true, listings: client.setupScope?.listings === true }}
             readOnly={v2On && seoPlanReadOnly(client.status)}
             hoursNarrative={planHoursNarrative({
                 seoHours: client.seoHours,
-                scopeMode: client.setupScope?.mode,
+                scopeMode,
                 status: client.status,
                 launchDate: client.launchDateOverride ?? client.launchDate,
                 month: monthKey(),
@@ -503,18 +507,25 @@ export default function ClientDetailPage() {
                                 <Shield className="h-4 w-4" />
                                 <span>Tier {client.tier}</span>
                             </div>
-                            <div className="flex items-center gap-1.5">
+                            {deliverablesPlan ? (
+                                <details className="min-w-0">
+                                    <summary className="cursor-pointer font-medium">Deliverables</summary>
+                                    <div className="max-h-72 w-72 max-w-full overflow-y-auto">
+                                        <DeliverablesScopeList lines={client.setupScope?.deliverables ?? []} />
+                                    </div>
+                                </details>
+                            ) : <div className="flex items-center gap-1.5">
                                 <Clock className="h-4 w-4" />
                                 <span>{seoPlanV2 == null ? (
                                     <span className="inline-block h-4 w-28 animate-pulse rounded bg-muted" aria-label="Loading hours" />
                                 ) : v2On ? planHourLabel({
                                     seoHours: client.seoHours,
-                                    scopeMode: client.setupScope?.mode,
+                                    scopeMode,
                                     status: client.status,
                                     launchDate: client.launchDateOverride ?? client.launchDate,
                                     month: monthKey(),
                                 }) : clientScopeLabel(client)}</span>
-                            </div>
+                            </div>}
                             {(v2On || canvasEnabled) && <div className="flex flex-wrap items-center gap-2">
                                 <UserCheck className="h-4 w-4" />
                                 {v2On && !managerIsAssigned(client.accountManager) ? (
@@ -591,7 +602,7 @@ export default function ClientDetailPage() {
                     launchDateChecking={deliverablesStatus === 'loading' || deliverablesStatus === 'error'}
                     onClose={() => setShowEditPanel(false)}
                     onSaved={(updated) => {
-                        if (updated.launchDate !== client.launchDate) refreshDeliverables?.();
+                        if (updated.launchDate !== client.launchDate || updated.setupScope?.mode !== client.setupScope?.mode) refreshDeliverables?.();
                         setClient(updated);
                         setShowEditPanel(false);
                     }}
@@ -706,6 +717,7 @@ export default function ClientDetailPage() {
                 <VaultPage clientId={client.id} clientName={client.clientName} />
             )}
 
+            {activeTab === 'deliverables' && deliverablesPlan && <ClientSetupScopeCard client={client} />}
             {activeTab === 'deliverables' && client.organizationId === organization?.id && (
                 historyRequested && deliverables.status === 'ready' ? (
                     <div className="space-y-3">
@@ -731,6 +743,8 @@ export default function ClientDetailPage() {
                             </div>
                         )}
                         <ClientDeliverablesTab
+                            key={scopeMode}
+                            deliverablesPlan={deliverablesPlan}
                             organizationId={organization.id}
                             clientId={client.id}
                             clientName={client.clientName}
@@ -819,7 +833,7 @@ export default function ClientDetailPage() {
                     organizationId={organization?.id ?? ''}
                     clientId={client.id}
                     clientName={client.clientName}
-                    contentPieces={client.setupScope ? client.setupScope.contentPieces : null}
+                    contentPieces={deliverablesPlan ? null : client.setupScope?.contentPieces ?? null}
                 />
             )}
 
@@ -827,7 +841,7 @@ export default function ClientDetailPage() {
                 <ContentBoard
                     clientId={client.id}
                     clientName={client.clientName}
-                    contentPieces={client.setupScope ? client.setupScope.contentPieces : null}
+                    contentPieces={deliverablesPlan ? null : client.setupScope?.contentPieces ?? null}
                     readOnly={!canEditContent(role)}
                     onEditPlan={() => setShowEditPanel(true)}
                 />
@@ -852,6 +866,7 @@ export default function ClientDetailPage() {
             )}
 
             {/* Summary tab content */}
+            {activeTab === 'overview' && deliverablesPlan && <ClientSetupScopeCard client={client} />}
             {activeTab === 'overview' && v2On && (
                 <>
                 <PlanOverviewPanel
@@ -859,7 +874,7 @@ export default function ClientDetailPage() {
                     domain={client.domain}
                     hoursLabel={planHourLabel({
                         seoHours: client.seoHours,
-                        scopeMode: client.setupScope?.mode,
+                        scopeMode,
                         status: client.status,
                         launchDate: client.launchDateOverride ?? client.launchDate,
                         month: monthKey(),
@@ -896,29 +911,29 @@ export default function ClientDetailPage() {
                 onMonthChange={setHoursMonth}
                 selectedMonth={hoursMonth}
             />
-            <ClientSetupScopeCard client={client} />
+            {!deliverablesPlan && <ClientSetupScopeCard client={client} />}
             <ActivityFeed client={client} refreshKey={activityRefreshKey} />
             </>}
 
             {activeTab === 'overview' && seoPlanV2 === false && !canvasEnabled && <>
 
-            <ClientSetupScopeCard client={client} />
+            {!deliverablesPlan && <ClientSetupScopeCard client={client} />}
             <ClientOverviewWidget client={client} organizationId={organization?.id ?? ''} />
             <ClientAiSearchCard clientId={client.id} />
 
             {/* Engagement & Stats */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2">
+                {!deliverablesPlan && <div className="lg:col-span-2">
                     <EngagementOverview client={client} loggedHours={loggedHours} />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                    <div className="p-4 rounded-xl border border-border/50 bg-card flex flex-col justify-center">
+                </div>}
+                <div className={cn('grid gap-4', deliverablesPlan ? 'grid-cols-3 lg:col-span-3' : 'grid-cols-2')}>
+                    {!deliverablesPlan && <div className="p-4 rounded-xl border border-border/50 bg-card flex flex-col justify-center">
                         <div className="text-sm text-muted-foreground mb-1">Blogs/mo</div>
                         <div className="text-2xl font-bold">
                             {client.blogsDuePerMonth || '—'}
                             {client.blogsDuePerMonth > 0 && <span className="text-sm font-normal text-muted-foreground"> /mo</span>}
                         </div>
-                    </div>
+                    </div>}
                     <div className="p-4 rounded-xl border border-border/50 bg-card flex flex-col justify-center">
                         <div className="text-sm text-muted-foreground mb-1">Tier</div>
                         <div className="text-2xl font-bold">T{client.tier}</div>
@@ -952,6 +967,8 @@ export default function ClientDetailPage() {
                 <div className="lg:col-span-2 space-y-6">
                     <MonthlyPlannerCard client={client} />
                     <ClientDeliverablesTab
+                        key={scopeMode}
+                        deliverablesPlan={deliverablesPlan}
                         organizationId={organization?.id ?? ''}
                         clientId={client.id}
                         clientName={client.clientName}

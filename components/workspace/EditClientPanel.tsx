@@ -9,6 +9,11 @@ import { createClient } from '@/lib/supabase/client';
 import { clientLogoPath } from '@/lib/supabase/storage-paths';
 import { createCommitment, getCommitments } from '@/lib/supabase/commitments';
 import { useOrganization } from '@/components/providers/organization-provider';
+import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
+import { editDeliverablesFields, initialDeliverableLines } from '@/lib/deliverables-plan/setup';
+import { canSwitchClientToDeliverables } from '@/lib/deliverables-plan/types';
+import { DeliverablesLinesEditor } from './DeliverablesLinesEditor';
+import { DeliverablesScopeList } from './DeliverablesScopeList';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -51,6 +56,11 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
     const [logoError, setLogoError] = useState('');
     const [seoHours, setSeoHours] = useState(String(client.seoHours || ''));
     const [blogsPerMonth, setBlogsPerMonth] = useState(String(client.setupScope?.contentPieces ?? client.blogsDuePerMonth ?? ''));
+    const enabled = deliverablesPlanEnabled();
+    const canSwitch = enabled && canSwitchClientToDeliverables(client);
+    const [switching, setSwitching] = useState(false);
+    const [lines, setLines] = useState(() => initialDeliverableLines(client.setupScope));
+    const deliverables = client.setupScope?.mode === 'deliverables' || switching;
     const [status, setStatus] = useState<ProjectStatus>(client.status);
     const [launchDate, setLaunchDate] = useState(client.launchDate ?? '');
     const [amendmentNote, setAmendmentNote] = useState('');
@@ -127,11 +137,14 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
             return;
         }
         if (status !== 'Onboarding' && !launchDate) { setError('Launch date is required for active clients.'); return; }
+        const plan = deliverables ? editDeliverablesFields(client, lines, enabled) : null;
+        if (plan && 'error' in plan) { setError(plan.error); return; }
         setSaving(true);
         setError('');
 
-        const newSeoHours = parseFloat(seoHours) || 0;
-        const newBlogs = parseInt(blogsPerMonth) || 0;
+        const newSeoHours = plan ? plan.seoHours : parseFloat(seoHours) || 0;
+        const newBlogs = plan ? plan.blogsDuePerMonth : parseInt(blogsPerMonth) || 0;
+        const setupScope = plan ? plan.setupScope : client.setupScope && { ...client.setupScope, contentPieces: newBlogs };
         const hoursChanged = newSeoHours !== client.seoHours;
         const blogsChanged = newBlogs !== (client.setupScope?.contentPieces ?? client.blogsDuePerMonth);
         const activating = client.status === 'Onboarding' && status === 'Active';
@@ -141,8 +154,9 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
             clientName: name.trim(),
             logoUrl: logoUrl || undefined,
             seoHours: newSeoHours,
-            blogsDuePerMonth: client.setupScope ? 0 : newBlogs,
-            setupScope: client.setupScope ? { ...client.setupScope, contentPieces: newBlogs } : undefined,
+            blogsDuePerMonth: setupScope ? 0 : newBlogs,
+            // The mapper omits undefined fields. Leave the stored scope alone on unrelated edits.
+            setupScope: setupScope === client.setupScope ? undefined : setupScope,
             status,
             ...(!launchDateLocked && !launchDateChecking ? { launchDate: launchDate || undefined } : {}),
             domain: domain.trim() || undefined,
@@ -155,7 +169,7 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
 
         // When transitioning from Onboarding → Active, auto-create service rows
         // if none exist yet, using the hours/blogs already on the client record.
-        if (activating && !client.setupScope && organization && launchDate) {
+        if (activating && !setupScope && organization && launchDate) {
             const existing = await getCommitments(organization.id, { clientId: client.id });
             if (existing.length === 0) {
                 const startsOn = launchDate;
@@ -339,38 +353,59 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                         <p className="text-[10px] text-muted-foreground">Used for Ahrefs keyword research and site analysis.</p>
                     </div>
 
-                    {/* Hours & Deliverables */}
-                    <div className="space-y-3">
-                        <label className="text-sm font-medium">Hours &amp; Deliverables</label>
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1.5">
-                                <label className="text-xs text-muted-foreground">Monthly SEO Hours</label>
-                                {client.setupScope?.mode === 'custom' ? (
-                                    <p className="px-3 py-2 text-sm text-muted-foreground">Custom scope</p>
-                                ) : (
-                                <input
-                                    type="number"
-                                    min="0"
-                                    step="0.5"
-                                    value={seoHours}
-                                    onChange={e => setSeoHours(e.target.value)}
-                                    className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
-                                />
-                                )}
-                            </div>
-                            <div className="space-y-1.5">
-                                <label className="text-xs text-muted-foreground">{client.setupScope ? 'Content pieces / month' : 'Blogs / Month'}</label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    value={blogsPerMonth}
-                                    onChange={e => setBlogsPerMonth(e.target.value)}
-                                    className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
-                                />
+                    {canSwitch && (
+                        <button type="button" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted"
+                            onClick={() => { setSwitching(!switching); setError(''); }}>
+                            {switching ? 'Cancel switch' : 'Switch to Deliverables'}
+                        </button>
+                    )}
+                    {switching && (
+                        <p className="text-sm text-muted-foreground">
+                            Saving replaces the current scope. Include every service you still promise in the lines below.
+                        </p>
+                    )}
+                    {deliverables ? (
+                        enabled ? (
+                            <DeliverablesLinesEditor lines={lines} onChange={setLines} />
+                        ) : (
+                            <section>
+                                <h3 className="text-sm font-medium">Deliverables</h3>
+                                <DeliverablesScopeList lines={client.setupScope?.deliverables ?? []} />
+                            </section>
+                        )
+                    ) : (
+                        <div className="space-y-3">
+                            <label className="text-sm font-medium">Hours &amp; Deliverables</label>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs text-muted-foreground">Monthly SEO Hours</label>
+                                    {client.setupScope?.mode === 'custom' ? (
+                                        <p className="px-3 py-2 text-sm text-muted-foreground">Custom scope</p>
+                                    ) : (
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="0.5"
+                                        value={seoHours}
+                                        onChange={e => setSeoHours(e.target.value)}
+                                        className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
+                                    />
+                                    )}
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs text-muted-foreground">{client.setupScope ? 'Content pieces / month' : 'Blogs / Month'}</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        value={blogsPerMonth}
+                                        onChange={e => setBlogsPerMonth(e.target.value)}
+                                        className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
+                                    />
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    )}
 
                     {/* Status & Launch Date */}
                     <div className="space-y-3">
@@ -417,18 +452,16 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                         <textarea
                             value={amendmentNote}
                             onChange={e => setAmendmentNote(e.target.value)}
-                            placeholder="e.g. Replaced organic social with +3.5 SEO hrs + LinkedIn automation"
+                            placeholder={deliverables ? 'Describe the change' : 'e.g. Replaced organic social with +3.5 SEO hrs + LinkedIn automation'}
                             rows={2}
                             className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none"
                         />
                     </div>
 
-                    {error && (
-                        <p className="text-sm text-red-500">{error}</p>
-                    )}
                 </div>
 
                 {/* Footer */}
+                {error && <p role="alert" className="px-6 pb-3 text-sm text-destructive">{error}</p>}
                 <div className="px-6 py-4 border-t border-border/50 flex items-center justify-end gap-3">
                     <button
                         onClick={onClose}
