@@ -165,10 +165,22 @@ declare
     v_line record;
     v_ids text[] := '{}';
 begin
+    -- Retire only plan lines, even when the scope is cleared entirely.
+    if old.setup_scope->>'mode' = 'deliverables' and new.setup_scope->>'mode' is distinct from 'deliverables' then
+        update public.deliverable_commitments set is_active = false
+        where client_id = new.id and organization_id = new.organization_id and is_active
+            and custom_fields->>'setupManaged' = 'true' and custom_fields->>'deliverablesPlan' = 'true';
+    end if;
     if new.setup_scope is null then return new; end if;
     if new.status = 'active' and (new.launch_date is null or new.launch_date > current_date or new.launch_date < new.onboarding_date) then raise exception 'Confirm an actual launched date before activating this client'; end if;
     if new.status is distinct from old.status or new.launch_date is distinct from old.launch_date or new.setup_scope is distinct from old.setup_scope then
         if new.setup_scope->>'mode' = 'deliverables' then
+            if old.setup_scope is null then
+                raise exception 'Cannot switch a client without a setup scope to Deliverables';
+            end if;
+            if coalesce(new.launch_date, new.onboarding_date) is null then
+                raise exception 'Deliverables plans require a launch date or onboarding date';
+            end if;
             if new.seo_hours is distinct from 0 or
                 (old.setup_scope->>'mode' is distinct from 'deliverables' and coalesce(old.seo_hours, 0) <> 0) then
                 raise exception 'Cannot switch a client with contracted SEO hours to Deliverables';
@@ -203,8 +215,10 @@ begin
             return new;
         end if;
 
+        -- FOUND must reflect only the legacy setup-managed commitment.
         update public.deliverable_commitments set is_active = new.status = 'active' and new.setup_scope->>'mode' = 'monthly' and (new.setup_scope->>'contentPieces')::integer > 0, starts_on = coalesce(new.launch_date, new.onboarding_date), quantity_per_month = (new.setup_scope->>'contentPieces')::integer
-        where client_id = new.id and organization_id = new.organization_id and custom_fields->>'setupManaged' = 'true';
+        where client_id = new.id and organization_id = new.organization_id and custom_fields->>'setupManaged' = 'true'
+            and custom_fields->>'deliverablesPlan' is distinct from 'true';
         if not found and new.setup_scope->>'mode' = 'monthly' and (new.setup_scope->>'contentPieces')::integer > 0 then
             insert into public.deliverable_commitments (organization_id, client_id, type, title, quantity_per_month, cadence, engagement_model, starts_on, is_active, counts_toward_hours, custom_fields)
             values (new.organization_id, new.id, 'Content', 'Content pieces', (new.setup_scope->>'contentPieces')::integer, 'monthly', 'Retainer', coalesce(new.launch_date, new.onboarding_date), new.status = 'active', false, '{"setupManaged":true,"fulfillment":"delivered","mixedContent":true}');

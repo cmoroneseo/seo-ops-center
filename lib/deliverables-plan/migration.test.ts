@@ -153,6 +153,78 @@ test('192 replays over the existing setup trigger and keeps commitments in sync'
         assert.equal((await rows(legacy))[0].is_active, false);
     });
 
+    await t.test('monthly creates its own Content row and returning to Deliverables reuses every line', async () => {
+        const id = await create(scope);
+        await launch(id);
+        const active = await rows(id);
+        const inactive = active.map(row => ({ ...row, is_active: false }));
+
+        await edit(id, { ...monthly, contentPieces: 5 });
+        const switched = await rows(id);
+        assert.deepEqual(switched.slice(0, lines.length), inactive);
+        assert.equal(switched.length, lines.length + 1);
+        const content = switched[lines.length];
+        assert.deepEqual(content, {
+            id: content.id, type: 'Content', subtype: null, title: 'Content pieces', quantity_per_month: 5,
+            total_quantity: null, cadence: 'monthly', engagement_model: 'Retainer', starts_on: '2025-02-01',
+            is_active: true, counts_toward_hours: false,
+            custom_fields: { setupManaged: true, fulfillment: 'delivered', mixedContent: true },
+        });
+
+        await edit(id, scope);
+        assert.deepEqual(await rows(id), [...active, { ...content, is_active: false }]);
+        await edit(id, monthly);
+        assert.deepEqual(await rows(id), [...inactive, { ...content, quantity_per_month: 2 }]);
+    });
+
+    await t.test('custom deactivates plan lines without changing their terms or inserting Content', async () => {
+        const id = await create(scope);
+        await launch(id);
+        const active = await rows(id);
+        await edit(id, { ...base, mode: 'custom' });
+        assert.deepEqual(await rows(id), active.map(row => ({ ...row, is_active: false })));
+    });
+
+    await t.test('clearing the setup scope also deactivates plan lines', async () => {
+        const id = await create(scope);
+        await launch(id);
+        const active = await rows(id);
+        await db.query('update clients set setup_scope=null where id=$1', [id]);
+        assert.deepEqual(await rows(id), active.map(row => ({ ...row, is_active: false })));
+    });
+
+    await t.test('without plan lines, custom to monthly inserts Content once and reuses it', async () => {
+        const id = await create({ ...base, mode: 'custom' });
+        await launch(id);
+        await edit(id, monthly);
+        const [content] = await rows(id);
+        assert.equal(content.is_active, true);
+        assert.equal(content.quantity_per_month, 2);
+        await edit(id, { ...base, mode: 'custom' });
+        assert.deepEqual(await rows(id), [{ ...content, is_active: false, quantity_per_month: 0 }]);
+        await edit(id, monthly);
+        assert.deepEqual(await rows(id), [content]);
+    });
+
+    await t.test('a legacy client without a setup scope cannot switch even with a start date', async () => {
+        const id = randomUUID();
+        await db.query(`insert into clients (id, organization_id, status, onboarding_date, seo_hours)
+            values ($1, $2, 'onboarding', '2025-01-01', null)`, [id, org]);
+        await assert.rejects(db.query('update clients set seo_hours=0, setup_scope=$2 where id=$1',
+            [id, JSON.stringify(scope)]), /setup scope/i);
+        assert.deepEqual(await rows(id), []);
+    });
+
+    await t.test('creating or editing plan lines requires a launch or onboarding date', async () => {
+        for (const setup of [{ ...base, mode: 'custom' }, scope]) {
+            const id = await create(setup);
+            const before = await rows(id);
+            await assert.rejects(db.query('update clients set onboarding_date=null, setup_scope=$2 where id=$1',
+                [id, JSON.stringify({ ...scope, tier: 'custom' })]), /launch date or onboarding date/i);
+            assert.deepEqual(await rows(id), before);
+        }
+    });
+
     await t.test('contracted hours block a switch even if zeroed in the same statement', async () => {
         const id = await create(monthly, 10);
         await assert.rejects(edit(id, scope));

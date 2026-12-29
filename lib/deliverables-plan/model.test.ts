@@ -4,7 +4,7 @@ import test from 'node:test';
 import { validateClientSetup, type ClientSetupInput } from '../client-setup';
 import { deliverablesPlanEnabled } from './flag';
 import {
-    canSwitchClientToDeliverables, deliverableCadenceLabels, lineToCommitment,
+    canSwitchClientToDeliverables, deliverableCadenceLabels, deliverablesPlanHasGbp, lineToCommitment,
     validateDeliverablePlanLines, type DeliverablePlanLine,
 } from './types';
 
@@ -64,9 +64,21 @@ test('deliverables setup requires valid lines and zero hours and content, leavin
     assert.equal(validate({ ...input.scope, mode: 'custom' }, 5), null);
 });
 
-test('switching requires absent or zero contracted hours and a different current mode', () => {
-    assert.equal(canSwitchClientToDeliverables({ seoHours: null }), true);
-    assert.equal(canSwitchClientToDeliverables({ seoHours: 0, setupScope: { mode: 'monthly' } }), true);
-    assert.equal(canSwitchClientToDeliverables({ seoHours: 5, setupScope: { mode: 'custom' } }), false);
-    assert.equal(canSwitchClientToDeliverables({ seoHours: 0, setupScope: input.scope }), false);
+test('switching requires an existing non-Deliverables scope, no contracted hours and a start date', () => {
+    const monthly = { seoHours: 0, setupScope: { mode: 'monthly' }, onboardingDate: '2025-01-01' };
+    const custom = { seoHours: null, setupScope: { mode: 'custom' }, launchDate: '2025-02-01' };
+    assert.equal(canSwitchClientToDeliverables(monthly), true);
+    assert.equal(canSwitchClientToDeliverables(custom), true);
+    assert.equal(canSwitchClientToDeliverables({ seoHours: null, launchDate: custom.launchDate }), false);
+    assert.equal(canSwitchClientToDeliverables({ ...monthly, setupScope: null }), false);
+    assert.equal(canSwitchClientToDeliverables({ ...monthly, onboardingDate: undefined }), false);
+    assert.equal(canSwitchClientToDeliverables({ ...custom, launchDate: '', onboardingDate: null }), false);
+    assert.equal(canSwitchClientToDeliverables({ ...custom, seoHours: 5 }), false);
+    assert.equal(canSwitchClientToDeliverables({ ...monthly, setupScope: input.scope }), false);
+});
+
+test('GBP is enabled only when a plan includes GBP upkeep', () => {
+    assert.equal(deliverablesPlanHasGbp([]), false);
+    assert.equal(deliverablesPlanHasGbp([{ ...line, label: 'GBP upkeep' }]), false);
+    assert.equal(deliverablesPlanHasGbp([line, { ...line, id: 'b', type: 'gbp_upkeep' }]), true);
 });

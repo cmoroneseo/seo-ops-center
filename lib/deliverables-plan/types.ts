@@ -66,9 +66,17 @@ export function validateDeliverablePlanLines(lines: unknown): string | null {
     return null;
 }
 
+export function deliverablesPlanHasGbp(lines: readonly DeliverablePlanLine[]): boolean {
+    return lines.some(line => line.type === 'gbp_upkeep');
+}
+
 export function canSwitchClientToDeliverables(client: {
-    seoHours?: number | null;
+    seoHours: number | null;
     setupScope?: { mode: string } | null;
+    launchDate?: string | null;
+    onboardingDate?: string | null;
 }): boolean {
-    return client.setupScope?.mode !== 'deliverables' && (client.seoHours == null || client.seoHours === 0);
+    return client.setupScope != null && client.setupScope.mode !== 'deliverables'
+        && (client.seoHours === null || client.seoHours === 0)
+        && Boolean(client.launchDate || client.onboardingDate);
 }
