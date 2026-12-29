@@ -1,10 +1,11 @@
 import type { CommitmentCadence, DeliverableType } from '../types';
-import { buildFulfillmentCells, commitmentExpected, isOverdue } from '../deliverables/fulfillment-cells';
+import { buildFulfillmentCells, commitmentExpected, isLegacyCommitment, isOverdue } from '../deliverables/fulfillment-cells';
 
 export interface PromiseRow {
     id: string; title: string; type: DeliverableType; cadence: CommitmentCadence;
     starts_on: string; ends_on: string | null; is_active: boolean;
     total_quantity: number | null; quantity_per_month: number | null;
+    custom_fields?: Record<string, unknown>;
 }
 export interface DeliveryRow {
     id: string; title: string; type: DeliverableType; status: string;
@@ -23,7 +24,8 @@ export function deliveryMonth(value: unknown, today: string) {
 export function deliveryReport(clientId: string, month: string, today: string,
     promises: PromiseRow[], deliveries: DeliveryRow[], tasks: LinkedTask[]) {
     const date = new Date(today);
-    const commitments = promises.map(row => ({
+    const legacy = promises.filter(row => isLegacyCommitment({ customFields: row.custom_fields }));
+    const commitments = legacy.map(row => ({
         id: row.id, clientId, type: row.type || 'Content', title: row.title, cadence: row.cadence || 'monthly',
         expected: commitmentExpected({
             startsOn: row.starts_on, endsOn: row.ends_on ?? undefined, isActive: row.is_active ?? true,

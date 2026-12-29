@@ -73,7 +73,9 @@ async function syncClientBlogCadence(clientId: string): Promise<void> {
             .eq('engagement_model', 'Retainer');
         if (error) throw error;
         const total = (data ?? []).reduce((sum: number, r: any) => sum + Number(r.quantity_per_month ?? 0), 0);
-        await supabase.from('clients').update({ blogs_due_per_month: total }).eq('id', clientId);
+        // Guard the write itself in case setup changed while reading commitments.
+        await supabase.from('clients').update({ blogs_due_per_month: total }).eq('id', clientId)
+            .or('setup_scope->>mode.is.null,setup_scope->>mode.neq.deliverables');
     } catch (err) {
         console.error('Error syncing client blog cadence:', err);
     }

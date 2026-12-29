@@ -252,7 +252,7 @@ export interface HoursGauge {
 }
 
 export interface HoursModel {
-    kind: 'monthly' | 'campaign_total' | 'custom';
+    kind: ClientSetupScope['mode'] | 'campaign_total';
     label: string;
     detail: string;
     status: string;
@@ -494,6 +494,17 @@ function arcGauge(logged: number, budget: number): HoursGauge {
 }
 
 function projectHours(input: WorkspaceCanvasInput): HoursModel {
+    if (input.client.setupScope?.mode === 'deliverables') {
+        return {
+            kind: 'deliverables',
+            label: 'Deliverables',
+            status: 'Deliverables',
+            detail: 'Measured by promised deliverables, not monthly hours.',
+            monthLogged: null,
+            monthUnavailable: false,
+            gauge: emptyGauge('none'),
+        };
+    }
     const custom = input.client.setupScope?.mode === 'custom';
     const campaign = !custom && input.client.engagementModel === 'Campaign';
     const monthLogged = input.monthHours.ok ? input.monthHours.value : null;

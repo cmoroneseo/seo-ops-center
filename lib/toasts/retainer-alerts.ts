@@ -16,6 +16,7 @@ export interface RetainerUsageClient {
     status: string;
     /** Custom setup has no monthly retainer, so it never warns. */
     customScope: boolean;
+    deliverablesScope?: boolean;
 }
 
 export interface RetainerWarning {
@@ -46,7 +47,7 @@ export function retainerWarnings(
     if (!month) return [];
     const warnings: RetainerWarning[] = [];
     for (const client of clients) {
-        if (client.customScope || !client.seoHours || client.status !== 'Active') continue;
+        if (client.customScope || client.deliverablesScope || !client.seoHours || client.status !== 'Active') continue;
         const logged = loggedByClient[client.id] ?? 0;
         const ratio = logged / client.seoHours;
         if (ratio < RETAINER_WARNING_FLOOR || ratio >= 1) continue;

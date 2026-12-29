@@ -1,8 +1,11 @@
+import { deliverablePlanTiers, validateDeliverablePlanLines, type DeliverablePlanLine, type DeliverablePlanTier } from './deliverables-plan/types';
 import { MARKETING_PLAN_STEPS } from './marketing-plan-template';
 
 export interface ClientSetupScope {
     version: 1;
-    mode: 'monthly' | 'custom';
+    mode: 'monthly' | 'custom' | 'deliverables';
+    deliverables?: DeliverablePlanLine[];
+    tier?: DeliverablePlanTier;
     hoursMode: 'committed' | 'allowance';
     contentPieces: number;
     gbp: boolean;
@@ -36,6 +39,14 @@ export function validateClientSetup(input: ClientSetupInput, today = localDate()
         try { const url = new URL(input.website); if (!['https:', 'http:'].includes(url.protocol) || !url.hostname.includes('.')) return 'Enter a valid website URL.'; }
         catch { return 'Enter a full website URL, such as https://example.com.'; }
     }
+    if (input.scope.mode === 'deliverables') {
+        const { version, hoursMode, onboardingBudget, contentPieces, tier, deliverables } = input.scope;
+        if (version !== 1 || !['committed', 'allowance'].includes(hoursMode) || !['separate', 'first_month'].includes(onboardingBudget)) return 'Invalid service scope.';
+        if (input.seoHours !== 0) return 'Deliverables plans require zero SEO hours.';
+        if (contentPieces !== 0) return 'Enter content as deliverable lines.';
+        if (tier != null && !deliverablePlanTiers.includes(tier)) return 'Choose a valid deliverables tier.';
+        return validateDeliverablePlanLines(deliverables);
+    }
     if (input.scope.mode === 'monthly' && !input.seoHours && !input.scope.contentPieces && !input.scope.gbp && !input.scope.listings) return 'Choose at least one service.';
     return null;
 }
@@ -63,6 +74,7 @@ export interface SetupHoursStatus {
 }
 /** New setup agreements distinguish promised effort from optional capacity. */
 export function setupHoursStatus(scope: ClientSetupScope, status: string, launchDate: string | undefined, logged: number, budget: number, month: string, today = localDate()): SetupHoursStatus {
+    if (scope.mode === 'deliverables') return { status: 'Deliverables', severity: 'ok', reason: 'Measured by promised deliverables, not monthly hours.', pct: null };
     if (status !== 'Active' || !launchDate || month < launchDate.slice(0, 7)) return { status: status === 'Onboarding' || status === 'Active' ? 'Planned' : status, severity: 'ok', reason: 'Recurring hours begin after confirmed launch while the client is active.', pct: null };
     if (scope.mode === 'custom' || budget <= 0) return { status: 'Tracked', severity: 'ok', reason: 'Custom work is scoped in the SEO Plan.', pct: null };
     const pct = logged / budget;

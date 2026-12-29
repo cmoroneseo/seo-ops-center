@@ -2,7 +2,7 @@ import { createClient } from './client';
 import { Deliverable, DeliverableCommitment, FulfillmentCell } from '../types';
 import { getCommitments } from './commitments';
 import { getDeliverables } from './deliverables';
-import { buildFulfillmentCells, commitmentExpected } from '../deliverables/fulfillment-cells';
+import { buildFulfillmentCells, commitmentExpected, isLegacyCommitment } from '../deliverables/fulfillment-cells';
 
 export interface FulfillmentMatrixData {
     month: string; // 'YYYY-MM'
@@ -33,11 +33,12 @@ export async function getFulfillmentMatrix(
 ): Promise<FulfillmentMatrixData> {
     if (!createClient()) return { month, cells: [], commitments: [], deliverables: [] };
 
-    const [commitments, deliverables] = await Promise.all([
+    const [allCommitments, deliverables] = await Promise.all([
         getCommitments(organizationId, { clientId: opts.clientId }),
         getDeliverables(organizationId, { clientId: opts.clientId, month }),
     ]);
 
+    const commitments = allCommitments.filter(isLegacyCommitment);
     const today = new Date();
     const cells = buildFulfillmentCells(
         commitments.map(cm => ({

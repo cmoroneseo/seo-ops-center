@@ -97,14 +97,15 @@ export async function loadWorkspaceCanvas(args: {
     const now = args.now ?? new Date();
     const today = args.today ?? localDate(now);
     const through = availableThrough(now);
-    const custom = client.setupScope?.mode === 'custom';
-    const campaign = !custom && client.engagementModel === 'Campaign';
-    const historicalBudgetPromise = custom ? Promise.resolve(null) : getSeoHoursForMonth(organizationId, client.id, month, client.seoHours);
+    const mode = client.setupScope?.mode;
+    const noHourQuota = mode === 'custom' || mode === 'deliverables';
+    const campaign = !noHourQuota && client.engagementModel === 'Campaign';
+    const historicalBudgetPromise = noHourQuota ? Promise.resolve(null) : getSeoHoursForMonth(organizationId, client.id, month, client.seoHours);
 
     const tasksPromise = getTasksByClient(client.id, true);
     const membersPromise = getOrganizationMembers(organizationId);
     const planPromise = getMarketingPlan(client.id);
-    const monthHoursPromise = getTimeLogs(organizationId, { clientId: client.id, month, budgetMonth: true, throwOnError: true });
+    const monthHoursPromise = mode === 'deliverables' ? Promise.resolve([]) : getTimeLogs(organizationId, { clientId: client.id, month, budgetMonth: true, throwOnError: true });
     const campaignHoursPromise = campaign
         ? getTimeLogs(organizationId, { clientId: client.id, throwOnError: true })
         : Promise.resolve(null);

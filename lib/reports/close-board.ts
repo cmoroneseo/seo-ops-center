@@ -70,6 +70,7 @@ export interface CloseRawClient {
     accountManagerId: string | null;
     accountManagerName: string | null;
     seoHours: number | null;
+    setupScope?: { mode?: string } | null;
 }
 
 export interface CloseRawReport {
@@ -337,12 +338,14 @@ export function buildCloseBoard(raw: CloseRaw): CloseBoardView {
     const trackerErrors: CloseTrackerView[] = [];
 
     for (const row of worked) {
+        const deliverablesPlan = row.client.setupScope?.mode === 'deliverables';
+        const budget = deliverablesPlan ? null : row.client.seoHours;
         const waitingBase = {
             clientId: row.client.id,
             clientName: row.client.name,
             managerId: row.managerId,
             searchText: row.searchText,
-            hoursLabel: hoursLabel(row.loggedHours, row.client.seoHours),
+            hoursLabel: deliverablesPlan ? 'Deliverables' : hoursLabel(row.loggedHours, budget),
             loggedHours: row.loggedHours,
             connectHref: `/workspace/${row.client.id}?tab=integrations`,
         };
@@ -421,7 +424,6 @@ export function buildCloseBoard(raw: CloseRaw): CloseBoardView {
             continue;
         }
         const open = state === 'draft' || (state === 'ready_for_review' && !pending);
-        const budget = row.client.seoHours;
         columns[card.column].push({
             reportId: row.report.id,
             clientId: row.client.id,
@@ -430,7 +432,7 @@ export function buildCloseBoard(raw: CloseRaw): CloseBoardView {
             managerId: row.managerId,
             managerName: row.managerName,
             searchText: row.searchText,
-            hoursLabel: hoursLabel(row.loggedHours, budget),
+            hoursLabel: waitingBase.hoursLabel,
             hoursRatio: budget && budget > 0 ? Math.min(1, row.loggedHours / budget) : null,
             tasksLabel: tasksLabel(row.tasksCompleted),
             state,
