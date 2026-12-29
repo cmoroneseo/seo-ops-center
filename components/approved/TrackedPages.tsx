@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { NewPagesPreview } from './NewPagesPreview';
 import { completeCalendarLeadDates, whatConvertsWindowTotal, type TrackedWhatConverts } from '@/lib/search-reporting/tracked-pages-whatconverts';
 import { ptToday } from '@/lib/sync/months';
 import type { TrackedSales } from '@/lib/search-reporting/tracked-pages-load';
@@ -30,6 +31,7 @@ import {
 type Page = { page_key:string; title:string; page_type:string; tracking_mode?:TrackingMode; event_date?:string|null; launch_date?:string|null };
 type Deliverable = { id:string; title:string; published_url:string; delivered_on:string|null; subtype?:string|null };
 type Inventory = {
+    newPagePreviewEnabled?: boolean;
     domain:string|null;
     domainNeeded?:boolean;
     views:{name:string;page_keys:string[];page_type:string|null}[];
@@ -469,5 +471,7 @@ export function TrackedPages({clientId}:{clientId:string}) {
             {!!selected.length && <button onClick={()=>select([])}>Clear</button>}
             {filtered.length>20 && <><button disabled={!visibleOffset} onClick={()=>setOffset(visibleOffset-20)}>Previous</button>
                 <span>{visibleOffset+1}–{Math.min(visibleOffset+20,filtered.length)} of {filtered.length}</span>
-                <button disabled={visibleOffset+20>=filtered.length} onClick={()=>setOffset(visibleOffset+20)}>Next</button></>}</footer></article>;
+                <button disabled={visibleOffset+20>=filtered.length} onClick={()=>setOffset(visibleOffset+20)}>Next</button></>}</footer>
+        {data.newPagePreviewEnabled && <NewPagesPreview key={clientId + ':' + data.tracked.length} clientId={clientId}/>}
+    </article>;
 }

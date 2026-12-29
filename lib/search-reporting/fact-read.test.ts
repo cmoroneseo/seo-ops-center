@@ -110,3 +110,15 @@ test('a chunk that never ends is treated as a failed grain, not a complete total
     assert.deepEqual(loaded.failedGrains, ['query_page']);
     assert.deepEqual(loaded.rows, []);
 });
+
+test('a full catalog history can exceed the JavaScript argument limit across chunks', async () => {
+    const { admin } = adminFor((grain, chunk) => ({
+        data: Array(975).fill({ grain, day_id: chunk[0] }), error: null,
+    }));
+    const result = await readGrainedFacts(admin, {
+        dayIds: days(200 * HEAVY_DAY_CHUNK), grains: ['page'], columns: 'day_id, grain',
+    });
+    assert.deepEqual(result.failedGrains, []);
+    assert.equal(result.rows.length, 195_000);
+    assert.equal(result.rows.at(-1)?.day_id, 'day-1394');
+});

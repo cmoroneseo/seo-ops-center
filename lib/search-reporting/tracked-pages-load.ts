@@ -14,6 +14,7 @@ import type { TrackedWhatConverts } from './tracked-pages-whatconverts';
 import { ptToday } from '@/lib/sync/months';
 import { buildTrackedQueries } from './tracked-pages-queries';
 import { chunkList, readGrainedFacts } from './fact-read';
+import { newPagePreviewEnabled } from './new-pages-config';
 import { buildGa4Daily, ga4LandingNorms, type Ga4DailyRow, type Ga4LandingRow } from './tracked-pages-ga4';
 import type { SearchQuery, SearchReportingAdmin } from './load';
 import { checkpointWindow, trackedPageVerdict, type TrackedPageVerdict } from './tracked-pages-verdict';
@@ -44,6 +45,7 @@ export interface TrackedPageRecord {
 export type TrackedSales = Record<string, { date: string; purchases: number; revenue: number }[]>;
 
 export interface TrackedPagesPayload {
+    newPagePreviewEnabled: boolean;
     domain: string | null;
     domainNeeded: boolean;
     views: { name: string; page_keys: string[]; page_type: string | null }[];
@@ -127,15 +129,15 @@ export async function loadClientDomainScope(
     admin: SearchReportingAdmin,
     organizationId: string,
     clientId: string,
-): Promise<{ domain: string | null; property: string | null; connected: boolean }> {
+): Promise<{ domain: string | null; property: string | null; connected: boolean; status: string | null }> {
     const clientResult = await admin.from('clients')
-        .select('domain')
+        .select('domain,status')
         .eq('id', clientId)
         .eq('organization_id', organizationId)
         .maybeSingle();
     if (clientResult.error) throw new Error('Unable to read tracked pages');
     const client = clientResult.data && typeof clientResult.data === 'object'
-        ? clientResult.data as { domain?: unknown }
+        ? clientResult.data as { domain?: unknown; status?: unknown }
         : null;
     const integrationResult = await admin.from('client_integrations')
         .select('site_url:credentials->>site_url')
@@ -149,24 +151,25 @@ export async function loadClientDomainScope(
         : null;
     const property = text(integration?.site_url);
     const domain = resolveClientDomain(text(client?.domain), property);
-    return { domain, property, connected: Boolean(property) };
+    return { domain, property, connected: Boolean(property), status: text(client?.status) };
 }
 
-function readHistoryDays(
+export function readHistoryDays(
     admin: SearchReportingAdmin,
     input: { organizationId: string; clientId: string },
     property: string,
-    span: { start: string; end: string },
+    span?: { start: string; end: string },
 ) {
-    return readPages(() => admin.from('gsc_history_days')
-        .select('id, data_date, is_incomplete, page_limited')
-        .eq('organization_id', input.organizationId)
-        .eq('client_id', input.clientId)
-        .eq('property', property)
-        .eq('search_type', 'web')
-        .gte('data_date', span.start)
-        .lte('data_date', span.end)
-        .order('data_date', { ascending: true }));
+    return readPages(() => {
+        let query = admin.from('gsc_history_days')
+            .select('id, data_date, is_incomplete, page_limited')
+            .eq('organization_id', input.organizationId)
+            .eq('client_id', input.clientId)
+            .eq('property', property)
+            .eq('search_type', 'web');
+        if (span) query = query.gte('data_date', span.start).lte('data_date', span.end);
+        return query.order('data_date', { ascending: true });
+    });
 }
 
 export async function loadTrackedPageQueries(admin: SearchReportingAdmin, input: {
@@ -422,6 +425,7 @@ export async function loadTrackedPages(
         readTrackedSales(admin, input, pageKeys, scope.domain).catch(() => undefined),
     ]);
     return {
+        newPagePreviewEnabled: newPagePreviewEnabled(input.clientId),
         domain: scope.domain,
         domainNeeded: !scope.domain,
         views,
