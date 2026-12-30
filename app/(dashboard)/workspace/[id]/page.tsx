@@ -22,6 +22,8 @@ import { ReassignModal } from '@/components/workspace/ReassignModal';
 import { isClientAtRisk } from '@/lib/utils';
 import { AlertTriangle } from 'lucide-react';
 import { EngagementOverview } from '@/components/workspace/EngagementOverview';
+import { DeliverablesPlanTracker } from '@/components/deliverables/DeliverablesPlanTracker';
+import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
 import { ClientDeliverablesTab, WorkspaceDeliverablesTab } from '@/components/deliverables/ClientDeliverablesTab';
 import { DeliverablesTimeline } from '@/components/deliverables-timeline/DeliverablesTimeline';
 import { useDeliverablesTimeline } from '@/components/deliverables-timeline/TimelineProvider';
@@ -745,7 +747,11 @@ export default function ClientDetailPage() {
                                 <button type="button" className="mt-2 min-h-11 underline underline-offset-2" onClick={refreshDeliverables}>Try again</button>
                             </div>
                         )}
-                        <WorkspaceDeliverablesTab key={scopeMode} client={client} historyRequested={historyRequested} />
+                        {deliverablesPlan && !historyRequested && deliverablesPlanEnabled() ? (
+                            <DeliverablesPlanTracker client={client} />
+                        ) : (
+                            <WorkspaceDeliverablesTab key={scopeMode} client={client} historyRequested={historyRequested} />
+                        )}
                     </div>
                 )
             )}

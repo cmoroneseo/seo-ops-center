@@ -1,5 +1,6 @@
 'use client';
 
+import { useLinkedPiecePrompt } from '@/components/deliverables/LinkedPiecePrompt';
 import { WorkLinks } from '@/components/dashboard/WorkLinks';
 
 import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
@@ -235,6 +236,9 @@ function TaskTimeLogRow({
 export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, currentUserId, initialCompletion = false, embedded = false, hideBasecampSend = false, saveTimeLog = createTimeLog, taskReaders, saveTask = updateTask }: TaskDetailModalProps) {
     const { organization, memberships } = useOrganization();
     const { role, userId } = useCurrentMember();
+    const { check: checkLinkedPiece, prompt: linkedPiecePrompt } = useLinkedPiecePrompt(
+        task?.id, isOpen && memberships.some(m => m.organizationId === task?.organizationId && m.role !== 'viewer'),
+    );
     const { runningTimer, pausedTimers, startTask, pause, resume, beginStop } = useTimer();
     const [timerPending, setTimerPending] = useState(false);
     const [timerNotice, setTimerNotice] = useState<string | null>(null);
@@ -599,6 +603,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
         try {
             const result = await saveTask(current.id, { ...patch, updatedBy: currentUserId });
             if (result.success && result.data) {
+                if (patch.status) checkLinkedPiece(current.status, result.data);
                 const latest = taskRef.current ?? optimistic;
                 onUpdateRef.current?.(mergeSavedTask(latest, result.data));
                 if (hideBasecampSend) queuePlanBasecampPush(result.data.id);
@@ -612,7 +617,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
             setSaveError('Could not confirm the save. Refresh the task before retrying.');
             return false;
         } finally { setSaving(false); }
-    }, [currentUserId, hideBasecampSend, saveTask]);
+    }, [currentUserId, hideBasecampSend, saveTask, checkLinkedPiece]);
 
     const handleStatusChange = async (newStatus: TaskStatus) => {
         if (newStatus === 'done' && status !== 'done') {
@@ -644,6 +649,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
             publishSubtasks(next);
             const result = await updateTask(subtask.id, { status: 'done', completedAt, updatedBy: currentUserId });
             if (result.success && result.data) {
+                checkLinkedPiece(subtask.status, result.data);
                 const reconciled = next.map(item => item.id === subtask.id
                     ? { ...item, status: result.data!.status, completedAt: result.data!.completedAt }
                     : item);
@@ -713,6 +719,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                     completedAt: chosenCompletedAt ?? undefined,
                     updatedBy: currentUserId,
                 });
+                if (updated.success && updated.data) checkLinkedPiece(current.task?.status ?? status, updated.data);
                 return {
                     success: updated.success,
                     task: updated.data,
@@ -883,6 +890,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
         publishSubtasks(next);
         const result = await updateTask(subtask.id, { status: newStatus });
         if (result.success && result.data) {
+            checkLinkedPiece(subtask.status, result.data);
             const reconciled = next.map(item => item.id === subtask.id ? { ...item, status: result.data!.status } : item);
             setSubtasks(reconciled);
             publishSubtasks(reconciled);
@@ -1126,6 +1134,8 @@ export function TaskDetailModal({ task, isOpen, onClose, onUpdate, onDelete, cur
                                 </p>
                             )}
                         </div>
+
+                        {linkedPiecePrompt}
 
                         {/* Status & Priority */}
                         <div data-task-fields="" className="grid grid-cols-2 gap-4">

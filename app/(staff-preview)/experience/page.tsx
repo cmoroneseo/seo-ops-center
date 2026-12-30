@@ -1,3 +1,5 @@
+import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
+import { DB_TO_APP_STATUS } from '@/lib/workspace/client-status-filter';
 import { ownerDesign } from '@/lib/dashboard/owner-design';
 import { notFound } from 'next/navigation';
 import { Geist } from 'next/font/google';
@@ -30,13 +32,14 @@ export default async function Experience({
     const directoryEnabled = process.env.SEO_OPS_CLIENT_DIRECTORY === 'true';
     const org = access.organizationId;
     const db = await createUserSupabaseClient();
-    const { data, error } = await db
+    const roster = db
         .from('clients')
-        .select('id,name,setup_scope')
-        .eq('organization_id', org)
-        .eq('status', 'active')
-        .order('name')
-        .order('id');
+        .select('id,name,status,setup_scope')
+        .eq('organization_id', org);
+    const { data, error } = await (deliverablesPlanEnabled()
+        ? roster.or('status.eq.active,and(status.in.(onboarding,pending),setup_scope->>mode.eq.deliverables)')
+        : roster.eq('status', 'active'))
+        .order('status').order('name').order('id');
     if (error || !data?.length)
         return (
             <main className="p-8">
@@ -47,7 +50,7 @@ export default async function Experience({
                 </a>
             </main>
         );
-    const clients = data.map((row) => ({ id: String(row.id), name: String(row.name) }));
+    const clients = data.map((row) => ({ id: String(row.id), name: String(row.name), status: DB_TO_APP_STATUS[row.status] }));
     const client = selectedPilotClient(clients, (await searchParams).client);
     if (!client) notFound();
     const scope = data.find(row => row.id === client.id)?.setup_scope;
