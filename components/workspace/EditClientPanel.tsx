@@ -9,10 +9,11 @@ import { createClient } from '@/lib/supabase/client';
 import { clientLogoPath } from '@/lib/supabase/storage-paths';
 import { createCommitment, getCommitments } from '@/lib/supabase/commitments';
 import { useOrganization } from '@/components/providers/organization-provider';
-import { getTodayPT } from '@/lib/seo-catchup/dates';
+import { getTodayPT, isBackdatedEffectiveDate } from '@/lib/seo-catchup/dates';
 import { isSeoCatchupEnabledForClient } from '@/lib/seo-catchup/feature-flag';
 import { logActivity } from '@/lib/supabase/client-activity';
 import { ScopeChangeHistory, ScopeDateFields } from './ScopeChangeHistory';
+import { CatchupBalancePanel } from './CatchupBalancePanel';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -64,6 +65,9 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
     const [amendmentNote, setAmendmentNote] = useState('');
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
+    const [catchupPrompt, setCatchupPrompt] = useState<{
+        updated: ClientProject; changeLogId: string; effectiveDate: string;
+    } | null>(null);
     const [error, setError] = useState('');
     const [dragging, setDragging] = useState(false);
     const fileRef = useRef<HTMLInputElement>(null);
@@ -171,18 +175,20 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                     ...(datedAmendment ? { effectiveDate, approvalUrl: approvalUrl.trim() || null, edit: clientProjectToRow(patch) } : {}),
                 }),
             });
+            const data = await response.json().catch(() => null);
             if (!response.ok) {
-                const data = await response.json().catch(() => null);
                 throw new Error(data?.error ?? 'Could not record the amendment.');
             }
             window.dispatchEvent(new Event('client-activity:data-changed'));
+            return data?.changeLogId as string | undefined;
         };
 
         let updated: ClientProject;
+        let changeLogId: string | undefined;
         try {
             if (datedAmendment) {
                 // The server saves the panel fields and the linked amendment atomically.
-                await amend();
+                changeLogId = await amend();
                 if (client.status !== status) {
                     logActivity({
                         clientId: client.id, eventType: 'client.status_changed',
@@ -244,11 +250,37 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
 
         setSaving(false);
         setSaved(true);
+        if (datedAmendment && changeLogId && newSeoHours > client.seoHours && isBackdatedEffectiveDate(effectiveDate, getTodayPT())) {
+            setCatchupPrompt({ updated, changeLogId, effectiveDate });
+            return;
+        }
         setTimeout(() => {
             onSaved(updated);
             onClose();
         }, 600);
     };
+
+    if (catchupPrompt) {
+        const finish = () => {
+            onSaved(catchupPrompt.updated);
+            onClose();
+        };
+        return (
+            <>
+                <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm print:hidden" onClick={finish} />
+                <ModalFocusScope label="Create catch-up balance" onEscape={finish}>
+                    <div className="fixed inset-y-0 right-0 z-50 w-full max-w-md space-y-5 overflow-y-auto border-l border-border bg-card p-6 shadow-2xl print:hidden">
+                        <h2 className="text-lg font-semibold">Create catch-up balance?</h2>
+                        <p role="status" className="text-sm">Changes saved for {catchupPrompt.updated.clientName}. You can also review catch-up hours later on the client overview.</p>
+                        <CatchupBalancePanel client={catchupPrompt.updated} prompt={{
+                            changeLogId: catchupPrompt.changeLogId, effectiveDate: catchupPrompt.effectiveDate, onCreated: finish,
+                        }} />
+                        <button type="button" onClick={finish} className="rounded-lg border border-border px-4 py-2 text-sm hover:bg-muted">Not now</button>
+                    </div>
+                </ModalFocusScope>
+            </>
+        );
+    }
 
     return (
         <>

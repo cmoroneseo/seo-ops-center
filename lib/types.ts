@@ -663,6 +663,8 @@ export type ActivityEventType =
     // Contract / retainer
     | 'retainer.amended'
     | 'retainer.effective_date_corrected'
+    | 'catchup.created'
+    | 'catchup.adjusted'
     // Tasks
     | 'task.created'
     | 'task.completed'

@@ -33,7 +33,7 @@ type ActivityItem =
 function eventDomain(eventType: string): Exclude<ActivityType, 'all'> {
     if (eventType.startsWith('task.')) return 'tasks';
     if (eventType.startsWith('deliverable.')) return 'deliverables';
-    if (eventType.startsWith('client.') || eventType.startsWith('retainer.')) return 'updates';
+    if (eventType.startsWith('client.') || eventType.startsWith('retainer.') || eventType.startsWith('catchup.')) return 'updates';
     if (eventType.startsWith('timesheet.')) return 'hours';
     if (eventType.startsWith('campaign.')) return 'updates';
     if (eventType.startsWith('vault.')) return 'updates';
@@ -449,6 +449,40 @@ function RetainerRow({ event, showScope }: { event: ClientActivityEvent; showSco
     );
 }
 
+function CatchupRow({ event }: { event: ClientActivityEvent }) {
+    const { metadata, actorName, occurredAt } = event;
+    const created = event.eventType === 'catchup.created';
+    const amount = created ? metadata.openingHours : metadata.hoursDelta;
+    return (
+        <div className="flex items-start gap-3 py-3 print:hidden">
+            <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-500/10">
+                <History className="h-3.5 w-3.5 text-violet-500" />
+            </div>
+            <div className="min-w-0 flex-1">
+                <p className="text-sm leading-snug">
+                    <span className="font-semibold">{actorName || 'Staff'}</span>
+                    {created ? ' created an SEO catch-up balance' : ' adjusted the SEO catch-up balance'}
+                    {typeof amount === 'number' && (
+                        <span className="font-medium tabular-nums"> · {!created && amount > 0 ? '+' : ''}{formatHourAmount(amount)}h</span>
+                    )}
+                    <span className="ml-1.5 text-xs text-muted-foreground">
+                        {new Date(occurredAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                    </span>
+                </p>
+                {created && typeof metadata.periodStart === 'string' && typeof metadata.periodEnd === 'string' && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">{metadata.periodStart} – {metadata.periodEnd}</p>
+                )}
+                {!created && (
+                    <p className="mt-0.5 break-words text-xs text-muted-foreground">
+                        {typeof metadata.adjustmentMonth === 'string' && `${metadata.adjustmentMonth} · `}
+                        {typeof metadata.reason === 'string' && metadata.reason}
+                    </p>
+                )}
+            </div>
+        </div>
+    );
+}
+
 function humanizeStatus(s?: string): string {
     if (!s) return '';
     return s.replace(/_/g, ' ');
@@ -733,6 +767,9 @@ function VaultEventRow({ event }: { event: ClientActivityEvent }) {
 
 function EventRow({ event, timeZone, showScope }: { event: ClientActivityEvent; timeZone: string; showScope: boolean }) {
     const t = event.eventType;
+    if (t === 'catchup.created' || t === 'catchup.adjusted') {
+        return showScope ? <CatchupRow event={event} /> : null;
+    }
     if (t === 'retainer.amended' || t === 'retainer.effective_date_corrected') {
         return <div className="print:hidden"><RetainerRow event={event} showScope={showScope} /></div>;
     }
@@ -1033,7 +1070,7 @@ function FeedMenu({ client, items, memberNames, timeZone }: { client: ClientProj
 export function ActivityFeed({ client, refreshKey }: ActivityFeedProps) {
     const { organization, memberships } = useOrganization();
     const role = memberships.find(m => m.organizationId === client.organizationId)?.role;
-    const showScope = isSeoCatchupEnabledForClient(client.id) && !!role && role !== 'viewer';
+    const showScope = organization?.id === client.organizationId && isSeoCatchupEnabledForClient(client.id) && !!role && role !== 'viewer';
     // Read during render. Rows appear only after the client load effect, so
     // this is the viewer's zone — the same clock the completion prompt uses —
     // and falls back to the overview's Pacific day when the zone is unknown.
