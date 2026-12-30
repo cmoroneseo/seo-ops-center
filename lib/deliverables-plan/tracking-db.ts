@@ -59,7 +59,7 @@ export async function readPastOpenDeliverablesPlanPieces(
     const month = monthPeriodKey(referenceDate);
     const quarter = quarterPeriodKey(referenceDate);
     // Compare each stored key with its own cadence, independent of the current commitment.
-    const rows = await readPages<PieceRow>((from, to) => planPieces(supabase)
+    const rows = await readPages<PieceRow>((from, to) => planPieces(supabase, '*')
         .eq('client_id', clientId).not('stage', 'in', '(published,waived)').neq('period_key', 'one_time')
         .or(`and(period_key.not.like.____-Q_,period_key.lt.${month}),and(period_key.like.____-Q_,period_key.lt.${quarter})`)
         .order('period_key').order('commitment_id').order('slot_index').range(from, to));

@@ -7,21 +7,24 @@ import { useOrganization } from '@/components/providers/organization-provider';
 import { DeliverablesScopeList } from '@/components/workspace/DeliverablesScopeList';
 import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
 import {
-    buildDeliverablesPeriodSummary, formatPeriodLabel, monthPeriodKey, quarterPeriodKey, type DeliverablePlanPiece,
+    buildDeliverablesPeriodSummary, deliverablesPlanMonthBounds, formatPeriodLabel, monthPeriodKey, quarterPeriodKey, type DeliverablePlanPiece,
 } from '@/lib/deliverables-plan/tracking';
 import {
-    ensureDeliverablesPlanPieces, readDeliverablesPlanPieces, reopenDeliverablePiece, updateDeliverablePlanPiece,
+    ensureDeliverablesPlanPieces, readDeliverablesPlanPieces, readPastOpenDeliverablesPlanPieces,
+    reopenDeliverablePiece, updateDeliverablePlanPiece,
 } from '@/lib/deliverables-plan/tracking-db';
 import { deliverableCadenceLabels } from '@/lib/deliverables-plan/types';
 import { isDateString, pacificToday } from '@/lib/deliverables-timeline/months';
+import { readPages } from '@/lib/deliverables-timeline/paged-read';
 import { parseHttpUrl } from '@/lib/search-reporting/proof';
 import { createClient } from '@/lib/supabase/client';
 import { getCommitments } from '@/lib/supabase/commitments';
 import { getOrganizationMembers } from '@/lib/supabase/organizations';
-import type { ClientProject } from '@/lib/types';
+import type { ClientProject, Task } from '@/lib/types';
 import { ShippingForm } from './ShippingForm';
 
-type PlanClient = Pick<ClientProject, 'id' | 'clientName' | 'organizationId' | 'status' | 'setupScope'>;
+type PlanClient = Pick<ClientProject, 'id' | 'clientName' | 'organizationId' | 'status' | 'setupScope' | 'launchDate' | 'onboardingDate'>;
+type TaskOption = Pick<Task, 'id' | 'title' | 'status'>;
 type Owner = { id: string; name: string };
 
 // All clients in the approved list share a roster. Only share in-flight reads.
@@ -37,17 +40,40 @@ function loadOwners(org: string) {
     return request;
 }
 
-async function loadTrackingPeriod(client: Pick<PlanClient, 'id' | 'organizationId'>, date: string, readOnly: boolean) {
+function clampMonth(month: string, minMonth: string, maxMonth: string) {
+    if (!isDateString(month + '-01') || month > maxMonth) return maxMonth;
+    return month < minMonth ? minMonth : month;
+}
+
+async function loadTrackingPeriod(
+    client: Pick<PlanClient, 'id' | 'organizationId' | 'launchDate' | 'onboardingDate'>,
+    date: string, readOnly: boolean,
+) {
     const db = createClient();
     if (!db) throw new Error('Tracking unavailable.');
-    const [pieces, commitments, owners] = await Promise.all([
-        readOnly
-            ? readDeliverablesPlanPieces(db, client.id, [monthPeriodKey(date), quarterPeriodKey(date), 'one_time'])
-            : ensureDeliverablesPlanPieces(db, client.id, date),
-        getCommitments(client.organizationId, { clientId: client.id, throwOnError: true }),
-        readOnly ? [] : loadOwners(client.organizationId),
+    const commitmentsRequest = getCommitments(client.organizationId, { clientId: client.id, throwOnError: true });
+    if (readOnly) {
+        const [commitments, pieces] = await Promise.all([
+            commitmentsRequest,
+            readDeliverablesPlanPieces(db, client.id, [monthPeriodKey(date), quarterPeriodKey(date), 'one_time']),
+        ]);
+        return { db, pieces, commitments, owners: [], tasks: [], pastOpenPieces: [], date };
+    }
+
+    // The initial month can come from a URL. Bound it before the generation RPC, too.
+    const [commitments, owners, tasks] = await Promise.all([
+        commitmentsRequest,
+        loadOwners(client.organizationId),
+        readPages<TaskOption>((from, to) => db.from('tasks').select('id, title, status')
+            .eq('client_id', client.id).order('title').order('id').range(from, to)).catch(() => null),
     ]);
-    return { db, pieces, commitments, owners };
+    const { minMonth, maxMonth } = deliverablesPlanMonthBounds(client, commitments, pacificToday());
+    const referenceDate = clampMonth(date.slice(0, 7), minMonth, maxMonth) + '-01';
+    const [pieces, pastOpenPieces] = await Promise.all([
+        ensureDeliverablesPlanPieces(db, client.id, referenceDate),
+        readPastOpenDeliverablesPlanPieces(db, client.id, referenceDate),
+    ]);
+    return { db, pieces, commitments, owners, tasks, pastOpenPieces, date: referenceDate };
 }
 
 type Props = {
@@ -79,17 +105,11 @@ function PlanWorkspace({ client, variant = 'classic', initialMonth, readOnly, lo
                     {variant === 'approved' && `${client.clientName} · `}
                     {active ? 'Promised vs shipped' : 'Promised deliverables'}
                 </h2>
-                {active && (review ? <span className="text-muted-foreground">{formatPeriodLabel(month)}</span> :
-                    <input type="month" aria-label={`Tracking month for ${client.clientName}`} value={month}
-                        className="min-w-0 max-w-full rounded-md border border-border bg-card px-3 py-2"
-                        onChange={event => {
-                            const next = event.target.value;
-                            if (isDateString(next + '-01')) setMonth(next);
-                        }} />)}
+                {active && review && <span className="text-muted-foreground">{formatPeriodLabel(month)}</span>}
             </div>
             {active ? (
                 <Period key={JSON.stringify([month, review, retry, client.setupScope?.deliverables])}
-                    client={client} date={month + '-01'} readOnly={review} loadPeriod={loadPeriod}
+                    client={client} date={month + '-01'} setMonth={setMonth} readOnly={review} loadPeriod={loadPeriod}
                     retry={() => setRetry(value => value + 1)} />
             ) : (
                 <div className="px-5 pb-4">
@@ -103,20 +123,20 @@ function PlanWorkspace({ client, variant = 'classic', initialMonth, readOnly, lo
 
 type PeriodData = Awaited<ReturnType<typeof loadTrackingPeriod>>;
 
-function Period({ client, date, readOnly, loadPeriod, retry }: {
-    client: PlanClient; date: string; readOnly: boolean; loadPeriod: typeof loadTrackingPeriod; retry: () => void;
+function Period({ client, date, setMonth, readOnly, loadPeriod, retry }: {
+    client: PlanClient; date: string; setMonth: (month: string) => void; readOnly: boolean; loadPeriod: typeof loadTrackingPeriod; retry: () => void;
 }) {
     const [data, setData] = useState<PeriodData | null>(null);
     const [failed, setFailed] = useState(false);
-    const { id, organizationId } = client;
+    const { id, organizationId, launchDate, onboardingDate } = client;
     useEffect(() => {
         let cancelled = false;
-        loadPeriod({ id, organizationId }, date, readOnly).then(
+        loadPeriod({ id, organizationId, launchDate, onboardingDate }, date, readOnly).then(
             result => { if (!cancelled) setData(result); },
             () => { if (!cancelled) setFailed(true); },
         );
         return () => { cancelled = true; };
-    }, [id, organizationId, date, readOnly, loadPeriod]);
+    }, [id, organizationId, launchDate, onboardingDate, date, readOnly, loadPeriod]);
 
     const lines = client.setupScope?.deliverables ?? [];
     if (!data) return (
@@ -127,13 +147,19 @@ function Period({ client, date, readOnly, loadPeriod, retry }: {
         </div>
     );
 
-    const summary = buildDeliverablesPeriodSummary(lines, data.commitments, data.pieces, date);
+    const today = pacificToday();
+    const { minMonth, maxMonth } = deliverablesPlanMonthBounds(client, data.commitments, today);
+    const summary = buildDeliverablesPeriodSummary(lines, data.commitments, data.pieces, data.date, { client, today });
     function replacePiece(updated: DeliverablePlanPiece) {
         setData(current => current && ({
-            ...current, pieces: current.pieces.map(piece => piece.id === updated.id ? updated : piece),
+            ...current,
+            pieces: current.pieces.map(piece => piece.id === updated.id ? updated : piece),
+            pastOpenPieces: current.pastOpenPieces.map(piece => piece.id === updated.id ? updated : piece)
+                .filter(piece => piece.stage !== 'published'),
         }));
     }
 
+    const rowProps = { db: data.db, owners: data.owners, tasks: data.tasks, onChange: replacePiece };
     return (
         <>
             <div className="flex flex-wrap items-center gap-3 px-5 pb-4">
@@ -141,6 +167,13 @@ function Period({ client, date, readOnly, loadPeriod, retry }: {
                 <div className="h-1.5 w-32 overflow-hidden rounded-full bg-muted" aria-hidden>
                     <div className="h-full rounded-full bg-primary" style={{ width: `${summary.promised ? 100 * (1 - summary.remaining / summary.promised) : 0}%` }} />
                 </div>
+                {!readOnly && <input type="month" aria-label={`Tracking month for ${client.clientName}`}
+                    min={minMonth} max={maxMonth} value={monthPeriodKey(data.date)}
+                    className="ml-auto min-w-0 max-w-full rounded-md border border-border bg-card px-3 py-2"
+                    onChange={event => {
+                        const next = event.target.value;
+                        if (isDateString(next + '-01')) setMonth(clampMonth(next, minMonth, maxMonth));
+                    }} />}
             </div>
             {summary.lines.map(line => (
                 <div key={line.periodKey + ':' + line.lineId} className="border-t border-border">
@@ -152,22 +185,33 @@ function Period({ client, date, readOnly, loadPeriod, retry }: {
                         <span className="font-medium tabular-nums">{line.shipped} / {line.promised} shipped</span>
                     </div>
                     {!readOnly && <div className="divide-y divide-border px-5">
-                        {line.pieces.map(piece => <PieceRow key={piece.id} db={data.db} piece={piece} owners={data.owners} onChange={replacePiece} />)}
+                        {line.pieces.map(piece => <PieceRow key={piece.id} piece={piece} {...rowProps} />)}
                     </div>}
                 </div>
             ))}
+            {!readOnly && data.pastOpenPieces.length > 0 && (
+                <section aria-label="Still open from earlier periods" className="border-t border-border">
+                    <h3 className="bg-muted/50 px-5 py-3 font-semibold">Still open from earlier periods</h3>
+                    <div className="divide-y divide-border px-5">
+                        {data.pastOpenPieces.map(piece => <PieceRow key={piece.id} piece={piece} earlier {...rowProps} />)}
+                    </div>
+                </section>
+            )}
         </>
     );
 }
 
 const field = 'min-h-9 min-w-0 max-w-full rounded-md border border-border bg-card px-2 text-sm text-foreground';
 
-function PieceRow({ db, piece, owners, onChange }: {
+function PieceRow({ db, piece, owners, tasks, earlier, onChange }: {
+    tasks: TaskOption[] | null; earlier?: boolean;
     db: SupabaseClient; piece: DeliverablePlanPiece; owners: Owner[]; onChange: (piece: DeliverablePlanPiece) => void;
 }) {
     const [confirming, setConfirming] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
+    const [draftTitle, setDraftTitle] = useState<string | null>(null);
+    const dueOn = piece.dueOn?.slice(0, 10) ?? '';
     const shipped = piece.stage === 'published';
     const proof = shipped && parseHttpUrl(piece.proofUrl);
 
@@ -176,6 +220,7 @@ function PieceRow({ db, piece, owners, onChange }: {
         setError('');
         try {
             onChange(await change());
+            setDraftTitle(null);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not save this change. Please try again.');
         } finally {
@@ -183,18 +228,46 @@ function PieceRow({ db, piece, owners, onChange }: {
         }
     }
 
+    function rename() {
+        const title = draftTitle?.trim();
+        if (!title || saving) return;
+        if (title === piece.title) return setDraftTitle(null);
+        void save(() => updateDeliverablePlanPiece(db, piece.id, { title }));
+    }
+
     return (
         <div className="py-4">
             <div className="flex flex-wrap items-center gap-3">
                 <div className="min-w-0 flex-1 basis-48">
-                    <div className="mb-1 font-medium [overflow-wrap:anywhere]">{piece.title}</div>
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                        {draftTitle === null ? <>
+                            <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{piece.title}</span>
+                            <button type="button" className="text-xs text-muted-foreground hover:underline"
+                                disabled={saving || confirming} onClick={() => { setError(''); setDraftTitle(piece.title); }}>Rename</button>
+                        </> : <>
+                            <input type="text" autoFocus aria-label={`Title for ${piece.title}`} className={field + ' w-full'}
+                                disabled={saving} value={draftTitle} onChange={e => setDraftTitle(e.target.value)}
+                                onKeyDown={e => {
+                                    if (e.nativeEvent.isComposing) return;
+                                    if (e.key === 'Enter') { e.preventDefault(); rename(); }
+                                    if (e.key === 'Escape') { e.preventDefault(); setDraftTitle(null); setError(''); }
+                                }} />
+                            <button type="button" disabled={saving || !draftTitle.trim()} onClick={rename}
+                                className="text-xs font-medium text-primary disabled:opacity-50">Save</button>
+                            <button type="button" disabled={saving} className="text-xs text-muted-foreground"
+                                onClick={() => { setDraftTitle(null); setError(''); }}>Cancel</button>
+                        </>}
+                    </div>
+                    {earlier && <span className="mr-2 inline-block rounded-full bg-muted px-2 py-0.5 text-xs">
+                        {formatPeriodLabel(piece.periodKey)}
+                    </span>}
                     <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${shipped
                         ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                         : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}>
-                        {shipped ? 'Shipped' : 'In progress'}
+                        {shipped ? 'Shipped' : piece.stage === 'brief' ? 'Not started' : 'In progress'}
                     </span>
                 </div>
-                <fieldset disabled={saving || confirming} className="flex min-w-0 flex-wrap items-end gap-3">
+                <fieldset disabled={saving || confirming || draftTitle !== null} className="flex min-w-0 flex-wrap items-end gap-3">
                     <div className="grid min-w-0 gap-1">
                         <span className="text-xs text-muted-foreground">Owner</span>
                         <select aria-label={`Owner for ${piece.title}`} className={field + ' w-40'} value={piece.assigneeId ?? ''}
@@ -211,10 +284,26 @@ function PieceRow({ db, piece, owners, onChange }: {
                     <div className="grid min-w-0 gap-1">
                         <span className="text-xs text-muted-foreground">Due date</span>
                         <input type="date" aria-label={`Due date for ${piece.title}`} className={field}
-                            value={piece.dueOn ?? ''} onChange={e => {
+                            value={isDateString(dueOn) ? dueOn : ''} onChange={e => {
                                 const dueOn = e.target.value || null;
                                 void save(() => updateDeliverablePlanPiece(db, piece.id, { dueOn }));
                             }} />
+                    </div>
+                    <div className="grid min-w-0 gap-1">
+                        <span className="text-xs text-muted-foreground">Linked task</span>
+                        <select aria-label={`Linked task for ${piece.title}`} className={field + ' w-44'}
+                            value={piece.linkedTaskId ?? ''} disabled={!tasks}
+                            onChange={e => {
+                                const linkedTaskId = e.target.value || null;
+                                void save(() => updateDeliverablePlanPiece(db, piece.id, { linkedTaskId }));
+                            }}>
+                            <option value="">{tasks ? 'No linked task' : 'Tasks unavailable'}</option>
+                            {piece.linkedTaskId && !tasks?.some(task => task.id === piece.linkedTaskId) &&
+                                <option value={piece.linkedTaskId} disabled>Unavailable task</option>}
+                            {tasks?.map(task => <option key={task.id} value={task.id}>
+                                {task.title}{task.status === 'done' ? ' (Done)' : ''}
+                            </option>)}
+                        </select>
                     </div>
                     {shipped ? (
                         <button type="button" className="min-h-9 w-28 text-muted-foreground hover:underline"
