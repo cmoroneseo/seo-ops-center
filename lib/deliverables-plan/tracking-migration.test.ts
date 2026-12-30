@@ -57,7 +57,7 @@ test('193 tracks plan pieces alongside the original timeline and setup triggers'
         return id;
     };
     const launch = (id: string) => db.query("update clients set status='active', launch_date='2025-02-01' where id=$1", [id]);
-    const ensure = async (id: string, date = '2028-02-12') => (await db.query(`
+    const ensure = async (id: string, date = '2025-02-12') => (await db.query(`
         select p.*, contract_month_start::text as start_date, due_on::text as due_date
         from ensure_deliverables_plan_pieces($1,$2) p`, [id, date])).rows;
     const events = async (id: string) => (await db.query(`
@@ -100,7 +100,10 @@ test('193 tracks plan pieces alongside the original timeline and setup triggers'
         }
     });
 
+    const manager = randomUUID();
+    await db.query('insert into users (id) values ($1)', [manager]);
     const client = await create(plan);
+    await db.query('update clients set account_manager_id=$1 where id=$2', [manager, client]);
     assert.deepEqual(await ensure(client), []);
     await launch(client);
     const edit = (scope: object) => db.query('update clients set setup_scope=$2 where id=$1', [client, JSON.stringify(scope)]);
@@ -112,22 +115,26 @@ test('193 tracks plan pieces alongside the original timeline and setup triggers'
     await t.test('authenticated generation is stable across retries and respects period boundaries', async () => {
         assert.deepEqual(await ensure(client), first);
         assert.deepEqual(first.map(p => [p.plan_line_id, p.slot_index, p.period_key, p.title, p.start_date, p.due_date]), [
-            ['a', 1, '2028-02', 'Articles #1', '2028-02-01', '2028-02-29'],
-            ['a', 2, '2028-02', 'Articles #2', '2028-02-01', '2028-02-29'],
-            ['p', 1, '2028-Q1', 'Page improvements', '2028-01-01', '2028-03-31'],
+            ['a', 1, '2025-02', 'Articles #1', '2025-02-01', '2025-02-28'],
+            ['a', 2, '2025-02', 'Articles #2', '2025-02-01', '2025-02-28'],
+            ['p', 1, '2025-Q1', 'Page improvements', '2025-01-01', '2025-03-31'],
             ['g', 1, 'one_time', 'GBP upkeep', '2025-02-01', '2025-03-03'],
         ]);
         assert.ok(first.every(p => p.origin === 'app' && p.stage === 'brief' && p.created_by === actor));
         await assert.rejects(db.query("update deliverable_pieces set stage='published' where id=$1", [article]), /permission denied/);
         await db.exec('reset role');
         await db.query('update deliverable_commitments set due_day=12 where client_id=$1', [client]);
-        const march = await ensure(client, '2028-03-31');
-        assert.equal(march[0].due_date, '2028-03-12');
+        const march = await ensure(client, '2025-03-31');
+        assert.equal(march[0].due_date, '2025-03-12');
         assert.deepEqual(march.slice(2), first.slice(2));
-        const april = await ensure(client, '2028-04-01');
-        assert.equal(april[2].period_key, '2028-Q2');
-        assert.equal(april[2].due_date, '2028-06-30');
+        const april = await ensure(client, '2025-04-01');
+        assert.equal(april[2].period_key, '2025-Q2');
+        assert.equal(april[2].due_date, '2025-06-30');
         assert.deepEqual(april[3], first[3]);
+    });
+
+    await t.test('new slots default to the account manager and have due dates', () => {
+        assert.ok(first.every(p => p.assignee_id === manager && p.due_date));
     });
 
     await t.test('all four definer RPCs reject callers outside the organization', async () => {
@@ -142,6 +149,19 @@ test('193 tracks plan pieces alongside the original timeline and setup triggers'
         } finally {
             await db.exec('reset role');
             await db.query('update organization_members set organization_id=$1', [org]);
+        }
+    });
+
+    await t.test('viewers retain read access but cannot use any of the four write RPCs', async () => {
+        await db.exec("update organization_members set role='viewer'; set role authenticated");
+        try {
+            assert.equal((await db.query('select id from deliverable_pieces where id=$1', [article])).rows.length, 1);
+            await assert.rejects(ensure(client), { code: '42501' });
+            await assert.rejects(db.query('select update_deliverable_plan_piece($1)', [article]), { code: '42501' });
+            await assert.rejects(ship(article, 'https://example.org'), { code: '42501' });
+            await assert.rejects(db.query('select reopen_deliverable_piece($1)', [article]), { code: '42501' });
+        } finally {
+            await db.exec("reset role; update organization_members set role='owner'");
         }
     });
 
@@ -182,11 +202,14 @@ test('193 tracks plan pieces alongside the original timeline and setup triggers'
         await assert.rejects(db.query('select update_deliverable_plan_piece($1,p_linked_task_id=>$2)', [second, other]), /task/i);
         await assert.rejects(db.query('select update_deliverable_plan_piece($1,$2)', [second, randomUUID()]), /assignee/i);
         const changed = (await db.query(`select assignee_id, due_on::text, title, notes, linked_task_id from
-            update_deliverable_plan_piece($1,$2,false,'2028-02-14',false,' Revised ','Notes',$3)`, [second, actor, task])).rows[0];
-        assert.deepEqual(changed, { assignee_id: actor, due_on: '2028-02-14', title: 'Revised', notes: 'Notes', linked_task_id: task });
+            update_deliverable_plan_piece($1,$2,false,'2025-02-14',false,' Revised ','Notes',$3)`, [second, actor, task])).rows[0];
+        assert.deepEqual(changed, { assignee_id: actor, due_on: '2025-02-14', title: 'Revised', notes: 'Notes', linked_task_id: task });
         const cleared = (await db.query(`select assignee_id, due_on, title, notes, linked_task_id from
             update_deliverable_plan_piece($1,null,true,null,true,' ',null,null,true)`, [second])).rows[0];
         assert.deepEqual(cleared, { assignee_id: null, due_on: null, title: 'Revised', notes: 'Notes', linked_task_id: null });
+        const retried = (await ensure(client)).find(p => p.id === second);
+        assert.equal(retried?.assignee_id, null);
+        assert.equal(retried?.due_on, null);
     });
 
     await t.test('reopen clears shipping attribution and records the transition', async () => {
@@ -220,5 +243,96 @@ test('193 tracks plan pieces alongside the original timeline and setup triggers'
         assert.deepEqual((await db.query(`select id from deliverable_commitments where client_id=$1
             and is_active and custom_fields->>'deliverablesPlan'='true'`, [client])).rows, []);
         assert.deepEqual((await ensure(client, '2029-01-01')).map(p => p.id), [upkeep]);
+    });
+
+    const batch = async () => (await db.query('select generate_active_deliverables_plan_pieces() as generated')).rows[0].generated;
+    await t.test('only service_role can execute the batch, and no API role can call the insert helper', async () => {
+        for (const role of ['anon', 'authenticated', 'service_role']) {
+            await db.exec(`set role ${role}`);
+            try {
+                await assert.rejects(db.query('select insert_deliverables_plan_pieces(null, current_date, null)'), { code: '42501' });
+                if (role !== 'service_role') await assert.rejects(batch(), { code: '42501' });
+            } finally {
+                await db.exec('reset role');
+            }
+        }
+        await db.exec("update organization_members set role='viewer'; set role authenticated");
+        try {
+            await assert.rejects(batch(), { code: '42501' });
+        } finally {
+            await db.exec("reset role; update organization_members set role='owner'");
+        }
+    });
+
+    await t.test('service batch counts only missing slots across active Deliverables clients', async () => {
+        const ids = [await create(plan), await create(plan)];
+        const onboarding = await create(plan);
+        for (const id of ids) await launch(id);
+        await db.query('update clients set account_manager_id=$1 where id=any($2)', [manager, ids]);
+        await db.query("update deliverable_commitments set due_day=9 where client_id=any($1) and cadence='monthly'", [ids]);
+        await db.exec('set role service_role');
+        try {
+            const future = await db.query("select generate_active_deliverables_plan_pieces(current_date + 3650) as generated");
+            assert.equal(future.rows[0].generated, 0);
+            assert.equal(await batch(), 8);
+            assert.equal(await batch(), 0);
+        } finally {
+            await db.exec('reset role');
+        }
+        const rows = (await db.query(`select client_id, created_by, assignee_id, due_on::text, plan_line_id
+            from deliverable_pieces where commitment_id is not null and client_id <> $1`, [client])).rows;
+        assert.equal(rows.length, 8);
+        assert.ok(rows.every(p => p.created_by === null && p.assignee_id === manager && p.due_on));
+        assert.ok(rows.filter(p => p.plan_line_id === 'a').every(p => String(p.due_on).endsWith('-09')));
+        for (const id of ids) assert.equal(rows.filter(p => p.client_id === id).length, 4);
+        assert.deepEqual(await ensure(onboarding), []);
+        assert.equal((await db.query("select id from deliverable_pieces where origin='import' and client_id=$1", [legacy])).rows.length, 1);
+    });
+
+    await t.test('member, admin and owner can each generate, edit, ship and reopen', async () => {
+        for (const role of ['member', 'admin', 'owner']) {
+            const id = await create(plan);
+            await launch(id);
+            await db.query('update organization_members set role=$1', [role]);
+            await db.exec('set role authenticated');
+            try {
+                const [p] = await ensure(id);
+                const updated = await db.query("select title from update_deliverable_plan_piece($1,p_title=>'Edited')", [p.id]);
+                assert.equal(updated.rows[0].title, 'Edited');
+                assert.equal((await ship(String(p.id), 'https://example.org')).stage, 'published');
+                assert.equal((await db.query('select stage from reopen_deliverable_piece($1)', [p.id])).rows[0].stage, 'draft');
+            } finally {
+                await db.exec("reset role; update organization_members set role='owner'");
+            }
+        }
+    });
+
+    await t.test('generation starts in the commitment month or quarter and stops at the current period', async () => {
+        const id = await create(plan);
+        await launch(id);
+        await db.query("update deliverable_commitments set starts_on='2025-05-25' where client_id=$1", [id]);
+        const { today, future } = (await db.query<{ today: string; future: string }>(
+            'select current_date::text as today, (current_date + 3650)::text as future')).rows[0];
+        assert.deepEqual(await ensure(id, '2025-03-31'), []);
+        assert.deepEqual(await ensure(id, future), []);
+        assert.deepEqual((await ensure(id, '2025-04-01')).map(p => p.period_key), ['2025-Q2']);
+        const start = await ensure(id, '2025-05-01');
+        assert.deepEqual(start.map(p => p.period_key), ['2025-05', '2025-05', '2025-Q2', 'one_time']);
+        assert.equal((await ensure(id, '2025-06-01')).length, 4);
+        assert.equal((await ensure(id, today)).length, 4);
+        assert.deepEqual(await ensure(id, future), [start[3]]);
+        await db.query("update deliverable_commitments set starts_on=current_date + 1 where client_id=$1", [id]);
+        assert.deepEqual(await ensure(id, '2025-05-01'), start);
+        assert.deepEqual(await ensure(id, '2025-07-01'), [start[3]]);
+    });
+
+    await t.test('one-time generation waits for the actual start day even inside the start month', async () => {
+        const id = await create({ ...plan, deliverables: [gbp] });
+        await launch(id);
+        await db.query('update deliverable_commitments set starts_on=current_date + 1 where client_id=$1', [id]);
+        const current = () => db.query('select id from ensure_deliverables_plan_pieces($1)', [id]);
+        assert.deepEqual((await current()).rows, []);
+        await db.query('update deliverable_commitments set starts_on=current_date where client_id=$1', [id]);
+        assert.equal((await current()).rows.length, 1);
     });
 });

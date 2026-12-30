@@ -10,7 +10,9 @@ import { clientLogoPath } from '@/lib/supabase/storage-paths';
 import { createCommitment, getCommitments } from '@/lib/supabase/commitments';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
-import { editDeliverablesFields, initialDeliverableLines, switchBackScopeFields, type SwitchBackInput } from '@/lib/deliverables-plan/setup';
+import {
+    defaultSwitchBackContentPieces, editDeliverablesFields, initialDeliverableLines, switchBackScopeFields, type SwitchBackInput,
+} from '@/lib/deliverables-plan/setup';
 import { canSwitchClientToDeliverables } from '@/lib/deliverables-plan/types';
 import { DeliverablesLinesEditor } from './DeliverablesLinesEditor';
 import { DeliverablesScopeList } from './DeliverablesScopeList';
@@ -48,6 +50,10 @@ function ClientAvatar({ name, logoUrl, size = 'lg' }: { name: string; logoUrl?: 
 
 export { ClientAvatar };
 
+function dateInputValue(value?: string): string {
+    return value?.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? '';
+}
+
 export function EditClientPanel({ client, launchDateLocked, launchDateChecking, onClose, onSaved }: Props) {
     const { organization } = useOrganization();
     const [name, setName] = useState(client.clientName);
@@ -65,7 +71,7 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
     const [lines, setLines] = useState(() => initialDeliverableLines(client.setupScope));
     const deliverables = client.setupScope?.mode === 'deliverables' || switching;
     const [status, setStatus] = useState<ProjectStatus>(client.status);
-    const [launchDate, setLaunchDate] = useState(client.launchDate ?? '');
+    const [launchDate, setLaunchDate] = useState(() => dateInputValue(client.launchDate));
     const [amendmentNote, setAmendmentNote] = useState('');
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -132,10 +138,15 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
         if (fileRef.current) fileRef.current.value = '';
     };
 
+    const switchBackDefaults = (mode: SwitchBackInput['mode']): SwitchBackInput => ({
+        mode, seoHours: 0, confirmed: false,
+        contentPieces: mode === 'monthly' ? defaultSwitchBackContentPieces(client.setupScope?.deliverables ?? []) : 0,
+    });
+
     const handleSave = async () => {
         if (!name.trim()) { setError('Client name is required.'); return; }
         const { launchDate: savedLaunchDate, ...clientFields } = client;
-        if ((launchDateLocked || launchDateChecking) && launchDate !== (savedLaunchDate ?? '')) {
+        if ((launchDateLocked || launchDateChecking) && launchDate !== dateInputValue(savedLaunchDate)) {
             setError(launchDateLocked ? 'The launch date is locked because this client has deliverable pieces.' : 'The launch date cannot be verified yet.');
             return;
         }
@@ -376,7 +387,7 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                     {enabled && client.setupScope?.mode === 'deliverables' && (
                         <button type="button" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted"
                             onClick={() => {
-                                setSwitchBack(switchBack ? null : { mode: 'monthly', seoHours: 0, contentPieces: 0, confirmed: false });
+                                setSwitchBack(switchBack ? null : switchBackDefaults('monthly'));
                                 setError('');
                             }}>
                             {switchBack ? 'Cancel switch' : 'Switch to Monthly or Custom'}
@@ -389,7 +400,7 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                                 <select className={switchControl} value={switchBack.mode}
                                     onChange={e => {
                                         const mode = e.target.value as SwitchBackInput['mode'];
-                                        setSwitchBack({ mode, seoHours: 0, contentPieces: 0, confirmed: false });
+                                        setSwitchBack(switchBackDefaults(mode));
                                         setError('');
                                     }}>
                                     <option value="monthly">Monthly</option>
