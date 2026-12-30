@@ -10,6 +10,7 @@ export interface DirectoryRow {
     account_manager_name: string | null;
     tier: number | null;
     engagement_model: string | null;
+    setup_scope?: { mode: string } | null;
 }
 
 export function directoryClients(rows: DirectoryRow[], members: ManagerIdentity[], userId: string) {
@@ -28,7 +29,7 @@ export function directoryClients(rows: DirectoryRow[], members: ManagerIdentity[
             ? DB_TO_APP_STATUS[row.status] : null;
         return {
             id: row.id, name: row.name, domain: row.domain, status, tier: row.tier,
-            engagement: row.engagement_model,
+            engagement: row.setup_scope?.mode === 'deliverables' ? 'Deliverables' : row.engagement_model,
             manager, managerKey: managerId ?? 'name:' + alias.toLowerCase().replace(/\s+/g, ' '),
             mine: !!userId && managerId === userId,
             search: [row.name, row.domain, manager, alias].join(' ').toLowerCase(),

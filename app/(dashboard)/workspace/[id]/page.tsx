@@ -22,7 +22,7 @@ import { ReassignModal } from '@/components/workspace/ReassignModal';
 import { isClientAtRisk } from '@/lib/utils';
 import { AlertTriangle } from 'lucide-react';
 import { EngagementOverview } from '@/components/workspace/EngagementOverview';
-import { ClientDeliverablesTab } from '@/components/deliverables/ClientDeliverablesTab';
+import { ClientDeliverablesTab, WorkspaceDeliverablesTab } from '@/components/deliverables/ClientDeliverablesTab';
 import { DeliverablesTimeline } from '@/components/deliverables-timeline/DeliverablesTimeline';
 import { useDeliverablesTimeline } from '@/components/deliverables-timeline/TimelineProvider';
 import { MonthlyPlannerCard } from '@/components/workspace/MonthlyPlannerCard';
@@ -507,7 +507,9 @@ export default function ClientDetailPage() {
                                 <Shield className="h-4 w-4" />
                                 <span>Tier {client.tier}</span>
                             </div>
-                            {deliverablesPlan ? (
+                            {deliverablesPlan && activeTab === 'deliverables' && !historyRequested ? (
+                                <span className="font-medium">Deliverables</span>
+                            ) : deliverablesPlan ? (
                                 <details className="min-w-0">
                                     <summary className="cursor-pointer font-medium">Deliverables</summary>
                                     <div className="max-h-72 w-72 max-w-full overflow-y-auto">
@@ -603,6 +605,7 @@ export default function ClientDetailPage() {
                     onClose={() => setShowEditPanel(false)}
                     onSaved={(updated) => {
                         if (updated.launchDate !== client.launchDate || updated.setupScope?.mode !== client.setupScope?.mode) refreshDeliverables?.();
+                        if (updated.setupScope?.mode !== client.setupScope?.mode) notifyClientsChanged();
                         setClient(updated);
                         setShowEditPanel(false);
                     }}
@@ -717,7 +720,7 @@ export default function ClientDetailPage() {
                 <VaultPage clientId={client.id} clientName={client.clientName} />
             )}
 
-            {activeTab === 'deliverables' && deliverablesPlan && <ClientSetupScopeCard client={client} />}
+            {activeTab === 'deliverables' && historyRequested && deliverablesPlan && <ClientSetupScopeCard client={client} />}
             {activeTab === 'deliverables' && client.organizationId === organization?.id && (
                 historyRequested && deliverables.status === 'ready' ? (
                     <div className="space-y-3">
@@ -742,14 +745,7 @@ export default function ClientDetailPage() {
                                 <button type="button" className="mt-2 min-h-11 underline underline-offset-2" onClick={refreshDeliverables}>Try again</button>
                             </div>
                         )}
-                        <ClientDeliverablesTab
-                            key={scopeMode}
-                            deliverablesPlan={deliverablesPlan}
-                            organizationId={organization.id}
-                            clientId={client.id}
-                            clientName={client.clientName}
-                            clientDomain={client.domain ?? null}
-                        />
+                        <WorkspaceDeliverablesTab key={scopeMode} client={client} historyRequested={historyRequested} />
                     </div>
                 )
             )}
@@ -966,14 +962,13 @@ export default function ClientDetailPage() {
             <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-6">
                     <MonthlyPlannerCard client={client} />
-                    <ClientDeliverablesTab
+                    {!deliverablesPlan && <ClientDeliverablesTab
                         key={scopeMode}
-                        deliverablesPlan={deliverablesPlan}
                         organizationId={organization?.id ?? ''}
                         clientId={client.id}
                         clientName={client.clientName}
                         clientDomain={client.domain ?? null}
-                    />
+                    />}
                     <ClientNotesPanel client={client} />
                 </div>
 

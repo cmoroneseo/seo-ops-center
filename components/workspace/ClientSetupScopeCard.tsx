@@ -2,7 +2,7 @@ import { DeliverablesScopeList } from './DeliverablesScopeList';
 import type { ClientProject } from '@/lib/types';
 
 /** Saved setup scope, shown on the existing overview. */
-export function ClientSetupScopeCard({ client }: { client: ClientProject }) {
+export function ClientSetupScopeCard({ client, showTrackingNote }: { client: ClientProject; showTrackingNote?: boolean }) {
     const scope = client.setupScope;
     if (!scope) return null;
     if (scope.mode === 'deliverables') {
@@ -12,6 +12,11 @@ export function ClientSetupScopeCard({ client }: { client: ClientProject }) {
                     <h2 className="text-sm font-semibold">Deliverables engagement</h2>
                     {client.status === 'Onboarding' && <span className="text-xs text-muted-foreground">Planned · starts at launch</span>}
                 </div>
+                {showTrackingNote && (
+                    <p className="mb-3 text-sm text-muted-foreground">
+                        The Deliverables plan tracks monthly, quarterly, and one-time work for this client.
+                    </p>
+                )}
                 <DeliverablesScopeList lines={scope.deliverables ?? []} />
             </section>
         );

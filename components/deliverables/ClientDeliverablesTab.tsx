@@ -5,9 +5,10 @@ import {
     CheckCircle2, ChevronLeft, ChevronRight, Plus, Settings2,
     Calendar, ExternalLink, FileText, User as UserIcon,
 } from 'lucide-react';
+import { ClientSetupScopeCard } from '@/components/workspace/ClientSetupScopeCard';
 import { cn } from '@/lib/utils';
 import {
-    Deliverable, DeliverableCommitment, OrganizationMember, User,
+    ClientProject, Deliverable, DeliverableCommitment, OrganizationMember, User,
 } from '@/lib/types';
 import { isLegacyCommitment } from '@/lib/deliverables/fulfillment-cells';
 import { getCommitments } from '@/lib/supabase/commitments';
@@ -25,6 +26,20 @@ import { CommitmentsManager } from './CommitmentsManager';
 
 const DELIVERED = ['Approved', 'Published'];
 const IN_PRODUCTION = ['In Progress', 'Review'];
+
+export function WorkspaceDeliverablesTab({ client, historyRequested }: { client: ClientProject; historyRequested: boolean }) {
+    const deliverablesPlan = client.setupScope?.mode === 'deliverables';
+    if (deliverablesPlan && !historyRequested) return <ClientSetupScopeCard client={client} showTrackingNote />;
+    return (
+        <ClientDeliverablesTab
+            deliverablesPlan={deliverablesPlan}
+            organizationId={client.organizationId}
+            clientId={client.id}
+            clientName={client.clientName}
+            clientDomain={client.domain ?? null}
+        />
+    );
+}
 
 interface ClientDeliverablesTabProps {
     organizationId: string;

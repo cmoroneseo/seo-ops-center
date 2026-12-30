@@ -55,3 +55,43 @@ export function editDeliverablesFields(
     if (error) return { error };
     return { seoHours: 0, blogsDuePerMonth: 0, setupScope };
 }
+
+export interface SwitchBackInput {
+    mode: 'monthly' | 'custom';
+    seoHours: number;
+    contentPieces: number;
+    confirmed: boolean;
+}
+
+/** Replace the scope in one client update. Migration 192 retires the old plan lines. */
+export function switchBackScopeFields(
+    client: Pick<ClientProject, 'setupScope'>,
+    { mode, seoHours, contentPieces, confirmed }: SwitchBackInput,
+    enabled: boolean,
+): { error: string } | {
+    setupScope: ClientSetupScope;
+    seoHours: number;
+    blogsDuePerMonth: 0;
+    engagementModel: 'Retainer' | 'Campaign';
+} {
+    if (!enabled || client.setupScope?.mode !== 'deliverables') return { error: 'This client cannot switch off Deliverables.' };
+    if (mode !== 'monthly' && mode !== 'custom') return { error: 'Choose Monthly or Custom.' };
+    if (confirmed !== true) return { error: 'Confirm the switch off Deliverables before saving.' };
+    if (!Number.isFinite(seoHours) || seoHours < 0 || seoHours > 9999) return { error: 'Hours must be between 0 and 9,999.' };
+    if (!Number.isInteger(contentPieces) || contentPieces < 0 || contentPieces > 999) {
+        return { error: 'Content pieces must be a whole number between 0 and 999.' };
+    }
+    if (mode === 'monthly' && seoHours === 0 && contentPieces === 0) {
+        return { error: 'Enter monthly SEO hours or content pieces to include at least one service.' };
+    }
+    return {
+        seoHours,
+        blogsDuePerMonth: 0,
+        engagementModel: mode === 'monthly' ? 'Retainer' : 'Campaign',
+        setupScope: {
+            version: 1, mode, hoursMode: 'committed', onboardingBudget: 'separate',
+            contentPieces: mode === 'monthly' ? contentPieces : 0,
+            gbp: false, gbpUsesSeoHours: false, listings: false,
+        },
+    };
+}

@@ -1,5 +1,7 @@
 'use client';
 
+import type { ClientSetupScope } from '@/lib/client-setup';
+import { PromisedDeliverables } from './PromisedDeliverables';
 import { ClientWorkLinks } from './ClientWorkLinks';
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -18,6 +20,7 @@ type Props = {
     chartsEnabled: boolean;
     directoryEnabled: boolean;
     client: Client;
+    setupScope?: ClientSetupScope;
     clients: Client[];
     tasks: number | null;
     linked: number | null;
@@ -33,7 +36,13 @@ export function OwnerReview(props: Props) {
     );
 }
 
-function Review({ workLinks, organizationId, chartsEnabled, directoryEnabled, client, clients, tasks, linked, deliverables, events }: Props) {
+function Review({ workLinks, organizationId, chartsEnabled, directoryEnabled, client, clients, setupScope, tasks, linked, deliverables, events }: Props) {
+    const isPlan = setupScope?.mode === 'deliverables';
+    const counts = [
+        ['Top-level tasks', tasks],
+        ['Top-level tasks linked to Basecamp', linked],
+        ...(!isPlan ? [['Deliverables', deliverables] as const] : []),
+    ] as const;
     const view = pilotView(useSearchParams());
     const { days, panel } = view;
     const [metric, select] = useState(0);
@@ -79,6 +88,7 @@ function Review({ workLinks, organizationId, chartsEnabled, directoryEnabled, cl
                     </a>
                 </div>
                 {workLinks && <ClientWorkLinks id={client.id} />}
+                <PromisedDeliverables scope={setupScope} />
                 <div className="sourceTabs">
                     <div className="uiChoice" role="group" aria-label="Client data">
                         {(Object.keys(panels) as (keyof typeof panels)[]).map((name) => (
@@ -145,16 +155,10 @@ function Review({ workLinks, organizationId, chartsEnabled, directoryEnabled, cl
                         <h2>Client work · All time</h2>
                         <p>
                             Counts include all dates and statuses for this client. Task counts exclude subtasks.
-                            Classic shows deliverables one month at a time.
+                            {!isPlan && 'Classic shows deliverables one month at a time.'}
                         </p>
                         <div className="sourceSummary">
-                            {(
-                                [
-                                    ['Top-level tasks', tasks],
-                                    ['Top-level tasks linked to Basecamp', linked],
-                                    ['Deliverables', deliverables],
-                                ] as const
-                            ).map(([label, value]) => (
+                            {counts.map(([label, value]) => (
                                 <div key={label}>
                                     <span>{label}</span>
                                     <strong>{value?.toLocaleString('en-US') ?? '—'}</strong>
@@ -169,7 +173,7 @@ function Review({ workLinks, organizationId, chartsEnabled, directoryEnabled, cl
                                 View client deliverables in Classic
                             </a>
                         </p>
-                        {[tasks, linked, deliverables].includes(null) && <p>Some counts are unavailable.</p>}
+                        {counts.some(([, value]) => value === null) && <p>Some counts are unavailable.</p>}
                     </article>
                     <article>
                         <h2>Saved event coverage</h2>

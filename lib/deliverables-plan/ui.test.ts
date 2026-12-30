@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import React, { createElement as h, type ReactElement } from 'react';
+import { JSDOM } from 'jsdom';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { createRoot } from 'react-dom/client';
+import React, { act, createElement as h, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { Delivery } from '../../components/approved/Delivery';
+import { PromisedDeliverables } from '../../components/approved/PromisedDeliverables';
+import { WorkspaceDeliverablesTab } from '../../components/deliverables/ClientDeliverablesTab';
 import { ExecutionWorkspace } from '../../components/marketing-plan/ExecutionWorkspace';
 import { OrganizationContext } from '../../components/providers/organization-provider';
 import { SetupPlanChoices } from '../../components/workspace/AddClientModal';
@@ -13,11 +19,12 @@ import { MonthlyPlannerCard } from '../../components/workspace/MonthlyPlannerCar
 import { PlanningTable } from '../../components/workspace/PlanningTable';
 import { WorkspaceHoursGauge } from '../../components/workspace/canvas/WorkspaceHoursGauge';
 import { validateClientSetup, type ClientSetupScope } from '../client-setup';
+import { clientStatusChip } from '../nav/staff-shell';
 import { onboardingChecklist } from '../seo-plan/onboarding';
 import { planSeedInserts } from '../seo-plan/plan-seed';
 import { playbookCatalog } from '../seo-plan/playbook';
 import { clientProjectToRow, rowToClientProject } from '../supabase/clients';
-import { editDeliverablesFields, initialDeliverableLines, newDeliverableLine, setupPlanFields } from './setup';
+import { editDeliverablesFields, initialDeliverableLines, newDeliverableLine, setupPlanFields, switchBackScopeFields } from './setup';
 import { deliverableCadenceLabels, deliverableLineLabels, type DeliverablePlanLine } from './types';
 
 Object.assign(globalThis, { React });
@@ -263,4 +270,173 @@ test('classic and v2 execution views never fall back to monthly capacity', () =>
         const visibleText = html.replace(/<[^>]*>/g, ' ');
         assert.doesNotMatch(visibleText, /Monthly capacity|0h|over budget|Custom scope|No budget set/);
     }
+});
+
+const custom: ClientSetupScope = { ...monthly, mode: 'custom', contentPieces: 0, gbp: false, gbpUsesSeoHours: false, listings: false };
+
+function assertPromises(html: string) {
+    for (const text of ['Page improvements', '3 / month', 'Technical checks', '1 / quarter', 'Link audit', '1 one-time']) {
+        assert.ok(html.includes(text), text);
+    }
+}
+
+test('workspace shows only the promised scope, retaining monthly controls for history fallback and other clients', () => {
+    const tab = (setupScope: ClientSetupScope, historyRequested = false) =>
+        render(h(WorkspaceDeliverablesTab, { client: { ...client, setupScope }, historyRequested }));
+    const html = tab(plan);
+    assertPromises(html);
+    assert.match(html, /Deliverables plan tracks monthly, quarterly, and one-time/);
+    assert.doesNotMatch(html, /Previous month|Loading deliverables|No deliverables for|Add Deliverable/);
+    for (const fallback of [tab(plan, true), tab(monthly), tab(custom)]) {
+        assert.match(fallback, /Previous month/);
+        assert.doesNotMatch(fallback, /Link audit/);
+    }
+});
+
+test('sidebar chips label only saved Deliverables scopes as Deliverables', () => {
+    assert.equal(clientStatusChip(client), 'Deliverables · Active');
+    assert.equal(clientStatusChip({ ...client, setupScope: monthly }), 'Retainer · Active');
+    assert.equal(clientStatusChip({ ...client, setupScope: custom, engagementModel: 'Campaign' }), 'Campaign · Active');
+    assert.equal(clientStatusChip({ engagementModel: 'Retainer', status: 'Paused' }), 'Retainer · Paused');
+});
+
+test('approved review and delivery show promises without an empty monthly schedule', () => {
+    const router = { back: noop, forward: noop, push: noop, replace: noop, refresh: noop, hmrRefresh: noop, prefetch: noop };
+    const delivery = (clients: typeof client[]) => render(h(AppRouterContext.Provider, { value: router },
+        h(Delivery, { clients, items: [], month: 'December 2026', manage: noop, open: noop })));
+    for (const html of [render(h(PromisedDeliverables, { scope: plan })), delivery([client])]) {
+        assertPromises(html);
+        assert.match(html, /Promised deliverables/);
+        assert.doesNotMatch(html, /No scheduled deliverables|Fulfillment matrix|0h/);
+    }
+    for (const setupScope of [monthly, custom]) {
+        assert.equal(render(h(PromisedDeliverables, { scope: setupScope })), '');
+        const other = { ...client, id: 'other', setupScope };
+        assert.match(delivery([other]), /No scheduled deliverables for this month/);
+        const mixed = delivery([client, other]);
+        assertPromises(mixed);
+        assert.match(mixed, /Fulfillment matrix/);
+    }
+});
+
+test('edit drawer clears floating controls and only widens for Deliverables', t => {
+    flag(t, true);
+    const panel = edit(plan);
+    assert.match(panel, /z-\[60\]/);
+    assert.match(panel, /z-\[70\][^"]*max-w-xl/);
+    assert.match(panel, /Switch to Monthly or Custom/);
+    for (const scope of [monthly, custom]) {
+        assert.match(edit(scope), /max-w-sm/);
+        assert.doesNotMatch(edit(scope), /Switch to Monthly or Custom/);
+    }
+    process.env.NEXT_PUBLIC_DELIVERABLES_PLAN_ENABLED = 'false';
+    assert.doesNotMatch(edit(plan), /Switch to Monthly or Custom/);
+});
+
+test('switching back validates both targets, confirmation, service minimums, flag and current scope', () => {
+    for (const mode of ['monthly', 'custom'] as const) {
+        const input = { mode, seoHours: 4, contentPieces: 2, confirmed: true };
+        for (const invalid of [
+            { confirmed: false }, { confirmed: undefined }, { mode: 'deliverables' },
+            ...[-1, 10000, NaN, Infinity].map(seoHours => ({ seoHours })),
+            ...[-1, 1.5, 1000, NaN, Infinity].map(contentPieces => ({ contentPieces })),
+        ]) {
+            assert.ok('error' in switchBackScopeFields(client, { ...input, ...invalid } as typeof input, true));
+        }
+        assert.ok('error' in switchBackScopeFields(client, input, false));
+        for (const setupScope of [monthly, custom, undefined]) {
+            assert.ok('error' in switchBackScopeFields({ setupScope }, input, true));
+        }
+        const empty = switchBackScopeFields(client, { ...input, seoHours: 0, contentPieces: 0 }, true);
+        assert.equal('error' in empty, mode === 'monthly');
+    }
+});
+
+test('confirmed switches produce complete client updates and leave plan history to migration 192', () => {
+    for (const [mode, seoHours, contentPieces] of [
+        ['monthly', 0, 999], ['monthly', 2.5, 0], ['custom', 12, 4],
+    ] as const) {
+        const saved = { ...plan, tier: 'custom' as const, deliverables: withGbp, gbp: true };
+        const patch = switchBackScopeFields({ setupScope: saved }, { mode, seoHours, contentPieces, confirmed: true }, true);
+        assert.ok(!('error' in patch));
+        const row = clientProjectToRow({ ...client, ...patch });
+        assert.equal(row.engagement_model, mode === 'monthly' ? 'Retainer' : 'Campaign');
+        assert.equal(row.seo_hours, seoHours);
+        assert.equal(row.blogs_due_per_month, 0);
+        assert.deepEqual(row.setup_scope, {
+            version: 1, mode, hoursMode: 'committed', onboardingBudget: 'separate',
+            contentPieces: mode === 'monthly' ? contentPieces : 0,
+            gbp: false, gbpUsesSeoHours: false, listings: false,
+        });
+        assert.equal(validateClientSetup({
+            requestId: 'id', organizationId: 'org', name: 'Test', website: '', accountManagerId: '',
+            onboardingDate: '2026-01-01', launchDate: '', seoHours, scope: patch.setupScope,
+        }, '2026-02-01'), null);
+        assert.equal(saved.deliverables, withGbp);
+    }
+});
+
+function mount(t: TestContext) {
+    const dom = new JSDOM('<div id="root"></div>', { url: 'https://example.test/' });
+    const { window } = dom;
+    Object.assign(globalThis, {
+        window, document: window.document, HTMLElement: window.HTMLElement, HTMLInputElement: window.HTMLInputElement,
+        CustomEvent: window.CustomEvent, MutationObserver: window.MutationObserver, NodeFilter: window.NodeFilter, Node: window.Node,
+        getComputedStyle: window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true,
+    });
+    t.mock.method(globalThis, 'fetch', async () => Response.json([]));
+    const container = window.document.getElementById('root')!;
+    const root = createRoot(container);
+    t.after(async () => {
+        await act(async () => root.unmount());
+        window.close();
+    });
+    return { root, container, window };
+}
+
+test('loaded Monthly and Custom planners keep weekly editing while Deliverables omits all hourly columns', async t => {
+    const { root, container } = mount(t);
+    const organization = { id: 'org', name: 'Test', slug: 'test', createdAt: '', subscriptionStatus: 'active' as const, planType: 'starter' };
+    for (const setupScope of [monthly, plan, custom]) {
+        await act(async () => root.render(h(OrganizationContext.Provider, {
+            value: { organization, memberships: [], isLoading: false, setOrganization: noop },
+        }, h(MonthlyPlannerCard, { client: { ...client, setupScope }, selectedMonth: '2026-12' }))));
+        const html = container.innerHTML;
+        assert.doesNotMatch(html, /Loading plan/);
+        for (const label of ['>Planned<', '>Logged<', '>Variance<', 'Click to edit planned hours']) {
+            assert.equal(html.includes(label), setupScope !== plan, label);
+        }
+        if (setupScope === plan) assert.match(html, /promised deliverables/);
+    }
+});
+
+test('switch controls reset confirmation on target change and cancel restores the editor', async t => {
+    flag(t, true);
+    const { root, container, window } = mount(t);
+    await act(async () => root.render(h(OrganizationContext.Provider, {
+        value: { organization: null, memberships: [], isLoading: false, setOrganization: noop },
+    }, h(EditClientPanel, { client, onClose: noop, onSaved: noop }))));
+    const button = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent === label)!;
+    const save = button('Save Changes');
+    const confirm = () => container.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    await act(async () => button('Switch to Monthly or Custom').click());
+    assert.equal(save.disabled, true);
+    assert.match(container.textContent!, /Monthly SEO Hours.*Content pieces \/ month/);
+    assert.match(container.textContent!, /deactivated and all delivered history will be kept/);
+    await act(async () => confirm().click());
+    assert.equal(save.disabled, false);
+    await act(async () => save.click());
+    assert.match(container.querySelector('[role=alert]')!.textContent!, /at least one service/);
+    const select = container.querySelector('fieldset select') as HTMLSelectElement;
+    await act(async () => {
+        select.value = 'custom';
+        select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+    assert.equal(save.disabled, true);
+    assert.equal(confirm().checked, false);
+    assert.match(container.textContent!, /Total Estimated Hours/);
+    assert.doesNotMatch(container.textContent!, /Content pieces \/ month/);
+    await act(async () => button('Cancel switch').click());
+    assert.match(container.textContent!, /Promised deliverables/);
+    assert.equal(save.disabled, false);
 });

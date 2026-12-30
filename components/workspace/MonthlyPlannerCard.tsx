@@ -405,7 +405,12 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
             )}
 
             {/* Budget bar */}
-            {deliverables ? <p className="text-sm font-medium">Deliverables</p> : <div className="space-y-1.5">
+            {deliverables ? (
+                <div className="space-y-1 text-sm">
+                    <p className="font-medium">Deliverables</p>
+                    <p className="text-muted-foreground">Track progress against the promised deliverables for this client.</p>
+                </div>
+            ) : <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">
                         {loadError || isLoading ? '—' : formatHoursAgainstQuota(totalLogged, effectiveSeoHours)}
@@ -424,7 +429,7 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
             </div>}
 
             {/* Week table */}
-            {isLoading ? (
+            {!deliverables && (isLoading ? (
                 <div className="py-6 text-center text-sm text-muted-foreground">Loading plan...</div>
             ) : (
                 <div className="space-y-0.5">
@@ -498,7 +503,7 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
 
                                     {/* Variance */}
                                     <div className="flex items-center justify-end gap-0.5">
-                                        {!deliverables && (week.planned > 0 || logged > 0) ? (
+                                        {week.planned > 0 || logged > 0 ? (
                                             <span className={cn('text-sm font-medium flex items-center gap-0.5',
                                                 variance > 0.05 ? 'text-green-500' : variance < -0.05 ? 'text-red-500' : 'text-muted-foreground')}>
                                                 {variance > 0.05 ? <TrendingUp className="h-3 w-3" />
@@ -566,11 +571,11 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
                             totalPlanned - totalLogged > 0.05 ? 'text-green-500'
                                 : totalPlanned - totalLogged < -0.05 ? 'text-red-500'
                                     : 'text-muted-foreground')}>
-                            {!deliverables && (totalPlanned > 0 || totalLogged > 0) ? `${Math.abs(totalPlanned - totalLogged).toFixed(1)}h` : '—'}
+                            {totalPlanned > 0 || totalLogged > 0 ? `${Math.abs(totalPlanned - totalLogged).toFixed(1)}h` : '—'}
                         </span>
                     </div>
                 </div>
-            )}
+            ))}
 
             {/* Log Hours form */}
             <div className="border-t border-border/50 pt-4">

@@ -10,11 +10,13 @@ import { clientLogoPath } from '@/lib/supabase/storage-paths';
 import { createCommitment, getCommitments } from '@/lib/supabase/commitments';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
-import { editDeliverablesFields, initialDeliverableLines } from '@/lib/deliverables-plan/setup';
+import { editDeliverablesFields, initialDeliverableLines, switchBackScopeFields, type SwitchBackInput } from '@/lib/deliverables-plan/setup';
 import { canSwitchClientToDeliverables } from '@/lib/deliverables-plan/types';
 import { DeliverablesLinesEditor } from './DeliverablesLinesEditor';
 import { DeliverablesScopeList } from './DeliverablesScopeList';
 import { cn } from '@/lib/utils';
+
+const switchControl = 'mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40';
 
 interface Props {
     launchDateLocked?: boolean;
@@ -59,6 +61,7 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
     const enabled = deliverablesPlanEnabled();
     const canSwitch = enabled && canSwitchClientToDeliverables(client);
     const [switching, setSwitching] = useState(false);
+    const [switchBack, setSwitchBack] = useState<SwitchBackInput | null>(null);
     const [lines, setLines] = useState(() => initialDeliverableLines(client.setupScope));
     const deliverables = client.setupScope?.mode === 'deliverables' || switching;
     const [status, setStatus] = useState<ProjectStatus>(client.status);
@@ -137,13 +140,15 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
             return;
         }
         if (status !== 'Onboarding' && !launchDate) { setError('Launch date is required for active clients.'); return; }
-        const plan = deliverables ? editDeliverablesFields(client, lines, enabled) : null;
+        const plan = switchBack
+            ? switchBackScopeFields(client, switchBack, enabled)
+            : deliverables ? editDeliverablesFields(client, lines, enabled) : null;
         if (plan && 'error' in plan) { setError(plan.error); return; }
         setSaving(true);
         setError('');
 
         const newSeoHours = plan ? plan.seoHours : parseFloat(seoHours) || 0;
-        const newBlogs = plan ? plan.blogsDuePerMonth : parseInt(blogsPerMonth) || 0;
+        const newBlogs = plan ? plan.setupScope.contentPieces : parseInt(blogsPerMonth) || 0;
         const setupScope = plan ? plan.setupScope : client.setupScope && { ...client.setupScope, contentPieces: newBlogs };
         const hoursChanged = newSeoHours !== client.seoHours;
         const blogsChanged = newBlogs !== (client.setupScope?.contentPieces ?? client.blogsDuePerMonth);
@@ -151,6 +156,7 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
 
         const result = await updateClientProject(client.id, {
             ...clientFields,
+            ...(plan && 'engagementModel' in plan ? { engagementModel: plan.engagementModel } : {}),
             clientName: name.trim(),
             logoUrl: logoUrl || undefined,
             seoHours: newSeoHours,
@@ -239,13 +245,16 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
         <>
             {/* Backdrop */}
             <div
-                className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
+                className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm"
                 onClick={onClose}
             />
 
             {/* Panel */}
             <ModalFocusScope label="Edit client" onEscape={onClose}>
-            <div className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-sm bg-card border-l border-border shadow-2xl flex flex-col">
+            <div className={cn(
+                'fixed right-0 top-0 bottom-0 z-[70] w-full bg-card border-l border-border shadow-2xl flex flex-col',
+                deliverables ? 'max-w-xl' : 'max-w-sm',
+            )}>
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b border-border/50">
                     <h2 className="text-base font-semibold">Edit Client</h2>
@@ -364,9 +373,54 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                             Saving replaces the current scope. Include every service you still promise in the lines below.
                         </p>
                     )}
-                    {deliverables ? (
+                    {enabled && client.setupScope?.mode === 'deliverables' && (
+                        <button type="button" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted"
+                            onClick={() => {
+                                setSwitchBack(switchBack ? null : { mode: 'monthly', seoHours: 0, contentPieces: 0, confirmed: false });
+                                setError('');
+                            }}>
+                            {switchBack ? 'Cancel switch' : 'Switch to Monthly or Custom'}
+                        </button>
+                    )}
+                    {switchBack ? (
+                        <fieldset className="space-y-4 rounded-xl border p-4 text-sm">
+                            <legend className="px-1 font-medium">New engagement</legend>
+                            <label className="block">Plan
+                                <select className={switchControl} value={switchBack.mode}
+                                    onChange={e => {
+                                        const mode = e.target.value as SwitchBackInput['mode'];
+                                        setSwitchBack({ mode, seoHours: 0, contentPieces: 0, confirmed: false });
+                                        setError('');
+                                    }}>
+                                    <option value="monthly">Monthly</option>
+                                    <option value="custom">Custom</option>
+                                </select>
+                            </label>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <label>{switchBack.mode === 'monthly' ? 'Monthly SEO Hours' : 'Total Estimated Hours'}
+                                    <input className={switchControl} required type="number" min={0} max={9999} step="any"
+                                        value={Number.isFinite(switchBack.seoHours) ? switchBack.seoHours : ''}
+                                        onChange={e => setSwitchBack({ ...switchBack, seoHours: e.target.valueAsNumber })} />
+                                </label>
+                                {switchBack.mode === 'monthly' && (
+                                    <label>Content pieces / month
+                                        <input className={switchControl} required type="number" min={0} max={999} step={1}
+                                            value={Number.isFinite(switchBack.contentPieces) ? switchBack.contentPieces : ''}
+                                            onChange={e => setSwitchBack({ ...switchBack, contentPieces: e.target.valueAsNumber })} />
+                                    </label>
+                                )}
+                            </div>
+                            <label className="flex items-start gap-2 leading-5">
+                                <input type="checkbox" required className="mt-1" checked={switchBack.confirmed}
+                                    onChange={e => setSwitchBack({ ...switchBack, confirmed: e.target.checked })} />
+                                I confirm switching this client off Deliverables. Active Deliverables plan lines will be deactivated and all delivered history will be kept.
+                            </label>
+                        </fieldset>
+                    ) : deliverables ? (
                         enabled ? (
-                            <DeliverablesLinesEditor lines={lines} onChange={setLines} />
+                            <div className="-mx-4">
+                                <DeliverablesLinesEditor lines={lines} onChange={setLines} />
+                            </div>
                         ) : (
                             <section>
                                 <h3 className="text-sm font-medium">Deliverables</h3>
@@ -471,7 +525,7 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                     </button>
                     <button
                         onClick={handleSave}
-                        disabled={saving || uploadingLogo || saved}
+                        disabled={saving || uploadingLogo || saved || switchBack?.confirmed === false}
                         className="flex items-center gap-2 px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
                     >
                         {saved ? (
