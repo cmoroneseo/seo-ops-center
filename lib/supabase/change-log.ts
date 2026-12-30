@@ -10,6 +10,12 @@ export interface ClientChangeLogEntry {
     prevBlogCount?: number;
     newBlogCount?: number;
     effectiveDate?: string;
+    approvalUrl?: string;
+    activityLogId?: string;
+    status?: 'applied' | 'scheduled' | 'cancelled';
+    appliedAt?: string;
+    effectiveDateUpdatedAt?: string;
+    effectiveDateUpdatedBy?: string;
     notes?: string;
 }
 
@@ -24,46 +30,33 @@ function rowToEntry(row: any): ClientChangeLogEntry {
         prevBlogCount: row.prev_blog_count ?? undefined,
         newBlogCount: row.new_blog_count ?? undefined,
         effectiveDate: row.effective_date ?? undefined,
+        approvalUrl: row.approval_url ?? undefined,
+        activityLogId: row.activity_log_id ?? undefined,
+        status: row.status ?? 'applied',
+        appliedAt: row.applied_at ?? undefined,
+        effectiveDateUpdatedAt: row.effective_date_updated_at ?? undefined,
+        effectiveDateUpdatedBy: row.effective_date_updated_by ?? undefined,
         notes: row.notes ?? undefined,
     };
 }
 
-/**
- * Returns the seo_hours that were in effect for a client during a given month
- * (YYYY-MM). Walks back through the change log: if there's a change whose
- * effective_date falls after the last day of that month, the *previous* value
- * was active then. Falls back to currentHours if no changes predate the month.
- */
 /** Hours in effect at the end of `month`, from the change log. Pure. */
 export function seoHoursFromChangeLog(
     entries: readonly ClientChangeLogEntry[],
     month: string,
     currentHours: number,
 ): number {
-    if (!entries.length) return currentHours;
+    // ISO calendar months compare directly, independent of the browser timezone.
+    const sorted = entries
+        .filter(e => e.effectiveDate && e.status !== 'scheduled' && e.status !== 'cancelled')
+        .sort((a, b) => a.effectiveDate!.localeCompare(b.effectiveDate!)
+            || a.dateOfChange.localeCompare(b.dateOfChange));
 
-    // Last day of the requested month (inclusive)
-    const [y, m] = month.split('-').map(Number);
-    const monthEnd = new Date(y, m, 0); // day 0 of next month = last day of this month
-
-    // Sort ascending by effective_date, ignore entries without one
-    const sorted = [...entries]
-        .filter(e => e.effectiveDate)
-        .sort((a, b) => a.effectiveDate!.localeCompare(b.effectiveDate!));
-
-    if (!sorted.length) return currentHours;
-
-    // Start from what the hours were BEFORE any change was ever made
-    let result: number = sorted[0].prevSeoHours ?? currentHours;
-
-    // Apply each change that took effect on or before the end of this month
+    let result = sorted[0]?.prevSeoHours ?? currentHours;
     for (const entry of sorted) {
-        const eDate = new Date(entry.effectiveDate!);
-        if (eDate <= monthEnd) {
-            result = entry.newSeoHours ?? result;
-        }
+        if (entry.effectiveDate!.slice(0, 7) > month) break;
+        result = entry.newSeoHours ?? result;
     }
-
     return result;
 }
 
@@ -84,16 +77,18 @@ export async function getSeoHoursForMonth(
 export async function getClientChangeLog(
     organizationId: string,
     clientId?: string,
+    options?: { throwOnError?: boolean },
 ): Promise<ClientChangeLogEntry[]> {
     const supabase = createClient();
-    if (!supabase) return [];
     try {
+        if (!supabase) throw new Error('Supabase unavailable');
         let q = supabase.from('client_change_log').select('*').eq('organization_id', organizationId);
         if (clientId) q = q.eq('client_id', clientId);
         const { data, error } = await q.order('date_of_change', { ascending: false });
         if (error) throw error;
         return (data || []).map(rowToEntry);
     } catch (err) {
+        if (options?.throwOnError) throw err;
         console.error('Error fetching client change log:', err);
         return [];
     }

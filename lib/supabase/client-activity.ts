@@ -72,6 +72,8 @@ function rowToEvent(row: any): ClientActivityEvent {
  * client is shown.
  */
 const INTERNAL_EVENT_TYPES: ReadonlySet<string> = new Set([
+    'retainer.amended',
+    'retainer.effective_date_corrected',
     'integration.tasks_imported',
     'task.due_date_synced',
     'task.description_synced',
@@ -173,7 +175,7 @@ async function loadTaskCompletionRecords(
 }
 
 /** Fetch activity events for a client (browser-safe). */
-export async function getClientActivity(clientId: string): Promise<ClientActivityEvent[]> {
+export async function getClientActivity(clientId: string, audience: 'client' | 'workspace' | 'workspace-scope' = 'client'): Promise<ClientActivityEvent[]> {
     const supabase = createClient();
     if (!supabase) return [];
     const { data, error } = await supabase
@@ -186,7 +188,11 @@ export async function getClientActivity(clientId: string): Promise<ClientActivit
         console.error('getClientActivity error:', error);
         return [];
     }
-    const events = (data ?? []).map(rowToEvent).filter((event: ClientActivityEvent) => isClientVisibleEvent(event.eventType));
+    const events = (data ?? []).map(rowToEvent).filter((event: ClientActivityEvent) => {
+        if (event.eventType === 'retainer.amended') return audience !== 'client';
+        if (event.eventType === 'retainer.effective_date_corrected') return audience === 'workspace-scope';
+        return isClientVisibleEvent(event.eventType);
+    });
     try {
         return attachRecordedCompletions(events, await loadTaskCompletionRecords(supabase, events));
     } catch (lookupError) {
