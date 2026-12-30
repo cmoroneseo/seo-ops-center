@@ -24,7 +24,7 @@ import { onboardingChecklist } from '../seo-plan/onboarding';
 import { planSeedInserts } from '../seo-plan/plan-seed';
 import { playbookCatalog } from '../seo-plan/playbook';
 import { clientProjectToRow, rowToClientProject } from '../supabase/clients';
-import { editDeliverablesFields, initialDeliverableLines, newDeliverableLine, setupPlanFields, switchBackScopeFields } from './setup';
+import { defaultSwitchBackContentPieces, editDeliverablesFields, initialDeliverableLines, newDeliverableLine, setupPlanFields, switchBackScopeFields } from './setup';
 import { deliverableCadenceLabels, deliverableLineLabels, type DeliverablePlanLine } from './types';
 
 Object.assign(globalThis, { React });
@@ -333,6 +333,13 @@ test('edit drawer clears floating controls and only widens for Deliverables', t 
     assert.doesNotMatch(edit(plan), /Switch to Monthly or Custom/);
 });
 
+test('switch-back content pieces sum only Articles across all cadences', () => {
+    const articles = newDeliverableLine(2);
+    assert.equal(defaultSwitchBackContentPieces(lines), 0);
+    assert.equal(defaultSwitchBackContentPieces([...lines, articles]), 2);
+    assert.equal(defaultSwitchBackContentPieces([...lines, articles, { ...newDeliverableLine(3), cadence: 'quarterly' }]), 5);
+});
+
 test('switching back validates both targets, confirmation, service minimums, flag and current scope', () => {
     for (const mode of ['monthly', 'custom'] as const) {
         const input = { mode, seoHours: 4, contentPieces: 2, confirmed: true };
@@ -410,12 +417,42 @@ test('loaded Monthly and Custom planners keep weekly editing while Deliverables 
     }
 });
 
+test('switching back preserves the ISO launch day and prefills Monthly content from saved Articles', async t => {
+    flag(t, true);
+    const { root, container, window } = mount(t);
+    const existing = {
+        ...client, launchDate: '2026-12-15T00:00:00.000Z',
+        setupScope: { ...plan, deliverables: [...lines, newDeliverableLine(2)] },
+    };
+    await act(async () => root.render(h(OrganizationContext.Provider, {
+        value: { organization: null, memberships: [], isLoading: false, setOrganization: noop },
+    }, h(EditClientPanel, { client: existing, onClose: noop, onSaved: noop }))));
+    const launchDay = () => container.querySelector<HTMLInputElement>('input[type=date]')!.value;
+    const pieces = () => container.querySelector<HTMLInputElement>('fieldset input[type=number][step="1"]')!.valueAsNumber;
+    assert.equal(launchDay(), '2026-12-15');
+    const start = [...container.querySelectorAll('button')].find(b => b.textContent === 'Switch to Monthly or Custom')!;
+    await act(async () => start.click());
+    assert.equal(launchDay(), '2026-12-15');
+    assert.equal(pieces(), 2);
+    const select = container.querySelector('fieldset select') as HTMLSelectElement;
+    for (const mode of ['custom', 'monthly']) {
+        await act(async () => {
+            select.value = mode;
+            select.dispatchEvent(new window.Event('change', { bubbles: true }));
+        });
+        assert.equal(launchDay(), '2026-12-15');
+    }
+    assert.equal(pieces(), 2);
+});
+
 test('switch controls reset confirmation on target change and cancel restores the editor', async t => {
     flag(t, true);
     const { root, container, window } = mount(t);
     await act(async () => root.render(h(OrganizationContext.Provider, {
         value: { organization: null, memberships: [], isLoading: false, setOrganization: noop },
-    }, h(EditClientPanel, { client, onClose: noop, onSaved: noop }))));
+    }, h(EditClientPanel, {
+        client: { ...client, launchDate: '2026-12-15T00:00:00.000Z' }, launchDateLocked: true, onClose: noop, onSaved: noop,
+    }))));
     const button = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent === label)!;
     const save = button('Save Changes');
     const confirm = () => container.querySelector<HTMLInputElement>('input[type=checkbox]')!;

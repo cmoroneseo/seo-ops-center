@@ -56,6 +56,10 @@ export function editDeliverablesFields(
     return { seoHours: 0, blogsDuePerMonth: 0, setupScope };
 }
 
+export function defaultSwitchBackContentPieces(lines: readonly DeliverablePlanLine[]): number {
+    return lines.reduce((total, line) => line.type === 'articles' ? total + line.quantity : total, 0);
+}
+
 export interface SwitchBackInput {
     mode: 'monthly' | 'custom';
     seoHours: number;
