@@ -32,19 +32,33 @@ async function loadStatuses(organizationId: string) {
     return pending;
 }
 
+const staffRoles = new Set(['owner', 'admin', 'member']);
+
 export function useCatchupStatuses() {
     const org = useContext(OrganizationContext);
     const organization = org?.organization;
     const memberships = org?.memberships ?? [];
     const role = memberships.find(m => m.organizationId === organization?.id)?.role;
-    const [clients, setClients] = useState<Record<string, StatusRow>>(cachedClients);
+    const staff = !!role && staffRoles.has(role);
+    const [clients, setClients] = useState<Record<string, StatusRow>>(staff ? cachedClients : {});
     useEffect(() => {
-        if (!organization?.id || !role || !isSeoCatchupEnabled()) return;
+        if (!staff) {
+            setClients({});
+            return;
+        }
+        if (!organization?.id || !isSeoCatchupEnabled()) return;
         let active = true;
         void loadStatuses(organization.id).then(next => { if (active) setClients(next); });
         return () => { active = false; };
-    }, [organization?.id, role]);
-    return clients;
+    }, [organization?.id, staff]);
+    return staff ? clients : {};
+}
+
+/** Test hook. Production never needs to forget a loaded status list. */
+export function resetCatchupStatusCacheForTests() {
+    cachedOrg = '';
+    cachedClients = {};
+    pending = null;
 }
 
 export function CatchupStatusBadge({ clientId }: { clientId: string }) {

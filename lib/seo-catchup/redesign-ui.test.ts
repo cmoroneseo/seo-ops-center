@@ -5,7 +5,6 @@ import { JSDOM } from 'jsdom';
 import { BLUU_PILOT_CLIENT_ID } from './feature-flag';
 
 const client = { id: BLUU_PILOT_CLIENT_ID, organizationId: 'org' };
-const url = `/api/clients/${client.id}/catchup`;
 const balance = {
     id: 'open', changeLogId: 'change', periodStart: '2026-07-10', periodEnd: '2026-11-30',
     openingHours: 12.49, status: 'catching_up', breakdown: [
@@ -78,11 +77,60 @@ test('the redesigned overview shows the Bluu remaining balance, breakdown, histo
     assert.match(document.body.textContent!, /Approval link/);
 });
 
-test('viewers see the redesigned catch-up panel without write controls', async t => {
-    const { render, calls } = await setup(t);
-    await render('viewer');
-    assert.match(document.body.textContent!, /12.24h/);
-    assert.equal(document.body.textContent!.includes('Add adjustment'), false);
-    assert.equal(document.body.textContent!.includes('Correct date'), false);
-    assert.equal(calls.some(call => call.path === url), true);
+test('viewers never see or fetch catch-up details in the redesigned workspace or workspace list', async t => {
+    const dom = new JSDOM('<!doctype html><body></body>', { url: 'http://localhost/workspace' });
+    const { window } = dom;
+    Object.assign(globalThis, {
+        React, self: window, window, document: window.document, HTMLElement: window.HTMLElement, Event: window.Event,
+        HTMLInputElement: window.HTMLInputElement, Element: window.Element, Node: window.Node,
+        NodeFilter: window.NodeFilter, MutationObserver: window.MutationObserver, CustomEvent: window.CustomEvent,
+        localStorage: window.localStorage, sessionStorage: window.sessionStorage,
+        getComputedStyle: window.getComputedStyle.bind(window), IS_REACT_ACT_ENVIRONMENT: true,
+    });
+    process.env.NEXT_PUBLIC_SEO_CATCHUP_ENABLED = 'true';
+    process.env.NEXT_PUBLIC_SEO_CATCHUP_CLIENT_IDS = client.id;
+    const { createRoot } = await import('react-dom/client');
+    const { OrganizationContext } = await import('@/components/providers/organization-provider');
+    const { CatchupWorkspace } = await import('@/components/approved/CatchupWorkspace');
+    const { CatchupStatusBadge, resetCatchupStatusCacheForTests } = await import('@/components/approved/CatchupStatusBadge');
+    const { CatchupHoursStatus } = await import('@/components/approved/CatchupHoursStatus');
+    const { Clients } = await import('@/components/approved/Clients');
+    resetCatchupStatusCacheForTests();
+    const calls: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (path: string) => {
+        calls.push(String(path));
+        if (String(path).includes('/catchup')) return Response.json({
+            ...ledger,
+            clients: { [client.id]: { status: 'catching_up', statusLabel: 'Catching up', remainingHours: 12.24, progress: 0, loggedHours: 5, normalHours: 3, budgetHours: 6.06, allowanceHours: 3.06, withinAllowance: true } },
+        });
+        return Response.json({ connected: false, clients: {} });
+    });
+    const root = createRoot(document.body);
+    t.after(async () => {
+        await act(async () => root.unmount());
+        window.close();
+    });
+    const value = { organization: { id: 'org' }, memberships: [{ organizationId: 'org', role: 'viewer' }] };
+    await act(async () => root.render(createElement(OrganizationContext.Provider, { value },
+        createElement('div', null,
+            createElement(CatchupStatusBadge, { clientId: client.id }),
+            createElement(CatchupHoursStatus, { clientId: client.id, variant: 'card' }),
+            createElement(CatchupWorkspace, { client }),
+            createElement(Clients, {
+                stats: [{ clientId: client.id, i: 0, name: 'Bluu', value: 10, a: [1, 2], change: 1 }],
+                organizationId: 'org', days: 28, storageKey: 'org:user',
+                Logo: () => null, Delta: () => null, Spark: () => null, fmt: (n: number) => String(n),
+                go: () => {}, changeDays: () => {},
+            }),
+        ),
+    )));
+    await act(async () => { await Promise.resolve(); });
+    const text = document.body.textContent ?? '';
+    for (const phrase of [
+        'SEO catch-up balance', 'Scope change history', 'Set plan', 'Close balance',
+        'Catching up', 'Behind pace', 'Back on track', 'Within catch-up allowance',
+        'catch-up allowance', 'Monthly hours', 'Correct date', 'Add adjustment', '12.24h',
+    ]) assert.equal(text.includes(phrase), false, phrase);
+    assert.equal(calls.some(path => path.includes('/catchup')), false);
+    assert.equal(document.querySelector('.catchupScope, .catchupBadge, .catchupHours, .catchupHoursInline'), null);
 });
