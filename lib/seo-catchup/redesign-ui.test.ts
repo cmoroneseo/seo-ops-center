@@ -75,11 +75,14 @@ test('the redesigned overview shows the Bluu remaining balance, breakdown, histo
     assert.match(document.body.textContent!, /Approval link/);
 });
 
-test('viewers see the redesigned catch-up panel without write controls', async t => {
+test('viewers never see or fetch the redesigned catch-up panel or scope history', async t => {
     const { render, calls } = await setup(t);
     await render('viewer');
-    assert.match(document.body.textContent!, /12.24h/);
-    assert.equal(document.body.textContent!.includes('Add adjustment'), false);
-    assert.equal(document.body.textContent!.includes('Correct date'), false);
-    assert.equal(calls.some(call => call.path === url), true);
+    const text = document.body.textContent ?? '';
+    for (const phrase of [
+        'SEO catch-up balance', 'Scope change history', 'Correct date', 'Add adjustment',
+        'Approval link', '12.24h', 'Remaining',
+    ]) assert.equal(text.includes(phrase), false, phrase);
+    assert.equal(calls.some(call => call.path.includes('/catchup')), false);
+    assert.equal(document.querySelector('.catchupPanel'), null);
 });

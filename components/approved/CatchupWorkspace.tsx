@@ -14,7 +14,7 @@ type Balance = CatchupLedger['balances'][number];
 
 const hours = (value: number) => `${formatHourAmount(value)}h`;
 const signed = (value: number) => (value > 0 ? '+' : '') + hours(value);
-const staffRoles = new Set(['owner', 'admin', 'member', 'viewer']);
+const staffRoles = new Set(['owner', 'admin', 'member']);
 const writeRoles = new Set(['owner', 'admin', 'member']);
 
 function Breakdown({ rows }: { rows: Preview['breakdown'] }) {
