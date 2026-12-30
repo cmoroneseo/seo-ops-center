@@ -1,5 +1,5 @@
 import type { ClientSetupScope } from '@/lib/client-setup';
-import { DeliverablesPlanTracker } from '@/components/deliverables/DeliverablesPlanTracker';
+import { DeliverablesPlanView } from '@/components/approved/DeliverablesPlanView';
 import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
 import { DB_TO_APP_STATUS } from '@/lib/workspace/client-status-filter';
 import { PromisedDeliverables } from '@/components/approved/PromisedDeliverables';
@@ -19,6 +19,7 @@ import { OrganizationProvider } from '@/components/providers/organization-provid
 import { OwnerAccess } from '@/components/approved/OwnerAccess';
 import '@/app/(dashboard)/experience.css';
 import '@/app/(dashboard)/approved.css';
+import '@/app/(dashboard)/deliverables-plan.css';
 import '../review.css';
 import '../clients/directory.css';
 import './delivery.css';
@@ -100,7 +101,7 @@ export default async function Deliverables({ searchParams }: { searchParams: Pro
                         </>}
                         {isPlan ? (
                             deliverablesPlanEnabled() ? (
-                                <DeliverablesPlanTracker variant="approved" readOnly={!operations} initialMonth={month}
+                                <DeliverablesPlanView readOnly={!operations} initialMonth={month}
                                     client={{
                                         id: client.id, clientName: client.name, organizationId: access.organizationId,
                                         status: DB_TO_APP_STATUS[client.status], setupScope: client.setup_scope ?? undefined,

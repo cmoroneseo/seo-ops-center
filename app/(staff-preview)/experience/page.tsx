@@ -12,6 +12,7 @@ import { OrganizationProvider } from '@/components/providers/organization-provid
 import { OwnerReview } from '@/components/approved/OwnerReview';
 import '@/app/(dashboard)/experience.css';
 import '@/app/(dashboard)/approved.css';
+import '@/app/(dashboard)/deliverables-plan.css';
 import '@/app/(dashboard)/intelligence.css';
 import './review.css';
 

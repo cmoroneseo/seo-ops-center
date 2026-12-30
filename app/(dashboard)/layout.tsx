@@ -6,6 +6,7 @@ import './client-experience.css';
 import './work-experience.css';
 import '@/components/change-log/testing.css';
 import './approved.css';
+import './deliverables-plan.css';
 import './internal.css';
 import './intelligence.css';
 import { ownerPilot } from '@/lib/dashboard/owner-pilot';
