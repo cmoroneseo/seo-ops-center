@@ -1,6 +1,9 @@
 'use client';
 
 import type { ClientSetupScope } from '@/lib/client-setup';
+import { DeliverablesPlanTracker } from '@/components/deliverables/DeliverablesPlanTracker';
+import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
+import type { ProjectStatus } from '@/lib/types';
 import { PromisedDeliverables } from './PromisedDeliverables';
 import { ClientWorkLinks } from './ClientWorkLinks';
 import { useState } from 'react';
@@ -19,7 +22,7 @@ type Props = {
     workLinks?: boolean;
     chartsEnabled: boolean;
     directoryEnabled: boolean;
-    client: Client;
+    client: Client & { status: ProjectStatus };
     setupScope?: ClientSetupScope;
     clients: Client[];
     tasks: number | null;
@@ -88,7 +91,11 @@ function Review({ workLinks, organizationId, chartsEnabled, directoryEnabled, cl
                     </a>
                 </div>
                 {workLinks && <ClientWorkLinks id={client.id} />}
-                <PromisedDeliverables scope={setupScope} />
+                {isPlan && deliverablesPlanEnabled() ? (
+                    <DeliverablesPlanTracker variant="approved" readOnly client={{
+                        id: client.id, clientName: client.name, status: client.status, organizationId, setupScope,
+                    }} />
+                ) : <PromisedDeliverables scope={setupScope} />}
                 <div className="sourceTabs">
                     <div className="uiChoice" role="group" aria-label="Client data">
                         {(Object.keys(panels) as (keyof typeof panels)[]).map((name) => (

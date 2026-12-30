@@ -7,6 +7,8 @@ import { Analytics, Connections } from './Sources';
 import { sourceHref } from '@/lib/dashboard/sources';
 import { clientSectionHref } from '@/lib/dashboard/work';
 import type { WorkDraft } from '@/lib/dashboard/workflow';
+import { DeliverablesPlanTracker } from '@/components/deliverables/DeliverablesPlanTracker';
+import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
 import { PromisedDeliverables } from './PromisedDeliverables';
 import { Priorities } from './Priorities';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -348,7 +350,9 @@ export function SearchView({
                     </WorkspaceSections>
                 ) : (
                     <>
-                        <PromisedDeliverables scope={client?.setupScope} />
+                        {deliverablesPlanEnabled() && client?.setupScope?.mode === 'deliverables' && client.status === 'Active'
+                            ? <DeliverablesPlanTracker client={client} variant="approved" readOnly />
+                            : <PromisedDeliverables scope={client?.setupScope} />}
                         {id && (
                             <div className="sourceTabs">
                                 <div className="uiChoice" role="group" aria-label="Client data">

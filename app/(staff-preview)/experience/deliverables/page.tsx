@@ -1,4 +1,7 @@
 import type { ClientSetupScope } from '@/lib/client-setup';
+import { DeliverablesPlanTracker } from '@/components/deliverables/DeliverablesPlanTracker';
+import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
+import { DB_TO_APP_STATUS } from '@/lib/workspace/client-status-filter';
 import { PromisedDeliverables } from '@/components/approved/PromisedDeliverables';
 import { ClientWorkLinks } from '@/components/approved/ClientWorkLinks';
 import { ownerDesign } from '@/lib/dashboard/owner-design';
@@ -60,8 +63,8 @@ export default async function Deliverables({ searchParams }: { searchParams: Pro
     const month = deliveryMonth(query.month, today);
     if (!month) notFound();
     const db = await createUserSupabaseClient();
-    const clients = await readPages<{ id: string; name: string; setup_scope: ClientSetupScope | null }>((from, to) => db.from('clients')
-        .select('id,name,setup_scope').eq('organization_id', access.organizationId).order('name').order('id')
+    const clients = await readPages<{ id: string; name: string; status: string; setup_scope: ClientSetupScope | null }>((from, to) => db.from('clients')
+        .select('id,name,status,setup_scope').eq('organization_id', access.organizationId).order('name').order('id')
         .range(from, to)).catch(() => null);
     const client = selectedPilotClient(clients ?? [], query.client);
     if (clients && query.client !== undefined && !client) notFound();
@@ -95,7 +98,15 @@ export default async function Deliverables({ searchParams }: { searchParams: Pro
                                     <Link href={classic + '&deliverablesView=history'} prefetch={false}>History <ArrowUpRight size={16} aria-hidden /></Link>}
                             </div>
                         </>}
-                        {isPlan ? <PromisedDeliverables name={client.name} scope={client.setup_scope} /> : !report ? <p role="status">{clients?.length === 0 ? 'No clients.' : 'Deliverables unavailable.'}</p> : <>
+                        {isPlan ? (
+                            deliverablesPlanEnabled() ? (
+                                <DeliverablesPlanTracker variant="approved" readOnly={!operations} initialMonth={month}
+                                    client={{
+                                        id: client.id, clientName: client.name, organizationId: access.organizationId,
+                                        status: DB_TO_APP_STATUS[client.status], setupScope: client.setup_scope ?? undefined,
+                                    }} />
+                            ) : <PromisedDeliverables name={client.name} scope={client.setup_scope} />
+                        ) : !report ? <p role="status">{clients?.length === 0 ? 'No clients.' : 'Deliverables unavailable.'}</p> : <>
                             <h2>{client?.name} · {month}</h2>
                             {operations && client && <OwnerOperation key={client.id + month} access={operations}
                                 area="deliverables" clientId={client.id} month={month} />}

@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { CalendarDays, ChevronRight, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import type { ClientProject, Deliverable } from '@/lib/types';
+import { DeliverablesPlanTracker } from '@/components/deliverables/DeliverablesPlanTracker';
+import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
 import { PromisedDeliverables } from './PromisedDeliverables';
 import { Mark } from './Mark';
 import { Button } from './Tasks';
@@ -56,7 +58,9 @@ export function Delivery({
                     ))}
                 </div>
                 <div className="stack">
-                    {plans.map(c => <PromisedDeliverables key={c.id} name={c.clientName} scope={c.setupScope} />)}
+                    {plans.map(c => deliverablesPlanEnabled()
+                        ? <DeliverablesPlanTracker key={c.id} client={c} variant="approved" />
+                        : <PromisedDeliverables key={c.id} name={c.clientName} scope={c.setupScope} />)}
                     {(monthly.length > 0 || !plans.length) && <article>
                         <h2>
                             {month} deliverables
