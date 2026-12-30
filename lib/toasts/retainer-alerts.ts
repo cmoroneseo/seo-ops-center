@@ -16,6 +16,7 @@ export interface RetainerUsageClient {
     status: string;
     /** Custom setup has no monthly retainer, so it never warns. */
     customScope: boolean;
+    catchupAllowanceHours?: number;
 }
 
 export interface RetainerWarning {
@@ -48,19 +49,20 @@ export function retainerWarnings(
     for (const client of clients) {
         if (client.customScope || !client.seoHours || client.status !== 'Active') continue;
         const logged = loggedByClient[client.id] ?? 0;
-        const ratio = logged / client.seoHours;
+        const budget = client.seoHours + (client.catchupAllowanceHours ?? 0);
+        const ratio = logged / budget;
         if (ratio < RETAINER_WARNING_FLOOR || ratio >= 1) continue;
         const percent = Math.round(ratio * 100);
-        const remaining = client.seoHours - logged;
+        const remaining = budget - logged;
         warnings.push({
             id: retainerWarningId(client.id, month),
             clientId: client.id,
             clientName: client.name,
             percent,
             logged,
-            budget: client.seoHours,
+            budget,
             message: `${client.name} is at ${percent}% of their monthly retainer.`,
-            sub: `${logged}h logged of ${client.seoHours}h — ${remaining.toFixed(1)}h remaining.`,
+            sub: `${logged}h logged of ${budget}h — ${remaining.toFixed(1)}h remaining.`,
         });
     }
     return warnings;

@@ -34,6 +34,8 @@ import { TrackedPages } from './TrackedPages';
 import { ActiveSeoTests } from './ActiveSeoTests';
 import { ClientNav } from './ClientNav';
 import { CatchupWorkspace } from './CatchupWorkspace';
+import './catchup.css';
+import { CatchupStatusBadge } from './CatchupStatusBadge';
 import { WorkspaceSections, sections } from './WorkspaceSections';
 import { Clients } from './Clients';
 import { Mark } from './Mark';
@@ -201,6 +203,7 @@ export function SearchView({
                             <span className="switchClient">
                                 <Mark client={client} name={client.clientName} />
                                 {client.clientName}
+                                <CatchupStatusBadge clientId={client.id} />
                                 <ChevronDown />
                                 <select
                                     aria-label="Switch client"

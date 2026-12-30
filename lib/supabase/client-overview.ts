@@ -105,7 +105,8 @@ export async function getClientOverview(
 
     const hoursLogged = hoursByClient[client.id] ?? 0;
     const quota = client.setupScope?.mode === 'custom' ? null : seoHoursFromChangeLog(changeLog, month, client.seoHours);
-    const hoursBudget = quota ?? 0;
+    const { fetchCatchupAllowance } = await import('../seo-catchup/allowance');
+    const hoursBudget = (quota ?? 0) + await fetchCatchupAllowance(client.id, month, month);
     const hoursStatus = client.setupScope ? setupHoursStatus(client.setupScope, client.status, client.launchDate, hoursLogged, hoursBudget, month) : hoursUsageStatus(hoursLogged, hoursBudget);
     const daysLeft = daysLeftInMonth(month);
     const cells = fulfillment.cells.map((cell) => ({

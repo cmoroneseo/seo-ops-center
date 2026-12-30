@@ -5,6 +5,7 @@ import { Search } from 'lucide-react';
 import { ViewTools, SortLabel } from './controls';
 import { compareChange } from './useSearch';
 import { calendarSpan } from './Leads';
+import { CatchupStatusBadge } from './CatchupStatusBadge';
 
 function useAgencySummary(organizationId, days) {
     const url = organizationId && '/api/whatconverts/summary?' +
@@ -145,6 +146,7 @@ export function Clients({ stats, organizationId, storageKey, Logo, Delta, Spark,
                                 <span className="flex">
                                     <Logo c={i} />
                                     {name}
+                                    <CatchupStatusBadge clientId={clientId} />
                                 </span>
                                 {visible(1) && <span>{fmt(value)}</span>}
                                 {visible(2) && <Delta value={change} reason={changeReason} preliminary={preliminary} />}

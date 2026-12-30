@@ -16,6 +16,7 @@ const balance = {
         { month: '2026-11', promisedHours: 3, loggedHours: 1.18, shortfallHours: 1.82, prorated: false },
     ],
     adjustmentTotalHours: -0.25, recoveredOverageHours: 0, remainingHours: 12.24,
+    statusLabel: 'Catching up', progress: 0, plan: [], targetMonth: null,
 };
 const ledger = {
     eligible: true, preview: null, balances: [balance],
@@ -69,6 +70,8 @@ test('the redesigned overview shows the Bluu remaining balance, breakdown, histo
     assert.match(document.body.textContent!, /12.24h/);
     assert.match(document.body.textContent!, /2026-07 \(prorated\)/);
     assert.match(document.body.textContent!, /Add adjustment/);
+    assert.match(document.body.textContent!, /Set plan/);
+    assert.match(document.body.textContent!, /Catching up/);
     assert.match(document.body.textContent!, /Scope change history/);
     assert.match(document.body.textContent!, /Correct date/);
     assert.match(document.body.textContent!, /Approval link/);

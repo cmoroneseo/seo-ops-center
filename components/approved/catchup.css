@@ -1,0 +1,369 @@
+/* Catch-up screens only. Tokens stay on .catchupScope / .catchupBadge so
+   existing redesign and Classic screens keep their current look. */
+.catchupScope,
+.catchupBadge {
+  --catchup-canvas: #f6f8fc;
+  --catchup-surface: #ffffff;
+  --catchup-muted: #f3f5f9;
+  --catchup-wash: #f3f4f5;
+  --catchup-border: #dfe4ed;
+  --catchup-control: #7d889a;
+  --catchup-control-hover: #566379;
+  --catchup-ink: #101933;
+  --catchup-muted-fg: #566379;
+  --catchup-accent: #104cfa;
+  --catchup-accent-hover: #0f47e8;
+  --catchup-accent-pressed: #0e41d7;
+  --catchup-accent-tint: #e5ebfe;
+  /* Staff catch-up stays cobalt even when an org brand color is set. */
+  --primary: #104cfa;
+  --brand: #104cfa;
+  --ring: #104cfa;
+  --ops-link: #104cfa;
+  --catchup-on-fill: #ffffff;
+  --catchup-success: #087444;
+  --catchup-success-tint: #e9f2ee;
+  --catchup-warning: #985100;
+  --catchup-warning-tint: #f6efe8;
+  --catchup-danger: #c5293a;
+  --catchup-danger-tint: #faeced;
+  --catchup-info: #104cfa;
+  --catchup-info-tint: #e9efff;
+  --catchup-neutral: #566379;
+  --catchup-neutral-tint: #f0f1f3;
+  --catchup-radius-sm: 6px;
+  --catchup-radius-md: 10px;
+  --catchup-radius-lg: 14px;
+  --catchup-shadow-card: 0 1px 3px #12203705;
+  --catchup-shadow-control: 0 1px 2px #10183009;
+  --catchup-font: var(--font-ops, Geist), system-ui, sans-serif;
+  color: var(--catchup-ink);
+  font-family: var(--catchup-font);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+.catchupScope {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 24px;
+  background: var(--catchup-surface);
+  border: 1px solid var(--catchup-border);
+  border-radius: var(--catchup-radius-lg);
+  box-shadow: var(--catchup-shadow-card);
+}
+
+.catchupScope h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 650;
+  letter-spacing: -0.55px;
+}
+
+.catchupScope h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 550;
+}
+
+.catchupBody,
+.catchupFields,
+.catchupForm,
+.catchupForm fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.catchupMuted {
+  margin: 0;
+  color: var(--catchup-muted-fg);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 550;
+}
+
+.catchupMetrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.catchupMetrics dt {
+  color: var(--catchup-muted-fg);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 550;
+}
+
+.catchupMetrics dd,
+.catchupHero {
+  margin: 4px 0 0;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 650;
+  letter-spacing: -0.65px;
+  font-variant-numeric: tabular-nums;
+}
+
+.catchupDetails summary {
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+}
+
+.catchupTableWrap {
+  overflow-x: auto;
+}
+
+.catchupTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.catchupTable th,
+.catchupTable td {
+  height: 48px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--catchup-border);
+  text-align: right;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.catchupTable th:first-child,
+.catchupTable td:first-child,
+.catchupTable thead th:first-child {
+  text-align: left;
+  font-weight: 550;
+}
+
+.catchupTable thead th {
+  color: var(--catchup-muted-fg);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 550;
+}
+
+.catchupHistory,
+.catchupScopeRow {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catchupHistory li,
+.catchupScopeRow {
+  padding: 12px 0;
+  border-top: 1px solid var(--catchup-border);
+}
+
+.catchupScopeHead,
+.catchupActions,
+.catchupGrid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.catchupGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.catchupForm label,
+.catchupFields label {
+  display: grid;
+  gap: 4px;
+  color: var(--catchup-ink);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+}
+
+.catchupForm input,
+.catchupForm select,
+.catchupForm textarea,
+.catchupFields input,
+.catchupFields select,
+.catchupFields textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--catchup-control);
+  border-radius: var(--catchup-radius-md);
+  background: var(--catchup-surface);
+  color: var(--catchup-ink);
+  box-shadow: var(--catchup-shadow-control);
+  font: 14px/20px var(--catchup-font);
+}
+
+.catchupForm input:hover,
+.catchupForm select:hover,
+.catchupForm textarea:hover,
+.catchupFields input:hover,
+.catchupFields select:hover,
+.catchupFields textarea:hover {
+  border-color: var(--catchup-control-hover);
+}
+
+.catchupForm input::placeholder,
+.catchupForm textarea::placeholder {
+  color: var(--catchup-muted-fg);
+  opacity: 1;
+}
+
+.catchupCheck {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.catchupCheck input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--catchup-accent);
+}
+
+.catchupBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--catchup-control);
+  border-radius: var(--catchup-radius-md);
+  background: var(--catchup-surface);
+  color: var(--catchup-ink);
+  box-shadow: var(--catchup-shadow-control);
+  font: 550 14px/20px var(--catchup-font);
+  cursor: pointer;
+}
+
+.catchupBtn:hover {
+  background: var(--catchup-wash);
+  border-color: var(--catchup-control-hover);
+}
+
+.catchupBtn:active {
+  background: var(--catchup-accent-tint);
+  transform: scale(0.97);
+}
+
+.catchupBtn:disabled {
+  background: var(--catchup-canvas);
+  color: var(--catchup-muted-fg);
+  border-color: var(--catchup-border);
+  box-shadow: none;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.catchupGhost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--catchup-accent);
+  box-shadow: none;
+}
+
+.catchupScope a {
+  color: var(--catchup-accent);
+  text-decoration: underline;
+}
+
+.catchupError {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--catchup-danger);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.catchupError svg,
+.catchupBadge svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+  flex: none;
+}
+
+.catchupScope :focus-visible,
+.catchupBadge:focus-visible {
+  outline: 3px solid var(--catchup-accent);
+  outline-offset: 2px;
+}
+
+.catchupBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  margin-left: 8px;
+  padding: 4px 8px;
+  border-radius: var(--catchup-radius-sm);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.catchupBadgeDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+}
+
+.catchupBadge.catching_up {
+  color: var(--catchup-info);
+  background: var(--catchup-info-tint);
+}
+
+.catchupBadge.behind_pace {
+  color: var(--catchup-warning);
+  background: var(--catchup-warning-tint);
+}
+
+.catchupBadge.back_on_track {
+  color: var(--catchup-success);
+  background: var(--catchup-success-tint);
+}
+
+.catchupBadge.closed {
+  color: var(--catchup-neutral);
+  background: var(--catchup-neutral-tint);
+}
+
+@media (max-width: 720px) {
+  .catchupMetrics,
+  .catchupGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .catchupForm input,
+  .catchupForm select,
+  .catchupForm textarea,
+  .catchupBtn {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .catchupBtn:active {
+    transform: none;
+  }
+}

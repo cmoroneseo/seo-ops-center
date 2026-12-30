@@ -5,6 +5,10 @@
  */
 
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getTodayPT } from '@/lib/seo-catchup/dates';
+import { isSeoCatchupEnabledForClient } from '@/lib/seo-catchup/feature-flag';
+import { projectLedger } from '@/lib/seo-catchup/ledger';
+import { loadLedger } from '@/lib/seo-catchup/ledger-store';
 import { monthBounds } from '@/lib/sync/months';
 import { instantAtPt } from './business-days';
 import { buildCloseBoard, type CloseBoardView, type CloseRaw, type CloseRawDay, type CloseRawFact } from './close-board';
@@ -124,6 +128,22 @@ export async function loadCloseBoard(
         isIncomplete: row.is_incomplete === true,
     }));
 
+    const today = getTodayPT(now);
+    const allowances = new Map<string, number>();
+    if (month === today.slice(0, 7)) {
+        for (const row of clients.rows) {
+            const clientId = String(row.id);
+            if (!isSeoCatchupEnabledForClient(clientId)) continue;
+            try {
+                const ledger = projectLedger(await loadLedger({
+                    ok: true, role, clientId, organizationId, userId: '', actorName: 'Close board',
+                }, today), today);
+                const open = ledger.balances.find(balance => balance.status !== 'closed');
+                if (open?.allocation) allowances.set(clientId, open.allocation.allowanceHours);
+            } catch { /* A missing catch-up ledger leaves the normal monthly budget in place. */ }
+        }
+    }
+
     const raw: CloseRaw = {
         month,
         now,
@@ -135,6 +155,7 @@ export async function loadCloseBoard(
             accountManagerId: text(row.account_manager_id),
             accountManagerName: text(row.account_manager_name),
             seoHours: num(row.seo_hours),
+            catchupAllowanceHours: allowances.get(String(row.id)) ?? 0,
         })),
         reports: reports.rows.flatMap(row => {
             const clientId = text(row.client_id);

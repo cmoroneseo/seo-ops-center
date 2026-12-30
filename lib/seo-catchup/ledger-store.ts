@@ -24,7 +24,7 @@ export async function loadLedger({ clientId, organizationId }: Staff, today: str
             .select('id, client_id, date_of_change, prev_seo_hours, new_seo_hours, effective_date, status, approval_url')
             .match(scope).eq('status', 'applied').order('id').range(start, end)),
         pages((start, end) => admin.from('seo_catchup_balances')
-            .select('id, change_log_id, period_start, period_end, opening_hours, rule_snapshot, status, closed_at')
+            .select('id, change_log_id, period_start, period_end, opening_hours, rule_snapshot, status, closed_at, closed_reason, target_month, plan_start_month, back_on_track_notified_at, behind_pace_warned_month')
             .match(scope).eq('unit', 'hours').order('created_at', { ascending: false }).order('id').range(start, end)),
         pages((start, end) => admin.from('seo_catchup_adjustments')
             .select('id, balance_id, hours_delta, reason, adjustment_month, created_at, created_by')
@@ -39,6 +39,8 @@ export async function loadLedger({ clientId, organizationId }: Staff, today: str
         balances: balances.map(row => ({
             id: row.id, changeLogId: row.change_log_id, periodStart: row.period_start, periodEnd: row.period_end,
             openingHours: row.opening_hours, status: row.status, closedAt: row.closed_at,
+            closedReason: row.closed_reason, targetMonth: row.target_month, planStartMonth: row.plan_start_month,
+            backOnTrackNotifiedAt: row.back_on_track_notified_at, behindPaceWarnedMonth: row.behind_pace_warned_month,
             breakdown: row.rule_snapshot?.breakdown ?? [],
         })),
         adjustments: adjustments.map(row => ({

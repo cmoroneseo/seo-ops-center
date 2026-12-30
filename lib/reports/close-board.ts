@@ -70,6 +70,7 @@ export interface CloseRawClient {
     accountManagerId: string | null;
     accountManagerName: string | null;
     seoHours: number | null;
+    catchupAllowanceHours?: number;
 }
 
 export interface CloseRawReport {
@@ -342,7 +343,7 @@ export function buildCloseBoard(raw: CloseRaw): CloseBoardView {
             clientName: row.client.name,
             managerId: row.managerId,
             searchText: row.searchText,
-            hoursLabel: hoursLabel(row.loggedHours, row.client.seoHours),
+            hoursLabel: hoursLabel(row.loggedHours, (row.client.seoHours ?? 0) + (row.client.catchupAllowanceHours ?? 0)),
             loggedHours: row.loggedHours,
             connectHref: `/workspace/${row.client.id}?tab=integrations`,
         };
@@ -421,7 +422,7 @@ export function buildCloseBoard(raw: CloseRaw): CloseBoardView {
             continue;
         }
         const open = state === 'draft' || (state === 'ready_for_review' && !pending);
-        const budget = row.client.seoHours;
+        const budget = (row.client.seoHours ?? 0) + (row.client.catchupAllowanceHours ?? 0);
         columns[card.column].push({
             reportId: row.report.id,
             clientId: row.client.id,

@@ -453,6 +453,11 @@ function CatchupRow({ event }: { event: ClientActivityEvent }) {
     const { metadata, actorName, occurredAt } = event;
     const created = event.eventType === 'catchup.created';
     const amount = created ? metadata.openingHours : metadata.hoursDelta;
+    const verb = event.eventType === 'catchup.plan_set' ? ' set a catch-up plan'
+        : event.eventType === 'catchup.plan_extended' ? ' extended the catch-up plan'
+        : event.eventType === 'catchup.closed' ? ' closed the catch-up balance'
+        : event.eventType === 'catchup.back_on_track' ? ' marked the catch-up balance back on track'
+        : created ? ' created an SEO catch-up balance' : ' adjusted the SEO catch-up balance';
     return (
         <div className="flex items-start gap-3 py-3 print:hidden">
             <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-500/10">
@@ -461,7 +466,7 @@ function CatchupRow({ event }: { event: ClientActivityEvent }) {
             <div className="min-w-0 flex-1">
                 <p className="text-sm leading-snug">
                     <span className="font-semibold">{actorName || 'Staff'}</span>
-                    {created ? ' created an SEO catch-up balance' : ' adjusted the SEO catch-up balance'}
+                    {verb}
                     {typeof amount === 'number' && (
                         <span className="font-medium tabular-nums"> · {!created && amount > 0 ? '+' : ''}{formatHourAmount(amount)}h</span>
                     )}
@@ -767,7 +772,7 @@ function VaultEventRow({ event }: { event: ClientActivityEvent }) {
 
 function EventRow({ event, timeZone, showScope }: { event: ClientActivityEvent; timeZone: string; showScope: boolean }) {
     const t = event.eventType;
-    if (t === 'catchup.created' || t === 'catchup.adjusted') {
+    if (t === 'catchup.created' || t === 'catchup.adjusted' || t.startsWith('catchup.')) {
         return showScope ? <CatchupRow event={event} /> : null;
     }
     if (t === 'retainer.amended' || t === 'retainer.effective_date_corrected') {

@@ -132,4 +132,7 @@ test('catch-up activity is server-written and excluded from reports', () => {
         assert.equal(isClientVisibleEvent(type), false);
         assert.equal(ALLOWED_ACTIVITY_EVENT_TYPES.has(type), false);
     }
+    for (const type of ['catchup.plan_set', 'catchup.plan_extended', 'catchup.closed', 'catchup.back_on_track'] as const) {
+        assert.equal(isClientVisibleEvent(type), false);
+    }
 });

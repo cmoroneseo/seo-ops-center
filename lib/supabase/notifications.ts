@@ -24,7 +24,9 @@ export type NotificationType =
   | 'vault_proposal_dismissed'
   | 'gbp_approval_response'
   | 'approval_request_response'
-  | 'approval_draft_ready';
+  | 'approval_draft_ready'
+  | 'catchup_behind_pace'
+  | 'catchup_back_on_track';
 export type EntityType =
   | 'task'
   | 'task_comment'
@@ -36,7 +38,8 @@ export type EntityType =
   | 'client_portal_feedback'
   | 'client_vault_suggestion'
   | 'gbp_approval_request'
-  | 'approval_request';
+  | 'approval_request'
+  | 'catchup_balance';
 
 export interface AppNotification {
   id: string;

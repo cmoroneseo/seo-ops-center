@@ -64,6 +64,9 @@ function buildUrl(n: AppNotification): string {
   if (n.clientId && n.type === 'note_mentioned') {
     return `/workspace/${n.clientId}`;
   }
+  if (n.clientId && (n.type === 'catchup_behind_pace' || n.type === 'catchup_back_on_track')) {
+    return `/workspace/${n.clientId}`;
+  }
   if (n.type === 'task_assigned' || n.type === 'task_mentioned') {
     return '/tasks';
   }

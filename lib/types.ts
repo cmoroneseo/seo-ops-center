@@ -665,6 +665,10 @@ export type ActivityEventType =
     | 'retainer.effective_date_corrected'
     | 'catchup.created'
     | 'catchup.adjusted'
+    | 'catchup.plan_set'
+    | 'catchup.plan_extended'
+    | 'catchup.closed'
+    | 'catchup.back_on_track'
     // Tasks
     | 'task.created'
     | 'task.completed'
