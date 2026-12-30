@@ -19,7 +19,7 @@ export interface ClientChangeLogEntry {
     notes?: string;
 }
 
-function rowToEntry(row: any): ClientChangeLogEntry {
+export function rowToEntry(row: any): ClientChangeLogEntry {
     return {
         id: row.id,
         clientId: row.client_id,

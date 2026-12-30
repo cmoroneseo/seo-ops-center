@@ -74,6 +74,8 @@ function rowToEvent(row: any): ClientActivityEvent {
 const INTERNAL_EVENT_TYPES: ReadonlySet<string> = new Set([
     'retainer.amended',
     'retainer.effective_date_corrected',
+    'catchup.created',
+    'catchup.adjusted',
     'integration.tasks_imported',
     'task.due_date_synced',
     'task.description_synced',
@@ -190,6 +192,7 @@ export async function getClientActivity(clientId: string, audience: 'client' | '
     }
     const events = (data ?? []).map(rowToEvent).filter((event: ClientActivityEvent) => {
         if (event.eventType === 'retainer.amended') return audience !== 'client';
+        if (event.eventType.startsWith('catchup.')) return audience === 'workspace-scope';
         if (event.eventType === 'retainer.effective_date_corrected') return audience === 'workspace-scope';
         return isClientVisibleEvent(event.eventType);
     });

@@ -18,6 +18,8 @@ import { Calendar, Clock, Shield, UserCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ClientNotesPanel } from '@/components/workspace/ClientNotesPanel';
 import { ActivityFeed } from '@/components/workspace/ActivityFeed';
+import { CatchupBalancePanel } from '@/components/workspace/CatchupBalancePanel';
+import { isSeoCatchupEnabledForClient } from '@/lib/seo-catchup/feature-flag';
 import { ReassignModal } from '@/components/workspace/ReassignModal';
 import { isClientAtRisk } from '@/lib/utils';
 import { AlertTriangle } from 'lucide-react';
@@ -586,6 +588,7 @@ export default function ClientDetailPage() {
             {/* Edit client slide-over */}
             {showEditPanel && (
                 <EditClientPanel
+                    key={client.id}
                     client={client}
                     launchDateLocked={!!deliverables.timeline?.hasPieces}
                     launchDateChecking={deliverablesStatus === 'loading' || deliverablesStatus === 'error'}
@@ -610,6 +613,9 @@ export default function ClientDetailPage() {
                         organizationId={organization.id}
                         clientName={client.clientName}
                     />
+                    {isSeoCatchupEnabledForClient(client.id) && (
+                        <CatchupBalancePanel client={client} refreshKey={activityRefreshKey} />
+                    )}
                 </Fragment>
             )}
 
