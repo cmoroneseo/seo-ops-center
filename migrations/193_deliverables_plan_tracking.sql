@@ -50,82 +50,132 @@ drop trigger if exists deliverable_pieces_plan_proof on public.deliverable_piece
 create trigger deliverable_pieces_plan_proof before insert or update on public.deliverable_pieces
     for each row execute function public.guard_deliverable_plan_proof();
 
-create or replace function public.ensure_deliverables_plan_pieces(
-    p_client_id uuid, p_reference_date date default current_date
-) returns setof public.deliverable_pieces language plpgsql security definer set search_path = public as $$
+-- Only the two definer RPCs below may supply a locked client and creator.
+create or replace function public.insert_deliverables_plan_pieces(
+    v_client public.clients, p_reference_date date, p_created_by uuid
+) returns integer language plpgsql security invoker set search_path = pg_catalog, public as $$
 declare
-    v_client record;
     v_line public.deliverable_commitments%rowtype;
     v_month date := date_trunc('month', p_reference_date)::date;
-    v_month_key text := to_char(v_month, 'YYYY-MM');
-    v_quarter_key text := to_char(p_reference_date, 'YYYY') || '-Q' || extract(quarter from p_reference_date)::int;
+    v_quarter date := date_trunc('quarter', p_reference_date)::date;
     v_period_key text;
+    v_anchor date;
     v_start date;
     v_due date;
     v_quantity integer;
     v_content_type text;
+    v_inserted integer;
+    v_total integer := 0;
+begin
+    for v_line in
+        select * from public.deliverable_commitments
+        where client_id = v_client.id and organization_id = v_client.organization_id
+            and is_active and custom_fields->>'deliverablesPlan' = 'true'
+        order by id
+    loop
+        v_anchor := coalesce(v_line.starts_on, v_client.launch_date, v_client.onboarding_date);
+        continue when v_anchor is null;
+        case v_line.cadence
+            when 'monthly' then
+                continue when v_month < date_trunc('month', v_anchor) or v_month > date_trunc('month', current_date);
+                v_period_key := to_char(v_month, 'YYYY-MM');
+                v_start := v_month;
+                v_due := (v_start + interval '1 month - 1 day')::date;
+                if v_line.due_day is not null then
+                    v_due := least(v_due, v_start + (v_line.due_day - 1));
+                end if;
+            when 'quarterly' then
+                continue when v_quarter < date_trunc('quarter', v_anchor) or v_quarter > date_trunc('quarter', current_date);
+                v_period_key := to_char(v_quarter, 'YYYY-"Q"Q');
+                v_start := v_quarter;
+                v_due := (v_start + interval '3 months - 1 day')::date;
+            when 'one_time' then
+                continue when current_date < v_anchor or v_month < date_trunc('month', v_anchor)
+                    or v_month > date_trunc('month', current_date);
+                v_period_key := 'one_time';
+                v_start := date_trunc('month', v_anchor)::date;
+                v_due := coalesce(v_line.ends_on, v_anchor + 30);
+        end case;
+        v_quantity := coalesce(nullif(v_line.custom_fields->>'quantity', '')::int,
+            case when v_line.cadence = 'one_time' then coalesce(v_line.total_quantity, 1)
+                else coalesce(v_line.quantity_per_month, 1) end);
+        v_content_type := coalesce(nullif(v_line.custom_fields->>'deliverableType', ''),
+            case when v_line.subtype in ('articles', 'page_improvements', 'gbp_upkeep', 'reviews', 'technical_checks')
+                then v_line.subtype else 'other' end);
+
+        insert into public.deliverable_pieces (
+            organization_id, client_id, contract_month_start, title, content_type, due_on, stage, origin,
+            created_by, assignee_id, commitment_id, plan_line_id, period_key, slot_index
+        )
+        select v_client.organization_id, v_client.id, v_start,
+            case when v_quantity = 1 then v_line.title else v_line.title || ' #' || slot::text end,
+            v_content_type, v_due, 'brief', 'app', p_created_by, v_client.account_manager_id, v_line.id,
+            v_line.custom_fields->>'lineId', v_period_key, slot
+        from generate_series(1, v_quantity) as slots(slot)
+        on conflict (client_id, commitment_id, period_key, slot_index)
+            where commitment_id is not null and period_key is not null and slot_index is not null
+            do nothing;
+        get diagnostics v_inserted = row_count;
+        v_total := v_total + v_inserted;
+    end loop;
+    return v_total;
+end;
+$$;
+
+revoke all on function public.insert_deliverables_plan_pieces(public.clients, date, uuid)
+    from public, anon, authenticated, service_role;
+
+create or replace function public.ensure_deliverables_plan_pieces(
+    p_client_id uuid, p_reference_date date default current_date
+) returns setof public.deliverable_pieces language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+    v_client public.clients%rowtype;
 begin
     -- Serialize with setup edits, which synchronize commitments in the client update trigger.
-    select organization_id, setup_scope->>'mode' as mode, status into v_client
-    from public.clients where id = p_client_id and organization_id in (select public.get_user_org_ids())
-    for share;
-    if not found or auth.uid() is null then
+    select c.* into v_client from public.clients c
+    where c.id = p_client_id and exists (
+        select 1 from public.organization_members m
+        where m.organization_id = c.organization_id and m.user_id = auth.uid()
+            and m.role in ('owner', 'admin', 'member')
+    ) for share;
+    if not found then
         raise exception 'Client not found or access denied' using errcode = '42501';
     end if;
     if p_reference_date is null then raise exception 'Reference date is required'; end if;
 
-    if v_client.mode = 'deliverables' and v_client.status = 'active' then
-        for v_line in
-            select * from public.deliverable_commitments
-            where client_id = p_client_id and organization_id = v_client.organization_id
-                and is_active and custom_fields->>'deliverablesPlan' = 'true'
-            order by id
-        loop
-            case v_line.cadence
-                when 'monthly' then
-                    v_period_key := v_month_key;
-                    v_start := v_month;
-                    v_due := (v_start + interval '1 month - 1 day')::date;
-                    if v_line.due_day is not null then
-                        v_due := least(v_due, v_start + (v_line.due_day - 1));
-                    end if;
-                when 'quarterly' then
-                    v_period_key := v_quarter_key;
-                    v_start := date_trunc('quarter', p_reference_date)::date;
-                    v_due := (v_start + interval '3 months - 1 day')::date;
-                when 'one_time' then
-                    v_period_key := 'one_time';
-                    v_start := date_trunc('month', coalesce(v_line.starts_on, p_reference_date))::date;
-                    v_due := coalesce(v_line.ends_on, coalesce(v_line.starts_on, p_reference_date) + 30);
-            end case;
-            v_quantity := coalesce(nullif(v_line.custom_fields->>'quantity', '')::int,
-                case when v_line.cadence = 'one_time' then coalesce(v_line.total_quantity, 1)
-                    else coalesce(v_line.quantity_per_month, 1) end);
-            v_content_type := coalesce(nullif(v_line.custom_fields->>'deliverableType', ''),
-                case when v_line.subtype in ('articles', 'page_improvements', 'gbp_upkeep', 'reviews', 'technical_checks')
-                    then v_line.subtype else 'other' end);
-
-            insert into public.deliverable_pieces (
-                organization_id, client_id, contract_month_start, title, content_type, due_on, stage, origin,
-                created_by, commitment_id, plan_line_id, period_key, slot_index
-            )
-            select v_client.organization_id, p_client_id, v_start,
-                case when v_quantity = 1 then v_line.title else v_line.title || ' #' || slot::text end,
-                v_content_type, v_due, 'brief', 'app', auth.uid(), v_line.id,
-                v_line.custom_fields->>'lineId', v_period_key, slot
-            from generate_series(1, v_quantity) as slots(slot)
-            on conflict (client_id, commitment_id, period_key, slot_index)
-                where commitment_id is not null and period_key is not null and slot_index is not null
-                do nothing;
-        end loop;
+    if v_client.setup_scope->>'mode' = 'deliverables' and v_client.status = 'active' then
+        perform public.insert_deliverables_plan_pieces(v_client, p_reference_date, auth.uid());
     end if;
 
     return query select * from public.deliverable_pieces
         where client_id = p_client_id and organization_id = v_client.organization_id
-            and commitment_id is not null and period_key in (v_month_key, v_quarter_key, 'one_time')
+            and commitment_id is not null and period_key in (
+                to_char(p_reference_date, 'YYYY-MM'), to_char(p_reference_date, 'YYYY-"Q"Q'), 'one_time'
+            )
         order by period_key, commitment_id, slot_index;
 end;
 $$;
+
+create or replace function public.generate_active_deliverables_plan_pieces(p_reference_date date default current_date)
+returns integer language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+    v_client public.clients%rowtype;
+    v_total integer := 0;
+begin
+    if p_reference_date is null then raise exception 'Reference date is required'; end if;
+    for v_client in
+        select * from public.clients
+        where status = 'active' and setup_scope->>'mode' = 'deliverables'
+        order by id for share
+    loop
+        v_total := v_total + public.insert_deliverables_plan_pieces(v_client, p_reference_date, null);
+    end loop;
+    return v_total;
+end;
+$$;
+
+revoke all on function public.generate_active_deliverables_plan_pieces(date) from public, anon, authenticated;
+grant execute on function public.generate_active_deliverables_plan_pieces(date) to service_role;
 
 -- Owner-only helper shared by the three mutation RPCs. Lock before checking
 -- proof or capturing from_stage so concurrent transitions see the latest row.
@@ -134,11 +184,15 @@ returns public.deliverable_pieces language plpgsql security invoker set search_p
 declare
     v_piece public.deliverable_pieces;
 begin
-    select * into v_piece from public.deliverable_pieces
-    where id = p_piece_id and origin = 'app' and commitment_id is not null
-        and organization_id in (select public.get_user_org_ids())
+    select p.* into v_piece from public.deliverable_pieces p
+    where p.id = p_piece_id and p.origin = 'app' and p.commitment_id is not null
+        and exists (
+            select 1 from public.organization_members m
+            where m.organization_id = p.organization_id and m.user_id = auth.uid()
+                and m.role in ('owner', 'admin', 'member')
+        )
     for update;
-    if not found or auth.uid() is null then
+    if not found then
         raise exception 'Plan piece not found or access denied' using errcode = '42501';
     end if;
     return v_piece;
@@ -237,6 +291,6 @@ grant execute on function public.deliverable_piece_proof_valid(text, text, text)
 commit;
 
 -- ROLLBACK NOTE: Disable the Deliverables plan flag and revoke access to the
--- four tracking RPCs first. Keep the nullable columns, proof guard, indexes,
+-- tracking and batch RPCs first. Keep the nullable columns, proof guard, indexes,
 -- expanded type check and append-only events to preserve shipped history.
 -- Restore the 178 type check only after verifying no rows use the added types.

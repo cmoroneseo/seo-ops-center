@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readPages } from '../deliverables-timeline/paged-read';
 import { deliverablesPlanEnabled } from './flag';
-import { monthPeriodKey, quarterPeriodKey, type DeliverablePlanPiece, type ShippingProof } from './tracking';
+import { filterPastOpenPieces, monthPeriodKey, quarterPeriodKey, type DeliverablePlanPiece, type ShippingProof } from './tracking';
 
 interface PieceRow {
     id: string;
@@ -50,6 +50,20 @@ export async function readDeliverablesPlanPieces(
         .eq('client_id', clientId).in('period_key', periodKeys)
         .order('period_key').order('commitment_id').order('slot_index').range(from, to));
     return rows.map(rowToPiece);
+}
+
+export async function readPastOpenDeliverablesPlanPieces(
+    supabase: SupabaseClient, clientId: string, referenceDate: string | Date,
+): Promise<DeliverablePlanPiece[]> {
+    if (!deliverablesPlanEnabled()) return [];
+    const month = monthPeriodKey(referenceDate);
+    const quarter = quarterPeriodKey(referenceDate);
+    // Compare each stored key with its own cadence, independent of the current commitment.
+    const rows = await readPages<PieceRow>((from, to) => planPieces(supabase)
+        .eq('client_id', clientId).not('stage', 'in', '(published,waived)').neq('period_key', 'one_time')
+        .or(`and(period_key.not.like.____-Q_,period_key.lt.${month}),and(period_key.like.____-Q_,period_key.lt.${quarter})`)
+        .order('period_key').order('commitment_id').order('slot_index').range(from, to));
+    return filterPastOpenPieces(rows.map(rowToPiece), referenceDate);
 }
 
 export async function findUnshippedPieceForTask(

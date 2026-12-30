@@ -6,7 +6,8 @@ import { lineToCommitment, type DeliverableLineType, type DeliverablePlanLine } 
 export type DeliverablePeriodKind = CommitmentCadence;
 type PieceType = DeliverableLineType | ContentType;
 type ReferenceDate = string | Date;
-type PlanCommitment = Pick<DeliverableCommitment, 'id' | 'customFields' | 'isActive'>;
+type PlanClientDates = { launchDate?: string | null; onboardingDate?: string | null };
+type PlanCommitment = Pick<DeliverableCommitment, 'id' | 'customFields' | 'isActive'> & { startsOn?: string | null };
 
 export interface DeliverablePlanPiece {
     id: string;
@@ -51,10 +52,14 @@ export interface DeliverablesPeriodSummary {
 }
 
 /** Pass a calendar date (YYYY-MM-DD). Date objects are interpreted in UTC. */
-export function monthPeriodKey(date: ReferenceDate): string {
+function calendarDay(date: ReferenceDate): string {
     const day = typeof date === 'string' ? date : date.toISOString().slice(0, 10);
     if (!isDateString(day)) throw new RangeError('Expected a calendar date (YYYY-MM-DD).');
-    return day.slice(0, 7);
+    return day;
+}
+
+export function monthPeriodKey(date: ReferenceDate): string {
+    return calendarDay(date).slice(0, 7);
 }
 
 export function quarterPeriodKey(date: ReferenceDate): string {
@@ -68,6 +73,55 @@ export function periodKeyForCadence(cadence: DeliverablePeriodKind, date: Refere
         case 'quarterly': return quarterPeriodKey(date);
         case 'one_time': return 'one_time';
     }
+}
+
+function periodStartMonth(key: string): string {
+    if (!key.includes('-Q')) return key;
+    return key.slice(0, 5) + String(Number(key.slice(6)) * 3 - 2).padStart(2, '0');
+}
+
+function anchorDate(client: PlanClientDates, commitment?: { startsOn?: string | null }) {
+    return commitment?.startsOn ?? client.launchDate ?? client.onboardingDate;
+}
+
+/** The picker spans the earliest active plan period through the current calendar month. */
+export function deliverablesPlanMonthBounds(
+    client: PlanClientDates,
+    commitments: readonly (Omit<PlanCommitment, 'id'> & { cadence: CommitmentCadence })[],
+    today: ReferenceDate,
+): { minMonth: string; maxMonth: string } {
+    const maxMonth = monthPeriodKey(today);
+    let minMonth: string | undefined;
+    for (const commitment of commitments) {
+        if (!commitment.isActive || commitment.customFields?.deliverablesPlan !== true) continue;
+        const anchor = anchorDate(client, commitment);
+        if (!anchor) continue;
+        const start = commitment.cadence === 'quarterly' ? periodStartMonth(quarterPeriodKey(anchor)) : monthPeriodKey(anchor);
+        if (!minMonth || start < minMonth) minMonth = start;
+    }
+    minMonth ??= monthPeriodKey(anchorDate(client) ?? today);
+    return { minMonth: minMonth < maxMonth ? minMonth : maxMonth, maxMonth };
+}
+
+function inPeriodBounds(cadence: CommitmentCadence, reference: ReferenceDate, anchor: string | null | undefined, today: string) {
+    if (cadence === 'one_time' && anchor && today < anchor) return false;
+    const key = cadence === 'quarterly' ? quarterPeriodKey : monthPeriodKey;
+    const period = key(reference);
+    return (!anchor || period >= key(anchor)) && period <= key(today);
+}
+
+/** Order monthly and quarterly carryover by calendar start, even after a cadence edit. */
+export function filterPastOpenPieces(
+    pieces: readonly DeliverablePlanPiece[], referenceDate: ReferenceDate,
+): DeliverablePlanPiece[] {
+    const month = monthPeriodKey(referenceDate);
+    const quarter = quarterPeriodKey(referenceDate);
+    return pieces.filter(({ commitmentId, stage, periodKey }) => {
+        if (!commitmentId || stage === 'published' || stage === 'waived') return false;
+        if (/^\d{4}-Q[1-4]$/.test(periodKey)) return periodKey < quarter;
+        return isDateString(periodKey + '-01') && periodKey < month;
+    }).sort((a, b) => periodStartMonth(a.periodKey).localeCompare(periodStartMonth(b.periodKey))
+        || a.commitmentId.localeCompare(b.commitmentId) || a.slotIndex - b.slotIndex);
 }
 
 const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -114,7 +168,9 @@ export function validateShippingProof(type: PieceType, proof: ShippingProof):
 export function buildDeliverablesPeriodSummary(
     lines: readonly DeliverablePlanLine[], commitments: readonly PlanCommitment[],
     pieces: readonly DeliverablePlanPiece[], referenceDate: ReferenceDate,
+    options: { client?: PlanClientDates; today?: ReferenceDate } = {},
 ): DeliverablesPeriodSummary {
+    const today = calendarDay(options.today ?? new Date());
     const periods = new Map<string, DeliverablePeriodKind>([
         [monthPeriodKey(referenceDate), 'monthly'], [quarterPeriodKey(referenceDate), 'quarterly'], ['one_time', 'one_time'],
     ]);
@@ -131,6 +187,7 @@ export function buildDeliverablesPeriodSummary(
     for (const line of lines) {
         const commitment = byLine.get(line.id);
         if (commitment && !commitment.isActive) continue;
+        if (!inPeriodBounds(line.cadence, referenceDate, anchorDate(options.client ?? {}, commitment), today)) continue;
         const periodKey = periodKeyForCadence(line.cadence, referenceDate);
         progress.set(periodKey + ':' + line.id, {
             lineId: line.id, commitmentId: commitment?.id ?? null, title: lineToCommitment(line).title,
