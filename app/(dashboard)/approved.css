@@ -4552,14 +4552,23 @@ body:has(.reportSheet,.campaignPrint) :is(main,.ops-preview,.approved,section,di
 .catchupPanel {
   margin-top: var(--space16);
 }
+.catchupHead {
+  padding: 17px 19px 10px;
+}
 .catchupPanel h2,
 .catchupPanel h3 {
-  padding: 17px 19px 10px;
+  padding: 0;
+  margin: 0;
 }
 .catchupPanel h3 {
   font-size: var(--type16);
   font-weight: 660;
   letter-spacing: -0.3px;
+}
+.catchupSection {
+  display: grid;
+  gap: var(--space12);
+  margin-top: var(--space16);
 }
 .catchupBody {
   display: grid;

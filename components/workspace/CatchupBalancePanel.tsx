@@ -143,7 +143,7 @@ function BalanceDetails({ balance, adjustments, url, onRefresh }: {
                     </div>
                 ))}
             </dl>
-            <p className="text-xs text-muted-foreground">Hours above the monthly SEO budget after this period reduce the balance automatically.</p>
+            <p className="text-xs text-muted-foreground">Hours above the monthly SEO budget reduce the balance after that month closes. This open month stays provisional until then.</p>
             <Breakdown rows={balance.breakdown} />
             {adjustments.length > 0 && (
                 <details className="text-xs">

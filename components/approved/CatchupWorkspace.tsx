@@ -148,7 +148,7 @@ function BalanceDetails({ balance, adjustments, url, canWrite, onRefresh }: {
                     </div>
                 ))}
             </dl>
-            <p className="muted">Hours above the monthly SEO budget after this period reduce the balance automatically.</p>
+            <p className="muted">Hours above the monthly SEO budget reduce the balance after that month closes. This open month stays provisional until then.</p>
             <Breakdown rows={balance.breakdown} />
             {adjustments.length > 0 && (
                 <details className="catchupDetails">
@@ -241,7 +241,7 @@ function ScopeHistory({ entries, canWrite, onCorrected }: {
     const [editing, setEditing] = useState<string | null>(null);
 
     return (
-        <div className="catchupBody">
+        <div className="catchupSection">
             <h3>Scope change history</h3>
             {!entries.length && <p className="muted">No scope changes yet.</p>}
             {entries.map(entry => (
@@ -319,7 +319,6 @@ function Ledger({ clientId, owner, canWrite, refreshKey }: {
                     ) : <p className="muted">An organization owner can approve this balance.</p>}
                 </div>
             )}
-            <ScopeHistory entries={scopeChanges ?? []} canWrite={canWrite} onCorrected={refresh} />
             {balances.map(balance => {
                 const details = (
                     <BalanceDetails
@@ -337,6 +336,7 @@ function Ledger({ clientId, owner, canWrite, refreshKey }: {
                     </details>
                 ) : <div key={balance.id}>{details}</div>;
             })}
+            <ScopeHistory entries={scopeChanges ?? []} canWrite={canWrite} onCorrected={refresh} />
         </div>
     );
 }
@@ -353,7 +353,9 @@ export function CatchupWorkspace({ client, refreshKey }: {
     const canWrite = writeRoles.has(role);
     return (
         <article className="catchupPanel">
-            <h2>SEO catch-up balance</h2>
+            <div className="catchupHead">
+                <h2>SEO catch-up balance</h2>
+            </div>
             <Ledger key={client.id} clientId={client.id} owner={role === 'owner'} canWrite={canWrite} refreshKey={refreshKey} />
         </article>
     );

@@ -48,13 +48,32 @@ test('campaign totals or a complete date range exclude monthly catch-up', () => 
     assert.ok(isClientEligibleForMonthlyCatchup({ ...campaign, engagement_model: 'Retainer', campaign_total_hours: 50 }));
 });
 
-test('recovery uses each later month’s normal budget, including work already logged this month', () => {
+test('recovery uses each later closed month’s normal budget and ignores the open month', () => {
     const result = computeCatchupOverageRecovery({
         periodEnd: '2026-11-30', currentMonthPT: '2027-01', normalHours: month => month === '2026-12' ? 3 : 4,
         timeLogs: [log('2026-11-30', 8), log('2026-12-10', 4), log('2027-01-10', 4.25), log('2027-02-01', 10)],
     });
-    assert.deepEqual(result.breakdown.map(m => m.overageHours), [1, 0.25]);
-    assert.equal(result.recoveredOverageHours, 1.25);
+    assert.deepEqual(result.breakdown.map(m => m.overageHours), [1]);
+    assert.equal(result.recoveredOverageHours, 1);
+});
+
+test('open-month overage stays out of Recovered until that month closes', () => {
+    const timeLogs = [log('2026-12-15', 5)];
+    const open = computeCatchupOverageRecovery({
+        periodEnd: '2026-11-30', currentMonthPT: '2026-12', normalHours: 3, timeLogs,
+    });
+    assert.equal(open.recoveredOverageHours, 0);
+    assert.deepEqual(open.breakdown, []);
+    assert.equal(computeCatchupRemainingBalance({
+        openingHours: 12.49, adjustments: [-0.25], recoveredOverageHours: open.recoveredOverageHours,
+    }).remainingHours, 12.24);
+    const closed = computeCatchupOverageRecovery({
+        periodEnd: '2026-11-30', currentMonthPT: '2027-01', normalHours: 3, timeLogs,
+    });
+    assert.equal(closed.recoveredOverageHours, 2);
+    assert.equal(computeCatchupRemainingBalance({
+        openingHours: 12.49, adjustments: [-0.25], recoveredOverageHours: closed.recoveredOverageHours,
+    }).remainingHours, 10.24);
 });
 
 test('seeded calendar, proration and ledger invariants over 800 cases', () => {
@@ -84,8 +103,14 @@ test('seeded calendar, proration and ledger invariants over 800 cases', () => {
         const a = random(4001) - 2000;
         const b = random(4001) - 2000;
         const remaining = (extra: number) => {
-            const { recoveredOverageHours } = computeCatchupOverageRecovery({
+            const openRecovery = computeCatchupOverageRecovery({
                 currentMonthPT, periodEnd: opening.periodEnd, normalHours: input.newHours,
+                timeLogs: [log(iso(0), 100), log(iso(days + 1), (next + extra) / 100)],
+            });
+            assert.equal(openRecovery.recoveredOverageHours, 0);
+            const closedMonth = iso(days + 32).slice(0, 7);
+            const { recoveredOverageHours } = computeCatchupOverageRecovery({
+                currentMonthPT: closedMonth, periodEnd: opening.periodEnd, normalHours: input.newHours,
                 timeLogs: [log(iso(0), 100), log(iso(days + 1), (next + extra) / 100)],
             });
             assert.equal(recoveredOverageHours, extra / 100);
