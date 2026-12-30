@@ -30,6 +30,7 @@ export type LoadDeliverablesPlanPeriod = (
     client: Pick<PlanClient, 'id' | 'organizationId' | 'launchDate' | 'onboardingDate'>,
     date: string,
     readOnly: boolean,
+    options?: { pastOpen?: boolean },
 ) => Promise<DeliverablesPlanPeriodData>;
 
 const rosters = new Map<string, Promise<PlanOwner[]>>();
@@ -50,16 +51,18 @@ export function clampDeliverablesPlanMonth(month: string, minMonth: string, maxM
     return month < minMonth ? minMonth : month;
 }
 
-export const loadDeliverablesPlanPeriod: LoadDeliverablesPlanPeriod = async (client, date, readOnly) => {
+export const loadDeliverablesPlanPeriod: LoadDeliverablesPlanPeriod = async (client, date, readOnly, options) => {
     const db = createClient();
     if (!db) throw new Error('Tracking unavailable.');
     const commitmentsRequest = getCommitments(client.organizationId, { clientId: client.id, throwOnError: true });
     if (readOnly) {
-        const [commitments, pieces] = await Promise.all([
+        const [commitments, pieces, owners, pastOpenPieces] = await Promise.all([
             commitmentsRequest,
             readDeliverablesPlanPieces(db, client.id, [monthPeriodKey(date), quarterPeriodKey(date), 'one_time']),
+            loadDeliverablesPlanOwners(client.organizationId).catch(() => []),
+            options?.pastOpen ? readPastOpenDeliverablesPlanPieces(db, client.id, date).catch(() => []) : Promise.resolve([]),
         ]);
-        return { db, pieces, commitments, owners: [], tasks: [], pastOpenPieces: [], date };
+        return { db, pieces, commitments, owners, tasks: [], pastOpenPieces, date };
     }
 
     const [commitments, owners, tasks] = await Promise.all([

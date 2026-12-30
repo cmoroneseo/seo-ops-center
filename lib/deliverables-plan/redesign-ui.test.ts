@@ -195,9 +195,10 @@ test('viewers see a read-only redesigned tracker without generation or edit cont
     const { render, container } = await mount(t, viewer);
     const { calls } = fixture();
     await render(h(DeliverablesPlanView, { client, initialMonth: '2026-12' }));
-    assert.match(container.textContent!, /Promised vs shipped.*Kitchen Remodel Cost Guide.*Shipped.*Articles #1.*Not started/);
+    assert.match(container.textContent!, /Promised vs shipped.*Kitchen Remodel Cost Guide.*Shipped.*Carlos Morones.*Articles #1.*Not started/);
     assert.equal(container.querySelector('input,select,button,[role=alert]'), null);
     assert.equal(calls.some(c => c.path === 'ensure_deliverables_plan_pieces'), false);
+    assert.equal(calls.some(c => c.path === 'organization_members'), true);
 });
 
 test('SearchView Delivery stays in the redesign for plan clients and Classic otherwise', async t => {
@@ -235,6 +236,9 @@ test('plan tracker tokens stay scoped to the new screens and keep the redesign c
     const approved = readFileSync(new URL('../../app/(dashboard)/approved.css', import.meta.url), 'utf8');
     assert.match(css, /\.planTracker,\s*dialog\.planProof/);
     assert.match(css, /--plan-accent: #104CFA/);
+    assert.match(css, /\.planTracker section\.planLine/);
+    assert.match(css, /\.planSummaryCard \.planLineHead/);
+    assert.match(css, /\.dark \.planTracker/);
     assert.doesNotMatch(css, /--plan-accent:\s*var\(--(?:brand|primary)/);
     assert.match(css, /--plan-control-border: #7D889A/);
     assert.match(css, /outline: 3px solid var\(--plan-accent\)/);

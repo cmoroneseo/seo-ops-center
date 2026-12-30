@@ -43,7 +43,7 @@ function PlanWorkspace({ client, initialMonth, readOnly, summary, loadPeriod = l
     if (organization?.id !== client.organizationId) return null;
 
     return (
-        <article className="planTracker">
+        <article className={summary ? 'planTracker planSummaryCard' : 'planTracker'}>
             <h2>
                 {summary ? `${client.clientName} · ` : ''}
                 {active ? 'Promised vs shipped' : 'Promised deliverables'}
@@ -88,12 +88,12 @@ function Period({ client, date, setMonth, readOnly, summary, loadPeriod, retry }
     const { id, organizationId, launchDate, onboardingDate } = client;
     useEffect(() => {
         let cancelled = false;
-        loadPeriod({ id, organizationId, launchDate, onboardingDate }, date, readOnly).then(
+        loadPeriod({ id, organizationId, launchDate, onboardingDate }, date, readOnly, { pastOpen: readOnly && !summary }).then(
             result => { if (!cancelled) setData(result); },
             () => { if (!cancelled) setFailed(true); },
         );
         return () => { cancelled = true; };
-    }, [id, organizationId, launchDate, onboardingDate, date, readOnly, loadPeriod]);
+    }, [id, organizationId, launchDate, onboardingDate, date, readOnly, summary, loadPeriod]);
 
     const lines = client.setupScope?.deliverables ?? [];
     if (!data) return (
@@ -146,10 +146,12 @@ function Period({ client, date, setMonth, readOnly, summary, loadPeriod, retry }
                     {readOnly && !summary && line.pieces.map(piece => <ReadOnlyRow key={piece.id} piece={piece} owners={data.owners} />)}
                 </section>
             ))}
-            {!readOnly && data.pastOpenPieces.length > 0 && (
+            {!summary && data.pastOpenPieces.length > 0 && (
                 <section aria-label="Still open from earlier periods" className="planLine">
                     <div className="planLineHead"><h3>Still open from earlier periods</h3></div>
-                    {data.pastOpenPieces.map(piece => <PieceRow key={piece.id} piece={piece} earlier {...rowProps} />)}
+                    {readOnly
+                        ? data.pastOpenPieces.map(piece => <ReadOnlyRow key={piece.id} piece={piece} owners={data.owners} />)
+                        : data.pastOpenPieces.map(piece => <PieceRow key={piece.id} piece={piece} earlier {...rowProps} />)}
                 </section>
             )}
         </>

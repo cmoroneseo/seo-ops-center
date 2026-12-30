@@ -59,6 +59,14 @@ dialog.planProof {
   overflow: hidden;
 }
 
+/* The approved shell pads every section. These rows are the list, so that
+   padding would open white gaps between the summary lines. */
+.planTracker section.planLine {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
 .planTracker > h2 {
   display: flex;
   align-items: center;
@@ -139,6 +147,13 @@ dialog.planProof {
   gap: var(--plan-space-8);
   padding-block: var(--plan-space-12);
   background: var(--plan-muted);
+}
+
+.planSummaryCard .planLineHead {
+  background: transparent;
+  min-height: 48px;
+  align-items: center;
+  padding-block: var(--plan-space-12);
 }
 
 .planLineHead h3 {
@@ -366,10 +381,38 @@ dialog.planProof {
   width: min(460px, 94vw);
   border: 1px solid var(--plan-border);
   border-radius: var(--plan-radius-lg);
-  background: #FFFFFF;
-  color: #101933;
+  background: var(--plan-surface);
+  color: var(--plan-ink);
   padding: var(--plan-space-24);
   box-shadow: var(--plan-shadow-dialog);
+}
+
+/* Dark mode is not a separate design. These tokens only keep the tracker
+   readable if the staff shell is still rendering dark. */
+.dark .planTracker,
+.dark dialog.planProof {
+  --plan-canvas: #0B0B0C;
+  --plan-surface: #171719;
+  --plan-muted: #202023;
+  --plan-wash: #202023;
+  --plan-track: #323235;
+  --plan-border: #323235;
+  --plan-control-border: #8B93A3;
+  --plan-control-border-hover: #AFB0B5;
+  --plan-ink: #F5F5F6;
+  --plan-muted-fg: #AFB0B5;
+  --plan-accent-tint: #1C2A4A;
+  --plan-success: #62DBAA;
+  --plan-success-tint: #143028;
+  --plan-warning: #FFBD68;
+  --plan-danger: #FF8D98;
+  --plan-danger-tint: #3A1C22;
+  --plan-info: #85AFFF;
+  --plan-info-tint: #1C2A4A;
+  --plan-neutral: #AFB0B5;
+  --plan-neutral-tint: #262629;
+  --plan-shadow-control: none;
+  --plan-shadow-card: none;
 }
 dialog.planProof::backdrop {
   background: var(--plan-overlay);
