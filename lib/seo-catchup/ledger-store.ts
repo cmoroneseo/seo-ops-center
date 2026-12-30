@@ -21,7 +21,7 @@ export async function loadLedger({ clientId, organizationId }: Staff, today: str
         admin.from('clients').select('engagement_model, campaign_total_hours, campaign_start, campaign_end, seo_hours')
             .eq('organization_id', organizationId).eq('id', clientId).single(),
         pages((start, end) => admin.from('client_change_log')
-            .select('id, client_id, date_of_change, prev_seo_hours, new_seo_hours, effective_date, status')
+            .select('id, client_id, date_of_change, prev_seo_hours, new_seo_hours, effective_date, status, approval_url')
             .match(scope).eq('status', 'applied').order('id').range(start, end)),
         pages((start, end) => admin.from('seo_catchup_balances')
             .select('id, change_log_id, period_start, period_end, opening_hours, rule_snapshot, status, closed_at')

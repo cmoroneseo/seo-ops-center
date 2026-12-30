@@ -98,7 +98,8 @@ export function computeCatchupOverageRecovery(input: {
     let total = 0;
     const breakdown = [];
     for (const { month } of months(periodEnd, currentMonthPT)) {
-        if (month === periodEnd.slice(0, 7)) continue;
+        // Section 10 default 8: the open month stays out of the balance until it closes.
+        if (month === periodEnd.slice(0, 7) || month === currentMonthPT) continue;
         const normal = cents(typeof normalHours === 'number' ? normalHours : normalHours(month));
         const hours = logged.get(month) ?? 0;
         const overage = Math.max(0, hours - normal);

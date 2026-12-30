@@ -4547,3 +4547,144 @@ body:has(.reportSheet,.campaignPrint) :is(main,.ops-preview,.approved,section,di
 .workspace .auditCrawl .push {
   margin-left: auto;
 }
+
+/* SEO hours catch-up. Staff-only panel on the redesigned client overview. */
+.catchupPanel {
+  margin-top: var(--space16);
+}
+.catchupHead {
+  padding: 17px 19px 10px;
+}
+.catchupPanel h2,
+.catchupPanel h3 {
+  padding: 0;
+  margin: 0;
+}
+.catchupPanel h3 {
+  font-size: var(--type16);
+  font-weight: 660;
+  letter-spacing: -0.3px;
+}
+.catchupSection {
+  display: grid;
+  gap: var(--space12);
+  margin-top: var(--space16);
+}
+.catchupBody {
+  display: grid;
+  gap: var(--space12);
+  padding: 0 19px 19px;
+}
+.catchupMetrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space12);
+}
+.catchupMetrics dt {
+  color: var(--prototype-muted);
+  font-size: var(--type12);
+}
+.catchupMetrics dd {
+  margin: 4px 0 0;
+  font-size: var(--type20);
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+}
+.catchupHero {
+  font-size: var(--type20);
+  font-variant-numeric: tabular-nums;
+}
+.catchupDetails summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.catchupTableWrap {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+.catchupTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.catchupTable th,
+.catchupTable td {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  text-align: right;
+}
+.catchupTable th:first-child,
+.catchupTable td:first-child,
+.catchupTable thead th:first-child {
+  text-align: left;
+  font-weight: 500;
+}
+.catchupHistory,
+.catchupScopeRow {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.catchupHistory li,
+.catchupScopeRow {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.catchupScopeHead,
+.catchupActions,
+.catchupGrid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space12);
+}
+.catchupGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.catchupForm,
+.catchupFields,
+.catchupForm fieldset {
+  display: grid;
+  gap: var(--space8);
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.catchupForm label,
+.catchupFields label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--type12);
+  color: var(--prototype-muted);
+}
+.catchupForm input,
+.catchupForm textarea,
+.catchupFields input,
+.catchupFields textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--round6);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px 10px;
+}
+.catchupCheck {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink) !important;
+}
+.catchupError {
+  color: var(--danger);
+}
+.catchupPanel a {
+  color: var(--brand);
+}
+@media (max-width: 720px) {
+  .catchupMetrics,
+  .catchupGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -40,10 +40,15 @@ async function request(body?: unknown, options: {
 
 test('all endpoints enforce staff, tenant, UUID and pilot gates before reading the ledger', async () => {
     for (const [body, balance] of [[undefined, undefined], [{}, undefined], [adjustment, balanceId]] as const) {
-        for (const options of [{ role: 'viewer' as const }, { enabled: false }, { unauthorized: true }]) {
+        for (const options of [{ enabled: false }, { unauthorized: true }]) {
             const response = await request(body, { balance, ...options });
             assert.equal(response.status, options.unauthorized ? 401 : 403);
             assert.equal(response.reads, 0);
+        }
+        if (body !== undefined) {
+            const viewerWrite = await request(body, { balance, role: 'viewer' });
+            assert.equal(viewerWrite.status, 403);
+            assert.equal(viewerWrite.reads, 0);
         }
     }
     for (const role of ['admin', 'member'] as const) assert.equal((await request({}, { role })).status, 403);
@@ -51,6 +56,14 @@ test('all endpoints enforce staff, tenant, UUID and pilot gates before reading t
     assert.equal((await request({}, { balance: 'bad' })).status, 400);
     assert.equal((await request({ organizationId: 'other' })).status, 403);
     assert.equal((await request(null)).status, 400);
+});
+
+test('viewers can read a catch-up ledger and cannot write one', async () => {
+    const read = await request(undefined, { role: 'viewer' });
+    assert.equal(read.status, 200);
+    assert.equal(read.result.preview.openingHours, 12.49);
+    assert.equal((await request({}, { role: 'viewer' })).status, 403);
+    assert.equal((await request(adjustment, { role: 'viewer', balance: balanceId, records: { balances: [open] } })).status, 403);
 });
 
 test('preview uses the latest applied backdated increase and excludes real campaigns', async () => {
@@ -108,9 +121,10 @@ test('GET combines the approved opening, audit and live overages using historica
         changes: [change, { ...change, id: 'later', effectiveDate: '2026-12-01', newSeoHours: 4 }],
         timeLogs: [{ date: '2026-12-01', status: 'logged', hours: 5 }, { date: '2026-08-26', status: 'logged', hours: 99 }],
     } });
-    assert.equal(result.balances[0].remainingHours, 11.24);
-    assert.equal(result.balances[0].recoveredOverageHours, 1);
+    assert.equal(result.balances[0].remainingHours, 12.24);
+    assert.equal(result.balances[0].recoveredOverageHours, 0);
     assert.equal(result.adjustmentsByBalanceId[balanceId].length, 1);
+    assert.equal(result.scopeChanges[0].id, changeLogId);
 });
 
 test('catch-up activity is server-written and excluded from reports', () => {
