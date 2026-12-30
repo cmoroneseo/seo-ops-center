@@ -72,6 +72,7 @@ function projectLedger(data: LedgerData, today: string) {
     return {
         enabled: true, eligible, balances, adjustmentsByBalanceId, preview,
         ineligibleReason: eligible ? undefined : 'Campaigns with a total budget or a fixed date range do not use monthly catch-up.',
+        scopeChanges: changes,
     };
 }
 
@@ -104,8 +105,9 @@ export async function handleCatchup(request: Request, clientId: string, balanceI
     if (!isUuid(clientId) || (balanceId !== undefined && !isUuid(balanceId))) return fail('Invalid client or balance ID.');
     const staff = await deps.authorize(clientId);
     if (!staff.ok) return fail(staff.error, staff.status);
-    if (!['owner', 'admin', 'member'].includes(staff.role) || !deps.enabled(clientId)) return fail('Catch-up is unavailable.', 403);
+    if (!['owner', 'admin', 'member', 'viewer'].includes(staff.role) || !deps.enabled(clientId)) return fail('Catch-up is unavailable.', 403);
     const reading = request.method === 'GET';
+    if (!reading && staff.role === 'viewer') return fail('Catch-up is unavailable.', 403);
     if (!reading && !balanceId && staff.role !== 'owner') return fail('Only an owner can approve a balance.', 403);
     const body: unknown = reading ? {} : await request.json().catch(() => null);
     if (!object(body)) return fail('Expected a JSON object.');

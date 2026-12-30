@@ -33,6 +33,7 @@ import { SeoRevenue, SeoRevenueSummary, useRevenue } from './SeoRevenue';
 import { TrackedPages } from './TrackedPages';
 import { ActiveSeoTests } from './ActiveSeoTests';
 import { ClientNav } from './ClientNav';
+import { CatchupWorkspace } from './CatchupWorkspace';
 import { WorkspaceSections, sections } from './WorkspaceSections';
 import { Clients } from './Clients';
 import { Mark } from './Mark';
@@ -302,6 +303,9 @@ export function SearchView({
                     </div>
                 )}
                 {id && <ClientNav view={revenueView && showRevenue ? 16 : leads ? 15 : view} change={visit} open={open.length} showRevenue={showRevenue} />}
+                {client && view === 0 && !leads && !revenueView && !tracked && (
+                    <CatchupWorkspace client={client} />
+                )}
                 {revenueView && id ? (
                     revenue.data && 'trend' in revenue.data ? <SeoRevenue key={id} clientId={id} data={revenue.data} />
                         : revenue.failed ? <p role="alert" className="leadNotice">Unable to load revenue. <button onClick={revenue.refresh}>Retry</button></p>
