@@ -9,7 +9,16 @@ import { createClient } from '@/lib/supabase/client';
 import { clientLogoPath } from '@/lib/supabase/storage-paths';
 import { createCommitment, getCommitments } from '@/lib/supabase/commitments';
 import { useOrganization } from '@/components/providers/organization-provider';
+import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
+import {
+    defaultSwitchBackContentPieces, editDeliverablesFields, initialDeliverableLines, switchBackScopeFields, type SwitchBackInput,
+} from '@/lib/deliverables-plan/setup';
+import { canSwitchClientToDeliverables } from '@/lib/deliverables-plan/types';
+import { DeliverablesLinesEditor } from './DeliverablesLinesEditor';
+import { DeliverablesScopeList } from './DeliverablesScopeList';
 import { cn } from '@/lib/utils';
+
+const switchControl = 'mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40';
 
 interface Props {
     launchDateLocked?: boolean;
@@ -41,6 +50,10 @@ function ClientAvatar({ name, logoUrl, size = 'lg' }: { name: string; logoUrl?: 
 
 export { ClientAvatar };
 
+function dateInputValue(value?: string): string {
+    return value?.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? '';
+}
+
 export function EditClientPanel({ client, launchDateLocked, launchDateChecking, onClose, onSaved }: Props) {
     const { organization } = useOrganization();
     const [name, setName] = useState(client.clientName);
@@ -51,8 +64,14 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
     const [logoError, setLogoError] = useState('');
     const [seoHours, setSeoHours] = useState(String(client.seoHours || ''));
     const [blogsPerMonth, setBlogsPerMonth] = useState(String(client.setupScope?.contentPieces ?? client.blogsDuePerMonth ?? ''));
+    const enabled = deliverablesPlanEnabled();
+    const canSwitch = enabled && canSwitchClientToDeliverables(client);
+    const [switching, setSwitching] = useState(false);
+    const [switchBack, setSwitchBack] = useState<SwitchBackInput | null>(null);
+    const [lines, setLines] = useState(() => initialDeliverableLines(client.setupScope));
+    const deliverables = client.setupScope?.mode === 'deliverables' || switching;
     const [status, setStatus] = useState<ProjectStatus>(client.status);
-    const [launchDate, setLaunchDate] = useState(client.launchDate ?? '');
+    const [launchDate, setLaunchDate] = useState(() => dateInputValue(client.launchDate));
     const [amendmentNote, setAmendmentNote] = useState('');
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -119,30 +138,42 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
         if (fileRef.current) fileRef.current.value = '';
     };
 
+    const switchBackDefaults = (mode: SwitchBackInput['mode']): SwitchBackInput => ({
+        mode, seoHours: 0, confirmed: false,
+        contentPieces: mode === 'monthly' ? defaultSwitchBackContentPieces(client.setupScope?.deliverables ?? []) : 0,
+    });
+
     const handleSave = async () => {
         if (!name.trim()) { setError('Client name is required.'); return; }
         const { launchDate: savedLaunchDate, ...clientFields } = client;
-        if ((launchDateLocked || launchDateChecking) && launchDate !== (savedLaunchDate ?? '')) {
+        if ((launchDateLocked || launchDateChecking) && launchDate !== dateInputValue(savedLaunchDate)) {
             setError(launchDateLocked ? 'The launch date is locked because this client has deliverable pieces.' : 'The launch date cannot be verified yet.');
             return;
         }
         if (status !== 'Onboarding' && !launchDate) { setError('Launch date is required for active clients.'); return; }
+        const plan = switchBack
+            ? switchBackScopeFields(client, switchBack, enabled)
+            : deliverables ? editDeliverablesFields(client, lines, enabled) : null;
+        if (plan && 'error' in plan) { setError(plan.error); return; }
         setSaving(true);
         setError('');
 
-        const newSeoHours = parseFloat(seoHours) || 0;
-        const newBlogs = parseInt(blogsPerMonth) || 0;
+        const newSeoHours = plan ? plan.seoHours : parseFloat(seoHours) || 0;
+        const newBlogs = plan ? plan.setupScope.contentPieces : parseInt(blogsPerMonth) || 0;
+        const setupScope = plan ? plan.setupScope : client.setupScope && { ...client.setupScope, contentPieces: newBlogs };
         const hoursChanged = newSeoHours !== client.seoHours;
         const blogsChanged = newBlogs !== (client.setupScope?.contentPieces ?? client.blogsDuePerMonth);
         const activating = client.status === 'Onboarding' && status === 'Active';
 
         const result = await updateClientProject(client.id, {
             ...clientFields,
+            ...(plan && 'engagementModel' in plan ? { engagementModel: plan.engagementModel } : {}),
             clientName: name.trim(),
             logoUrl: logoUrl || undefined,
             seoHours: newSeoHours,
-            blogsDuePerMonth: client.setupScope ? 0 : newBlogs,
-            setupScope: client.setupScope ? { ...client.setupScope, contentPieces: newBlogs } : undefined,
+            blogsDuePerMonth: setupScope ? 0 : newBlogs,
+            // The mapper omits undefined fields. Leave the stored scope alone on unrelated edits.
+            setupScope: setupScope === client.setupScope ? undefined : setupScope,
             status,
             ...(!launchDateLocked && !launchDateChecking ? { launchDate: launchDate || undefined } : {}),
             domain: domain.trim() || undefined,
@@ -155,7 +186,7 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
 
         // When transitioning from Onboarding → Active, auto-create service rows
         // if none exist yet, using the hours/blogs already on the client record.
-        if (activating && !client.setupScope && organization && launchDate) {
+        if (activating && !setupScope && organization && launchDate) {
             const existing = await getCommitments(organization.id, { clientId: client.id });
             if (existing.length === 0) {
                 const startsOn = launchDate;
@@ -225,13 +256,16 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
         <>
             {/* Backdrop */}
             <div
-                className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
+                className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm"
                 onClick={onClose}
             />
 
             {/* Panel */}
             <ModalFocusScope label="Edit client" onEscape={onClose}>
-            <div className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-sm bg-card border-l border-border shadow-2xl flex flex-col">
+            <div className={cn(
+                'fixed right-0 top-0 bottom-0 z-[70] w-full bg-card border-l border-border shadow-2xl flex flex-col',
+                deliverables ? 'max-w-xl' : 'max-w-sm',
+            )}>
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b border-border/50">
                     <h2 className="text-base font-semibold">Edit Client</h2>
@@ -339,38 +373,104 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                         <p className="text-[10px] text-muted-foreground">Used for Ahrefs keyword research and site analysis.</p>
                     </div>
 
-                    {/* Hours & Deliverables */}
-                    <div className="space-y-3">
-                        <label className="text-sm font-medium">Hours &amp; Deliverables</label>
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1.5">
-                                <label className="text-xs text-muted-foreground">Monthly SEO Hours</label>
-                                {client.setupScope?.mode === 'custom' ? (
-                                    <p className="px-3 py-2 text-sm text-muted-foreground">Custom scope</p>
-                                ) : (
-                                <input
-                                    type="number"
-                                    min="0"
-                                    step="0.5"
-                                    value={seoHours}
-                                    onChange={e => setSeoHours(e.target.value)}
-                                    className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
-                                />
+                    {canSwitch && (
+                        <button type="button" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted"
+                            onClick={() => { setSwitching(!switching); setError(''); }}>
+                            {switching ? 'Cancel switch' : 'Switch to Deliverables'}
+                        </button>
+                    )}
+                    {switching && (
+                        <p className="text-sm text-muted-foreground">
+                            Saving replaces the current scope. Include every service you still promise in the lines below.
+                        </p>
+                    )}
+                    {enabled && client.setupScope?.mode === 'deliverables' && (
+                        <button type="button" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted"
+                            onClick={() => {
+                                setSwitchBack(switchBack ? null : switchBackDefaults('monthly'));
+                                setError('');
+                            }}>
+                            {switchBack ? 'Cancel switch' : 'Switch to Monthly or Custom'}
+                        </button>
+                    )}
+                    {switchBack ? (
+                        <fieldset className="space-y-4 rounded-xl border p-4 text-sm">
+                            <legend className="px-1 font-medium">New engagement</legend>
+                            <label className="block">Plan
+                                <select className={switchControl} value={switchBack.mode}
+                                    onChange={e => {
+                                        const mode = e.target.value as SwitchBackInput['mode'];
+                                        setSwitchBack(switchBackDefaults(mode));
+                                        setError('');
+                                    }}>
+                                    <option value="monthly">Monthly</option>
+                                    <option value="custom">Custom</option>
+                                </select>
+                            </label>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <label>{switchBack.mode === 'monthly' ? 'Monthly SEO Hours' : 'Total Estimated Hours'}
+                                    <input className={switchControl} required type="number" min={0} max={9999} step="any"
+                                        value={Number.isFinite(switchBack.seoHours) ? switchBack.seoHours : ''}
+                                        onChange={e => setSwitchBack({ ...switchBack, seoHours: e.target.valueAsNumber })} />
+                                </label>
+                                {switchBack.mode === 'monthly' && (
+                                    <label>Content pieces / month
+                                        <input className={switchControl} required type="number" min={0} max={999} step={1}
+                                            value={Number.isFinite(switchBack.contentPieces) ? switchBack.contentPieces : ''}
+                                            onChange={e => setSwitchBack({ ...switchBack, contentPieces: e.target.valueAsNumber })} />
+                                    </label>
                                 )}
                             </div>
-                            <div className="space-y-1.5">
-                                <label className="text-xs text-muted-foreground">{client.setupScope ? 'Content pieces / month' : 'Blogs / Month'}</label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    value={blogsPerMonth}
-                                    onChange={e => setBlogsPerMonth(e.target.value)}
-                                    className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
-                                />
+                            <label className="flex items-start gap-2 leading-5">
+                                <input type="checkbox" required className="mt-1" checked={switchBack.confirmed}
+                                    onChange={e => setSwitchBack({ ...switchBack, confirmed: e.target.checked })} />
+                                I confirm switching this client off Deliverables. Active Deliverables plan lines will be deactivated and all delivered history will be kept.
+                            </label>
+                        </fieldset>
+                    ) : deliverables ? (
+                        enabled ? (
+                            <div className="-mx-4">
+                                <DeliverablesLinesEditor lines={lines} onChange={setLines} />
+                            </div>
+                        ) : (
+                            <section>
+                                <h3 className="text-sm font-medium">Deliverables</h3>
+                                <DeliverablesScopeList lines={client.setupScope?.deliverables ?? []} />
+                            </section>
+                        )
+                    ) : (
+                        <div className="space-y-3">
+                            <label className="text-sm font-medium">Hours &amp; Deliverables</label>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs text-muted-foreground">Monthly SEO Hours</label>
+                                    {client.setupScope?.mode === 'custom' ? (
+                                        <p className="px-3 py-2 text-sm text-muted-foreground">Custom scope</p>
+                                    ) : (
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="0.5"
+                                        value={seoHours}
+                                        onChange={e => setSeoHours(e.target.value)}
+                                        className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
+                                    />
+                                    )}
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs text-muted-foreground">{client.setupScope ? 'Content pieces / month' : 'Blogs / Month'}</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        value={blogsPerMonth}
+                                        onChange={e => setBlogsPerMonth(e.target.value)}
+                                        className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
+                                    />
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    )}
 
                     {/* Status & Launch Date */}
                     <div className="space-y-3">
@@ -417,18 +517,16 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                         <textarea
                             value={amendmentNote}
                             onChange={e => setAmendmentNote(e.target.value)}
-                            placeholder="e.g. Replaced organic social with +3.5 SEO hrs + LinkedIn automation"
+                            placeholder={deliverables ? 'Describe the change' : 'e.g. Replaced organic social with +3.5 SEO hrs + LinkedIn automation'}
                             rows={2}
                             className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none"
                         />
                     </div>
 
-                    {error && (
-                        <p className="text-sm text-red-500">{error}</p>
-                    )}
                 </div>
 
                 {/* Footer */}
+                {error && <p role="alert" className="px-6 pb-3 text-sm text-destructive">{error}</p>}
                 <div className="px-6 py-4 border-t border-border/50 flex items-center justify-end gap-3">
                     <button
                         onClick={onClose}
@@ -438,7 +536,7 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                     </button>
                     <button
                         onClick={handleSave}
-                        disabled={saving || uploadingLogo || saved}
+                        disabled={saving || uploadingLogo || saved || switchBack?.confirmed === false}
                         className="flex items-center gap-2 px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
                     >
                         {saved ? (

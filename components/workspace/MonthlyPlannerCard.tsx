@@ -187,7 +187,9 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
     const notesTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     // Historical-aware hours target for the currently viewed month
-    const [effectiveSeoHours, setEffectiveSeoHours] = useState<number | null>(client.seoHours);
+    const deliverables = client.setupScope?.mode === 'deliverables';
+    const [historicalBudget, setHistoricalBudget] = useState<number | null>(client.seoHours);
+    const effectiveSeoHours = deliverables ? null : historicalBudget;
 
     const load = useCallback(async () => {
         if (!organization) return;
@@ -198,15 +200,15 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
         const [plans, logs, historicalHours] = await Promise.all([
             getMonthlyPlans(organization.id, { clientId: client.id, month }),
             getTimeLogs(organization.id, { clientId: client.id, month,throwOnError:true }),
-            getSeoHoursForMonth(organization.id, client.id, month, client.seoHours),
+            deliverables ? null : getSeoHoursForMonth(organization.id, client.id, month, client.seoHours),
         ]);
         const p = plans[0] ?? null;
         setPlan(p);
         setMonthNotes(p?.notes ?? '');
         setTimeLogs(logs);
-        setEffectiveSeoHours(historicalHours);
-        } catch {setTimeLogs([]);setEffectiveSeoHours(null);setLoadError('Hours could not be loaded. Reload before planning against the allowance.');} finally {setIsLoading(false);}
-    }, [organization?.id, client.id, month, client.seoHours]);
+        setHistoricalBudget(historicalHours);
+        } catch {setTimeLogs([]);setHistoricalBudget(null);setLoadError(deliverables ? 'Time entries could not be loaded.' : 'Hours could not be loaded. Reload before planning against the allowance.');} finally {setIsLoading(false);}
+    }, [organization?.id, client.id, month, client.seoHours, deliverables]);
 
     useEffect(() => { load(); }, [load]);
 
@@ -403,7 +405,12 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
             )}
 
             {/* Budget bar */}
-            <div className="space-y-1.5">
+            {deliverables ? (
+                <div className="space-y-1 text-sm">
+                    <p className="font-medium">Deliverables</p>
+                    <p className="text-muted-foreground">Track progress against the promised deliverables for this client.</p>
+                </div>
+            ) : <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">
                         {loadError || isLoading ? '—' : formatHoursAgainstQuota(totalLogged, effectiveSeoHours)}
@@ -419,10 +426,10 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
                         style={{ width: `${pct}%` }}
                     />
                 </div>}
-            </div>
+            </div>}
 
             {/* Week table */}
-            {isLoading ? (
+            {!deliverables && (isLoading ? (
                 <div className="py-6 text-center text-sm text-muted-foreground">Loading plan...</div>
             ) : (
                 <div className="space-y-0.5">
@@ -568,7 +575,7 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
                         </span>
                     </div>
                 </div>
-            )}
+            ))}
 
             {/* Log Hours form */}
             <div className="border-t border-border/50 pt-4">

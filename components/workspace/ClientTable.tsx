@@ -85,7 +85,8 @@ export function ClientTable({ clients, overviewByClient }: ClientTableProps) {
                     <tbody className="divide-y divide-border/50">
                         {clients.map((client) => {
                             const overview = overviewByClient?.[client.id];
-                            const atRisk = isClientAtRisk(client);
+                            const deliverables = client.setupScope?.mode === 'deliverables';
+                            const atRisk = !deliverables && isClientAtRisk(client);
                             const isExpanded = expandedRows.has(client.id);
                             const hasTasks = client.tasks && client.tasks.length > 0;
 
@@ -146,7 +147,7 @@ export function ClientTable({ clients, overviewByClient }: ClientTableProps) {
                                         </td>
                                         <td className="px-4 py-3 text-center">
                                             <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-medium text-xs">
-                                                {client.setupScope?.mode === 'custom' ? 'Custom' : clientScopeLabel(client).replace('h/mo', '')}
+                                                {clientScopeLabel(client, 'compact')}
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-muted-foreground">
@@ -155,7 +156,7 @@ export function ClientTable({ clients, overviewByClient }: ClientTableProps) {
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-muted-foreground">{client.deliverables}</td>
-                                        <td className="px-4 py-3 text-center font-medium">{client.blogsDuePerMonth}</td>
+                                        <td className="px-4 py-3 text-center font-medium">{deliverables ? '—' : client.blogsDuePerMonth}</td>
                                         <td className="px-4 py-3">
                                             <div className="flex items-center gap-2">
                                                 <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center text-xs font-bold text-primary">
@@ -199,7 +200,7 @@ export function ClientTable({ clients, overviewByClient }: ClientTableProps) {
                                         </td>
                                         <td className="px-4 py-3 text-center text-muted-foreground text-xs">T{client.tier}</td>
                                         <td className="px-4 py-3">
-                                            {client.blogProgress.target > 0 ? (
+                                            {deliverables ? '—' : client.blogProgress.target > 0 ? (
                                                 <div className="flex flex-col gap-1.5 min-w-[140px]">
                                                     <div className="flex items-center justify-between text-xs">
                                                         <span className={cn(

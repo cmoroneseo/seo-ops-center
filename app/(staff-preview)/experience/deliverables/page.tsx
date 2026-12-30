@@ -1,3 +1,5 @@
+import type { ClientSetupScope } from '@/lib/client-setup';
+import { PromisedDeliverables } from '@/components/approved/PromisedDeliverables';
 import { ClientWorkLinks } from '@/components/approved/ClientWorkLinks';
 import { ownerDesign } from '@/lib/dashboard/owner-design';
 import { OwnerOperation } from '@/components/approved/OwnerOperation';
@@ -58,12 +60,13 @@ export default async function Deliverables({ searchParams }: { searchParams: Pro
     const month = deliveryMonth(query.month, today);
     if (!month) notFound();
     const db = await createUserSupabaseClient();
-    const clients = await readPages<{ id: string; name: string }>((from, to) => db.from('clients')
-        .select('id,name').eq('organization_id', access.organizationId).order('name').order('id')
+    const clients = await readPages<{ id: string; name: string; setup_scope: ClientSetupScope | null }>((from, to) => db.from('clients')
+        .select('id,name,setup_scope').eq('organization_id', access.organizationId).order('name').order('id')
         .range(from, to)).catch(() => null);
     const client = selectedPilotClient(clients ?? [], query.client);
     if (clients && query.client !== undefined && !client) notFound();
-    const report = client && await loadReport(access.organizationId, client.id, month, today).catch(() => null);
+    const isPlan = client?.setup_scope?.mode === 'deliverables';
+    const report = client && !isPlan && await loadReport(access.organizationId, client.id, month, today).catch(() => null);
     const classic = '/workspace/' + client?.id + '?tab=deliverables';
     return (
         <OrganizationProvider initial={{ organization: boot.session.organization, memberships: boot.session.memberships }}>
@@ -80,7 +83,7 @@ export default async function Deliverables({ searchParams }: { searchParams: Pro
                                 <select aria-label="Client" name="client" defaultValue={client.id}>
                                     {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                                 </select>
-                                <label>Month<input type="month" name="month" required defaultValue={month} /></label>
+                                {!isPlan && <label>Month<input type="month" name="month" required defaultValue={month} /></label>}
                                 <button type="submit">View</button>
                             </form>
                             {ownerDesign(process.env, boot.session) && <ClientWorkLinks id={client.id} current="deliverables" />}
@@ -92,7 +95,7 @@ export default async function Deliverables({ searchParams }: { searchParams: Pro
                                     <Link href={classic + '&deliverablesView=history'} prefetch={false}>History <ArrowUpRight size={16} aria-hidden /></Link>}
                             </div>
                         </>}
-                        {!report ? <p role="status">{clients?.length === 0 ? 'No clients.' : 'Deliverables unavailable.'}</p> : <>
+                        {isPlan ? <PromisedDeliverables name={client.name} scope={client.setup_scope} /> : !report ? <p role="status">{clients?.length === 0 ? 'No clients.' : 'Deliverables unavailable.'}</p> : <>
                             <h2>{client?.name} · {month}</h2>
                             {operations && client && <OwnerOperation key={client.id + month} access={operations}
                                 area="deliverables" clientId={client.id} month={month} />}

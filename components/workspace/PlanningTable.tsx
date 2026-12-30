@@ -3,7 +3,7 @@
 import { ClientProject, MonthlyPlan, WeeklyPlan } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ChevronLeft, ChevronRight, Calendar, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { clientScopeLabel } from '@/lib/hour-format';
 
 interface PlanningTableProps {
@@ -81,18 +81,19 @@ export function PlanningTable({ clients, plans }: PlanningTableProps) {
                                 <th colSpan={2}></th>
                                 <th className="text-center py-1 border-r border-border/50">Var</th>
                                 {weeks.map(week => (
-                                    <>
+                                    <Fragment key={week}>
                                         <th key={`p-${week}`} className="text-center py-1 text-muted-foreground/70 font-normal">Plan</th>
                                         <th key={`l-${week}`} className="text-center py-1 text-muted-foreground/70 font-normal">Log</th>
                                         <th key={`v-${week}`} className="text-center py-1 border-r border-border/50 font-normal">Var</th>
-                                    </>
+                                    </Fragment>
                                 ))}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border/50">
                             {clients.map((client) => {
                                 const plan = getPlan(client.id);
-                                if (!plan) return null; // Only show clients with plans for now
+                                const deliverables = client.setupScope?.mode === 'deliverables';
+                                if (!plan && !deliverables) return null;
 
                                 return (
                                     <tr key={client.id} className="hover:bg-muted/20 transition-colors group">
@@ -100,7 +101,10 @@ export function PlanningTable({ clients, plans }: PlanningTableProps) {
                                             {client.clientName}
                                         </td>
                                         <td className="px-2 py-2 text-center text-xs text-muted-foreground">T{client.tier}</td>
-                                        <td className="px-2 py-2 text-center font-medium">{client.setupScope?.mode === 'custom' ? 'Custom' : clientScopeLabel(client).replace('h/mo', '')}</td>
+                                        <td className="px-2 py-2 text-center font-medium">{clientScopeLabel(client, 'compact')}</td>
+                                        {deliverables || !plan ? (
+                                            <td colSpan={1 + weeks.length * 3} className="px-2 py-2 text-center text-muted-foreground">—</td>
+                                        ) : <>
                                         <td className={cn(
                                             "px-2 py-2 text-center font-bold border-r border-border/50",
                                             plan.totalVariance < 0 ? "text-red-500" : "text-green-500"
@@ -115,7 +119,7 @@ export function PlanningTable({ clients, plans }: PlanningTableProps) {
                                             const isPositive = variance > 0;
 
                                             return (
-                                                <>
+                                                <Fragment key={week}>
                                                     <td className="px-2 py-2 text-center bg-muted/5">
                                                         {weekData?.planned || '-'}
                                                     </td>
@@ -129,9 +133,10 @@ export function PlanningTable({ clients, plans }: PlanningTableProps) {
                                                     )}>
                                                         {variance !== 0 ? variance.toFixed(2) : '-'}
                                                     </td>
-                                                </>
+                                                </Fragment>
                                             );
                                         })}
+                                        </>}
                                     </tr>
                                 );
                             })}

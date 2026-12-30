@@ -32,7 +32,7 @@ export default async function Experience({
     const db = await createUserSupabaseClient();
     const { data, error } = await db
         .from('clients')
-        .select('id,name')
+        .select('id,name,setup_scope')
         .eq('organization_id', org)
         .eq('status', 'active')
         .order('name')
@@ -50,6 +50,7 @@ export default async function Experience({
     const clients = data.map((row) => ({ id: String(row.id), name: String(row.name) }));
     const client = selectedPilotClient(clients, (await searchParams).client);
     if (!client) notFound();
+    const scope = data.find(row => row.id === client.id)?.setup_scope;
     const counts = (table: string) =>
         db
             .from(table)
@@ -59,7 +60,7 @@ export default async function Experience({
     const [tasks, linked, deliverables, reports] = await Promise.all([
         counts('tasks').is('parent_task_id', null),
         counts('tasks').is('parent_task_id', null).not('basecamp_todo_id', 'is', null),
-        counts('deliverables'),
+        scope?.mode === 'deliverables' ? null : counts('deliverables'),
         db
             .from('reports')
             .select('sections,report_month')
@@ -82,9 +83,10 @@ export default async function Experience({
                     chartsEnabled={agencyDashboardEnabled(process.env, org)}
                     clients={clients}
                     client={client}
+                    setupScope={scope ?? undefined}
                     tasks={tasks.error ? null : tasks.count}
                     linked={linked.error ? null : linked.count}
-                    deliverables={deliverables.error ? null : deliverables.count}
+                    deliverables={!deliverables || deliverables.error ? null : deliverables.count}
                     events={
                         reports.error
                             ? 'Saved event coverage is unavailable.'

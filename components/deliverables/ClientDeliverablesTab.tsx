@@ -5,10 +5,12 @@ import {
     CheckCircle2, ChevronLeft, ChevronRight, Plus, Settings2,
     Calendar, ExternalLink, FileText, User as UserIcon,
 } from 'lucide-react';
+import { ClientSetupScopeCard } from '@/components/workspace/ClientSetupScopeCard';
 import { cn } from '@/lib/utils';
 import {
-    Deliverable, DeliverableCommitment, OrganizationMember, User,
+    ClientProject, Deliverable, DeliverableCommitment, OrganizationMember, User,
 } from '@/lib/types';
+import { isLegacyCommitment } from '@/lib/deliverables/fulfillment-cells';
 import { getCommitments } from '@/lib/supabase/commitments';
 import { getDeliverables } from '@/lib/supabase/deliverables';
 import { getOrganizationMembers } from '@/lib/supabase/organizations';
@@ -25,14 +27,29 @@ import { CommitmentsManager } from './CommitmentsManager';
 const DELIVERED = ['Approved', 'Published'];
 const IN_PRODUCTION = ['In Progress', 'Review'];
 
+export function WorkspaceDeliverablesTab({ client, historyRequested }: { client: ClientProject; historyRequested: boolean }) {
+    const deliverablesPlan = client.setupScope?.mode === 'deliverables';
+    if (deliverablesPlan && !historyRequested) return <ClientSetupScopeCard client={client} showTrackingNote />;
+    return (
+        <ClientDeliverablesTab
+            deliverablesPlan={deliverablesPlan}
+            organizationId={client.organizationId}
+            clientId={client.id}
+            clientName={client.clientName}
+            clientDomain={client.domain ?? null}
+        />
+    );
+}
+
 interface ClientDeliverablesTabProps {
     organizationId: string;
     clientId: string;
     clientName: string;
     clientDomain?: string | null;
+    deliverablesPlan?: boolean;
 }
 
-export function ClientDeliverablesTab({ organizationId, clientId, clientName, clientDomain }: ClientDeliverablesTabProps) {
+export function ClientDeliverablesTab({ organizationId, clientId, clientName, clientDomain, deliverablesPlan }: ClientDeliverablesTabProps) {
     const [monthOffset, setMonthOffset] = useState(0);
     const month = monthKey(monthOffset);
     const [commitments, setCommitments] = useState<DeliverableCommitment[]>([]);
@@ -49,7 +66,8 @@ export function ClientDeliverablesTab({ organizationId, clientId, clientName, cl
             getCommitments(organizationId, { clientId }),
             getDeliverables(organizationId, { clientId, month }),
         ]).then(([c, d]) => {
-            setCommitments(c);
+            // Plan lines are edited through setup, never through the monthly services manager.
+            setCommitments(c.filter(isLegacyCommitment));
             setDeliverables(d);
             setIsLoading(false);
         });
@@ -228,7 +246,7 @@ export function ClientDeliverablesTab({ organizationId, clientId, clientName, cl
                             <div className="flex flex-col items-center justify-center h-40 text-muted-foreground text-center">
                                 <FileText className="h-10 w-10 mb-2 opacity-20" />
                                 <p className="text-sm font-medium">No deliverables for {monthDisplay(month)}</p>
-                                <p className="text-xs opacity-60">Set up services to auto-generate deliverables monthly</p>
+                                {!deliverablesPlan && <p className="text-xs opacity-60">Set up services to auto-generate deliverables monthly</p>}
                             </div>
                         )}
 

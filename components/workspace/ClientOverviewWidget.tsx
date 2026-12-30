@@ -100,6 +100,7 @@ export function ClientOverviewWidget({ client, organizationId }: ClientOverviewW
 
     const primaryAction = overview.nextBestActions[0];
     const healthSeverity = overview.healthScore >= 85 ? 'ok' : overview.healthScore >= 70 ? 'warn' : 'critical';
+    const deliverablesPlan = client.setupScope?.mode === 'deliverables';
     const promisedLabel = formatPromisedTotal(overview.deliverables.cells);
 
     return (
@@ -115,7 +116,9 @@ export function ClientOverviewWidget({ client, organizationId }: ClientOverviewW
                 )}
                 detail="Based on deliverables, hours, blocked tasks, and plan readiness."
             />
-            <OverviewCard
+            {deliverablesPlan ? (
+                <OverviewCard icon={<FileText className="h-4 w-4 text-primary" />} label="Service scope" value="Deliverables" />
+            ) : <OverviewCard
                 icon={<Clock className="h-4 w-4 text-primary" />}
                 label="Hours This Month"
                 value={<>{formatHours(overview.hours.logged)} <span className="text-sm font-medium text-muted-foreground">{overview.hours.budget > 0 ? `/ ${formatHours(overview.hours.budget)} hrs` : 'hrs logged'}</span></>}
@@ -125,7 +128,7 @@ export function ClientOverviewWidget({ client, organizationId }: ClientOverviewW
                     </span>
                 )}
                 detail={overview.hours.status.reason}
-            />
+            />}
             <OverviewCard
                 icon={<ClipboardList className="h-4 w-4 text-primary" />}
                 label="Open Tasks"
@@ -137,7 +140,7 @@ export function ClientOverviewWidget({ client, organizationId }: ClientOverviewW
                 )}
                 detail={overview.tasks.blocked > 0 ? 'Blocked work needs manager attention.' : 'No blocked tasks.'}
             />
-            <OverviewCard
+            {!deliverablesPlan && <OverviewCard
                 icon={<FileText className="h-4 w-4 text-primary" />}
                 label="Deliverables"
                 value={<>{overview.deliverables.delivered}<span className="text-sm font-medium text-muted-foreground"> / {promisedLabel}</span></>}
@@ -187,7 +190,7 @@ export function ClientOverviewWidget({ client, organizationId }: ClientOverviewW
                     }
                     return `${inProgress} in production, ${atRisk} at risk groups.`;
                 })()}
-            />
+            />}
             <OverviewCard
                 icon={<Target className="h-4 w-4 text-primary" />}
                 label="SEO Plan"

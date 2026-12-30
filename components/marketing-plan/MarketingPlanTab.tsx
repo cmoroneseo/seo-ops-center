@@ -32,6 +32,7 @@ import { itemsEligibleForPillarNest, nestCandidateFromPlanItem } from '@/lib/tas
 import { ExecutionWorkspace, ExecutionTaskPatch, ScheduleFields } from './ExecutionWorkspace';
 import { monthKey } from '@/lib/marketing-plan-execution';
 import { hrefWithOverviewMonth, readOverviewMonth } from '@/lib/seo-plan/plan-month-url';
+import type { ClientSetupScope } from '@/lib/client-setup';
 import type { HoursNarrative } from '@/lib/seo-plan/overview';
 import {getSeoHoursForMonth} from '@/lib/supabase/change-log';
 import { getTask, updateTask } from '@/lib/supabase/tasks';
@@ -57,7 +58,7 @@ interface MarketingPlanTabProps {
     clientId: string;
     clientName: string;
     monthlyBudget?: number | null;
-    scopeMode?:'monthly'|'custom';
+    scopeMode?: ClientSetupScope['mode'];
     presentation?: 'classic' | 'v2';
     hoursNarrative?: 'default' | HoursNarrative;
     /** GBP and listings checklist rows follow the client’s saved scope. */
@@ -152,6 +153,11 @@ export function MarketingPlanTab({ organizationId, clientId, clientName, monthly
         let cancelled = false;
         setLoggedHours(null);
         setTaskHours({});
+        if (scopeMode === 'deliverables') {
+            setPeriodBudget(0);
+            setCapacityMode('scoped');
+            return;
+        }
         setCapacityMode('unavailable');
         getTimeLogs(organizationId, { clientId, month, budgetMonth: true, throwOnError: true }).then(async (logs) => {
             const hours = scopeMode === 'monthly' ? await getSeoHoursForMonth(organizationId, clientId, month, monthlyBudget ?? 0) : null;
@@ -584,6 +590,12 @@ export function MarketingPlanTab({ organizationId, clientId, clientName, monthly
     );
     const nestable = itemsEligibleForPillarNest(items);
     const fullPlan = classicPlan;
+    const executionNarrative = scopeMode === 'deliverables' ? 'deliverables'
+        : presentation !== 'v2' ? 'default'
+        : hoursNarrative === 'prelaunch' ? 'prelaunch'
+        : capacityMode === 'unavailable' ? 'unavailable'
+        : hoursNarrative === 'custom' || capacityMode === 'scoped' ? 'custom'
+        : 'monthly';
     return <>
         {error && <p role="alert" className="mb-4 rounded-lg border border-destructive/40 p-3 text-sm">{error}<button className="ml-3 text-primary underline" onClick={() => refresh()}>Retry</button></p>}
         {onboardingNotice && <p className="mb-4 rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">{onboardingNotice}</p>}
@@ -599,7 +611,7 @@ export function MarketingPlanTab({ organizationId, clientId, clientName, monthly
                 />
             </div>
         )}
-        <ExecutionWorkspace readOnly={readOnly} nestLinkedCount={nestable.length} onNestLinked={readOnly ? undefined : () => { setTaskDraft(null); setTaskDraftError(null); setNestDraft({ label: 'Linked tasks', items: nestable }); }} onAddExisting={() => { if (!readOnly) setAddChooserOpen(true); }} plan={plan} month={month} budget={periodBudget} capacityMode={capacityMode} loggedHours={loggedHours} taskHours={taskHours} members={members} fullPlan={fullPlan} onMonthChange={setMonth} onSaveTask={saveTask} onSchedule={schedule} onSaveGoal={async goal => { await updateMarketingPlanGoal(plan.id, goal); await refresh(); }} onOpenTask={openTask} variant={presentation} hoursNarrative={presentation !== 'v2' ? 'default' : hoursNarrative === 'prelaunch' ? 'prelaunch' : capacityMode === 'unavailable' ? 'unavailable' : hoursNarrative === 'custom' || capacityMode === 'scoped' ? 'custom' : 'monthly'} />
+        <ExecutionWorkspace readOnly={readOnly} nestLinkedCount={nestable.length} onNestLinked={readOnly ? undefined : () => { setTaskDraft(null); setTaskDraftError(null); setNestDraft({ label: 'Linked tasks', items: nestable }); }} onAddExisting={() => { if (!readOnly) setAddChooserOpen(true); }} plan={plan} month={month} budget={periodBudget} capacityMode={capacityMode} loggedHours={loggedHours} taskHours={taskHours} members={members} fullPlan={fullPlan} onMonthChange={setMonth} onSaveTask={saveTask} onSchedule={schedule} onSaveGoal={async goal => { await updateMarketingPlanGoal(plan.id, goal); await refresh(); }} onOpenTask={openTask} variant={presentation} hoursNarrative={executionNarrative} />
         <AddPlanItemDialog showLibrary={presentation === 'v2'} open={addChooserOpen} onClose={() => setAddChooserOpen(false)} onSelect={source => {
             if (source === 'library') setLibraryOpen(true);
             else if (source === 'onboarding') void addOnboarding();

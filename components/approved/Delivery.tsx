@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CalendarDays, ChevronRight, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import type { ClientProject, Deliverable } from '@/lib/types';
+import { PromisedDeliverables } from './PromisedDeliverables';
 import { Mark } from './Mark';
 import { Button } from './Tasks';
 
@@ -22,6 +23,8 @@ export function Delivery({
     const [selected, set] = useState('');
     const router = useRouter();
     const active = clients.filter((c) => !selected || c.id === selected);
+    const plans = active.filter(c => c.setupScope?.mode === 'deliverables');
+    const monthly = active.filter(c => c.setupScope?.mode !== 'deliverables');
     const delivered = (d: Deliverable) => ['Approved', 'Published'].includes(d.status);
     return (
         <div className="approved">
@@ -53,7 +56,8 @@ export function Delivery({
                     ))}
                 </div>
                 <div className="stack">
-                    <article>
+                    {plans.map(c => <PromisedDeliverables key={c.id} name={c.clientName} scope={c.setupScope} />)}
+                    {(monthly.length > 0 || !plans.length) && <article>
                         <h2>
                             {month} deliverables
                             <button className="uiButton ghost push" onClick={manage}>
@@ -61,7 +65,7 @@ export function Delivery({
                             </button>
                         </h2>
                         <div className="list">
-                            {active.map((c) => {
+                            {monthly.map((c) => {
                                 const work = items?.filter((d) => d.clientId === c.id) ?? [];
                                 if (!work.length) return null;
                                 const count = work.filter(delivered).length;
@@ -97,7 +101,7 @@ export function Delivery({
                                     </button>
                                 );
                             })}
-                            {!items?.some((d) => active.some((c) => c.id === d.clientId)) && (
+                            {!items?.some((d) => monthly.some((c) => c.id === d.clientId)) && (
                                 <p className="empty">
                                     {items
                                         ? 'No scheduled deliverables for this month.'
@@ -105,8 +109,8 @@ export function Delivery({
                                 </p>
                             )}
                         </div>
-                    </article>
-                    {active.map((c) => {
+                    </article>}
+                    {monthly.map((c) => {
                         const content =
                             items?.filter((d) => d.clientId === c.id && d.type === 'Content') ?? [];
                         if (!content.length) return null;

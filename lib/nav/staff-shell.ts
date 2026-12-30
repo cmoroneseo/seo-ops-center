@@ -124,8 +124,9 @@ function moduleOf(tab: string | null): WorkspaceModule | null {
     }
 }
 
-export function clientStatusChip(client: { engagementModel: string; status: string }): string {
-    return `${client.engagementModel} · ${client.status}`;
+export function clientStatusChip(client: { engagementModel: string; status: string; setupScope?: { mode: string } }): string {
+    const label = client.setupScope?.mode === 'deliverables' ? 'Deliverables' : client.engagementModel;
+    return `${label} · ${client.status}`;
 }
 
 export function clientInitials(name: string): string {

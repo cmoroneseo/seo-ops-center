@@ -13,8 +13,9 @@ export function formatHoursAgainstQuota(logged: number | null | undefined, budge
 }
 
 /** Show the scope name for plans without a monthly hours quota. */
-export function clientScopeLabel(client: { setupScope?: { mode?: string } | null; seoHours: number }): string {
+export function clientScopeLabel(client: { setupScope?: { mode?: string } | null; seoHours: number }, style: 'full' | 'compact' = 'full'): string {
     if (client.setupScope?.mode === 'deliverables') return 'Deliverables';
-    if (client.setupScope?.mode === 'custom') return 'Custom scope';
-    return `${formatHourAmount(client.seoHours)}h/mo`;
+    if (client.setupScope?.mode === 'custom') return style === 'compact' ? 'Custom' : 'Custom scope';
+    const amount = formatHourAmount(client.seoHours);
+    return style === 'compact' ? amount : `${amount}h/mo`;
 }

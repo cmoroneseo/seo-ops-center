@@ -23,7 +23,7 @@ async function loadClients(org: string, userId: string) {
     type Member = { user_id: string; user: { full_name: string | null; email: string } | null };
     const [rows, members] = await Promise.all([
         readPages<DirectoryRow>((from, to) => db.from('clients')
-            .select('id,name,domain,status,account_manager_id,account_manager_name,tier,engagement_model')
+            .select('id,name,domain,status,account_manager_id,account_manager_name,tier,engagement_model,setup_scope')
             .eq('organization_id', org).order('name').order('id').range(from, to)),
         readPages<Member>((from, to) => db.from('organization_members')
             .select('user_id,user:users(full_name,email)').eq('organization_id', org)
