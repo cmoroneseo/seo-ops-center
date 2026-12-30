@@ -186,6 +186,20 @@ test('arrow keys move between cards and skip an empty column', () => {
     assert.equal(moveSelection(cards, 'b1', 'End'), 's1');
 });
 
+test('catch-up allowance hours on the close board stay at two decimals', () => {
+    const raw = sixtyClients();
+    raw.clients[0] = { ...raw.clients[0], seoHours: 3, catchupAllowanceHours: 2.44 };
+    raw.hours = raw.hours.filter(row => row.clientId !== raw.clients[0].id).concat([{ clientId: raw.clients[0].id, hours: 5 }]);
+    const board = buildCloseBoard(raw);
+    const labels = [...board.columns.blocked, ...board.columns.ready, ...board.columns.approved, ...board.columns.sent,
+        ...board.noSearchConsole, ...board.pendingDrafts]
+        .filter(row => row.clientId === raw.clients[0].id)
+        .map(row => row.hoursLabel);
+    assert.ok(labels.length > 0);
+    assert.equal(labels.every(label => label === '5 / 5.44h'), true);
+    assert.equal(labels.some(label => label.includes('5.439999')), false);
+});
+
 test('the reports nav opens the close board only when reporting is on', () => {
     const previous = process.env.NEXT_PUBLIC_SEARCH_REPORTING;
     try {

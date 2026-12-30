@@ -1,8 +1,13 @@
 /** Display formatting for client hour fields. Null and non-finite values stay an em dash. */
 
+export function roundHours(value: number): number {
+    if (!Number.isFinite(value)) return 0;
+    return Math.round(value * 100) / 100;
+}
+
 export function formatHourAmount(value: number): string {
     if (!Number.isFinite(value)) return '—';
-    return String(Math.round(value * 100) / 100);
+    return String(roundHours(value));
 }
 
 /** Logged hours against one quota. A null quota reads "X / —". A missing logged total reads "—". */

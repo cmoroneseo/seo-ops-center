@@ -10,7 +10,9 @@ import { MonthlyPlan, WeeklyPlan, ClientProject, TimeLog } from '@/lib/types';
 import { getMonthlyPlans, upsertMonthlyPlan } from '@/lib/supabase/monthly-plans';
 import { getTimeLogs, createTimeLog, updateTimeLog, deleteTimeLog } from '@/lib/supabase/time-logs';
 import { getSeoHoursForMonth } from '@/lib/supabase/change-log';
-import { formatHourAmount, formatHoursAgainstQuota } from '@/lib/hour-format';
+import { fetchCatchupAllowance } from '@/lib/seo-catchup/allowance';
+import { getTodayPT } from '@/lib/seo-catchup/dates';
+import { formatHourAmount, formatHoursAgainstQuota, roundHours } from '@/lib/hour-format';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { createClient } from '@/lib/supabase/client';
 
@@ -188,6 +190,7 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
 
     // Historical-aware hours target for the currently viewed month
     const [effectiveSeoHours, setEffectiveSeoHours] = useState<number | null>(client.seoHours);
+    const [catchupAllowance, setCatchupAllowance] = useState(0);
 
     const load = useCallback(async () => {
         if (!organization) return;
@@ -205,7 +208,8 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
         setMonthNotes(p?.notes ?? '');
         setTimeLogs(logs);
         setEffectiveSeoHours(historicalHours);
-        } catch {setTimeLogs([]);setEffectiveSeoHours(null);setLoadError('Hours could not be loaded. Reload before planning against the allowance.');} finally {setIsLoading(false);}
+        setCatchupAllowance(await fetchCatchupAllowance(client.id, month, getTodayPT().slice(0, 7)));
+        } catch {setTimeLogs([]);setEffectiveSeoHours(null);setCatchupAllowance(0);setLoadError('Hours could not be loaded. Reload before planning against the allowance.');} finally {setIsLoading(false);}
     }, [organization?.id, client.id, month, client.seoHours]);
 
     useEffect(() => { load(); }, [load]);
@@ -243,10 +247,11 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
         : Object.fromEntries(Object.entries(logsByWeek).map(([wn, logs]) => [wn, logs.reduce((s, l) => s + l.hours, 0)]));
 
     const totalPlanned = weeks.reduce((s, w) => s + w.planned, 0);
-    const totalLogged = Object.values(loggedByWeek).reduce((s, h) => s + h, 0);
-    const remaining = effectiveSeoHours == null ? null : effectiveSeoHours - totalLogged;
-    const pct = effectiveSeoHours != null && effectiveSeoHours > 0 ? Math.min((totalLogged / effectiveSeoHours) * 100, 100) : 0;
-    const pace = effectiveSeoHours == null ? null : getPaceStatus(effectiveSeoHours, totalLogged, month);
+    const totalLogged = roundHours(Object.values(loggedByWeek).reduce((s, h) => s + h, 0));
+    const budgetHours = effectiveSeoHours == null ? null : roundHours(effectiveSeoHours + catchupAllowance);
+    const remaining = budgetHours == null ? null : roundHours(budgetHours - totalLogged);
+    const pct = budgetHours != null && budgetHours > 0 ? Math.min((totalLogged / budgetHours) * 100, 100) : 0;
+    const pace = budgetHours == null ? null : getPaceStatus(budgetHours, totalLogged, month);
     const monthLabel = new Date(month + '-15').toLocaleString('default', { month: 'long', year: 'numeric' });
 
     // Week preview for log form
@@ -406,13 +411,13 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
             <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">
-                        {loadError || isLoading ? '—' : formatHoursAgainstQuota(totalLogged, effectiveSeoHours)}
+                        {loadError || isLoading ? '—' : formatHoursAgainstQuota(totalLogged, budgetHours)}
                     </span>
-                    {!loadError && !isLoading && effectiveSeoHours != null && remaining != null && <span className={cn('font-medium text-sm', remaining < 0 ? 'text-red-500' : 'text-muted-foreground')}>
-                        {remaining >= 0 ? `${remaining.toFixed(1)}h remaining` : `${Math.abs(remaining).toFixed(1)}h over budget`}
+                    {!loadError && !isLoading && budgetHours != null && remaining != null && <span className={cn('font-medium text-sm', remaining < 0 ? 'text-red-500' : 'text-muted-foreground')}>
+                        {remaining >= 0 ? `${formatHourAmount(remaining)}h remaining` : `${formatHourAmount(Math.abs(remaining))}h over budget`}
                     </span>}
                 </div>
-                {!loadError && !isLoading && effectiveSeoHours != null && <div className="h-2 bg-muted rounded-full overflow-hidden">
+                {!loadError && !isLoading && budgetHours != null && <div className="h-2 bg-muted rounded-full overflow-hidden">
                     <div
                         className={cn('h-full rounded-full transition-all duration-700',
                             pct >= 100 ? 'bg-red-500' : pct >= 85 ? 'bg-yellow-500' : 'bg-primary')}

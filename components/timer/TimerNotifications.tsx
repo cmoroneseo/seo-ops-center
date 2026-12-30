@@ -152,12 +152,18 @@ export function TimerNotifications() {
                         getClients(organization.id),
                         getLoggedHoursByClient(organization.id, month),
                     ]);
+                    let allowances: Record<string, { allowanceHours?: number }> = {};
+                    try {
+                        const response = await fetch(`/api/catchup/status?organizationId=${encodeURIComponent(organization.id)}`, { cache: 'no-store' });
+                        if (response.ok) allowances = (await response.json()).clients ?? {};
+                    } catch { /* Catch-up is optional; retainer warnings still use the monthly budget. */ }
                     setWarnings(retainerWarnings(clients.map(client => ({
                         id: client.id,
                         name: client.clientName,
                         seoHours: client.seoHours,
                         status: client.status,
                         customScope: client.setupScope?.mode === 'custom',
+                        catchupAllowanceHours: allowances[client.id]?.allowanceHours ?? 0,
                     })), loggedMap, month));
                 } catch {
                     setWarnings([]);
