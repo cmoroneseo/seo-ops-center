@@ -10,7 +10,9 @@ import { getTimeLogs } from '@/lib/supabase/time-logs';
 import { EditTimeLogSheet } from '@/components/timer/EditTimeLogSheet';
 import { getClientNotes } from '@/lib/supabase/client-notes';
 import { getClientAssignments } from '@/lib/supabase/client-assignments';
-import { getClientActivity } from '@/lib/supabase/client-activity';
+import { ApprovalLink } from './ScopeChangeHistory';
+import { isSeoCatchupEnabledForClient } from '@/lib/seo-catchup/feature-flag';
+import { getClientActivity, isClientVisibleEvent } from '@/lib/supabase/client-activity';
 import { groupClientActivity, type ActivityCorrelationInput } from '@/lib/workspace/activity-grouping';
 import { activityTimeZone, finishedOnAnnotation } from '@/lib/workspace/completion-annotation';
 import { getOrganizationMembers } from '@/lib/supabase/organizations';
@@ -31,7 +33,7 @@ type ActivityItem =
 function eventDomain(eventType: string): Exclude<ActivityType, 'all'> {
     if (eventType.startsWith('task.')) return 'tasks';
     if (eventType.startsWith('deliverable.')) return 'deliverables';
-    if (eventType.startsWith('client.') || eventType === 'retainer.amended') return 'updates';
+    if (eventType.startsWith('client.') || eventType.startsWith('retainer.')) return 'updates';
     if (eventType.startsWith('timesheet.')) return 'hours';
     if (eventType.startsWith('campaign.')) return 'updates';
     if (eventType.startsWith('vault.')) return 'updates';
@@ -403,11 +405,13 @@ function IntegrationEventRow({ event }: { event: ClientActivityEvent }) {
     );
 }
 
-function RetainerAmendedRow({ event }: { event: ClientActivityEvent }) {
+function RetainerRow({ event, showScope }: { event: ClientActivityEvent; showScope: boolean }) {
+    const correction = event.eventType === 'retainer.effective_date_corrected';
+    if (correction && !showScope) return null;
     const { metadata, actorName, occurredAt } = event;
     const oldHours = metadata.oldSeoHours as number | undefined;
     const newHours = metadata.newSeoHours as number | undefined;
-    const note = metadata.note as string | null | undefined;
+    const note = (correction ? metadata.reason : metadata.note) as string | null | undefined;
     const hoursChanged = oldHours !== undefined && newHours !== undefined && oldHours !== newHours;
 
     return (
@@ -418,7 +422,7 @@ function RetainerAmendedRow({ event }: { event: ClientActivityEvent }) {
             <div className="flex-1 min-w-0">
                 <p className="text-sm leading-snug">
                     {actorName && <span className="font-semibold">{actorName} </span>}
-                    <span className="text-foreground/80">updated retainer</span>
+                    <span className="text-foreground/80">{correction ? 'corrected the effective date' : 'updated retainer'}</span>
                     {hoursChanged && (
                         <span className="text-muted-foreground"> — SEO hours </span>
                     )}
@@ -429,6 +433,14 @@ function RetainerAmendedRow({ event }: { event: ClientActivityEvent }) {
                         {new Date(occurredAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
                     </span>
                 </p>
+                {showScope && (
+                    <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground print:hidden">
+                        {correction ? (
+                            <span>{String(metadata.previousEffectiveDate ?? 'Undated')} → {String(metadata.newEffectiveDate)}</span>
+                        ) : typeof metadata.effectiveDate === 'string' && <span>Effective {metadata.effectiveDate}</span>}
+                        <ApprovalLink url={metadata.approvalUrl} />
+                    </div>
+                )}
                 {note && (
                     <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed italic">"{note}"</p>
                 )}
@@ -719,9 +731,11 @@ function VaultEventRow({ event }: { event: ClientActivityEvent }) {
     );
 }
 
-function EventRow({ event, timeZone }: { event: ClientActivityEvent; timeZone: string }) {
+function EventRow({ event, timeZone, showScope }: { event: ClientActivityEvent; timeZone: string; showScope: boolean }) {
     const t = event.eventType;
-    if (t === 'retainer.amended') return <RetainerAmendedRow event={event} />;
+    if (t === 'retainer.amended' || t === 'retainer.effective_date_corrected') {
+        return <div className="print:hidden"><RetainerRow event={event} showScope={showScope} /></div>;
+    }
     if (t.startsWith('task.')) return <TaskEventRow event={event} timeZone={timeZone} />;
     if (t.startsWith('deliverable.')) return <DeliverableEventRow event={event} />;
     if (t.startsWith('client.')) return <ClientEventRow event={event} />;
@@ -1017,7 +1031,9 @@ function FeedMenu({ client, items, memberNames, timeZone }: { client: ClientProj
 }
 
 export function ActivityFeed({ client, refreshKey }: ActivityFeedProps) {
-    const { organization } = useOrganization();
+    const { organization, memberships } = useOrganization();
+    const role = memberships.find(m => m.organizationId === client.organizationId)?.role;
+    const showScope = isSeoCatchupEnabledForClient(client.id) && !!role && role !== 'viewer';
     // Read during render. Rows appear only after the client load effect, so
     // this is the viewer's zone — the same clock the completion prompt uses —
     // and falls back to the overview's Pacific day when the zone is unknown.
@@ -1035,7 +1051,7 @@ export function ActivityFeed({ client, refreshKey }: ActivityFeedProps) {
             getTimeLogs(organization.id, { clientId: client.id, includeNeedsReview: true }),
             getClientNotes(client.id),
             getClientAssignments(client.id),
-            getClientActivity(client.id),
+            getClientActivity(client.id, showScope ? 'workspace-scope' : 'workspace'),
             getOrganizationMembers(organization.id),
         ]).then(([logs, notes, assignments, activityEvents, members]) => {
             setMemberNames(
@@ -1069,13 +1085,14 @@ export function ActivityFeed({ client, refreshKey }: ActivityFeedProps) {
             setAllItems(correlateActivityItems(items));
             setLoading(false);
         });
-    }, [organization?.id, client.id, refreshKey]);
+    }, [organization?.id, client.id, refreshKey, showScope]);
 
     const filtered = filter === 'all'
         ? allItems
         : allItems.filter(i => domainsOf(i).includes(filter));
 
     const grouped = groupByDate(filtered);
+    const reportItems = allItems.filter(item => item.type !== 'integration_event' || isClientVisibleEvent(item.data.eventType));
 
     const counts = allItems.reduce((acc, i) => {
         for (const domain of domainsOf(i)) acc[domain] = (acc[domain] ?? 0) + 1;
@@ -1100,7 +1117,7 @@ export function ActivityFeed({ client, refreshKey }: ActivityFeedProps) {
                             </span>
                         )}
                     </div>
-                    <FeedMenu client={client} items={allItems} memberNames={memberNames} timeZone={timeZone} />
+                    <FeedMenu client={client} items={reportItems} memberNames={memberNames} timeZone={timeZone} />
                 </div>
 
                 {/* Stats row */}
@@ -1193,7 +1210,7 @@ export function ActivityFeed({ client, refreshKey }: ActivityFeedProps) {
                                         ) : item.type === 'assignment' ? (
                                             <AssignmentRow assignment={item.data} />
                                         ) : (
-                                            <EventRow event={item.data} timeZone={timeZone} />
+                                            <EventRow event={item.data} timeZone={timeZone} showScope={showScope} />
                                         )}
                                     </div>
                                 ))}

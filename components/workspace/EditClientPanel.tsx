@@ -4,11 +4,15 @@ import { ModalFocusScope } from '@/components/ui/modal-focus-scope';
 import { useState, useRef, useCallback } from 'react';
 import { X, Upload, Loader2, Check, Trash2 } from 'lucide-react';
 import { ClientProject, ProjectStatus } from '@/lib/types';
-import { updateClientProject } from '@/lib/supabase/clients';
+import { clientProjectToRow, getClient, updateClientProject } from '@/lib/supabase/clients';
 import { createClient } from '@/lib/supabase/client';
 import { clientLogoPath } from '@/lib/supabase/storage-paths';
 import { createCommitment, getCommitments } from '@/lib/supabase/commitments';
 import { useOrganization } from '@/components/providers/organization-provider';
+import { getTodayPT } from '@/lib/seo-catchup/dates';
+import { isSeoCatchupEnabledForClient } from '@/lib/seo-catchup/feature-flag';
+import { logActivity } from '@/lib/supabase/client-activity';
+import { ScopeChangeHistory, ScopeDateFields } from './ScopeChangeHistory';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -42,7 +46,11 @@ function ClientAvatar({ name, logoUrl, size = 'lg' }: { name: string; logoUrl?: 
 export { ClientAvatar };
 
 export function EditClientPanel({ client, launchDateLocked, launchDateChecking, onClose, onSaved }: Props) {
-    const { organization } = useOrganization();
+    const { organization, memberships } = useOrganization();
+    const role = memberships.find(m => m.organizationId === client.organizationId)?.role;
+    const scopeEnabled = isSeoCatchupEnabledForClient(client.id) && !!role && role !== 'viewer';
+    const [effectiveDate, setEffectiveDate] = useState(() => getTodayPT());
+    const [approvalUrl, setApprovalUrl] = useState('');
     const [name, setName] = useState(client.clientName);
     const [domain, setDomain] = useState(client.domain ?? '');
     const [logoUrl, setLogoUrl] = useState(client.logoUrl ?? '');
@@ -119,6 +127,10 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
         if (fileRef.current) fileRef.current.value = '';
     };
 
+    const newSeoHours = parseFloat(seoHours) || 0;
+    const hoursChanged = newSeoHours !== client.seoHours;
+    const datedAmendment = scopeEnabled && hoursChanged;
+
     const handleSave = async () => {
         if (!name.trim()) { setError('Client name is required.'); return; }
         const { launchDate: savedLaunchDate, ...clientFields } = client;
@@ -130,14 +142,11 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
         setSaving(true);
         setError('');
 
-        const newSeoHours = parseFloat(seoHours) || 0;
         const newBlogs = parseInt(blogsPerMonth) || 0;
-        const hoursChanged = newSeoHours !== client.seoHours;
         const blogsChanged = newBlogs !== (client.setupScope?.contentPieces ?? client.blogsDuePerMonth);
         const activating = client.status === 'Onboarding' && status === 'Active';
 
-        const result = await updateClientProject(client.id, {
-            ...clientFields,
+        const patch = {
             clientName: name.trim(),
             logoUrl: logoUrl || undefined,
             seoHours: newSeoHours,
@@ -146,10 +155,50 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
             status,
             ...(!launchDateLocked && !launchDateChecking ? { launchDate: launchDate || undefined } : {}),
             domain: domain.trim() || undefined,
-        });
-        setSaving(false);
-        if (!result.success || !result.data) {
-            setError(result.error ?? 'Save failed.');
+        };
+
+        const amend = async () => {
+            const response = await fetch(`/api/clients/${client.id}/amend`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    organizationId: client.organizationId,
+                    oldSeoHours: client.seoHours,
+                    newSeoHours,
+                    oldBlogsPerMonth: client.setupScope?.contentPieces ?? client.blogsDuePerMonth,
+                    newBlogsPerMonth: newBlogs,
+                    note: amendmentNote.trim() || null,
+                    ...(datedAmendment ? { effectiveDate, approvalUrl: approvalUrl.trim() || null, edit: clientProjectToRow(patch) } : {}),
+                }),
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => null);
+                throw new Error(data?.error ?? 'Could not record the amendment.');
+            }
+            window.dispatchEvent(new Event('client-activity:data-changed'));
+        };
+
+        let updated: ClientProject;
+        try {
+            if (datedAmendment) {
+                // The server saves the panel fields and the linked amendment atomically.
+                await amend();
+                if (client.status !== status) {
+                    logActivity({
+                        clientId: client.id, eventType: 'client.status_changed',
+                        metadata: { clientName: patch.clientName, fromStatus: client.status, toStatus: status },
+                    });
+                }
+                updated = await getClient(client.organizationId, client.id) ?? { ...client, ...patch };
+            } else {
+                const result = await updateClientProject(client.id, { ...clientFields, ...patch });
+                if (!result.success || !result.data) throw new Error(result.error ?? 'Save failed.');
+                updated = result.data;
+                if (hoursChanged || blogsChanged || amendmentNote.trim()) await amend();
+            }
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Save failed.');
+            setSaving(false);
             return;
         }
 
@@ -193,30 +242,10 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
             }
         }
 
-        // Log retainer amendment if hours/blogs changed or a note was provided
-        if (organization && (hoursChanged || blogsChanged || amendmentNote.trim())) {
-            const supabase = createClient();
-            const actorName = supabase
-                ? await supabase.auth.getUser().then((r: Awaited<ReturnType<typeof supabase.auth.getUser>>) => r.data.user?.user_metadata?.full_name ?? r.data.user?.email ?? undefined)
-                : undefined;
-            await fetch(`/api/clients/${client.id}/amend`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    organizationId: organization.id,
-                    oldSeoHours: client.seoHours,
-                    newSeoHours,
-                    oldBlogsPerMonth: client.setupScope?.contentPieces ?? client.blogsDuePerMonth,
-                    newBlogsPerMonth: newBlogs,
-                    note: amendmentNote.trim() || null,
-                    actorName,
-                }),
-            });
-        }
-
+        setSaving(false);
         setSaved(true);
         setTimeout(() => {
-            onSaved(result.data!);
+            onSaved(updated);
             onClose();
         }, 600);
     };
@@ -413,6 +442,9 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
 
                     {/* Amendment note */}
                     <div className="space-y-1.5">
+                        {datedAmendment && (
+                            <ScopeDateFields date={effectiveDate} setDate={setEffectiveDate} url={approvalUrl} setUrl={setApprovalUrl} />
+                        )}
                         <label className="text-xs text-muted-foreground">Amendment Note <span className="opacity-50">(optional — what changed and why)</span></label>
                         <textarea
                             value={amendmentNote}
@@ -423,12 +455,13 @@ export function EditClientPanel({ client, launchDateLocked, launchDateChecking, 
                         />
                     </div>
 
-                    {error && (
-                        <p className="text-sm text-red-500">{error}</p>
+                    {scopeEnabled && (
+                        <ScopeChangeHistory key={client.id} organizationId={client.organizationId} clientId={client.id} />
                     )}
                 </div>
 
                 {/* Footer */}
+                {error && <p role="alert" className="px-6 pb-2 text-sm text-destructive">{error}</p>}
                 <div className="px-6 py-4 border-t border-border/50 flex items-center justify-end gap-3">
                     <button
                         onClick={onClose}

@@ -662,6 +662,7 @@ export type ActivityEventType =
     | 'setup.plan_item_auto_tick_undone'
     // Contract / retainer
     | 'retainer.amended'
+    | 'retainer.effective_date_corrected'
     // Tasks
     | 'task.created'
     | 'task.completed'
