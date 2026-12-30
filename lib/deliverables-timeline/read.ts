@@ -65,10 +65,16 @@ export async function readDeliverablesTimeline(clientId: string, organizationId:
             .select('effective_from, pieces_per_month, superseded_at')
             .eq('organization_id', organizationId).eq('client_id', clientId)
             .order('id').range(from, to)),
-        readPages<PieceRow>((from, to) => supabase.from('deliverable_pieces')
-            .select('id, contract_month_start, title, content_type, stage, origin, source_label, imported_date_raw:import_raw->>col_I')
-            .eq('organization_id', organizationId).eq('client_id', clientId)
-            .order('contract_month_start').order('import_source_row', { nullsFirst: false }).order('created_at').order('id').range(from, to)),
+        readPages<PieceRow>(async (from, to) => {
+            const page = () => supabase.from('deliverable_pieces')
+                .select('id, contract_month_start, title, content_type, stage, origin, source_label, imported_date_raw:import_raw->>col_I')
+                .eq('organization_id', organizationId).eq('client_id', clientId)
+                .order('contract_month_start').order('import_source_row', { nullsFirst: false }).order('created_at').order('id').range(from, to);
+            // Exclude plan slots even after switching back. Before 193 the original query is sufficient.
+            const result = await page().is('period_key', null);
+            if (result.error?.code === '42703' && result.error.message.includes('period_key')) return page();
+            return result;
+        }),
         readPages<EventRow>((from, to) => supabase.from('deliverable_stage_events')
             .select('piece_id, kind, source, dates_verified, occurred_on')
             .eq('organization_id', organizationId).eq('client_id', clientId)
