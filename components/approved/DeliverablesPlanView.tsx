@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
 import {
-    buildDeliverablesPeriodSummary, deliverablesPlanMonthBounds, formatPeriodLabel, monthPeriodKey, type DeliverablePlanPiece,
+    buildDeliverablesPeriodSummary, deliverablesPlanMonthBounds, formatPeriodLabel, monthPeriodKey, pieceIsOverdue, type DeliverablePlanPiece,
 } from '@/lib/deliverables-plan/tracking';
 import { reopenDeliverablePiece, updateDeliverablePlanPiece } from '@/lib/deliverables-plan/tracking-db';
 import {
@@ -159,7 +159,13 @@ function Period({ client, date, setMonth, readOnly, summary, loadPeriod, retry }
 }
 
 function statusLabel(piece: DeliverablePlanPiece) {
+    if (pieceIsOverdue(piece)) return 'Overdue';
     return piece.stage === 'published' ? 'Shipped' : piece.stage === 'brief' ? 'Not started' : 'In progress';
+}
+
+function statusClass(piece: DeliverablePlanPiece) {
+    if (pieceIsOverdue(piece)) return 'overdue';
+    return piece.stage === 'published' ? 'shipped' : piece.stage === 'brief' ? 'idle' : 'open';
 }
 
 function ReadOnlyRow({ piece, owners }: { piece: DeliverablePlanPiece; owners: PlanOwner[] }) {
@@ -170,7 +176,7 @@ function ReadOnlyRow({ piece, owners }: { piece: DeliverablePlanPiece; owners: P
         <div className="planRow">
             <div className="planRowMain">
                 <strong>{piece.title}</strong>
-                <span className={'planStatus ' + (shipped ? 'shipped' : piece.stage === 'brief' ? 'idle' : 'open')}>{statusLabel(piece)}</span>
+                <span className={'planStatus ' + statusClass(piece)}>{statusLabel(piece)}</span>
             </div>
             <div className="planMeta">
                 {owner && <span>{owner}</span>}
@@ -235,7 +241,7 @@ function PieceRow({ db, piece, owners, tasks, earlier, onChange }: {
                         onClick={() => { setDraftTitle(null); setError(''); }}>Cancel</button>
                 </>}
                 {earlier && <span className="planPeriod">{formatPeriodLabel(piece.periodKey)}</span>}
-                <span className={'planStatus ' + (shipped ? 'shipped' : piece.stage === 'brief' ? 'idle' : 'open')}>{statusLabel(piece)}</span>
+                <span className={'planStatus ' + statusClass(piece)}>{statusLabel(piece)}</span>
             </div>
             <fieldset disabled={saving || confirming || draftTitle !== null} className="planFields">
                 <label>

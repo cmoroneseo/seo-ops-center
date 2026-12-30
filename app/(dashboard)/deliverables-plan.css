@@ -283,6 +283,7 @@ dialog.planProof {
 .planStatus.shipped { background: var(--plan-success-tint); color: var(--plan-success); }
 .planStatus.idle { background: var(--plan-neutral-tint); color: var(--plan-neutral); }
 .planStatus.open { background: var(--plan-info-tint); color: var(--plan-info); }
+.planStatus.overdue { background: var(--plan-danger-tint); color: var(--plan-danger); }
 
 .planPeriod {
   font-size: 12px;

@@ -7,6 +7,7 @@ import React, { act, createElement as h } from 'react';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathnameContext, SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { readFileSync } from 'node:fs';
+import type { DeliverablePlanPiece } from './tracking';
 import type { DeliverablePlanLine } from './types';
 
 Object.assign(globalThis, { React });
@@ -189,6 +190,37 @@ test('the redesigned tracker shows shipped and Not started items, rename, linked
     url.value = 'https://example.test/new';
     await click('Confirm shipped');
     assert.match(container.textContent!, /3 of 5 shipped this period/);
+});
+
+test('overdue badges mark unshipped work due before today, including earlier periods', async t => {
+    const { render, container } = await mount(t);
+    const piece = (over: Partial<DeliverablePlanPiece>): DeliverablePlanPiece => ({
+        id: 'piece', organizationId: 'org', clientId: 'c', commitmentId: 'ca', planLineId: 'a',
+        periodKey: '2026-12', slotIndex: 1, contractMonthStart: '2026-12-01', title: 'Late article',
+        contentType: 'articles', stage: 'brief', assigneeId: null, dueOn: '2026-12-19', notes: null,
+        linkedTaskId: null, proofUrl: null, proofNote: null, shippedAt: null, shippedBy: null, ...over,
+    });
+    await render(h(DeliverablesPlanView, {
+        client, initialMonth: '2026-12',
+        loadPeriod: async () => ({
+            db: {} as never, date: '2026-12-01', commitments: [], owners: [], tasks: [],
+            pieces: [
+                piece({ id: 'late', title: 'Late article', dueOn: '2026-12-19' }),
+                piece({ id: 'today', title: 'Due today', dueOn: '2026-12-20', slotIndex: 2 }),
+                piece({ id: 'shipped', title: 'Already shipped', stage: 'published', dueOn: '2026-12-01',
+                    planLineId: 'g', commitmentId: 'cg', contentType: 'gbp_upkeep', proofUrl: 'https://example.test/live' }),
+            ],
+            pastOpenPieces: [piece({ id: 'past', title: 'Old article', periodKey: '2026-11', dueOn: '2026-11-30' })],
+        }),
+    }));
+    const badge = (title: string) => [...container.querySelectorAll('.planRow')]
+        .find(row => row.textContent?.includes(title))?.querySelector('.planStatus');
+    assert.equal(badge('Late article')?.textContent, 'Overdue');
+    assert.equal(badge('Late article')?.className, 'planStatus overdue');
+    assert.equal(badge('Due today')?.textContent, 'Not started');
+    assert.equal(badge('Already shipped')?.textContent, 'Shipped');
+    assert.equal(badge('Old article')?.textContent, 'Overdue');
+    assert.equal(badge('Old article')?.className, 'planStatus overdue');
 });
 
 test('viewers see a read-only redesigned tracker without generation or edit controls', async t => {
