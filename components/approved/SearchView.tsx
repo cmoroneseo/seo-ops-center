@@ -6,9 +6,10 @@ import { ApprovalQueue } from './ApprovalQueue';
 import { Analytics, Connections } from './Sources';
 import { sourceHref } from '@/lib/dashboard/sources';
 import { clientSectionHref } from '@/lib/dashboard/work';
+import { redesignedDeliveryHref, redesignedDeliveryView } from '@/lib/dashboard/delivery-route';
 import type { WorkDraft } from '@/lib/dashboard/workflow';
-import { DeliverablesPlanTracker } from '@/components/deliverables/DeliverablesPlanTracker';
 import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
+import { DeliverablesPlanView } from './DeliverablesPlanView';
 import { PromisedDeliverables } from './PromisedDeliverables';
 import { Priorities } from './Priorities';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -43,6 +44,12 @@ import { Button } from './Tasks';
 import { Delta, Graph, Spark, fmt } from './Graph';
 
 const labels = ['Organic clicks', 'Impressions', 'Avg. position', 'CTR'];
+
+function ClassicDeliveryRedirect({ href }: { href: string }) {
+    const router = useRouter();
+    useEffect(() => { router.replace(href); }, [href, router]);
+    return <p role="status" className="muted">Opening deliverables…</p>;
+}
 
 export function SearchView({
     clients,
@@ -113,6 +120,7 @@ export function SearchView({
     }
     const base = id ? '/workspace/' + encodeURIComponent(id) : '';
     const view = id ? Math.max(0, sections.indexOf(query.get('studio') ?? '')) : 0;
+    const delivery = !!id && view === 11;
     const source = !view && id ? query.get('source') : null;
     const panel = source === 'analytics' || source === 'connections' ? source : 'search';
     const tracked = !!id && source === 'tracked-pages';
@@ -133,7 +141,7 @@ export function SearchView({
         if (i === 15) return router.push(leadsHref);
         if (i === 14) return router.push(base + '?tab=changes');
         if (i === 10) return router.push('/tasks?client=' + encodeURIComponent(id!));
-        if (i === 11) return router.push(base + '?tab=deliverables');
+        if (i === 11) return router.push(client ? redesignedDeliveryHref(client, days) : base + '?tab=deliverables');
         router.push(clientSectionHref(id!, i ? sections[i] : undefined, days, record));
     }
     const tabs = [
@@ -304,8 +312,12 @@ export function SearchView({
                         </button>
                     </div>
                 )}
-                {id && <ClientNav view={revenueView && showRevenue ? 16 : leads ? 15 : view} change={visit} open={open.length} showRevenue={showRevenue} />}
-                {revenueView && id ? (
+                {id && <ClientNav view={delivery ? 11 : revenueView && showRevenue ? 16 : leads ? 15 : view} change={visit} open={open.length} showRevenue={showRevenue} />}
+                {delivery && client ? (
+                    redesignedDeliveryView(client)
+                        ? <DeliverablesPlanView key={client.id} client={client} />
+                        : <ClassicDeliveryRedirect href={base + '?tab=deliverables'} />
+                ) : revenueView && id ? (
                     revenue.data && 'trend' in revenue.data ? <SeoRevenue key={id} clientId={id} data={revenue.data} />
                         : revenue.failed ? <p role="alert" className="leadNotice">Unable to load revenue. <button onClick={revenue.refresh}>Retry</button></p>
                         : <p role="status" className="muted">Loading report…</p>
@@ -351,7 +363,7 @@ export function SearchView({
                 ) : (
                     <>
                         {deliverablesPlanEnabled() && client?.setupScope?.mode === 'deliverables' && client.status === 'Active'
-                            ? <DeliverablesPlanTracker client={client} variant="approved" readOnly />
+                            ? <DeliverablesPlanView client={client} summary />
                             : <PromisedDeliverables scope={client?.setupScope} />}
                         {id && (
                             <div className="sourceTabs">

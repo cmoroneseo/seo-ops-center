@@ -1,0 +1,451 @@
+/* Tokens for the redesigned Deliverables plan tracker only.
+   Scoped so existing Classic and approved screens keep their current look.
+   Accents are hardcoded to cobalt #104CFA. The organization brand-color
+   picker does not tint these screens. */
+.planTracker,
+dialog.planProof {
+  --plan-canvas: #F6F8FC;
+  --plan-surface: #FFFFFF;
+  --plan-muted: #F3F5F9;
+  --plan-wash: #F3F4F5;
+  --plan-track: #E6EBF4;
+  --plan-border: #DFE4ED;
+  --plan-control-border: #7D889A;
+  --plan-control-border-hover: #566379;
+  --plan-ink: #101933;
+  --plan-muted-fg: #566379;
+  --plan-on-fill: #FFFFFF;
+  --plan-accent: #104CFA;
+  --plan-accent-hover: #0F47E8;
+  --plan-accent-pressed: #0E41D7;
+  --plan-accent-tint: #E5EBFE;
+  --plan-success: #087444;
+  --plan-success-tint: #E9F2EE;
+  --plan-warning: #985100;
+  --plan-danger: #C5293A;
+  --plan-danger-tint: #FAECED;
+  --plan-info: #104CFA;
+  --plan-info-tint: #E9EFFF;
+  --plan-neutral: #566379;
+  --plan-neutral-tint: #F0F1F3;
+  --plan-overlay: #0C122745;
+  --plan-radius-sm: 6px;
+  --plan-radius-md: 10px;
+  --plan-radius-lg: 14px;
+  --plan-shadow-control: 0 1px 2px #10183009;
+  --plan-shadow-primary: 0 2px 4px #1038841F;
+  --plan-shadow-card: 0 1px 3px #12203705;
+  --plan-shadow-dialog: 0 24px 80px #151A3030;
+  --plan-space-2: 2px;
+  --plan-space-4: 4px;
+  --plan-space-6: 6px;
+  --plan-space-8: 8px;
+  --plan-space-12: 12px;
+  --plan-space-16: 16px;
+  --plan-space-24: 24px;
+  --plan-space-32: 32px;
+  color: var(--plan-ink);
+  font: 400 14px/20px var(--font-ops, Geist), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.planTracker {
+  margin-top: var(--plan-space-16);
+  background: var(--plan-surface);
+  border: 1px solid var(--plan-border);
+  border-radius: var(--plan-radius-lg);
+  box-shadow: var(--plan-shadow-card);
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The approved shell pads every section. These rows are the list, so that
+   padding would open white gaps between the summary lines. */
+.planTracker section.planLine {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.planTracker > h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--plan-space-12);
+  margin: 0;
+  padding: var(--plan-space-16) var(--plan-space-16) var(--plan-space-12);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 650;
+  letter-spacing: -0.55px;
+}
+
+.planTracker .muted,
+.planProof .muted {
+  color: var(--plan-muted-fg);
+  font-weight: 400;
+}
+
+.planBody,
+.planSummary,
+.planLineHead,
+.planRow,
+.planScope {
+  padding-inline: var(--plan-space-16);
+}
+
+.planBody { padding-bottom: var(--plan-space-16); }
+
+.planSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--plan-space-12);
+  padding-bottom: var(--plan-space-16);
+}
+
+.planSummary strong {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+}
+
+.planSummary .bar {
+  width: 128px;
+  min-width: 86px;
+  height: 8px;
+  background: var(--plan-track);
+  border-radius: var(--plan-radius-sm);
+  overflow: hidden;
+}
+
+.planSummary .bar b {
+  display: block;
+  height: 100%;
+  background: var(--plan-accent);
+}
+
+.planMonth {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--plan-space-8);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 550;
+  color: var(--plan-muted-fg);
+}
+
+.planMonth input { width: auto; min-width: 160px; }
+
+.planLine { border-top: 1px solid var(--plan-border); }
+
+.planLineHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--plan-space-8);
+  padding-block: var(--plan-space-12);
+  background: var(--plan-muted);
+}
+
+.planSummaryCard .planLineHead {
+  background: transparent;
+  min-height: 48px;
+  align-items: center;
+  padding-block: var(--plan-space-12);
+}
+
+.planLineHead h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 550;
+}
+
+.planLineHead span {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.planRow {
+  padding-block: var(--plan-space-16);
+  border-top: 1px solid var(--plan-border);
+}
+
+.planRowMain,
+.planFields,
+.planMeta,
+.planProofActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--plan-space-8);
+}
+
+.planRowMain strong {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.planTracker button,
+.planProof button,
+.planTracker input,
+.planTracker select,
+.planProof input,
+.planProof textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.planTracker :focus-visible,
+.planProof :focus-visible {
+  outline: 3px solid var(--plan-accent);
+  outline-offset: 2px;
+}
+
+.planBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--plan-space-8);
+  min-height: 40px;
+  padding: 0 var(--plan-space-12);
+  border-radius: var(--plan-radius-md);
+  border: 1px solid var(--plan-control-border);
+  background: var(--plan-surface);
+  color: var(--plan-ink);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+  box-shadow: var(--plan-shadow-control);
+  cursor: pointer;
+}
+
+.planBtn:hover { background: var(--plan-wash); border-color: var(--plan-control-border-hover); }
+.planBtn:active { background: var(--plan-accent-tint); transform: scale(0.97); }
+.planBtn:disabled {
+  background: var(--plan-canvas);
+  color: var(--plan-muted-fg);
+  border-color: var(--plan-border);
+  box-shadow: none;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.planBtn.primary {
+  background: var(--plan-accent);
+  color: var(--plan-on-fill);
+  border-color: var(--plan-accent);
+  box-shadow: var(--plan-shadow-primary);
+}
+.planBtn.primary:hover { background: var(--plan-accent-hover); border-color: var(--plan-accent-hover); }
+.planBtn.primary:active { background: var(--plan-accent-pressed); }
+
+.planBtn.dark {
+  background: var(--plan-ink);
+  color: var(--plan-on-fill);
+  border-color: var(--plan-ink);
+}
+
+.planTracker .planRename {
+  color: var(--plan-accent);
+  background: none;
+  border: 0;
+  padding: var(--plan-space-4) 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.planTracker .planRename:hover { background: var(--plan-wash); }
+
+.planStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--plan-space-6);
+  min-height: 24px;
+  padding: var(--plan-space-4) var(--plan-space-8);
+  border-radius: var(--plan-radius-sm);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+.planStatus::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+}
+.planStatus.shipped { background: var(--plan-success-tint); color: var(--plan-success); }
+.planStatus.idle { background: var(--plan-neutral-tint); color: var(--plan-neutral); }
+.planStatus.open { background: var(--plan-info-tint); color: var(--plan-info); }
+.planStatus.overdue { background: var(--plan-danger-tint); color: var(--plan-danger); }
+
+.planPeriod {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 550;
+  color: var(--plan-muted-fg);
+  background: var(--plan-wash);
+  border-radius: var(--plan-radius-sm);
+  padding: var(--plan-space-4) var(--plan-space-8);
+}
+
+.planFields { margin-top: var(--plan-space-12); align-items: end; }
+.planFields label,
+.planProof label {
+  display: grid;
+  gap: var(--plan-space-4);
+  min-width: min(180px, 100%);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+  color: var(--plan-ink);
+}
+
+.planTracker input,
+.planTracker select,
+.planProof input,
+.planProof textarea,
+.planProof select {
+  height: 40px;
+  width: 100%;
+  background: var(--plan-surface);
+  border: 1px solid var(--plan-control-border);
+  border-radius: var(--plan-radius-md);
+  padding: 0 var(--plan-space-12);
+  box-shadow: var(--plan-shadow-control);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+.planTracker input:hover,
+.planTracker select:hover,
+.planProof input:hover,
+.planProof textarea:hover {
+  border-color: var(--plan-control-border-hover);
+}
+.planTracker input:disabled,
+.planTracker select:disabled,
+.planProof input:disabled,
+.planProof textarea:disabled,
+.planProof fieldset:disabled input,
+.planProof fieldset:disabled textarea {
+  background: var(--plan-canvas);
+  color: var(--plan-muted-fg);
+  border-color: var(--plan-border);
+  box-shadow: none;
+}
+
+.planMeta {
+  margin-top: var(--plan-space-8);
+  color: var(--plan-muted-fg);
+  font-size: 13px;
+  line-height: 20px;
+}
+.planMeta a {
+  color: var(--plan-accent);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--plan-space-8);
+  text-decoration: underline;
+}
+.planTracker svg,
+.planProof svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+  flex: none;
+}
+
+.planError {
+  display: flex;
+  align-items: center;
+  gap: var(--plan-space-8);
+  margin-top: var(--plan-space-8);
+  color: var(--plan-danger);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.planScope { display: grid; gap: var(--plan-space-8); margin: var(--plan-space-8) 0 0; }
+.planScope > div { display: flex; justify-content: space-between; gap: var(--plan-space-12); }
+.planScope dd { font-weight: 550; margin: 0; }
+.planScope dt { margin: 0; }
+
+.planTracker dialog.planProof,
+dialog.planProof {
+  width: min(460px, 94vw);
+  border: 1px solid var(--plan-border);
+  border-radius: var(--plan-radius-lg);
+  background: var(--plan-surface);
+  color: var(--plan-ink);
+  padding: var(--plan-space-24);
+  box-shadow: var(--plan-shadow-dialog);
+}
+
+/* Dark mode is not a separate design. These tokens only keep the tracker
+   readable if the staff shell is still rendering dark. */
+.dark .planTracker,
+.dark dialog.planProof {
+  --plan-canvas: #0B0B0C;
+  --plan-surface: #171719;
+  --plan-muted: #202023;
+  --plan-wash: #202023;
+  --plan-track: #323235;
+  --plan-border: #323235;
+  --plan-control-border: #8B93A3;
+  --plan-control-border-hover: #AFB0B5;
+  --plan-ink: #F5F5F6;
+  --plan-muted-fg: #AFB0B5;
+  --plan-accent-tint: #1C2A4A;
+  --plan-success: #62DBAA;
+  --plan-success-tint: #143028;
+  --plan-warning: #FFBD68;
+  --plan-danger: #FF8D98;
+  --plan-danger-tint: #3A1C22;
+  --plan-info: #85AFFF;
+  --plan-info-tint: #1C2A4A;
+  --plan-neutral: #AFB0B5;
+  --plan-neutral-tint: #262629;
+  --plan-shadow-control: none;
+  --plan-shadow-card: none;
+}
+dialog.planProof::backdrop {
+  background: var(--plan-overlay);
+  backdrop-filter: blur(3px);
+}
+.planProofFields { display: grid; gap: var(--plan-space-16); border: 0; padding: 0; margin: 0; }
+.planProof legend {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 650;
+  letter-spacing: -0.55px;
+}
+.planProof textarea {
+  min-height: 84px;
+  height: auto;
+  resize: vertical;
+  padding: var(--plan-space-12);
+}
+.planProofActions { justify-content: flex-end; margin-top: var(--plan-space-8); }
+
+@media (max-width: 640px) {
+  .planBtn,
+  .planTracker input,
+  .planTracker select,
+  .planProof input,
+  .planMonth input {
+    min-height: 44px;
+    height: 44px;
+  }
+  .planProof textarea { min-height: 84px; height: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .planBtn:active { transform: none; }
+}

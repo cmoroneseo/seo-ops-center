@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     buildDeliverablesPeriodSummary, deliverablesPlanMonthBounds, filterPastOpenPieces, formatPeriodLabel,
-    monthPeriodKey, periodKeyForCadence, quarterPeriodKey, requiresLiveUrl, validateShippingProof, type DeliverablePlanPiece,
+    monthPeriodKey, periodKeyForCadence, pieceIsOverdue, quarterPeriodKey, requiresLiveUrl, validateShippingProof, type DeliverablePlanPiece,
 } from './tracking';
+import { pacificToday } from '../deliverables-timeline/months';
 import type { DeliverablePlanLine } from './types';
 
 test('calendar keys and labels cross quarter and year boundaries without timezone drift', () => {
@@ -194,6 +195,17 @@ test('tracking helpers gate requests, map pieces and distinguish omitted fields 
     assert.equal(params.get('period_key'), 'neq.one_time');
     assert.match(params.get('or')!, /period_key.lt.2028-04/);
     assert.match(params.get('or')!, /period_key.lt.2028-Q2/);
+});
+
+test('an unshipped item is overdue only before the Pacific calendar day', () => {
+    const open = { stage: 'brief' as const, dueOn: '2026-12-29' };
+    assert.equal(pacificToday(new Date('2026-12-30T07:59:59Z')), '2026-12-29');
+    assert.equal(pieceIsOverdue(open, pacificToday(new Date('2026-12-30T07:59:59Z'))), false);
+    assert.equal(pacificToday(new Date('2026-12-30T08:00:00Z')), '2026-12-30');
+    assert.equal(pieceIsOverdue(open, pacificToday(new Date('2026-12-30T08:00:00Z'))), true);
+    assert.equal(pieceIsOverdue({ stage: 'draft', dueOn: '2026-12-30' }, '2026-12-30'), false);
+    assert.equal(pieceIsOverdue({ stage: 'published', dueOn: '2026-12-01' }, '2026-12-30'), false);
+    assert.equal(pieceIsOverdue({ stage: 'brief', dueOn: null }, '2026-12-30'), false);
 });
 
 test('a shipped higher slot fills a reduced promise even if the first slot is still open', () => {

@@ -1,4 +1,4 @@
-import { isDateString } from '../deliverables-timeline/months';
+import { isDateString, pacificToday } from '../deliverables-timeline/months';
 import type { ContentType, Stage } from '../deliverables-timeline/types';
 import type { CommitmentCadence, DeliverableCommitment } from '../types';
 import { lineToCommitment, type DeliverableLineType, type DeliverablePlanLine } from './types';
@@ -135,6 +135,16 @@ export function formatPeriodLabel(periodKey: string): string {
 const urlRequired = new Set<PieceType>([
     'articles', 'page_improvements', 'blog', 'service_page', 'product_page', 'about_page', 'faq', 'seo_optimization',
 ]);
+
+/** Unshipped work is overdue only when its due date is before today's Pacific date. */
+export function pieceIsOverdue(
+    piece: Pick<DeliverablePlanPiece, 'stage' | 'dueOn'>,
+    today = pacificToday(),
+): boolean {
+    if (piece.stage === 'published' || piece.stage === 'waived') return false;
+    const due = piece.dueOn?.slice(0, 10);
+    return !!due && isDateString(due) && due < today;
+}
 
 export function requiresLiveUrl(type: PieceType): boolean {
     return urlRequired.has(type);

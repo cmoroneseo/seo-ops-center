@@ -1,8 +1,8 @@
 'use client';
 
 import type { ClientSetupScope } from '@/lib/client-setup';
-import { DeliverablesPlanTracker } from '@/components/deliverables/DeliverablesPlanTracker';
 import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
+import { DeliverablesPlanView } from './DeliverablesPlanView';
 import type { ProjectStatus } from '@/lib/types';
 import { PromisedDeliverables } from './PromisedDeliverables';
 import { ClientWorkLinks } from './ClientWorkLinks';
@@ -92,7 +92,7 @@ function Review({ workLinks, organizationId, chartsEnabled, directoryEnabled, cl
                 </div>
                 {workLinks && <ClientWorkLinks id={client.id} />}
                 {isPlan && deliverablesPlanEnabled() ? (
-                    <DeliverablesPlanTracker variant="approved" readOnly client={{
+                    <DeliverablesPlanView summary client={{
                         id: client.id, clientName: client.name, status: client.status, organizationId, setupScope,
                     }} />
                 ) : <PromisedDeliverables scope={setupScope} />}

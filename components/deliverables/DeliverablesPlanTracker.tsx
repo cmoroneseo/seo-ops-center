@@ -7,81 +7,24 @@ import { useOrganization } from '@/components/providers/organization-provider';
 import { DeliverablesScopeList } from '@/components/workspace/DeliverablesScopeList';
 import { deliverablesPlanEnabled } from '@/lib/deliverables-plan/flag';
 import {
-    buildDeliverablesPeriodSummary, deliverablesPlanMonthBounds, formatPeriodLabel, monthPeriodKey, quarterPeriodKey, type DeliverablePlanPiece,
+    buildDeliverablesPeriodSummary, deliverablesPlanMonthBounds, formatPeriodLabel, monthPeriodKey, type DeliverablePlanPiece,
 } from '@/lib/deliverables-plan/tracking';
+import { reopenDeliverablePiece, updateDeliverablePlanPiece } from '@/lib/deliverables-plan/tracking-db';
 import {
-    ensureDeliverablesPlanPieces, readDeliverablesPlanPieces, readPastOpenDeliverablesPlanPieces,
-    reopenDeliverablePiece, updateDeliverablePlanPiece,
-} from '@/lib/deliverables-plan/tracking-db';
+    clampDeliverablesPlanMonth, loadDeliverablesPlanPeriod, type LoadDeliverablesPlanPeriod,
+    type PlanClient, type PlanOwner, type PlanTaskOption,
+} from '@/lib/deliverables-plan/tracking-workspace';
 import { deliverableCadenceLabels } from '@/lib/deliverables-plan/types';
 import { isDateString, pacificToday } from '@/lib/deliverables-timeline/months';
-import { readPages } from '@/lib/deliverables-timeline/paged-read';
 import { parseHttpUrl } from '@/lib/search-reporting/proof';
-import { createClient } from '@/lib/supabase/client';
-import { getCommitments } from '@/lib/supabase/commitments';
-import { getOrganizationMembers } from '@/lib/supabase/organizations';
-import type { ClientProject, Task } from '@/lib/types';
 import { ShippingForm } from './ShippingForm';
-
-type PlanClient = Pick<ClientProject, 'id' | 'clientName' | 'organizationId' | 'status' | 'setupScope' | 'launchDate' | 'onboardingDate'>;
-type TaskOption = Pick<Task, 'id' | 'title' | 'status'>;
-type Owner = { id: string; name: string };
-
-// All clients in the approved list share a roster. Only share in-flight reads.
-const rosters = new Map<string, Promise<Owner[]>>();
-function loadOwners(org: string) {
-    const pending = rosters.get(org);
-    if (pending) return pending;
-    const request = getOrganizationMembers(org)
-        .then(members => members.filter(member => member.role !== 'viewer')
-            .map(({ userId, user }) => ({ id: userId, name: user.fullName || user.email })))
-        .finally(() => rosters.delete(org));
-    rosters.set(org, request);
-    return request;
-}
-
-function clampMonth(month: string, minMonth: string, maxMonth: string) {
-    if (!isDateString(month + '-01') || month > maxMonth) return maxMonth;
-    return month < minMonth ? minMonth : month;
-}
-
-async function loadTrackingPeriod(
-    client: Pick<PlanClient, 'id' | 'organizationId' | 'launchDate' | 'onboardingDate'>,
-    date: string, readOnly: boolean,
-) {
-    const db = createClient();
-    if (!db) throw new Error('Tracking unavailable.');
-    const commitmentsRequest = getCommitments(client.organizationId, { clientId: client.id, throwOnError: true });
-    if (readOnly) {
-        const [commitments, pieces] = await Promise.all([
-            commitmentsRequest,
-            readDeliverablesPlanPieces(db, client.id, [monthPeriodKey(date), quarterPeriodKey(date), 'one_time']),
-        ]);
-        return { db, pieces, commitments, owners: [], tasks: [], pastOpenPieces: [], date };
-    }
-
-    // The initial month can come from a URL. Bound it before the generation RPC, too.
-    const [commitments, owners, tasks] = await Promise.all([
-        commitmentsRequest,
-        loadOwners(client.organizationId),
-        readPages<TaskOption>((from, to) => db.from('tasks').select('id, title, status')
-            .eq('client_id', client.id).order('title').order('id').range(from, to)).catch(() => null),
-    ]);
-    const { minMonth, maxMonth } = deliverablesPlanMonthBounds(client, commitments, pacificToday());
-    const referenceDate = clampMonth(date.slice(0, 7), minMonth, maxMonth) + '-01';
-    const [pieces, pastOpenPieces] = await Promise.all([
-        ensureDeliverablesPlanPieces(db, client.id, referenceDate),
-        readPastOpenDeliverablesPlanPieces(db, client.id, referenceDate),
-    ]);
-    return { db, pieces, commitments, owners, tasks, pastOpenPieces, date: referenceDate };
-}
 
 type Props = {
     client: PlanClient;
     variant?: 'classic' | 'approved';
     initialMonth?: string;
     readOnly?: boolean;
-    loadPeriod?: typeof loadTrackingPeriod;
+    loadPeriod?: LoadDeliverablesPlanPeriod;
 };
 
 export function DeliverablesPlanTracker(props: Props) {
@@ -89,7 +32,7 @@ export function DeliverablesPlanTracker(props: Props) {
     return <PlanWorkspace key={props.client.id} {...props} />;
 }
 
-function PlanWorkspace({ client, variant = 'classic', initialMonth, readOnly, loadPeriod = loadTrackingPeriod }: Props) {
+function PlanWorkspace({ client, variant = 'classic', initialMonth, readOnly, loadPeriod = loadDeliverablesPlanPeriod }: Props) {
     const { organization, memberships } = useOrganization();
     const role = memberships.find(m => m.organizationId === client.organizationId)?.role;
     const review = readOnly || !role || role === 'viewer';
@@ -121,10 +64,10 @@ function PlanWorkspace({ client, variant = 'classic', initialMonth, readOnly, lo
     );
 }
 
-type PeriodData = Awaited<ReturnType<typeof loadTrackingPeriod>>;
+type PeriodData = Awaited<ReturnType<LoadDeliverablesPlanPeriod>>;
 
 function Period({ client, date, setMonth, readOnly, loadPeriod, retry }: {
-    client: PlanClient; date: string; setMonth: (month: string) => void; readOnly: boolean; loadPeriod: typeof loadTrackingPeriod; retry: () => void;
+    client: PlanClient; date: string; setMonth: (month: string) => void; readOnly: boolean; loadPeriod: LoadDeliverablesPlanPeriod; retry: () => void;
 }) {
     const [data, setData] = useState<PeriodData | null>(null);
     const [failed, setFailed] = useState(false);
@@ -172,7 +115,7 @@ function Period({ client, date, setMonth, readOnly, loadPeriod, retry }: {
                     className="ml-auto min-w-0 max-w-full rounded-md border border-border bg-card px-3 py-2"
                     onChange={event => {
                         const next = event.target.value;
-                        if (isDateString(next + '-01')) setMonth(clampMonth(next, minMonth, maxMonth));
+                        if (isDateString(next + '-01')) setMonth(clampDeliverablesPlanMonth(next, minMonth, maxMonth));
                     }} />}
             </div>
             {summary.lines.map(line => (
@@ -204,8 +147,8 @@ function Period({ client, date, setMonth, readOnly, loadPeriod, retry }: {
 const field = 'min-h-9 min-w-0 max-w-full rounded-md border border-border bg-card px-2 text-sm text-foreground';
 
 function PieceRow({ db, piece, owners, tasks, earlier, onChange }: {
-    tasks: TaskOption[] | null; earlier?: boolean;
-    db: SupabaseClient; piece: DeliverablePlanPiece; owners: Owner[]; onChange: (piece: DeliverablePlanPiece) => void;
+    tasks: PlanTaskOption[] | null; earlier?: boolean;
+    db: SupabaseClient; piece: DeliverablePlanPiece; owners: PlanOwner[]; onChange: (piece: DeliverablePlanPiece) => void;
 }) {
     const [confirming, setConfirming] = useState(false);
     const [saving, setSaving] = useState(false);
