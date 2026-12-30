@@ -54,7 +54,7 @@ export function DeliverablesPlanShippingForm({ db, piece, onShipped, onCancel }:
             onCancel={event => { event.preventDefault(); if (!pending) onCancel(); }}>
             <form noValidate onSubmit={confirm}>
                 <fieldset className="planProofFields" disabled={pending}>
-                    <legend>{required ? 'Live URL (required)' : 'Proof link or short note (required)'}</legend>
+                    <legend>Mark shipped</legend>
                     <p className="muted">{piece.title}</p>
                     <label>
                         {required ? 'Live URL (required)' : 'Proof link'}

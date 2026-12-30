@@ -182,7 +182,9 @@ test('the redesigned tracker shows shipped and Not started items, rename, linked
     await click('Mark shipped');
     const dialog = container.querySelector('dialog.planProof');
     assert.ok(dialog);
+    assert.match(dialog!.querySelector('legend')!.textContent!, /^Mark shipped$/);
     assert.match(dialog!.textContent!, /Live URL \(required\)/);
+    assert.doesNotMatch(dialog!.querySelector('legend')!.textContent!, /Live URL/);
     const url = container.querySelector<HTMLInputElement>('input[name=proofUrl]')!;
     url.value = 'https://example.test/reject';
     await click('Confirm shipped');
