@@ -43,6 +43,17 @@ test('retainer warnings are the 80–99% band for active monthly retainers', () 
     assert.match(found[0].message, /83% of their monthly retainer/);
 });
 
+test('catch-up allowance hours round to two decimals in the toast copy', () => {
+    const [warning] = retainerWarnings(
+        [{ id: 'bluu', name: 'Bluu', seoHours: 3, status: 'Active', customScope: false, catchupAllowanceHours: 2.44 }],
+        { bluu: 5 },
+        '2026-12',
+    );
+    assert.equal(warning.budget, 5.44);
+    assert.equal(warning.sub, '5h logged of 5.44h — 0.44h remaining.');
+    assert.equal(warning.sub.includes('5.439999'), false);
+});
+
 test('only the client in context becomes a toast; the rest go to the tray', () => {
     const { toast, tray } = partitionRetainerWarnings({
         warnings: warnings(),

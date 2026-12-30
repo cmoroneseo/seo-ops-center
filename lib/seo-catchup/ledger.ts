@@ -86,7 +86,9 @@ export function projectLedger(data: LedgerData, today: string) {
             planStartMonth: balance.planStartMonth ?? null, targetMonth: balance.targetMonth ?? null,
             plan, recovery: recovery.breakdown, currentMonthPT: through.slice(0, 7),
         });
-        const monthLogged = timeLogs.filter(log => log.date.slice(0, 7) === currentMonthPT)
+        const monthLogged = timeLogs.filter(log => log.date.slice(0, 7) === currentMonthPT
+            && log.status === 'logged' && log.counts_toward_budget !== false
+            && !((log.source === 'basecamp' || log.import_status != null) && log.import_status !== 'mapped'))
             .reduce((sum, log) => sum + log.hours, 0);
         const allocation = status === 'closed' || remaining.remainingHours <= 0 ? null : allocateCatchupHours({
             loggedHours: monthLogged,

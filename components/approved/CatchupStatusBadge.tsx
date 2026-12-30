@@ -4,7 +4,11 @@ import { useContext, useEffect, useState } from 'react';
 import { OrganizationContext } from '@/components/providers/organization-provider';
 import { isSeoCatchupEnabled } from '@/lib/seo-catchup/feature-flag';
 
-type StatusRow = { status: string; statusLabel: string; remainingHours: number; progress: number };
+type StatusRow = {
+    status: string; statusLabel: string; remainingHours: number; progress: number;
+    allowanceHours?: number; loggedHours?: number; normalHours?: number; budgetHours?: number;
+    overBudget?: boolean; withinAllowance?: boolean; overBudgetHours?: number;
+};
 
 let cachedOrg = '';
 let cachedClients: Record<string, StatusRow> = {};

@@ -1,10 +1,11 @@
+import { roundHours } from '@/lib/hour-format';
 import { isSeoCatchupEnabledForClient } from './feature-flag';
 import type { CatchupLedger } from './ledger';
 
 export function allowanceFromLedger(ledger: CatchupLedger | null | undefined, month: string, todayMonth: string) {
     if (!ledger || month !== todayMonth) return 0;
     const open = ledger.balances.find(balance => balance.status !== 'closed');
-    return open?.allocation?.allowanceHours ?? 0;
+    return roundHours(open?.allocation?.allowanceHours ?? 0);
 }
 
 export async function fetchCatchupAllowance(clientId: string, month: string, todayMonth: string) {

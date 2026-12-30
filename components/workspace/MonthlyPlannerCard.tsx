@@ -12,7 +12,7 @@ import { getTimeLogs, createTimeLog, updateTimeLog, deleteTimeLog } from '@/lib/
 import { getSeoHoursForMonth } from '@/lib/supabase/change-log';
 import { fetchCatchupAllowance } from '@/lib/seo-catchup/allowance';
 import { getTodayPT } from '@/lib/seo-catchup/dates';
-import { formatHourAmount, formatHoursAgainstQuota } from '@/lib/hour-format';
+import { formatHourAmount, formatHoursAgainstQuota, roundHours } from '@/lib/hour-format';
 import { useOrganization } from '@/components/providers/organization-provider';
 import { createClient } from '@/lib/supabase/client';
 
@@ -247,9 +247,9 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
         : Object.fromEntries(Object.entries(logsByWeek).map(([wn, logs]) => [wn, logs.reduce((s, l) => s + l.hours, 0)]));
 
     const totalPlanned = weeks.reduce((s, w) => s + w.planned, 0);
-    const totalLogged = Object.values(loggedByWeek).reduce((s, h) => s + h, 0);
-    const budgetHours = effectiveSeoHours == null ? null : effectiveSeoHours + catchupAllowance;
-    const remaining = budgetHours == null ? null : budgetHours - totalLogged;
+    const totalLogged = roundHours(Object.values(loggedByWeek).reduce((s, h) => s + h, 0));
+    const budgetHours = effectiveSeoHours == null ? null : roundHours(effectiveSeoHours + catchupAllowance);
+    const remaining = budgetHours == null ? null : roundHours(budgetHours - totalLogged);
     const pct = budgetHours != null && budgetHours > 0 ? Math.min((totalLogged / budgetHours) * 100, 100) : 0;
     const pace = budgetHours == null ? null : getPaceStatus(budgetHours, totalLogged, month);
     const monthLabel = new Date(month + '-15').toLocaleString('default', { month: 'long', year: 'numeric' });
@@ -414,7 +414,7 @@ export function MonthlyPlannerCard({ client, selectedMonth, onMonthChange }: Mon
                         {loadError || isLoading ? '—' : formatHoursAgainstQuota(totalLogged, budgetHours)}
                     </span>
                     {!loadError && !isLoading && budgetHours != null && remaining != null && <span className={cn('font-medium text-sm', remaining < 0 ? 'text-red-500' : 'text-muted-foreground')}>
-                        {remaining >= 0 ? `${remaining.toFixed(1)}h remaining` : `${Math.abs(remaining).toFixed(1)}h over budget`}
+                        {remaining >= 0 ? `${formatHourAmount(remaining)}h remaining` : `${formatHourAmount(Math.abs(remaining))}h over budget`}
                     </span>}
                 </div>
                 {!loadError && !isLoading && budgetHours != null && <div className="h-2 bg-muted rounded-full overflow-hidden">

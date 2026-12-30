@@ -6,6 +6,7 @@ import { ViewTools, SortLabel } from './controls';
 import { compareChange } from './useSearch';
 import { calendarSpan } from './Leads';
 import { CatchupStatusBadge } from './CatchupStatusBadge';
+import { CatchupHoursStatus } from './CatchupHoursStatus';
 
 function useAgencySummary(organizationId, days) {
     const url = organizationId && '/api/whatconverts/summary?' +
@@ -143,10 +144,11 @@ export function Clients({ stats, organizationId, storageKey, Logo, Delta, Spark,
                     {filtered.map(({ name, clientId, i, value, change, changeReason, preliminary, a, leads }) => (
                         <div className="row client" key={clientId}>
                             <button className="clientMain" onClick={() => go(1, i)}>
-                                <span className="flex">
+                                <span className="flex" style={{ flexWrap: 'nowrap' }}>
                                     <Logo c={i} />
-                                    {name}
+                                    <span style={{ whiteSpace: 'nowrap' }}>{name}</span>
                                     <CatchupStatusBadge clientId={clientId} />
+                                    <CatchupHoursStatus clientId={clientId} variant="inline" />
                                 </span>
                                 {visible(1) && <span>{fmt(value)}</span>}
                                 {visible(2) && <Delta value={change} reason={changeReason} preliminary={preliminary} />}

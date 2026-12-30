@@ -121,8 +121,8 @@ test('GET combines the approved opening, audit and live overages using historica
         changes: [change, { ...change, id: 'later', effectiveDate: '2026-12-01', newSeoHours: 4 }],
         timeLogs: [{ date: '2026-12-01', status: 'logged', hours: 5 }, { date: '2026-08-26', status: 'logged', hours: 99 }],
     } });
-    assert.equal(result.balances[0].remainingHours, 11.24);
-    assert.equal(result.balances[0].recoveredOverageHours, 1);
+    assert.equal(result.balances[0].remainingHours, 12.24);
+    assert.equal(result.balances[0].recoveredOverageHours, 0);
     assert.equal(result.adjustmentsByBalanceId[balanceId].length, 1);
     assert.equal(result.scopeChanges[0].id, changeLogId);
 });

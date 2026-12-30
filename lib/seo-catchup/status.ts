@@ -1,5 +1,7 @@
+import { roundHours } from '@/lib/hour-format';
 import { requireOrganizationMember } from '@/lib/security/tenant-authz';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { seoHoursFromChangeLog } from '@/lib/supabase/change-log';
 import { isSeoCatchupEnabled, isSeoCatchupEnabledForClient } from './feature-flag';
 import { loadLedger } from './ledger-store';
 import { getTodayPT } from './dates';
@@ -18,9 +20,12 @@ export async function handleCatchupStatus(request: Request) {
     const { data, error } = await admin.from('seo_catchup_balances')
         .select('client_id').eq('organization_id', organizationId).eq('unit', 'hours').neq('status', 'closed');
     if (error) return Response.json({ error: 'Could not load catch-up status.' }, { status: 500 });
+    const month = today.slice(0, 7);
     const clients: Record<string, {
         status: string; statusLabel: string; remainingHours: number; progress: number;
         targetMonth: string | null; allowanceHours: number;
+        loggedHours: number; normalHours: number; budgetHours: number;
+        overBudget: boolean; withinAllowance: boolean; overBudgetHours: number;
     }> = {};
     for (const row of data ?? []) {
         if (!isSeoCatchupEnabledForClient(row.client_id)) continue;
@@ -28,13 +33,23 @@ export async function handleCatchupStatus(request: Request) {
             ok: true as const, role: staff.role, clientId: row.client_id, organizationId,
             userId: staff.userId, actorName: staff.actorName,
         } satisfies Staff;
-        const open = projectLedger(await loadLedger(scoped, today), today)
-            .balances.find(balance => balance.status !== 'closed');
+        const ledger = await loadLedger(scoped, today);
+        const open = projectLedger(ledger, today).balances.find(balance => balance.status !== 'closed');
         if (!open) continue;
+        const loggedHours = roundHours(ledger.timeLogs
+            .filter(log => log.date.slice(0, 7) === month && log.status === 'logged' && log.counts_toward_budget !== false
+                && !((log.source === 'basecamp' || log.import_status != null) && log.import_status !== 'mapped'))
+            .reduce((sum, log) => sum + log.hours, 0));
+        const normalHours = roundHours(seoHoursFromChangeLog(ledger.changes, month, ledger.client.seo_hours ?? 0));
+        const allowanceHours = roundHours(open.allocation?.allowanceHours ?? 0);
+        const budgetHours = roundHours(normalHours + allowanceHours);
+        const overBudgetHours = roundHours(Math.max(0, loggedHours - budgetHours));
         clients[row.client_id] = {
             status: open.status, statusLabel: open.statusLabel, remainingHours: open.remainingHours,
-            progress: open.progress, targetMonth: open.targetMonth ?? null,
-            allowanceHours: open.allocation?.allowanceHours ?? 0,
+            progress: open.progress, targetMonth: open.targetMonth ?? null, allowanceHours,
+            loggedHours, normalHours, budgetHours, overBudgetHours,
+            overBudget: loggedHours > budgetHours,
+            withinAllowance: allowanceHours > 0 && loggedHours > normalHours && loggedHours <= budgetHours,
         };
     }
     return Response.json({ clients }, { headers: { 'Cache-Control': 'private, no-store' } });

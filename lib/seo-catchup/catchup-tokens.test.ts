@@ -15,6 +15,10 @@ test('catch-up tokens stay scoped to the new screens and leave approved.css unch
     assert.equal(catchup.includes('.approved'), false);
     assert.match(catchup, /--primary: #104cfa/);
     assert.equal(catchup.includes('var(--primary)'), false);
+    assert.match(catchup, /--catchup-canvas: #f6f8fc/);
+    assert.match(catchup, /--catchup-surface: #ffffff/);
+    assert.match(catchup, /\.dark \.catchupScope/);
+    assert.match(catchup, /\.catchupScope > h2/);
 });
 
 test('catch-up accents stay cobalt when a parent sets a non-cobalt brand color', async () => {

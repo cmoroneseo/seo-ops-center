@@ -1,7 +1,9 @@
 /* Catch-up screens only. Tokens stay on .catchupScope / .catchupBadge so
    existing redesign and Classic screens keep their current look. */
 .catchupScope,
-.catchupBadge {
+.catchupBadge,
+.catchupHours,
+.catchupHoursInline {
   --catchup-canvas: #f6f8fc;
   --catchup-surface: #ffffff;
   --catchup-muted: #f3f5f9;
@@ -46,7 +48,7 @@
 
 .catchupScope {
   display: grid;
-  gap: 16px;
+  gap: 24px;
   margin-top: 16px;
   padding: 24px;
   background: var(--catchup-surface);
@@ -55,8 +57,26 @@
   box-shadow: var(--catchup-shadow-card);
 }
 
-.catchupScope h2 {
+.catchupHead {
+  display: grid;
+  gap: 4px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.catchupSection {
+  max-width: none;
   margin: 0;
+  padding: 0;
+}
+
+.catchupScope h2,
+.catchupScope > h2 {
+  margin: 0;
+  padding: 0;
+  display: block;
   font-size: 20px;
   line-height: 28px;
   font-weight: 650;
@@ -65,9 +85,68 @@
 
 .catchupScope h3 {
   margin: 0;
+  padding: 0;
   font-size: 16px;
   line-height: 24px;
   font-weight: 550;
+}
+
+.catchupSection {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.catchupHours {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 16px 24px;
+  background: var(--catchup-surface);
+  border: 1px solid var(--catchup-border);
+  border-radius: var(--catchup-radius-lg);
+  box-shadow: var(--catchup-shadow-card);
+}
+
+.catchupHours strong {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 650;
+  letter-spacing: -0.55px;
+  font-variant-numeric: tabular-nums;
+}
+
+.catchupHoursStatus {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+}
+
+.catchupHoursStatus.within {
+  color: var(--catchup-info);
+}
+
+.catchupHoursStatus.over {
+  color: var(--catchup-danger);
+}
+
+.catchupHoursInline {
+  margin-left: 8px;
+  color: var(--catchup-muted-fg);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.catchupHoursInline.over {
+  color: var(--catchup-danger);
+}
+
+.catchupHoursInline.within {
+  color: var(--catchup-info);
 }
 
 .catchupBody,
@@ -360,6 +439,42 @@
     min-height: 44px;
     font-size: 16px;
   }
+}
+
+/* Dark mode is out of scope for a full design. If the shell is still dark,
+   keep the catch-up card readable on that canvas instead of a white slab. */
+.dark .catchupScope,
+.dark .catchupBadge,
+.dark .catchupHours,
+.dark .catchupHoursInline {
+  --catchup-canvas: #0b0b0c;
+  --catchup-surface: #171719;
+  --catchup-muted: #202023;
+  --catchup-wash: #202023;
+  --catchup-border: #323235;
+  --catchup-control: #8b93a3;
+  --catchup-control-hover: #afb0b5;
+  --catchup-ink: #f5f5f6;
+  --catchup-muted-fg: #afb0b5;
+  --catchup-accent: #104cfa;
+  --catchup-accent-hover: #0f47e8;
+  --catchup-accent-pressed: #0e41d7;
+  --catchup-accent-tint: #1b2433;
+  --primary: #104cfa;
+  --brand: #104cfa;
+  --ring: #104cfa;
+  --ops-link: #104cfa;
+  --catchup-on-fill: #ffffff;
+  --catchup-success: #62dbaa;
+  --catchup-success-tint: #1b2a24;
+  --catchup-warning: #ffbd68;
+  --catchup-warning-tint: #2a241b;
+  --catchup-danger: #ff8d98;
+  --catchup-danger-tint: #2a1c1e;
+  --catchup-info: #85afff;
+  --catchup-info-tint: #1b2433;
+  --catchup-neutral: #afb0b5;
+  --catchup-neutral-tint: #202023;
 }
 
 @media (prefers-reduced-motion: reduce) {

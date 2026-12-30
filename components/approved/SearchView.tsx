@@ -36,6 +36,7 @@ import { ClientNav } from './ClientNav';
 import { CatchupWorkspace } from './CatchupWorkspace';
 import './catchup.css';
 import { CatchupStatusBadge } from './CatchupStatusBadge';
+import { CatchupHoursStatus } from './CatchupHoursStatus';
 import { WorkspaceSections, sections } from './WorkspaceSections';
 import { Clients } from './Clients';
 import { Mark } from './Mark';
@@ -307,7 +308,10 @@ export function SearchView({
                 )}
                 {id && <ClientNav view={revenueView && showRevenue ? 16 : leads ? 15 : view} change={visit} open={open.length} showRevenue={showRevenue} />}
                 {client && view === 0 && !leads && !revenueView && !tracked && (
-                    <CatchupWorkspace client={client} />
+                    <>
+                        <CatchupHoursStatus clientId={client.id} variant="card" />
+                        <CatchupWorkspace client={client} />
+                    </>
                 )}
                 {revenueView && id ? (
                     revenue.data && 'trend' in revenue.data ? <SeoRevenue key={id} clientId={id} data={revenue.data} />

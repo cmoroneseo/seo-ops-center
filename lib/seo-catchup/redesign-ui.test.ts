@@ -73,6 +73,7 @@ test('the redesigned overview shows the Bluu remaining balance, breakdown, histo
     assert.match(document.body.textContent!, /Set plan/);
     assert.match(document.body.textContent!, /Catching up/);
     assert.match(document.body.textContent!, /Scope change history/);
+    assert.match(document.body.textContent!, /This open month stays provisional until then/);
     assert.match(document.body.textContent!, /Correct date/);
     assert.match(document.body.textContent!, /Approval link/);
 });
