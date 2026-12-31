@@ -1,16 +1,17 @@
 import { normalizeDescriptionText, taskDescriptionText } from '../tasks/description';
 import type { readBasecampCommentRecording } from './api';
+import { mappedAssigneeIds, personIdsOf } from './assignees';
 import {
     applyBasecampTodoToTask,
     basecampCompletionStatus,
     hasBasecampTodoFields,
-    type BasecampTodoFields,
     type LinkedTodoTask,
     type SaveTodoSync,
+    type TodoSyncChange,
 } from './todo-sync';
 
 import { basecampTodoSyncOptions } from './todo-sync-options';
-import { readLinkedBasecampRecording, type ReadSteps } from './todo-sync-reader';
+import { readLinkedBasecampRecording, type ReadSteps, type TodoRecording } from './todo-sync-reader';
 
 const COMPLETION_KINDS = new Set([
     'todo_completion_created',
@@ -70,13 +71,11 @@ interface Dependencies {
     commentStore: CommentStore;
     provider: {
         isConfigured(): boolean;
-        getTodo(
-            projectId: string,
-            todoId: string,
-        ): Promise<({ id: string | number; completed: boolean } & Partial<BasecampTodoFields>) | null>;
+        getTodo(projectId: string, todoId: string): Promise<TodoRecording | null>;
         readSteps: ReadSteps;
         readComment: typeof readBasecampCommentRecording;
     };
+    resolveAssignees(organizationId: string, personIds: number[]): Promise<Map<number, string>>;
     syncTodoFields: SaveTodoSync;
 }
 
@@ -240,7 +239,8 @@ export function createBasecampWebhookPost(dependencies: Dependencies) {
             // spelling. Only the authenticated parent checklist supplies state.
             const syncFields = payload.isStep || TODO_FIELD_KINDS.has(payload.kind);
             const syncStatus = payload.isStep || COMPLETION_KINDS.has(payload.kind) || REOPEN_KINDS.has(payload.kind);
-            if (!payload.commentParentId && !syncFields && !syncStatus) {
+            const assignmentChanged = payload.kind === (payload.isStep ? 'kanban_step_assignees_changed' : 'todo_assignment_changed');
+            if (!payload.commentParentId && !syncFields && !syncStatus && !assignmentChanged) {
                 await dependencies.store.markDeliveryProcessed(payload.eventId, `skipped:${payload.kind}`);
                 return json({ ok: true, skipped: payload.kind });
             }
@@ -291,15 +291,38 @@ export function createBasecampWebhookPost(dependencies: Dependencies) {
                 ? basecampCompletionStatus(task, recording.completed, isStep ? 'reconcile' : 'webhook')
                 : null;
             const completion = status && status !== 'plan-reopen' ? { status, logReopen: isStep } : undefined;
-            const { patch, changes } = applyBasecampTodoToTask(task, recording, basecampTodoSyncOptions(), {
+            const { patch, changes: fieldChanges } = applyBasecampTodoToTask(task, recording, basecampTodoSyncOptions(), {
                 syncFields, completion: completion?.status,
             });
+            let changes: TodoSyncChange[] = fieldChanges;
+            const { assignees } = recording;
+            if (Array.isArray(assignees) && (assignmentChanged || assignees.length > 0)) {
+                const personIds = [...new Set(personIdsOf(assignees))];
+                const members = personIds.length
+                    ? await dependencies.resolveAssignees(task.organizationId, personIds)
+                    : new Map<number, string>();
+                for (const personId of personIds) {
+                    if (!members.has(personId)) {
+                        console.warn('[Basecamp webhook] skipped assignee', 'unknown-basecamp-person', personId);
+                    }
+                }
+                const assigneeIds = mappedAssigneeIds(assignees, members);
+                const current = new Set(task.assigneeIds);
+                if (
+                    (assignmentChanged || assigneeIds.length > 0)
+                    && (assigneeIds.length !== current.size || assigneeIds.some(id => !current.has(id)))
+                ) {
+                    patch.assignee_ids = assigneeIds;
+                    changes = [...fieldChanges, 'assignee_ids'];
+                }
+            }
             if (changes.length || completion) {
                 const changed = await dependencies.syncTodoFields(
                     task, patch, changes, dependencies.now(), payload.actorName, completion,
                 );
                 if (!changed) return rejectDelivery(503, 'task-write-conflict', 'Linked task changed during sync');
-                const action = completion?.status === 'done' ? 'completed' : completion?.status === 'todo' ? 'reopened' : 'synced';
+                let action = changes.length === 1 && changes[0] === 'assignee_ids' ? 'assignees-synced' : 'synced';
+                if (completion) action = completion.status === 'done' ? 'completed' : 'reopened';
                 await dependencies.store.markDeliveryProcessed(payload.eventId, action);
                 return json({ ok: true, action, taskId: task.id });
             }
@@ -308,8 +331,9 @@ export function createBasecampWebhookPost(dependencies: Dependencies) {
                 await dependencies.store.markDeliveryProcessed(payload.eventId, 'skipped:plan-reopen');
                 return json({ ok: true, skipped: 'plan reopen' });
             }
-            await dependencies.store.markDeliveryProcessed(payload.eventId, syncStatus ? 'no-status-change' : 'no-field-change');
-            return json({ ok: true, skipped: syncStatus ? 'no status change needed' : 'no field change needed' });
+            const statusOnly = syncStatus && !assignmentChanged;
+            await dependencies.store.markDeliveryProcessed(payload.eventId, statusOnly ? 'no-status-change' : 'no-field-change');
+            return json({ ok: true, skipped: statusOnly ? 'no status change needed' : 'no field change needed' });
         } catch {
             return rejectDelivery(500, 'processing-failed', 'Basecamp webhook processing failed');
         }

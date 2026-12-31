@@ -3,7 +3,7 @@ import { logClientActivity } from '../supabase/client-activity';
 import { taskStatusColumns } from '../tasks/status';
 import type { LinkedTodoTask, SaveTodoSync, TaskTodoFields } from './todo-sync';
 
-const TODO_SYNC_COLUMNS = 'id, organization_id, client_id, title, basecamp_todo_id, basecamp_project_id, last_synced_at, due_date, description, custom_fields, status, status_history, basecamp_sync_state, parent_task_id';
+const TODO_SYNC_COLUMNS = 'id, organization_id, client_id, title, basecamp_todo_id, basecamp_project_id, last_synced_at, due_date, description, custom_fields, status, status_history, basecamp_sync_state, parent_task_id, assignee_ids';
 const PARENT_COLUMNS = 'id, organization_id, client_id, basecamp_todo_id, basecamp_project_id';
 
 export function createTodoSyncWriter(admin: ReturnType<typeof createAdminClient>): SaveTodoSync {
@@ -31,6 +31,7 @@ export function createTodoSyncWriter(admin: ReturnType<typeof createAdminClient>
         if ('due_date' in patch) {
             query = task.due_date === null ? query.is('due_date', null) : query.eq('due_date', task.due_date);
         }
+        if ('assignee_ids' in patch) query = query.eq('assignee_ids', `{${task.assigneeIds.join(',')}}`);
         const { data, error } = await query.select('id').maybeSingle();
         if (error) throw error;
         if (!data) return false;
@@ -55,8 +56,13 @@ export function createTodoSyncWriter(admin: ReturnType<typeof createAdminClient>
                     organizationId: task.organizationId,
                     clientId: task.clientId,
                     eventType: `task.${field}_synced`,
-                    actorName,
-                    metadata: {
+                    actorName: field === 'assignee_ids' ? undefined : actorName,
+                    metadata: field === 'assignee_ids' ? {
+                        taskId: task.id,
+                        source: 'basecamp',
+                        previousAssigneeIds: task.assigneeIds,
+                        assigneeIds: patch.assignee_ids,
+                    } : {
                         taskId: task.id,
                         title: patch.title ?? task.title,
                         source: 'basecamp',
@@ -72,6 +78,7 @@ export function createTodoSyncWriter(admin: ReturnType<typeof createAdminClient>
 
 interface TodoRow extends TaskTodoFields {
     id: string;
+    assignee_ids: string[];
     organization_id: string;
     client_id: string | null;
     title: string;
@@ -110,6 +117,7 @@ function rowToLinkedTodoTask(row: TodoRow, parent?: ParentRow | null): LinkedTod
         : null;
     return {
         id: row.id,
+        assigneeIds: row.assignee_ids,
         organizationId: row.organization_id,
         clientId: row.client_id,
         title: row.title,

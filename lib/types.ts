@@ -670,6 +670,7 @@ export type ActivityEventType =
     | 'task.due_date_synced'
     | 'task.description_synced'
     | 'task.title_synced'
+    | 'task.assignee_ids_synced'
     // Deliverables
     | 'deliverable.created'
     | 'deliverable.status_changed'
